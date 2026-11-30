@@ -399,7 +399,7 @@ textarea {
 
 .ews-hero-center {
   text-align: center;
-  max-width: 52rem;
+  max-width: 58rem;
   margin: 0 auto;
 }
 
@@ -420,11 +420,12 @@ textarea {
 
 .ews-hero-title {
   margin: 0 0 var(--space-20);
-  font-size: clamp(2rem, 4.4vw, 3.375rem);
-  line-height: 1.16;
+  font-size: clamp(2rem, 4vw, 3.125rem);
+  line-height: 1.18;
   letter-spacing: -0.025em;
   font-weight: 650;
   color: var(--text-primary);
+  text-wrap: balance;
 }
 
 .ews-hero-sub {
@@ -2319,6 +2320,422 @@ textarea {
   color: var(--text-secondary);
 }
 
+/* ─────────────────────────── 决策者视角与企业 AI 大脑区块样式 ─────────────────────────── */
+
+.ews-section-tinted {
+  background: var(--bg-app);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ews-section-head-tight {
+  margin-bottom: var(--space-24);
+}
+
+.ews-section-head-tight h3 {
+  margin: 0 0 var(--space-8);
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+
+.ews-subblock-title {
+  margin: 0 0 var(--space-16);
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.ews-exec-stage-body {
+  padding: var(--space-24);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+.ews-exec-summary-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20);
+  border-radius: var(--r-xl);
+  background: var(--accent-weak);
+  color: var(--accent-strong);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.ews-exec-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-16);
+}
+
+.ews-exec-metric-card {
+  padding: var(--space-16);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ews-exec-metric-value {
+  font-size: 1.25rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.ews-exec-metric-note {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.ews-problems-strip {
+  padding: var(--space-24);
+  border-radius: var(--r-2xl);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: var(--space-32);
+}
+
+.ews-problems-heading {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--space-16);
+}
+
+.ews-problems-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-12);
+}
+
+.ews-problems-grid > .ews-problem-pill:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.ews-problem-pill {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ews-problem-num {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--warning-text);
+  flex-shrink: 0;
+}
+
+.ews-compare-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+.ews-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.ews-compare-table th,
+.ews-compare-table td {
+  padding: var(--space-16) var(--space-20);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ews-compare-table th {
+  background: var(--bg-app);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.ews-compare-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.ews-compare-personal {
+  color: var(--text-secondary);
+}
+
+.ews-compare-evowork {
+  background: color-mix(in srgb, var(--accent-weak) 36%, var(--bg-surface));
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.ews-compare-evowork-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.ews-quote-banner {
+  margin: var(--space-24) 0 0;
+  padding: var(--space-20) var(--space-24);
+  border-radius: var(--r-xl);
+  border-left: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent-weak) 55%, var(--bg-surface));
+  color: var(--text-primary);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.ews-brain-loop {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-16);
+}
+
+.ews-brain-step {
+  padding: var(--space-20);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.ews-brain-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+.ews-brain-step h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.ews-brain-step p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ews-dept-block {
+  margin-top: var(--space-48);
+}
+
+.ews-dept-output {
+  font-weight: 500;
+  color: var(--accent-strong);
+}
+
+.ews-inline-footnote {
+  margin: var(--space-12) 0 0;
+  font-size: 0.875rem;
+  color: var(--text-tertiary);
+}
+
+.ews-conclusion-card {
+  margin-top: var(--space-24);
+  padding: var(--space-24) var(--space-32);
+  border-radius: var(--r-2xl);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.ews-conclusion-statement {
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ews-conclusion-partner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  flex-wrap: wrap;
+  padding-top: var(--space-16);
+  border-top: 1px solid color-mix(in srgb, var(--text-inverse) 18%, transparent);
+  font-size: 0.875rem;
+  color: color-mix(in srgb, var(--text-inverse) 82%, transparent);
+}
+
+.ews-security-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-20);
+}
+
+.ews-security-card {
+  padding: var(--space-24);
+  border-radius: var(--r-2xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+}
+
+.ews-security-card h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.ews-security-card > p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+
+.ews-optional-callout {
+  margin-top: var(--space-24);
+  padding: var(--space-20) var(--space-24);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.ews-optional-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  font-size: 0.9375rem;
+}
+
+.ews-optional-callout p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ews-optional-honest {
+  color: var(--text-tertiary);
+}
+
+.ews-cases-wrap {
+  margin-top: var(--space-64);
+}
+
+.ews-cases-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-20);
+}
+
+.ews-case-card {
+  padding: var(--space-24);
+  border-radius: var(--r-2xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.ews-case-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.ews-case-top h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+
+.ews-case-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  font-size: 0.875rem;
+}
+
+.ews-case-dl dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-2);
+}
+
+.ews-case-dl dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.ews-case-impact {
+  margin-top: auto;
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--r-lg);
+  background: var(--accent-weak);
+  color: var(--accent-strong);
+  font-size: 0.875rem;
+}
+
+.ews-case-impact span {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-bottom: var(--space-4);
+}
+
+.ews-case-impact p {
+  margin: 0;
+  font-weight: 500;
+}
+
+.ews-team-card {
+  margin-top: var(--space-40);
+  padding: var(--space-24) var(--space-32);
+  border-radius: var(--r-2xl);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+}
+
+.ews-team-card h3 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.ews-team-card p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  max-width: 56rem;
+}
+
+.ews-disclaimer {
+  margin: var(--space-20) 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
 /* ─────────────────────────── B0 Bookend CTA & 页脚 ─────────────────────────── */
 
 .ews-bookend {
@@ -2405,7 +2822,12 @@ textarea {
   .ews-roadmap-grid,
   .ews-full-card,
   .ews-unsigned-card,
-  .ews-booking-split {
+  .ews-booking-split,
+  .ews-security-grid,
+  .ews-cases-grid,
+  .ews-brain-loop,
+  .ews-problems-grid,
+  .ews-exec-metrics {
     grid-template-columns: 1fr;
   }
 

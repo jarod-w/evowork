@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { FloatingPillNav } from './components/FloatingPillNav.js';
 import { MinimalFooter } from './components/Sections.js';
+import { SITE_CONFIG } from './config.js';
 import { getSiteContent } from './content/index.js';
 import { DocsPage } from './pages/DocsPage.js';
 import { DownloadPage } from './pages/DownloadPage.js';
 import { EnterprisePage } from './pages/EnterprisePage.js';
 import { HomePage } from './pages/HomePage.js';
+import { PartnersPage } from './pages/PartnersPage.js';
 import {
   buildPath,
   detectDefaultLocale,
@@ -20,6 +22,7 @@ export interface AppProps {
   readonly initialRoute?: RouteState | undefined;
   readonly platformOverride?: PlatformId | undefined;
   readonly showMacUnsignedGuide?: boolean | undefined;
+  readonly showPartnersPage?: boolean | undefined;
   readonly leadEndpoint?: string | undefined;
 }
 
@@ -27,6 +30,7 @@ export function App({
   initialRoute,
   platformOverride,
   showMacUnsignedGuide,
+  showPartnersPage = SITE_CONFIG.showPartnersPage,
   leadEndpoint,
 }: AppProps = {}) {
   const [route, setRoute] = useState<RouteState>(
@@ -37,11 +41,13 @@ export function App({
     [platformOverride],
   );
   const content = useMemo(() => getSiteContent(route.locale), [route.locale]);
+  const effectivePage: PageId =
+    !showPartnersPage && route.page === 'partners' ? 'home' : route.page;
 
   useEffect(() => {
-    document.title = content.meta.pageTitles[route.page];
+    document.title = content.meta.pageTitles[effectivePage];
     document.documentElement.lang = content.htmlLang;
-  }, [content, route.page]);
+  }, [content, effectivePage]);
 
   useEffect(() => {
     function handlePopState() {
@@ -64,7 +70,7 @@ export function App({
           document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' });
         });
       } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo(0, 0);
       }
     },
     [route.locale],
@@ -83,17 +89,28 @@ export function App({
     <div className="ews-shell">
       <FloatingPillNav
         content={content}
-        activePage={route.page}
-        platform={platform}
+        activePage={effectivePage}
+        showPartnersPage={showPartnersPage}
         onNavigate={navigate}
         onSwitchLocale={switchLocale}
       />
 
       <main className="ews-main">
-        {route.page === 'home' && (
-          <HomePage content={content} platform={platform} onNavigate={navigate} />
+        {effectivePage === 'home' && (
+          <HomePage content={content} showPartnersPage={showPartnersPage} onNavigate={navigate} />
         )}
-        {route.page === 'download' && (
+        {effectivePage === 'enterprise' && (
+          <EnterprisePage
+            content={content}
+            showPartnersPage={showPartnersPage}
+            onNavigate={navigate}
+            leadEndpoint={leadEndpoint}
+          />
+        )}
+        {effectivePage === 'partners' && showPartnersPage && (
+          <PartnersPage content={content} onNavigate={navigate} leadEndpoint={leadEndpoint} />
+        )}
+        {effectivePage === 'download' && (
           <DownloadPage
             content={content}
             platform={platform}
@@ -101,15 +118,12 @@ export function App({
             showMacUnsignedGuide={showMacUnsignedGuide}
           />
         )}
-        {route.page === 'docs' && (
+        {effectivePage === 'docs' && (
           <DocsPage content={content} docSlug={route.docSlug} onNavigate={navigate} />
-        )}
-        {route.page === 'enterprise' && (
-          <EnterprisePage content={content} onNavigate={navigate} leadEndpoint={leadEndpoint} />
         )}
       </main>
 
-      <MinimalFooter content={content} onNavigate={navigate} />
+      <MinimalFooter content={content} showPartnersPage={showPartnersPage} onNavigate={navigate} />
     </div>
   );
 }

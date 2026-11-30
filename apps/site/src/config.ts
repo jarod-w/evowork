@@ -6,6 +6,8 @@ export interface SiteConfig {
   readonly releaseDate: string;
   /** 拿到 Apple 公证签名后，改为 false（或注入 VITE_SHOW_MAC_UNSIGNED_GUIDE=false）即可全局隐藏未签名 xattr 引导卡。 */
   readonly showMacUnsignedGuide: boolean;
+  /** 是否对外展示「渠道合作」页面及入口。当前按需求暂时隐藏，设为 true（或 VITE_SHOW_PARTNERS_PAGE=true）即可一键恢复。 */
+  readonly showPartnersPage: boolean;
   /** 可选：企业版预约表单提交端点（支持 Webhook 或后端 API）。为空时启用无后端预览回执。 */
   readonly leadEndpoint: string;
   /** 企业联系兜底邮箱。 */
@@ -17,7 +19,11 @@ export interface SiteConfig {
 }
 
 function readEnv(
-  key: 'VITE_LEAD_ENDPOINT' | 'VITE_CONTACT_EMAIL' | 'VITE_SHOW_MAC_UNSIGNED_GUIDE',
+  key:
+    | 'VITE_LEAD_ENDPOINT'
+    | 'VITE_CONTACT_EMAIL'
+    | 'VITE_SHOW_MAC_UNSIGNED_GUIDE'
+    | 'VITE_SHOW_PARTNERS_PAGE',
 ): string {
   const value = import.meta.env?.[key];
   return typeof value === 'string' ? value.trim() : '';
@@ -27,6 +33,7 @@ export const SITE_CONFIG: SiteConfig = {
   version: '0.6.5',
   releaseDate: '2026-11',
   showMacUnsignedGuide: readEnv('VITE_SHOW_MAC_UNSIGNED_GUIDE') !== 'false',
+  showPartnersPage: readEnv('VITE_SHOW_PARTNERS_PAGE') === 'true',
   leadEndpoint: readEnv('VITE_LEAD_ENDPOINT'),
   contactEmail: readEnv('VITE_CONTACT_EMAIL') || 'enterprise@nucleant.cn',
   links: {

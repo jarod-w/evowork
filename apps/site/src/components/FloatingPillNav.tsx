@@ -1,30 +1,30 @@
 import { useState } from 'react';
 
 import { buildPath } from '../router.js';
-import type { Locale, PageId, PlatformId, SiteContent } from '../types.js';
+import type { Locale, PageId, SiteContent } from '../types.js';
 import { BrandMark, SiteIcon } from './icons.js';
 
 export interface FloatingPillNavProps {
   readonly content: SiteContent;
   readonly activePage: PageId;
-  readonly platform: PlatformId;
+  readonly showPartnersPage: boolean;
   readonly onNavigate: (page: PageId, docSlug?: string, anchor?: string) => void;
   readonly onSwitchLocale: (next: Locale) => void;
 }
 
 /**
- * B1: 悬浮胶囊导航栏。
- * 参考 doubao.com/work 的居中悬浮毛玻璃胶囊布局，含双语切换、预约演示与系统识别下载入口。
+ * 居中悬浮毛玻璃胶囊导航栏。
  */
 export function FloatingPillNav({
   content,
   activePage,
-  platform,
+  showPartnersPage,
   onNavigate,
   onSwitchLocale,
 }: FloatingPillNavProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const nextLocale: Locale = content.locale === 'zh' ? 'en' : 'zh';
+  const navItems = content.nav.items.filter((item) => showPartnersPage || item.page !== 'partners');
 
   function handleNavClick(page: PageId, docSlug?: string, anchor?: string) {
     setMobileOpen(false);
@@ -47,7 +47,7 @@ export function FloatingPillNav({
         </a>
 
         <nav className="ews-nav-links" aria-label="Main">
-          {content.nav.items.map((item) => {
+          {navItems.map((item) => {
             const active = item.page === activePage;
             return (
               <a
@@ -78,26 +78,15 @@ export function FloatingPillNav({
           </button>
 
           <a
-            className="ews-nav-ghost ews-hide-sm"
+            className="ews-nav-primary ews-hide-sm"
             href={buildPath({ locale: content.locale, page: 'enterprise' })}
             onClick={(e) => {
               e.preventDefault();
               handleNavClick('enterprise', undefined, 'booking');
             }}
           >
-            {content.nav.bookDemo}
-          </a>
-
-          <a
-            className="ews-nav-primary ews-hide-sm"
-            href={buildPath({ locale: content.locale, page: 'download' })}
-            onClick={(e) => {
-              e.preventDefault();
-              handleNavClick('download');
-            }}
-          >
-            <SiteIcon name="download" />
-            <span>{content.nav.downloadForOs[platform]}</span>
+            <span>{content.nav.bookDemo}</span>
+            <SiteIcon name="arrow-right" />
           </a>
 
           <button
@@ -115,7 +104,7 @@ export function FloatingPillNav({
       {mobileOpen && (
         <div className="ews-mobile-drawer">
           <div className="ews-mobile-drawer-links">
-            {content.nav.items.map((item) => {
+            {navItems.map((item) => {
               const active = item.page === activePage;
               return (
                 <a
@@ -133,26 +122,28 @@ export function FloatingPillNav({
             })}
           </div>
           <div className="ews-mobile-drawer-ctas">
+            {showPartnersPage && (
+              <a
+                className="ews-btn ews-btn-secondary ews-btn-block"
+                href={buildPath({ locale: content.locale, page: 'partners' })}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNavClick('partners', undefined, 'partner-booking');
+                }}
+              >
+                {content.nav.partnerCta}
+              </a>
+            )}
             <a
-              className="ews-btn ews-btn-secondary ews-btn-block"
+              className="ews-btn ews-btn-dark ews-btn-block"
               href={buildPath({ locale: content.locale, page: 'enterprise' })}
               onClick={(e) => {
                 e.preventDefault();
                 handleNavClick('enterprise', undefined, 'booking');
               }}
             >
-              {content.nav.bookDemo}
-            </a>
-            <a
-              className="ews-btn ews-btn-dark ews-btn-block"
-              href={buildPath({ locale: content.locale, page: 'download' })}
-              onClick={(e) => {
-                e.preventDefault();
-                handleNavClick('download');
-              }}
-            >
-              <SiteIcon name="download" />
-              <span>{content.nav.downloadForOs[platform]}</span>
+              <span>{content.nav.bookDemo}</span>
+              <SiteIcon name="arrow-right" />
             </a>
           </div>
         </div>

@@ -1,33 +1,33 @@
-import { useState } from 'react';
-
 import { buildPath } from '../router.js';
-import type { PlatformId, SiteContent } from '../types.js';
+import type { SiteContent } from '../types.js';
 import { SiteIcon } from '../components/icons.js';
-import { HeroWorkbenchStage } from '../components/InteractiveStage.js';
-import {
-  BookendCTA,
-  type NavigateFn,
-  PromptMarquee,
-  SplitTabbedShowcase,
-  TrustBoundaryMatrix,
-} from '../components/Sections.js';
+import { HeroExecutiveStage } from '../components/InteractiveStage.js';
+import { BookendCTA, type NavigateFn } from '../components/Sections.js';
 
+/**
+ * 首页 7 段式信息架构（面向企业老板、管理决策层与渠道合作伙伴）：
+ * 1. Hero：企业级不断成长的 AI 大脑 / AI 智慧中台
+ * 2. 老板视角的痛点：五个现实问题 + 「员工个人用 AI vs. 用 EvoWork」因果对照表
+ * 3. 企业 AI 大脑如何工作：喂养 → 沉淀长期记忆 → 越用越懂业务 → 复制给全员 + 五大部门场景表
+ * 4. 为什么不是通用 AI 工具：企业场景适配 + 量身定制与 FDE 工程化服务 + 渠道合作入口
+ * 5. 数据安全与自主可控：全套安全防线 + 高密级本地模型可选增强（如实说明边界）
+ * 6. 落地路径 + 6 个脱敏交付案例 + 核心团队背景
+ * 7. 收口 CTA
+ */
 export function HomePage({
   content,
-  platform,
+  showPartnersPage,
   onNavigate,
 }: {
   readonly content: SiteContent;
-  readonly platform: PlatformId;
+  readonly showPartnersPage: boolean;
   readonly onNavigate: NavigateFn;
 }) {
   const { home } = content;
-  const [activeSkillIdx, setActiveSkillIdx] = useState(0);
-  const activeSkill = home.proSkillsSection.items[activeSkillIdx] ?? home.proSkillsSection.items[0];
 
   return (
     <>
-      {/* Hero + 大尺寸交互演示舞台 */}
+      {/* 1. Hero：企业级 AI 大脑 / AI 智慧中台 */}
       <section className="ews-hero">
         <div className="ews-container">
           <div className="ews-hero-center">
@@ -42,27 +42,29 @@ export function HomePage({
             <div className="ews-cta-row">
               <a
                 className="ews-btn ews-btn-dark ews-btn-lg"
-                href={buildPath({ locale: content.locale, page: 'download' })}
+                href={buildPath({ locale: content.locale, page: 'enterprise' })}
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate('download');
+                  onNavigate('enterprise', undefined, 'booking');
                 }}
               >
-                <SiteIcon name="download" />
-                <span>{home.primaryCta[platform]}</span>
-              </a>
-
-              <a
-                className="ews-btn ews-btn-secondary ews-btn-lg"
-                href={buildPath({ locale: content.locale, page: 'docs', docSlug: 'quick-start' })}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('docs', 'quick-start');
-                }}
-              >
-                <span>{home.secondaryCta}</span>
+                <span>{home.primaryCta}</span>
                 <SiteIcon name="arrow-right" />
               </a>
+
+              {showPartnersPage && (
+                <a
+                  className="ews-btn ews-btn-secondary ews-btn-lg"
+                  href={buildPath({ locale: content.locale, page: 'partners' })}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('partners');
+                  }}
+                >
+                  <span>{home.secondaryCta}</span>
+                  <SiteIcon name="arrow-right" />
+                </a>
+              )}
             </div>
 
             <div className="ews-trust-strip">
@@ -75,246 +77,317 @@ export function HomePage({
             </div>
           </div>
 
-          <HeroWorkbenchStage scenes={home.heroScenes} caption={home.stageCaption} />
+          <HeroExecutiveStage views={home.heroViews} caption={home.stageCaption} />
         </div>
       </section>
 
-      {/* 板块 1：专业技能，让复杂工作更简单（金融·市场热点分析、学术·文献精读等） */}
-      <section id="pro-skills" className="ews-section">
+      {/* 2. 老板视角的痛点与因果对照 */}
+      <section id="pain-points" className="ews-section">
         <div className="ews-container">
           <div className="ews-section-head">
-            <h2>{home.proSkillsSection.title}</h2>
-            <p>{home.proSkillsSection.subtitle}</p>
+            <h2>{home.painSection.title}</h2>
+            <p>{home.painSection.subtitle}</p>
           </div>
 
-          <div className="ews-skills-showcase">
-            <div
-              className="ews-skills-rail"
-              role="tablist"
-              aria-label={home.proSkillsSection.title}
-            >
-              {home.proSkillsSection.items.map((skill, idx) => {
-                const active = idx === activeSkillIdx;
-                return (
-                  <button
-                    key={skill.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={active ? 'ews-skill-selector is-active' : 'ews-skill-selector'}
-                    onClick={() => setActiveSkillIdx(idx)}
-                  >
-                    <div className="ews-skill-selector-top">
-                      <span className="ews-skill-domain">{skill.domain}</span>
-                      <span className="ews-skill-tag">{skill.deliverableTag}</span>
-                    </div>
-                    <div className="ews-skill-name">{skill.name}</div>
-                    <p className="ews-skill-summary">{skill.summary}</p>
-                  </button>
-                );
-              })}
+          <div className="ews-problems-strip">
+            <div className="ews-problems-heading">{home.painSection.fiveProblemsTitle}</div>
+            <div className="ews-problems-grid">
+              {home.painSection.fiveProblems.map((prob, idx) => (
+                <div key={prob} className="ews-problem-pill">
+                  <span className="ews-problem-num">0{idx + 1}</span>
+                  <span>{prob}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="ews-compare-block">
+            <h3 className="ews-subblock-title">{home.painSection.comparisonHeading}</h3>
+            <div className="ews-status-table-wrap">
+              <table className="ews-compare-table">
+                <thead>
+                  <tr>
+                    <th>{home.painSection.columns[0]}</th>
+                    <th>{home.painSection.columns[1]}</th>
+                    <th>{home.painSection.columns[2]}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {home.painSection.rows.map((row) => (
+                    <tr key={row.dimension}>
+                      <td>
+                        <strong>{row.dimension}</strong>
+                      </td>
+                      <td className="ews-compare-personal">{row.personalAi}</td>
+                      <td className="ews-compare-evowork">
+                        <div className="ews-compare-evowork-inner">
+                          <span className="ews-badge-accent">{row.keyTakeaway}</span>
+                          <span>{row.evoworkBrain}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
 
-            {activeSkill && (
-              <div
-                className="ews-skill-stage"
-                role="tabpanel"
-                aria-label={`${activeSkill.domain} · ${activeSkill.name}`}
-              >
-                <div className="ews-skill-stage-card">
-                  <div className="ews-tab-stage-head">
-                    <div className="ews-tab-stage-title">
-                      <span className="ews-tab-stage-icon">
-                        <SiteIcon name="spark" />
-                      </span>
-                      <span>{activeSkill.outputTitle}</span>
-                    </div>
-                    <span className="ews-badge-accent">
-                      {activeSkill.domain} · {activeSkill.name}
-                    </span>
-                  </div>
+            <blockquote className="ews-quote-banner">{home.painSection.quote}</blockquote>
+          </div>
+        </div>
+      </section>
 
-                  <div className="ews-tab-stage-prompt">
-                    <span className="ews-tab-prompt-dot" aria-hidden="true" />
-                    <p>{activeSkill.prompt}</p>
-                  </div>
+      {/* 3. 企业 AI 大脑如何持续成长 + 五部门场景表 */}
+      <section id="ai-brain" className="ews-section ews-section-tinted">
+        <div className="ews-container">
+          <div className="ews-section-head">
+            <h2>{home.brainSection.title}</h2>
+            <p>{home.brainSection.subtitle}</p>
+          </div>
 
-                  <div className="ews-wb-metrics">
-                    {activeSkill.outputMetrics.map((metric) => (
-                      <div key={metric.label} className="ews-wb-metric-card">
-                        <span className="ews-wb-metric-label">{metric.label}</span>
-                        <strong className="ews-wb-metric-value">{metric.value}</strong>
-                      </div>
-                    ))}
-                  </div>
-
-                  <ul className="ews-tab-stage-list">
-                    {activeSkill.outputHighlights.map((line) => (
-                      <li key={line}>
-                        <span className="ews-list-check">
-                          <SiteIcon name="check" />
-                        </span>
-                        <span>{line}</span>
-                      </li>
-                    ))}
-                  </ul>
+          <div className="ews-brain-loop">
+            {home.brainSection.steps.map((item) => (
+              <div key={item.step} className="ews-brain-step">
+                <div className="ews-brain-step-top">
+                  <span className="ews-step-num">{item.step}</span>
+                  <span className="ews-badge-neutral">{item.assetNote}</span>
                 </div>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+              </div>
+            ))}
+          </div>
+
+          <blockquote className="ews-quote-banner">{home.brainSection.quote}</blockquote>
+
+          <div className="ews-dept-block">
+            <div className="ews-section-head ews-section-head-tight">
+              <h3>{home.brainSection.deptTitle}</h3>
+              <p>{home.brainSection.deptSubtitle}</p>
+            </div>
+
+            <div className="ews-status-table-wrap">
+              <table className="ews-status-table">
+                <thead>
+                  <tr>
+                    <th>{home.brainSection.deptColumns[0]}</th>
+                    <th>{home.brainSection.deptColumns[1]}</th>
+                    <th>{home.brainSection.deptColumns[2]}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {home.brainSection.departments.map((row) => (
+                    <tr key={row.department}>
+                      <td>
+                        <strong>{row.department}</strong>
+                      </td>
+                      <td>{row.input}</td>
+                      <td>
+                        <span className="ews-dept-output">{row.output}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="ews-inline-footnote">{home.brainSection.scheduleNote}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. 与通用 AI 工具的差异：场景适配 + FDE 工程化服务 */}
+      <section id="differentiation" className="ews-section">
+        <div className="ews-container">
+          <div className="ews-section-head">
+            <h2>{home.diffSection.title}</h2>
+            <p>{home.diffSection.subtitle}</p>
+          </div>
+
+          <div className="ews-roadmap-grid">
+            {home.diffSection.cards.map((card) => (
+              <div key={card.id} className="ews-roadmap-card">
+                <div className="ews-roadmap-head">
+                  <span className="ews-badge-accent">{card.badge}</span>
+                </div>
+                <h3>{card.title}</h3>
+                <p>{card.summary}</p>
+                <ul className="ews-check-list">
+                  {card.points.map((pt) => (
+                    <li key={pt}>
+                      <span className="ews-list-check">
+                        <SiteIcon name="check" />
+                      </span>
+                      <span>{pt}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+
+          <div className="ews-conclusion-card">
+            <div className="ews-conclusion-statement">{home.diffSection.conclusion}</div>
+            {showPartnersPage && (
+              <div className="ews-conclusion-partner">
+                <span>{home.diffSection.partnerPrompt}</span>
+                <a
+                  className="ews-btn ews-btn-secondary ews-btn-sm"
+                  href={buildPath({ locale: content.locale, page: 'partners' })}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('partners');
+                  }}
+                >
+                  <span>{home.diffSection.partnerActionLabel}</span>
+                  <SiteIcon name="arrow-right" />
+                </a>
               </div>
             )}
           </div>
         </div>
       </section>
 
-      {/* 板块 2：从复杂任务，到持续交付（Office 工具 / 深入调研分析 / 定时任务） */}
-      <SplitTabbedShowcase
-        id="delivery"
-        title={home.deliverySection.title}
-        subtitle={home.deliverySection.subtitle}
-        items={home.deliverySection.items}
-        tint="mint"
-      />
-
-      {/* 板块 3：操作电脑，完成复杂任务（本地文件读写 + 自动网页与跨页面操作） */}
-      <section id="computer-action" className="ews-section">
+      {/* 5. 数据安全与自主可控 */}
+      <section id="security" className="ews-section ews-section-tinted">
         <div className="ews-container">
           <div className="ews-section-head">
-            <h2>{home.computerActionSection.title}</h2>
-            <p>{home.computerActionSection.subtitle}</p>
+            <h2>{home.securitySection.title}</h2>
+            <p>{home.securitySection.subtitle}</p>
           </div>
 
-          <div className="ews-computer-stage">
-            <div className="ews-computer-banner">
-              <span className="ews-badge-accent">{home.computerActionSection.badge}</span>
-              <div className="ews-computer-prompt">
-                <span className="ews-computer-prompt-label">
-                  {home.computerActionSection.promptLabel}
-                </span>
-                <p>{home.computerActionSection.samplePrompt}</p>
+          <div className="ews-security-grid">
+            {home.securitySection.pillars.map((pillar) => (
+              <div key={pillar.id} className="ews-security-card">
+                <span className="ews-badge-accent">{pillar.badge}</span>
+                <h3>{pillar.title}</h3>
+                <p>{pillar.description}</p>
+                <ul className="ews-check-list">
+                  {pillar.highlights.map((item) => (
+                    <li key={item}>
+                      <span className="ews-list-check">
+                        <SiteIcon name="check" />
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
+            ))}
+          </div>
 
-            <div className="ews-computer-grid">
-              {home.computerActionSection.capabilities.map((cap) => (
-                <div key={cap.id} className="ews-computer-card">
-                  <div className="ews-computer-card-head">
-                    <span className="ews-tab-stage-icon">
-                      <SiteIcon name={cap.icon} />
-                    </span>
-                    <span className="ews-badge-neutral">{cap.badge}</span>
-                  </div>
-                  <h3>{cap.title}</h3>
-                  <p>{cap.description}</p>
-                  <ul className="ews-check-list">
-                    {cap.sampleSteps.map((step) => (
-                      <li key={step}>
-                        <span className="ews-list-check">
-                          <SiteIcon name="check" />
-                        </span>
-                        <span>{step}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+          {/* 机密场景本地化小模型/大模型：按要求作为不突出的可选增强项并如实说明 */}
+          <div className="ews-optional-callout">
+            <div className="ews-optional-head">
+              <span className="ews-badge-neutral">
+                {home.securitySection.localModelOptional.badge}
+              </span>
+              <strong>{home.securitySection.localModelOptional.title}</strong>
             </div>
+            <p>{home.securitySection.localModelOptional.summary}</p>
+            <p className="ews-optional-honest">
+              {home.securitySection.localModelOptional.honestNote}
+            </p>
+          </div>
 
-            <div className="ews-tab-stage-foot">
-              <SiteIcon name="shield" />
-              <span>{home.computerActionSection.footerNote}</span>
-            </div>
+          <div className="ews-guardrail-strip">
+            {home.securitySection.governanceRules.map((rule) => (
+              <div key={rule} className="ews-guardrail-item">
+                <SiteIcon name="shield" />
+                <span>{rule}</span>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 板块 4：三步上手，接上你的模型就能用 */}
-      <section className="ews-section">
+      {/* 6. 落地路径 + 6 个脱敏交付案例 + 核心团队 */}
+      <section id="cases" className="ews-section">
         <div className="ews-container">
           <div className="ews-section-head">
-            <h2>{home.zeroBarrierSection.title}</h2>
-            <p>{home.zeroBarrierSection.subtitle}</p>
+            <h2>{home.rolloutAndCasesSection.rolloutTitle}</h2>
+            <p>{home.rolloutAndCasesSection.rolloutSubtitle}</p>
           </div>
 
-          <div className="ews-full-card">
-            <div className="ews-mini-steps">
-              {home.zeroBarrierSection.steps.map((step) => (
-                <div key={step.num} className="ews-mini-step">
-                  <span className="ews-mini-step-num">{step.num}</span>
-                  <div>
-                    <h3>{step.title}</h3>
-                    <p>{step.desc}</p>
-                  </div>
+          <div className="ews-stepper-grid">
+            {home.rolloutAndCasesSection.rolloutSteps.map((step) => (
+              <div key={step.step} className="ews-step-card">
+                <div className="ews-roadmap-head">
+                  <span className="ews-badge-accent">{step.step}</span>
+                  <span className="ews-badge-neutral">{step.metricTag}</span>
                 </div>
+                <h3>{step.title}</h3>
+                <p>{step.description}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="ews-cases-wrap">
+            <div className="ews-section-head">
+              <h2>{home.rolloutAndCasesSection.casesTitle}</h2>
+              <p>{home.rolloutAndCasesSection.casesSubtitle}</p>
+            </div>
+
+            <div className="ews-cases-grid">
+              {home.rolloutAndCasesSection.cases.map((item) => (
+                <article key={item.id} className="ews-case-card">
+                  <div className="ews-case-top">
+                    <span className="ews-badge-neutral">{item.industry}</span>
+                    <h3>{item.client}</h3>
+                  </div>
+
+                  <dl className="ews-case-dl">
+                    <div>
+                      <dt>{home.rolloutAndCasesSection.caseLabels.before}</dt>
+                      <dd>{item.before}</dd>
+                    </div>
+                    <div>
+                      <dt>{home.rolloutAndCasesSection.caseLabels.bottleneck}</dt>
+                      <dd>{item.bottleneck}</dd>
+                    </div>
+                    <div>
+                      <dt>{home.rolloutAndCasesSection.caseLabels.built}</dt>
+                      <dd>
+                        <strong>{item.built}</strong>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="ews-case-impact">
+                    <span>{home.rolloutAndCasesSection.caseLabels.impact}</span>
+                    <p>{item.impact}</p>
+                  </div>
+                </article>
               ))}
             </div>
-
-            <div className="ews-providers-panel">
-              <div className="ews-providers-head">
-                <strong>{home.zeroBarrierSection.providersLabel}</strong>
-                <span className="ews-badge-accent">{home.zeroBarrierSection.badge}</span>
-              </div>
-
-              <div className="ews-provider-list">
-                {home.zeroBarrierSection.providers.map((provider) => (
-                  <div key={provider.name} className="ews-provider-tile">
-                    <strong>{provider.name}</strong>
-                    <span>{provider.note}</span>
-                  </div>
-                ))}
-              </div>
-
-              <a
-                className="ews-inline-link"
-                href={buildPath({ locale: content.locale, page: 'docs', docSlug: 'api-key-setup' })}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('docs', 'api-key-setup');
-                }}
-              >
-                <span>{home.zeroBarrierSection.guideLinkLabel}</span>
-                <SiteIcon name="arrow-right" />
-              </a>
-
-              <p className="ews-provider-note">{home.zeroBarrierSection.noAccountNote}</p>
-            </div>
           </div>
+
+          <div className="ews-team-card">
+            <span className="ews-badge-accent">{home.rolloutAndCasesSection.teamBadge}</span>
+            <h3>{home.rolloutAndCasesSection.teamTitle}</h3>
+            <p>{home.rolloutAndCasesSection.teamBody}</p>
+          </div>
+
+          <p className="ews-disclaimer">{home.rolloutAndCasesSection.disclaimer}</p>
         </div>
       </section>
 
-      {/* 板块 5：放心交给它 —— 本地隐私与审批边界 */}
-      <TrustBoundaryMatrix
-        id="trust"
-        title={home.trustSection.title}
-        subtitle={home.trustSection.subtitle}
-        localTitle={home.trustSection.localTitle}
-        localBadge={home.trustSection.localBadge}
-        localItems={home.trustSection.localItems}
-        networkTitle={home.trustSection.networkTitle}
-        networkBadge={home.trustSection.networkBadge}
-        networkItems={home.trustSection.networkItems}
-        tiersTitle={home.trustSection.tiersTitle}
-        tiers={home.trustSection.tiers}
-        guardrails={home.trustSection.guardrails}
-      />
-
-      {/* 板块 6：双行横向提示词场景卡 */}
-      <PromptMarquee
-        title={home.promptSection.title}
-        subtitle={home.promptSection.subtitle}
-        clickHint={home.promptSection.clickHint}
-        copiedLabel={content.common.copied}
-        rows={home.promptSection.rows}
-      />
-
-      {/* 底部收口 CTA */}
+      {/* 7. 底部收口 CTA */}
       <BookendCTA
         title={home.bottomCta.title}
         subtitle={home.bottomCta.subtitle}
-        primaryAction={{ label: home.bottomCta.primaryLabel, page: 'download' }}
-        secondaryAction={{
-          label: home.bottomCta.secondaryLabel,
+        primaryAction={{
+          label: home.bottomCta.primaryLabel,
           page: 'enterprise',
           anchor: 'booking',
         }}
+        secondaryAction={
+          showPartnersPage
+            ? {
+                label: home.bottomCta.secondaryLabel,
+                page: 'partners',
+                anchor: 'partner-booking',
+              }
+            : undefined
+        }
         locale={content.locale}
         onNavigate={onNavigate}
       />

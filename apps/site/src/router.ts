@@ -2,6 +2,16 @@ import type { Locale, PlatformId, RouteState } from './types.js';
 
 const LOCALE_STORAGE_KEY = 'evowork.site.locale';
 
+export function normalizeBasePrefix(raw: string | undefined): string {
+  if (!raw || raw === '/') return '';
+  const trimmed = raw.replace(/^\/+|\/+$/g, '');
+  return trimmed ? `/${trimmed}` : '';
+}
+
+export function getBasePrefix(): string {
+  return normalizeBasePrefix(import.meta.env?.BASE_URL);
+}
+
 export function detectDefaultLocale(): Locale {
   try {
     const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -33,8 +43,9 @@ export function detectPlatform(): PlatformId {
   return 'macos';
 }
 
-export function buildPath(route: RouteState): string {
-  const base = `/${route.locale}`;
+export function buildPath(route: RouteState, basePrefix: string = getBasePrefix()): string {
+  const prefix = normalizeBasePrefix(basePrefix);
+  const base = `${prefix}/${route.locale}`;
   if (route.page === 'home') return `${base}/`;
   if (route.page === 'docs') {
     return route.docSlug ? `${base}/docs/${encodeURIComponent(route.docSlug)}` : `${base}/docs`;
@@ -45,8 +56,19 @@ export function buildPath(route: RouteState): string {
 export function parseRoute(
   pathname: string,
   fallbackLocale: Locale = detectDefaultLocale(),
+  basePrefix: string = getBasePrefix(),
 ): RouteState {
-  const cleaned = pathname.replace(/\/+$/, '') || '/';
+  const prefix = normalizeBasePrefix(basePrefix);
+  let relativePath = pathname;
+  if (prefix) {
+    if (relativePath === prefix) {
+      relativePath = '/';
+    } else if (relativePath.startsWith(`${prefix}/`)) {
+      relativePath = relativePath.slice(prefix.length);
+    }
+  }
+
+  const cleaned = relativePath.replace(/\/+$/, '') || '/';
   const segments = cleaned.split('/').filter(Boolean);
 
   let locale: Locale = fallbackLocale;
@@ -65,6 +87,9 @@ export function parseRoute(
   }
   if (head === 'enterprise') {
     return { locale, page: 'enterprise' };
+  }
+  if (head === 'partners') {
+    return { locale, page: 'partners' };
   }
   if (head === 'docs') {
     const rawSlug = segments[offset + 1];

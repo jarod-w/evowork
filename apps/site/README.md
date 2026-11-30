@@ -1,23 +1,17 @@
-# apps/site —— EvoWork 官网（中英双语）
+# apps/site —— EvoWork 企业官网（中英双语）
 
-面向职场办公用户的 EvoWork 产品官网，覆盖四个核心页面：
+面向企业管理决策者与渠道合作伙伴的 EvoWork 产品官网——定位为**企业级、不断成长的 AI 大脑 / AI 智慧中台（为企业量身定制的 AI 解决方案）**，覆盖五个核心页面：
 
-- **首页**（`/zh/` · `/en/`）：成品交付交互舞台、专业技能（金融市场热点分析、学术文献精读、合同审查、报表分析）、从复杂任务到持续交付（Office 工具 / 深入调研分析 / 定时任务）、操作电脑（本地文件读写 + 自动网页与跨页面操作）、三步零门槛上手、本地隐私与审批边界、可复制场景提示词。
-- **下载上手**（`/zh/download` · `/en/download`）：macOS（Apple 芯片）与 Windows 安装包、可配置开关的 macOS 未签名 `xattr` 引导卡、3 步快速上手。
-- **文档中心**（`/zh/docs/:slug` · `/en/docs/:slug`）：面向职场用户的清晰使用指南（安装与首次使用、接入 DeepSeek/Kimi/GLM 模型密钥、Office 成品指南、本地文件与扫描件识别、专业技能与定时任务、安全与隐私边界）。
-- **企业版**（`/zh/enterprise` · `/en/enterprise`）：公有云组织托管 / 企业内网私有部署 / 完全断网离线形态、**下一企业版本核心计划（全量操作日志审计 + 敏感信息检测与仿真脱敏还原）**、管理与内容隔离说明、企业预约演示表单。
+- **首页**（`/zh/` · `/en/`）：企业 AI 大脑定位 Hero、老板视角五大痛点与因果对照表（员工个人用 AI vs. EvoWork）、AI 大脑四步成长飞轮与五部门交付矩阵、与通用 AI 工具差异（场景适配 + FDE 工程化服务主打卖点）、全栈数据安全与高密级本地模型可选增强、三步试点算清 ROI + 6 个脱敏交付案例 + 核心团队背景。
+- **企业方案**（`/zh/enterprise` · `/en/enterprise`）：量身定制与 FDE 前线工程交付、三种部署形态、全量操作日志审计与敏感信息仿真脱敏、机密场景本地模型可选增强、预约现场演示表单。
+- **渠道合作**（`/zh/partners` · `/en/partners`）：面向区域渠道商与行业系统集成商的合作方案（解决通用工具不做定制、缺乏工程支持的痛点），含原厂 FDE 联合售前/交付支持与合作申请表单。
+- **下载**（`/zh/download` · `/en/download`）：macOS（Apple 芯片）与 Windows（64 位）试点客户端、可配置开关的 macOS 未签名引导卡、3 步试点指引。
+- **文档**（`/zh/docs/:slug` · `/en/docs/:slug`）：面向企业试点负责人与管理员的实用手册。
 
-## 设计与复用纪律
-
-1. **Token 单一真源**：样式全部复用 `@evowork/tokens`（`TOKENS_CSS`），遵守 `eslint` 的 `@evowork/no-style-literals` 与 `test/styles.test.ts` 的零硬编码色值约束。
-2. **积木化与数据驱动**：所有页面由 `src/components/` 的可复用区块拼装，文案与配置集中在 `src/config.ts` 与 `src/content/{zh,en}.ts`。
-3. **可替换演示舞台**：桌面端演示区支持后续通过 `mediaOverride` 无缝替换为真实录屏视频或截图。
-4. **macOS 未签名引导开关**：在 `src/config.ts` 中通过 `showMacUnsignedGuide` 控制；完成 Apple 公证签名后改为 `false` 即可全局隐藏。
-
-## 本地开发与构建
+## 子路径与本地开发
 
 ```bash
-pnpm --filter @evowork/site dev     # 本地预览 http://localhost:5175
-pnpm --filter @evowork/site build   # 产出静态站点 dist/
-pnpm --filter @evowork/site test    # 单元测试与 token 样式检查
+pnpm --filter @evowork/site dev                              # 本地预览 http://localhost:5175
+VITE_BASE_PATH=/evwork/ pnpm --filter @evowork/site build    # 构建 /evwork/ 子路径生产包
+pnpm --filter @evowork/site test                             # 单元测试与 token 样式守卫
 ```

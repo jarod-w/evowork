@@ -1,258 +1,10 @@
-import { useState } from 'react';
-
-import { buildPath, copyToClipboard } from '../router.js';
-import type {
-  ActionLink,
-  Locale,
-  PageId,
-  PromptCardItem,
-  SiteContent,
-  StepItem,
-  TabbedShowcaseItem,
-  TrustTierItem,
-} from '../types.js';
+import { buildPath } from '../router.js';
+import type { ActionLink, Locale, PageId, SiteContent, StepItem } from '../types.js';
 import { BrandMark, SiteIcon } from './icons.js';
-import { TabbedVisualStage } from './InteractiveStage.js';
 
 export type NavigateFn = (page: PageId, docSlug?: string, anchor?: string) => void;
 
-/** B4: 左栏竖排可点 Tab（带激活进度条）+ 右栏 760px 视觉舞台。 */
-export function SplitTabbedShowcase({
-  id,
-  title,
-  subtitle,
-  items,
-  tint,
-}: {
-  readonly id?: string | undefined;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly items: readonly TabbedShowcaseItem[];
-  readonly tint: 'mint' | 'slate';
-}) {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const current = items[activeIndex] ?? items[0];
-  if (!current) return null;
-
-  return (
-    <section id={id} className="ews-section">
-      <div className="ews-container">
-        <div className="ews-section-head">
-          <h2>{title}</h2>
-          <p>{subtitle}</p>
-        </div>
-
-        <div className="ews-split-showcase">
-          <div className="ews-split-tabs" role="tablist" aria-label={title}>
-            {items.map((item, idx) => {
-              const active = idx === activeIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={active ? 'ews-split-tab is-active' : 'ews-split-tab'}
-                  onClick={() => setActiveIndex(idx)}
-                >
-                  <div className="ews-split-tab-top">
-                    <span className="ews-split-tab-icon">
-                      <SiteIcon name={item.icon} />
-                    </span>
-                    <span className="ews-split-tab-label">{item.label}</span>
-                    <span className="ews-split-tab-tag">{item.deliverableTag}</span>
-                  </div>
-                  <p className="ews-split-tab-desc">{item.description}</p>
-                  <span className="ews-split-tab-bar" aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="ews-split-stage" role="tabpanel" aria-label={current.label}>
-            <TabbedVisualStage item={current} tint={tint} />
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/** B5: 本地优先与联网边界矩阵 + 权限档位条。 */
-export function TrustBoundaryMatrix({
-  id,
-  title,
-  subtitle,
-  localTitle,
-  localBadge,
-  localItems,
-  networkTitle,
-  networkBadge,
-  networkItems,
-  tiersTitle,
-  tiers,
-  guardrails,
-}: {
-  readonly id?: string | undefined;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly localTitle: string;
-  readonly localBadge: string;
-  readonly localItems: readonly string[];
-  readonly networkTitle: string;
-  readonly networkBadge: string;
-  readonly networkItems: readonly string[];
-  readonly tiersTitle: string;
-  readonly tiers: readonly TrustTierItem[];
-  readonly guardrails: readonly string[];
-}) {
-  return (
-    <section id={id} className="ews-section">
-      <div className="ews-container">
-        <div className="ews-section-head">
-          <h2>{title}</h2>
-          <p>{subtitle}</p>
-        </div>
-
-        <div className="ews-trust-grid">
-          <div className="ews-trust-card is-local">
-            <div className="ews-trust-card-head">
-              <h3>{localTitle}</h3>
-              <span className="ews-badge-accent">{localBadge}</span>
-            </div>
-            <ul className="ews-check-list">
-              {localItems.map((item) => (
-                <li key={item}>
-                  <span className="ews-list-check">
-                    <SiteIcon name="check" />
-                  </span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="ews-trust-card">
-            <div className="ews-trust-card-head">
-              <h3>{networkTitle}</h3>
-              <span className="ews-badge-neutral">{networkBadge}</span>
-            </div>
-            <ul className="ews-check-list">
-              {networkItems.map((item) => (
-                <li key={item}>
-                  <span className="ews-list-check is-neutral">
-                    <SiteIcon name="globe" />
-                  </span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <div className="ews-tiers-panel">
-          <h3 className="ews-tiers-heading">{tiersTitle}</h3>
-          <div className="ews-tiers-grid">
-            {tiers.map((tier) => (
-              <div key={tier.name} className={`ews-tier-card is-${tier.tone}`}>
-                <div className="ews-tier-top">
-                  <strong>{tier.name}</strong>
-                  <span className={`ews-tier-badge is-${tier.tone}`}>{tier.badge}</span>
-                </div>
-                <p>{tier.description}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="ews-guardrail-strip">
-            {guardrails.map((item) => (
-              <div key={item} className="ews-guardrail-item">
-                <SiteIcon name="shield" />
-                <span>{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/** B6: 双行横向提示词场景卡（点击直接复制提示词，悬停自动减速/暂停）。 */
-export function PromptMarquee({
-  title,
-  subtitle,
-  clickHint,
-  copiedLabel,
-  rows,
-}: {
-  readonly title: string;
-  readonly subtitle: string;
-  readonly clickHint: string;
-  readonly copiedLabel: string;
-  readonly rows: readonly [readonly PromptCardItem[], readonly PromptCardItem[]];
-}) {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  async function handleCopy(card: PromptCardItem) {
-    await copyToClipboard(card.prompt);
-    setCopiedId(card.id);
-    window.setTimeout(() => {
-      setCopiedId((curr) => (curr === card.id ? null : curr));
-    }, 1800);
-  }
-
-  return (
-    <section className="ews-section">
-      <div className="ews-container">
-        <div className="ews-section-head">
-          <h2>{title}</h2>
-          <p>{subtitle}</p>
-        </div>
-      </div>
-
-      <div className="ews-marquee-wrap">
-        {rows.map((row, rowIndex) => (
-          <div
-            key={rowIndex}
-            className={rowIndex === 1 ? 'ews-marquee-row is-reverse' : 'ews-marquee-row'}
-          >
-            <div className="ews-marquee-track">
-              {[...row, ...row].map((card, dupIndex) => {
-                const isCopied = copiedId === card.id;
-                const key = `${card.id}-${dupIndex}`;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={isCopied ? 'ews-prompt-card is-copied' : 'ews-prompt-card'}
-                    onClick={() => {
-                      void handleCopy(card);
-                    }}
-                    aria-label={`${card.title}: ${card.prompt}`}
-                  >
-                    <div className="ews-prompt-card-top">
-                      <span className="ews-prompt-cat">{card.category}</span>
-                      <span className="ews-prompt-format">{card.formatTag}</span>
-                    </div>
-                    <div className="ews-prompt-title">{card.title}</div>
-                    <p className="ews-prompt-body">{card.prompt}</p>
-                    <div className="ews-prompt-action">
-                      <SiteIcon name={isCopied ? 'check' : 'copy'} />
-                      <span>{isCopied ? copiedLabel : clickHint}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** B7: 编号步骤指南卡（下载上手与文档均复用）。 */
+/** 编号步骤指南卡（下载试点与方案步骤复用）。 */
 export function StepperGuideBlock({
   title,
   subtitle,
@@ -307,7 +59,7 @@ export function StepperGuideBlock({
   );
 }
 
-/** B0: 居中收口行动区。 */
+/** 底部居中收口行动区。 */
 export function BookendCTA({
   title,
   subtitle,
@@ -340,8 +92,8 @@ export function BookendCTA({
                 }
               }}
             >
-              <SiteIcon name="download" />
               <span>{primaryAction.label}</span>
+              <SiteIcon name="arrow-right" />
             </a>
           )}
           {secondaryAction && secondaryAction.page && (
@@ -369,14 +121,19 @@ export function BookendCTA({
   );
 }
 
-/** B0: 极简单行页脚。 */
+/** 极简单行页脚。 */
 export function MinimalFooter({
   content,
+  showPartnersPage,
   onNavigate,
 }: {
   readonly content: SiteContent;
+  readonly showPartnersPage: boolean;
   readonly onNavigate: NavigateFn;
 }) {
+  const footerLinks = content.footer.links.filter(
+    (link) => showPartnersPage || link.page !== 'partners',
+  );
   return (
     <footer className="ews-footer">
       <div className="ews-container ews-footer-inner">
@@ -390,7 +147,7 @@ export function MinimalFooter({
         </div>
 
         <div className="ews-footer-links">
-          {content.footer.links.map((link) => {
+          {footerLinks.map((link) => {
             if (link.external && link.href) {
               return (
                 <a

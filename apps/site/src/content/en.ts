@@ -6,534 +6,845 @@ export const EN_CONTENT: SiteContent = {
   htmlLang: 'en',
   meta: {
     siteName: 'EvoWork',
-    tagline: 'Describe the job in one sentence. Get back ready-to-use files.',
+    tagline: 'An Enterprise, Continuously Growing AI Brain & Intelligence Platform',
     pageTitles: {
-      home: 'EvoWork — Describe the job in one sentence. Get back ready-to-use files.',
+      home: 'EvoWork — Enterprise AI Brain & Tailored Intelligence Platform',
+      enterprise: 'Enterprise Solutions & FDE Delivery — EvoWork',
+      partners: 'Channel & Partner Program — EvoWork',
       download: 'Download — EvoWork',
       docs: 'Documentation — EvoWork',
-      enterprise: 'Enterprise & Private Deployment — EvoWork',
     },
   },
   common: {
     copied: 'Copied',
     copyCommand: 'Copy command',
-    copyPrompt: 'Copy prompt',
     switchLocaleLabel: '中文',
     menuOpen: 'Open navigation menu',
     menuClose: 'Close navigation menu',
-    backToTop: 'Back to top',
   },
   nav: {
     items: [
       { page: 'home', label: 'Home' },
+      { page: 'enterprise', label: 'Enterprise' },
+      { page: 'partners', label: 'Partners' },
       { page: 'download', label: 'Download' },
       { page: 'docs', label: 'Docs' },
-      { page: 'enterprise', label: 'Enterprise' },
     ],
-    bookDemo: 'Book a Demo',
-    downloadForOs: {
-      macos: 'Download for macOS',
-      windows: 'Download for Windows',
-    },
-    downloadGeneric: 'Download',
+    partnerCta: 'Partner With Us',
+    bookDemo: 'Book Executive Demo',
   },
   home: {
-    eyebrow: 'EvoWork · Desktop AI Work Assistant',
-    headline: 'Describe the job in one sentence. Get back ready-to-use files.',
+    eyebrow: 'EvoWork · Enterprise AI Intelligence Platform & Tailored Delivery',
+    headline: 'An enterprise AI Brain tailored to your business—and growing every day',
     subheadline:
-      'Hand weekly reports, contracts, spreadsheets, market research, and quarterly decks to an AI assistant on your computer. It plans, reads your local files, checks its own work, and hands back polished Word, Excel, and PowerPoint files.',
-    primaryCta: {
-      macos: 'Download Free for macOS',
-      windows: 'Download Free for Windows',
-    },
-    secondaryCta: '3-Minute Quick Start',
+      'EvoWork is not another generic productivity tool. It is a continuously growing enterprise AI Intelligence Platform that captures long-term institutional memory, keeps expertise and client know-how inside your company, and replicates top performers across every team.',
+    primaryCta: 'Book a Live Demo & Assessment',
+    secondaryCta: 'Become a Channel Partner',
     trustStrip: [
-      'Files processed locally',
-      'No EvoWork account required',
-      'Ready for Word, Excel & PowerPoint',
-      'Asks before sensitive actions',
+      'Retains enterprise long-term memory',
+      'Replicates top talent across the company',
+      'Tailored FDE engineering & system integration',
+      'Local-first security, masking & full audit logs',
     ],
     stageCaption:
-      'Interactive preview: switch scenarios above to see EvoWork deliver finished office files',
-    heroScenes: [
+      'Switch views to see how the Enterprise AI Brain compounds organizational assets across core departments',
+    heroViews: [
       {
-        id: 'sales-report',
-        tabLabel: 'Sales Rollup + Quarterly Deck',
-        taskTitle: 'Consolidate October regional sales & build Q4 deck',
-        prompt:
-          'Combine the 3 regional October sales spreadsheets in this folder, verify MoM growth and target attainment, and deliver a reconciled Excel workbook plus an 8-slide review deck.',
-        modeTag: 'Ask to Approve',
-        modelTag: 'DeepSeek / Kimi / GLM',
-        steps: [
-          { text: 'Read 3 local .xlsx ledgers (240 rows) and mapped columns', status: 'done' },
+        id: 'brain-assets',
+        tabLabel: 'Enterprise AI Brain · Asset Growth',
+        windowTitle: 'EvoWork Enterprise AI Intelligence Platform — Organization Overview',
+        statusBadge: 'Compounding · Role-Governed',
+        summaryBanner:
+          'Not 500 employees using 500 isolated AIs—500 people feeding and sharing one growing corporate intelligence.',
+        metrics: [
           {
-            text: 'Verified live Excel summary formulas against source line items',
-            status: 'done',
+            label: 'Institutional Memory',
+            value: 'Compounding',
+            note: 'Products, standards & client know-how retained',
           },
           {
-            text: 'Exported editable 8-slide PPTX with crisp charts and reconciled workbook',
-            status: 'done',
+            label: 'Capability Replication',
+            value: 'Day-1 Ready',
+            note: 'Best practices shared across new & existing staff',
+          },
+          {
+            label: 'Risk & Compliance',
+            value: 'Full Audit',
+            note: 'Role permissions · synthetic masking · traceable logs',
           },
         ],
-        deliverableName: 'Oct_Sales_Rollup.xlsx + Q4_Review.pptx',
-        deliverableKind: 'xlsx',
-        deliverableBadge: 'Ready to open',
-        previewHeading: 'October 2026 Regional Sales Attainment',
-        previewSubheading: 'Live formulas verified · Embedded charts · Ready to share',
-        previewMetrics: [
-          { label: 'Total Revenue', value: '$1.82M' },
-          { label: 'Target Attainment', value: '108.4%' },
-          { label: 'MoM Growth', value: '+14.2%' },
+        rows: [
+          {
+            col1: 'Knowledge Retention',
+            col2: 'Playbooks, review checklists & pricing logic captured',
+            col3: 'Expertise stays when staff leave',
+            tone: 'good',
+          },
+          {
+            col1: 'System Integration',
+            col2: 'FDE engineers connect ERP, CRM, MES & OA workflows',
+            col3: 'Works the way your business runs',
+            tone: 'good',
+          },
+          {
+            col1: 'Data Governance',
+            col2: 'Local parsing + synthetic masking + full audit logs',
+            col3: 'Controlled enough for executives to trust',
+            tone: 'neutral',
+          },
         ],
-        previewRows: [
-          { col1: 'East Region', col2: '$795K', col3: '112.4% attained', tone: 'good' },
-          { col1: 'South Region', col2: '$592K', col3: '106.1% attained', tone: 'good' },
-          { col1: 'North Region', col2: '$433K', col3: '101.8% attained', tone: 'neutral' },
+        footnote:
+          'Every workflow, skill, and standard configured today remains a compounding corporate asset tomorrow.',
+      },
+      {
+        id: 'dept-delivery',
+        tabLabel: '5 Core Departments · Standardized Delivery',
+        windowTitle: 'EvoWork Departmental Delivery Matrix — Unified Company Standards',
+        statusBadge: 'Consistent Output · Manager Reviewed',
+        summaryBanner:
+          'Embed company pricing rules, quality frameworks, and legal checklists into your AI Brain so every output matches corporate standards.',
+        metrics: [
+          {
+            label: 'Proven Functions',
+            value: '5 Core Depts',
+            note: 'Management, Sales, Quality, After-Sales, Legal',
+          },
+          {
+            label: 'Output Standard',
+            value: 'Unified',
+            note: 'Eliminates inconsistent ad-hoc AI outputs',
+          },
+          {
+            label: 'ROI Verification',
+            value: 'Measured Pilot',
+            note: 'Validated by time, rework & review-hour reductions',
+          },
+        ],
+        rows: [
+          {
+            col1: 'Sales · Bid Responses',
+            col2: 'RFP documents & product spec sheets',
+            col3: 'Clause-by-clause response & deviation tables',
+            tone: 'good',
+          },
+          {
+            col1: 'Quality · Incidents',
+            col2: 'Complaints, production & incoming logs',
+            col3: 'Draft 8D reports & weekly quality briefs',
+            tone: 'good',
+          },
+          {
+            col1: 'Procurement / Legal',
+            col2: 'Vendor contracts & company review checklists',
+            col3: 'Risk clause tables & redlined drafts',
+            tone: 'warn',
+          },
+        ],
+        footnote:
+          'EvoWork outputs serve as decision-support drafts reviewed by responsible managers; it never directly controls production machinery.',
+      },
+    ],
+    painSection: {
+      title: 'When employees use personal AI tools, your company builds zero lasting value',
+      subtitle:
+        'Ad-hoc consumer AI leaves data fragmented, creates inconsistent quality, and exposes your business to talent turnover and compliance risk.',
+      fiveProblemsTitle: 'Five recurring problems executives face with ad-hoc AI adoption',
+      fiveProblems: [
+        'Employees experiment with separate consumer tools—few use them well, and outputs vary wildly',
+        'Generic chat answers still leave staff manually reformatting reports, bids, and spreadsheets',
+        'Veteran expertise stays inside individual heads—when key people leave, know-how leaves with them',
+        'Confidential contracts, pricing, and financials cannot safely be handed to external public platforms',
+        'Off-the-shelf software gets purchased without customization or engineering support—and never enters real workflows',
+      ],
+      comparisonHeading: 'Personal AI Tools vs. EvoWork Enterprise AI Brain',
+      columns: ['Dimension', 'Employees Using Personal AI', 'Building with EvoWork AI Brain'],
+      rows: [
+        {
+          dimension: 'Data & Knowledge Asset',
+          personalAi:
+            'Data stays scattered across individuals, discarded after each chat, never becoming corporate intelligence',
+          evoworkBrain:
+            'Every task feeds a continuously growing Enterprise AI Brain with long-term memory that learns your business',
+          keyTakeaway: 'Knows your business deeper over time',
+        },
+        {
+          dimension: 'Key Talent & Client Retention',
+          personalAi:
+            'When top performers leave, accumulated know-how and client context walk out the door',
+          evoworkBrain:
+            'Knowledge, playbooks, capabilities, and client records stay inside your system—turnover cannot take them away',
+          keyTakeaway: 'Retain know-how & client context',
+        },
+        {
+          dimension: 'Scaling Organizational Capability',
+          personalAi:
+            'Critical workflows depend on a handful of senior specialists; onboarding new hires takes months',
+          evoworkBrain:
+            'New hires step in immediately; one star performer’s method can be replicated across the entire company',
+          keyTakeaway: 'Replicate top talent company-wide',
+        },
+        {
+          dimension: 'Long-Term Return on Investment',
+          personalAi: 'Generic tools depreciate and reset to zero whenever you switch vendors',
+          evoworkBrain:
+            'The more your organization uses EvoWork, the smarter your proprietary AI Intelligence Platform becomes',
+          keyTakeaway: 'Compounding AI Intelligence Platform',
+        },
+      ],
+      quote:
+        'Personal AI optimizes one individual. Enterprises need to accumulate, replicate, and scale institutional intelligence.',
+    },
+    brainSection: {
+      title: 'How your Enterprise AI Brain compounds and scales across every team',
+      subtitle:
+        'Turn daily operational work into durable long-term memory, standardized skills, and company-wide execution capability.',
+      steps: [
+        {
+          step: '01',
+          title: 'Fed by Real Daily Operations',
+          description:
+            'As teams handle bids, contract reviews, financial analysis, and quality reports inside EvoWork, every interaction enriches real business context.',
+          assetNote: 'Operations continuously nourish the platform',
+        },
+        {
+          step: '02',
+          title: 'Retained as Long-Term Memory',
+          description:
+            'Product specs, internal policies, pricing standards, review checklists, and proven veteran workflows become structured enterprise memory and skills.',
+          assetNote: 'Institutional assets remain company-owned',
+        },
+        {
+          step: '03',
+          title: 'Smarter About Your Business',
+          description:
+            'Public LLMs know the internet, not your company. As corporate memory deepens, EvoWork executes strictly according to your rules and standards.',
+          assetNote: 'Consistent external quotes, bids & reviews',
+        },
+        {
+          step: '04',
+          title: 'Replicated Across Every Employee',
+          description:
+            'One top specialist’s proven methodology becomes an authorized skill accessible to the whole organization—so new hires deliver at senior standards fast.',
+          assetNote: 'Eliminates single-person bottlenecks',
+        },
+      ],
+      quote:
+        'Not 500 isolated assistants—one continuously growing corporate intelligence shared across 500 roles.',
+      deptTitle: 'Proven Standardized Deliverables Across Five Core Departments',
+      deptSubtitle:
+        'Configured around each department’s actual data, checklists, and output templates—with scheduled execution for recurring reports.',
+      deptColumns: ['Department', 'Business Inputs', 'Enterprise AI Brain Deliverables'],
+      departments: [
+        {
+          department: 'Management',
+          input: 'Cross-department operating reports',
+          output: 'Executive analysis reports & leadership decks',
+        },
+        {
+          department: 'Sales',
+          input: 'RFPs & product spec catalogs',
+          output: 'Point-by-point technical response & deviation tables',
+        },
+        {
+          department: 'Quality',
+          input: 'Complaints, production & incoming logs',
+          output: 'Draft 8D reports & weekly quality summaries',
+        },
+        {
+          department: 'After-Sales',
+          input: 'Exported service ticket ledgers',
+          output: 'High-frequency fault clustering & improvement proposals',
+        },
+        {
+          department: 'Procurement / Legal',
+          input: 'Contract drafts & company checklists',
+          output: 'Risk clause tables & annotated redline drafts',
+        },
+      ],
+      scheduleNote:
+        'Weekly summaries, management briefs, and renewal reminders can be scheduled to run automatically on cadence.',
+    },
+    diffSection: {
+      title: 'Why not just buy a generic AI tool?',
+      subtitle:
+        'Generic subscriptions refuse enterprise customization, skip system integration, and leave adoption to chance.',
+      cards: [
+        {
+          id: 'scene-adaptation',
+          badge: 'Differentiator · 01',
+          title: 'Tailored Business Adaptation—Built Around Your Rules',
+          summary:
+            'We configure corporate knowledge bases, role-specific skills, and system connectors around your product catalogs, internal policies, review checklists, and reporting standards.',
+          points: [
+            'Role-scoped knowledge bases prevent inconsistent external messaging and unauthorized data exposure',
+            'Encodes your proven templates, pricing logic, and compliance checklists into reusable company skills',
+            'Starts cleanly with one high-value department and scales smoothly across the organization',
+          ],
+        },
+        {
+          id: 'fde-engineering',
+          badge: 'Flagship Advantage · FDE Engineering',
+          title: 'Custom Delivery + Forward Deployed Engineers (FDE)',
+          summary:
+            'Unlike off-the-shelf vendors that stop at license sales, our Forward Deployed Engineers work side-by-side with your business and IT teams to make AI operational.',
+          points: [
+            'Workflow & skill engineering tailored directly to your highest-leverage operational bottlenecks',
+            'Direct integration with internal ERP, CRM, MES, OA, and proprietary databases',
+            'End-to-end delivery covering permission architecture, acceptance testing, and team enablement',
+          ],
+        },
+      ],
+      conclusion:
+        'A future-ready AI solution tailored to your enterprise—never a one-size-fits-all generic tool.',
+      partnerPrompt:
+        'Are you a regional reseller or system integrator whose clients demand customization and real engineering support?',
+      partnerActionLabel: 'Explore Channel & Partner Program',
+    },
+    securitySection: {
+      title: 'Data Security & Sovereignty: Governable Enough to Trust',
+      subtitle:
+        'Comprehensive protection spanning local file parsing, synthetic data masking, full compliance audit logs, and full model freedom.',
+      pillars: [
+        {
+          id: 'local-deploy',
+          badge: 'Local-First',
+          title: 'Local Deployment & On-Device File Parsing',
+          description:
+            'Supports private enterprise deployment. Documents are parsed locally on employee machines or inside your intranet—never uploaded externally just to be read.',
+          highlights: [
+            'Flexible deployment: managed cloud, private VPC/on-prem, or air-gapped intranet',
+            'Sensitive system folders and credential paths are hard-blocked at all times',
+          ],
+        },
+        {
+          id: 'audit-auth',
+          badge: 'Auditable Governance',
+          title: 'Role-Based Access, Confirmations & Full Audit Logs',
+          description:
+            'Define who can access what and what AI is allowed to do by role and data sensitivity, with complete operational trails retained for audit.',
+          highlights: [
+            'Three-tier approval controls with explicit confirmation before file deletion or overwrite',
+            'Full operational audit logging for internal risk reviews and external compliance',
+          ],
+        },
+        {
+          id: 'synthetic-masking',
+          badge: 'Zero-Leakage Layer',
+          title: 'Sensitive Data Detection & Synthetic Masking',
+          description:
+            'Detects sensitive names, financials, contract entities, IDs, and accounts before calling external LLMs—replacing them with realistic synthetic values and restoring real data locally upon return.',
+          highlights: [
+            'External LLMs never see your genuine confidential business values',
+            'Teams receive 100% accurate, locally restored final deliverables',
+          ],
+        },
+        {
+          id: 'model-freedom',
+          badge: 'No Lock-In',
+          title: 'Model Independence—Never Locked to One Vendor',
+          description:
+            'Select freely across leading domestic, global, or internal LLMs by department and cost tier, switching smoothly as models evolve.',
+          highlights: [
+            'Full transparency: cloud model calls send only prompts and necessary context to your chosen provider',
+            'Centralized model allowlists and departmental quota budgets keep spend predictable',
+          ],
+        },
+      ],
+      localModelOptional: {
+        badge: 'Optional Enhancement · Classified Workloads',
+        title: 'For Strict Confidential Scenarios: Local LLMs / Local Small Models + Local Agents',
+        summary:
+          'When sensitive R&D, pricing, or legal data must never leave your intranet, we can evaluate and deploy local large or small models alongside local agents—and assess domain fine-tuning where appropriate.',
+        honestNote:
+          'Transparent note: Due to local hardware constraints, smaller on-premise models deliver lower reasoning depth than flagship cloud models. We benchmark live with your sanitized files before deployment so performance and hardware costs are clear upfront.',
+      },
+      governanceRules: [
+        'Role-based authorization by department and data sensitivity',
+        'Ask-before-acting guardrails on destructive or cross-boundary steps',
+        'Complete traceable logs built for enterprise compliance audits',
+      ],
+    },
+    rolloutAndCasesSection: {
+      rolloutTitle: 'How to Start & Measure ROI in Three Controlled Steps',
+      rolloutSubtitle:
+        'No blind multi-year gamble—prove measurable return in one department before scaling company-wide.',
+      rolloutSteps: [
+        {
+          step: 'Step 1',
+          title: 'Live Demo With Your Sanitized Files',
+          description:
+            'Skip abstract slides. Bring real sanitized company files and watch EvoWork run from raw inputs to verifiable outputs live.',
+          metricTag: 'Zero-Risk Validation',
+        },
+        {
+          step: 'Step 2',
+          title: 'Single-Department Measured Pilot',
+          description:
+            'Pick one department and 2–3 recurring tasks. Track cycle time, rework rate, and manual review hours before and after to prove ROI with real numbers.',
+          metricTag: 'Quantified ROI',
+        },
+        {
+          step: 'Step 3',
+          title: 'System Integration & Company-Wide Rollout',
+          description:
+            'Once ROI is proven, our FDE team expands across departments and connects ERP, CRM, MES, and OA to scale your AI Intelligence Platform.',
+          metricTag: 'Compounding Asset',
+        },
+      ],
+      casesTitle: 'AI Engineering Delivery Case Studies',
+      casesSubtitle:
+        'Client names are anonymized under NDA; each case reflects real operational transformation after delivery.',
+      caseLabels: {
+        before: 'Previous Workflow',
+        bottleneck: 'Bottleneck',
+        built: 'What We Built',
+        impact: 'Operational Change',
+      },
+      cases: [
+        {
+          id: 'german-industrial',
+          industry: 'Fortune 500 Manufacturing',
+          client: 'Fortune 500 German Industrial Enterprise',
+          before: 'Manual person-to-person coordination for cross-department data requests',
+          bottleneck: 'Long communication chains and hard-to-coordinate data resources',
+          built: 'Enterprise agent platform + custom workflows',
+          impact:
+            'Cross-department data retrieval and routing executed directly by agent workflows; humans handle exceptions only.',
+        },
+        {
+          id: 'electromechanical',
+          industry: 'Industrial Services',
+          client: 'Electromechanical Technical Services Company',
+          before: 'Senior engineers manually searching 50,000+ SKUs to prepare quotes',
+          bottleneck: 'Quoting depended entirely on veteran memory and could not be retained',
+          built: 'Intelligent quoting system',
+          impact:
+            'Natural-language specs yield candidate parts and draft quotes immediately; veterans perform final review only.',
+        },
+        {
+          id: 'liquor-group',
+          industry: 'Listed Consumer Group',
+          client: 'Major Listed Spirits Group',
+          before: 'In-store pitches varied by individual promoter; online pages felt generic',
+          bottleneck: 'Customer experience plateaued with no scalable brand carrier',
+          built: 'Brand IP Agent',
+          impact:
+            'Recommends products and tells brand stories tailored to budget and occasion with unified online/offline messaging.',
+        },
+        {
+          id: 'medical',
+          industry: 'Premium Healthcare',
+          client: 'Cross-Border High-End Medical Institution',
+          before: 'Manual patient intake consultations and manual specialist scheduling',
+          bottleneck: 'Inconsistent intake details and specialist booking bottlenecks',
+          built: 'Medical planner agent + specialist digital twin',
+          impact:
+            'Routine consultations and intake scoping handled by agents; specialists focus solely on complex cases.',
+        },
+        {
+          id: 'univ-1',
+          industry: 'Top 985 University (I)',
+          client: 'Leading 985 Research University (I)',
+          before: 'Admissions, academic affairs, and admin inquiries scattered across offices',
+          bottleneck: 'Heavy staff workload; students and faculty lacked a unified entry point',
+          built: 'Campus agent: digital human + RAG knowledge base + AI platform',
+          impact:
+            'Single entry point answering questions and guiding procedures from admissions to daily campus services.',
+        },
+        {
+          id: 'univ-2',
+          industry: 'Top 985 University (II)',
+          client: 'Leading 985 Research University (II)',
+          before: 'Campus regulations and procedures scattered across departments',
+          bottleneck: 'Teaching, research, and admin lacked unified digital guidance',
+          built: 'Local LLM + campus knowledge base',
+          impact:
+            'Unified Q&A and procedure guidance enabling students and faculty to self-serve routine matters.',
+        },
+      ],
+      teamBadge: 'Core Team Background',
+      teamTitle: 'Deep Data Infrastructure Pedigree Meets Frontline Enterprise Delivery',
+      teamBody:
+        'Our core team brings experience from Google, Massachusetts Institute of Technology, and Silicon Valley data infrastructure unicorn Airbyte—spanning data infrastructure, machine learning, software engineering, enterprise products, and forward-deployed delivery.',
+      disclaimer:
+        'Note: EvoWork analyses and reviews are decision-support recommendations subject to manager sign-off; it does not directly control production equipment.',
+    },
+    bottomCta: {
+      title: 'Don’t just rent AI tools—own your company’s AI capability',
+      subtitle:
+        'Empower every employee with institutional intelligence and turn daily work into lasting corporate assets.',
+      primaryLabel: 'Book a Live Demo & Assessment',
+      secondaryLabel: 'Explore Channel Partnerships',
+    },
+  },
+  enterprise: {
+    eyebrow: 'EvoWork Enterprise · Tailored Solutions & FDE Delivery',
+    title: 'A Future-Ready AI Intelligence Platform Built Around Your Business',
+    subtitle:
+      'Beyond the enterprise AI Brain platform itself, our Forward Deployed Engineers partner directly with your business and IT teams on workflow customization, ERP/CRM/MES/OA integration, data security, and ROI-driven pilot acceptance.',
+    primaryCta: 'Book Executive Demo & Assessment',
+    secondaryCta: 'Review Security & Deployment Options',
+    fdeSectionTitle: 'Why Enterprises Choose EvoWork + FDE Engineering Delivery',
+    fdeSectionSubtitle:
+      'Closing the gap between buying AI software and generating measurable business impact.',
+    fdeCards: [
+      {
+        id: 'fde-custom',
+        badge: 'Flagship · Tailored Adaptation',
+        title: 'Configured to Your Standards, Terminology & Workflows',
+        summary:
+          'Encode product specs, pricing logic, legal checklists, and reporting formats into corporate long-term memory and role-specific skills.',
+        points: [
+          'Rolls out cleanly across Management, Sales, Quality, After-Sales, and Legal/Procurement',
+          'Captures veteran know-how permanently so new hires perform at company standards',
+          'Enforces consistent corporate quality on every external quote, bid, and document',
         ],
       },
       {
-        id: 'contract-audit',
-        tabLabel: 'Scanned Contract → Risk Table',
-        taskTitle: 'Review scanned annual supplier agreement (PDF)',
-        prompt:
-          'Review this 26-page scanned vendor contract and compile payment terms, liability caps, and auto-renewal risks into a structured Word review table with page numbers.',
-        modeTag: 'Ask to Approve',
-        modelTag: 'Local Text Scan + Review',
-        steps: [
-          { text: 'Scanned 26 PDF pages locally — raw file never left disk', status: 'done' },
-          { text: 'Flagged 4 commercial risk clauses against review checklist', status: 'done' },
-          {
-            text: 'Generated formatted A4 Word review sheet with exact page citations',
-            status: 'done',
-          },
-        ],
-        deliverableName: 'Vendor_Agreement_Risk_Review.docx',
-        deliverableKind: 'docx',
-        deliverableBadge: 'A4 Doc · Citations included',
-        previewHeading: 'Contract Risk Findings & Suggested Edits',
-        previewSubheading: 'Local scan · Page-referenced clauses · Ready for legal sign-off',
-        previewMetrics: [
-          { label: 'Pages Scanned', value: '26' },
-          { label: 'High Risk', value: '2 items' },
-          { label: 'Redlines', value: '4 suggested' },
-        ],
-        previewRows: [
-          {
-            col1: 'p. 9 · Liability Cap',
-            col2: 'No aggregate cap',
-            col3: 'High · Cap at 20%',
-            tone: 'warn',
-          },
-          {
-            col1: 'p. 14 · Auto-Renewal',
-            col2: '60-day notice window',
-            col3: 'Medium · Shorten to 30d',
-            tone: 'warn',
-          },
-          { col1: 'p. 19 · Acceptance', col2: '15 business days', col3: 'Standard', tone: 'good' },
+        id: 'fde-integration',
+        badge: 'Flagship · FDE Engineering',
+        title: 'System Integration, Permission Design & Acceptance Testing',
+        summary:
+          'Forward Deployed Engineers work directly with your teams to connect internal systems and deliver verified ROI.',
+        points: [
+          'Integrates ERP, CRM, MES, OA, and internal data repositories into agent workflows',
+          'Implements role-based permissions, synthetic masking, and audit logging architecture',
+          'Includes hands-on acceptance testing and frontline team enablement training',
         ],
       },
     ],
-    proSkillsSection: {
-      title: 'Specialized skills that make complex work simple',
-      subtitle:
-        'For each professional domain, EvoWork calls the right specialized skill, follows structured analysis workflows, and delivers results you can use immediately.',
-      badge: 'Domain Skills',
-      items: [
-        {
-          id: 'finance-hotspots',
-          domain: 'Finance',
-          name: 'Market Hotspot Analysis',
-          summary:
-            'Synthesize policy catalysts, earnings disclosures, and sector momentum into a structured brief with clear takeaways and risks.',
-          deliverableTag: 'Market Brief · .docx',
-          prompt:
-            'Analyze key announcements and sector catalysts across energy storage and AI compute over the past two weeks, and deliver a structured Word brief with sources and risk notes.',
-          outputTitle: 'Weekly_Market_Hotspots_Brief.docx',
-          outputHighlights: [
-            'Breaks down policy drivers, earnings signals, and sector themes with executive-first summaries',
-            'Builds clean indicator comparison tables with cited public sources on every point',
-            'Delivers a ready-to-share Word brief formatted for morning investment standups',
-          ],
-          outputMetrics: [
-            { label: 'Coverage', value: 'Policy · Earnings · Flow' },
-            { label: 'Citations', value: 'Source on every claim' },
-            { label: 'Output', value: 'Word / PDF Brief' },
-          ],
-        },
-        {
-          id: 'academic-reading',
-          domain: 'Academia',
-          name: 'Deep Literature Reading',
-          summary:
-            'Read multiple PDF papers locally to extract research questions, methodology, key results, limitations, and citation lists.',
-          deliverableTag: 'Lit Review · .docx',
-          prompt:
-            'Read the 8 research PDFs in this folder, compare their hypotheses, datasets, findings, and limitations in a table, and compile a formatted reference list.',
-          outputTitle: 'Literature_Deep_Reading_Matrix.docx',
-          outputHighlights: [
-            'Extracts motivation, method design, benchmark numbers, and author-noted limitations per paper',
-            'Produces a side-by-side comparison matrix to spot gaps and research opportunities quickly',
-            'Compiles standardized bibliography entries ready for papers or lab meetings',
-          ],
-          outputMetrics: [
-            { label: 'Batch Reading', value: 'Multi-PDF Matrix' },
-            { label: 'Structure', value: 'Method · Result · Gap' },
-            { label: 'References', value: 'Clean citation list' },
-          ],
-        },
-        {
-          id: 'legal-contract',
-          domain: 'Legal & Ops',
-          name: 'Contract Risk Review',
-          summary:
-            'Inspect scanned or digital agreements clause by clause, flagging payment, liability, and renewal risks with suggested edits.',
-          deliverableTag: 'Review Table · .docx',
-          prompt:
-            'Review this annual supplier agreement against our risk checklist and output a Word table with severity tiers, page references, and suggested replacement wording.',
-          outputTitle: 'Supplier_Agreement_Risk_Table.docx',
-          outputHighlights: [
-            'Reads scanned PDFs locally without uploading confidential contracts to third-party drives',
-            'Categorizes High / Medium / Low risk clauses with ready-to-paste redline wording',
-            'Preserves original clause numbers and page citations for fast legal verification',
-          ],
-          outputMetrics: [
-            { label: 'Input Types', value: 'Word · PDF · Scans' },
-            { label: 'Triage', value: 'High / Med / Low risk' },
-            { label: 'Privacy', value: 'Originals stay local' },
-          ],
-        },
-        {
-          id: 'ops-analytics',
-          domain: 'Business Ops',
-          name: 'Financial & Ops Reporting',
-          summary:
-            'Consolidate spreadsheets across teams, reconcile totals with live formulas, flag anomalies, and generate clean visual charts.',
-          deliverableTag: 'Workbook + Charts · .xlsx',
-          prompt:
-            'Merge 4 regional quarterly ledgers, calculate margin and YoY shifts by product line, highlight outliers, and add clean visual charts.',
-          outputTitle: 'Quarterly_Ops_Variance_Workbook.xlsx',
-          outputHighlights: [
-            'Maps inconsistent column headers across departments and cross-checks every rollup',
-            'Writes real editable Excel formulas so changing one number updates the whole sheet',
-            'Produces crisp visual charts ready to paste straight into leadership updates',
-          ],
-          outputMetrics: [
-            { label: 'Formulas', value: 'Live & editable' },
-            { label: 'Anomalies', value: 'Auto-flagged shifts' },
-            { label: 'Charts', value: 'Clean visuals' },
-          ],
-        },
-      ],
-    },
-    deliverySection: {
-      title: 'From complex tasks to continuous delivery',
-      subtitle:
-        'Research deeply, produce polished work deliverables, and put repetitive work on schedule.',
-      items: [
-        {
-          id: 'office',
-          icon: 'slides',
-          label: 'Office Tools',
-          description:
-            'Create polished PowerPoint decks, Word documents, and Excel workbooks to accelerate professional delivery.',
-          deliverableTag: 'PPT · Word · Excel',
-          stageTitle: 'Deliver Editable Slides, Documents & Spreadsheets',
-          stagePrompt:
-            'Using these 3 monthly sales sheets and notes, create a reconciled Excel summary, a 10-slide leadership deck, and an executive Word brief.',
-          stageHighlight: 'Native editable files · Clean formatting · Sharp readable charts',
-          stageBullets: [
-            'Word documents: crisp A4 layout, structured headings, and one-click PDF export',
-            'Excel workbooks: live formulas cross-checked against raw line items',
-            'PowerPoint decks: native editable shapes, tables, and charts with balanced spacing',
-          ],
-          stageFooterNote:
-            'Ready to use out of the box—no copying walls of chat text into blank files',
-        },
-        {
-          id: 'research',
-          icon: 'library',
-          label: 'Deep Research & Analysis',
-          description:
-            'Analyze complex topics deeply, gather information across multiple sources with citations, and produce comprehensive research reports.',
-          deliverableTag: 'Deep Research · Report',
-          stageTitle: 'Multi-Source Research Grounded in Citations',
-          stagePrompt:
-            'Conduct an in-depth study on workplace AI adoption, combining our local interview notes with public market data into a cited Word report.',
-          stageHighlight:
-            'Combines local files with live web lookups · Every reference clearly cited',
-          stageBullets: [
-            'Breaks complex questions into structured sub-topics across market, pricing, and competitor data',
-            'Synthesizes your local PDFs and meeting notes alongside fresh public information',
-            'Delivers an executive-first Word report with charts and a verifiable source list',
-          ],
-          stageFooterNote: 'Long research runs can be paused anytime and capped with a usage limit',
-        },
-        {
-          id: 'schedule',
-          icon: 'clock',
-          label: 'Scheduled Tasks',
-          description:
-            'Run recurring analysis, weekly reports, and rollups automatically on your schedule.',
-          deliverableTag: 'Auto Schedule',
-          stageTitle: 'Every Monday 09:00 · Automated Team Report',
-          stagePrompt:
-            'Every Monday at 9 AM, review the latest updates in the Weekly Notes folder and generate a polished status report draft for my review.',
-          stageHighlight:
-            'Plain-language scheduling · Full run history · Auto-pauses after 3 errors',
-          stageBullets: [
-            'Supports daily, weekly, and monthly cadences plus optional active date windows',
-            'Pause or resume any schedule in one click with complete output history',
-            'Automatically pauses after 3 consecutive failures so tasks never burn usage silently',
-          ],
-          stageFooterNote: 'Runs locally inside the folders you explicitly authorize',
-        },
-      ],
-    },
-    computerActionSection: {
-      title: 'Operate your computer to finish complex tasks',
-      subtitle:
-        'EvoWork can read, create, and edit local files on your computer—and automatically open web pages, fill out forms, and complete multi-page workflows.',
-      badge: 'Local Files + Web Actions',
-      promptLabel: 'Delegate cross-file, cross-page work in one sentence',
-      samplePrompt:
-        'Read all PDF invoices in the Desktop “Pending Expenses” folder, reconcile totals into an Excel ledger, and pre-fill the reimbursement web form—pause for my review before submitting.',
-      capabilities: [
-        {
-          id: 'local-files',
-          icon: 'library',
-          badge: 'Local Files',
-          title: 'Read, create, and batch-update local files',
-          description:
-            'Parse documents, organize folders, batch-rename files, convert formats, and write finished deliverables inside your chosen directories.',
-          sampleSteps: [
-            'Reads PDFs, Word, Excel, PowerPoint, zip archives, and scanned pages',
-            'Batch-renames and organizes messy folders with an accompanying summary ledger',
-            'Always asks with exact file paths before overwriting or deleting existing files',
-          ],
-        },
-        {
-          id: 'web-automation',
-          icon: 'globe',
-          badge: 'Web Automation',
-          title: 'Open web pages, fill forms, and span multiple pages',
-          description:
-            'Navigate pages automatically to gather structured details, populate form fields from local files, and chain multi-step browser tasks.',
-          sampleSteps: [
-            'Opens multiple reference pages to gather and structure public information',
-            'Fills out repetitive web form fields from your local spreadsheets cleanly',
-            'Pauses automatically before sign-ins, final submissions, or sensitive steps',
-          ],
-        },
-        {
-          id: 'safe-handover',
-          icon: 'shield',
-          badge: 'Visible & Controllable',
-          title: 'Every step visible—pause or take over anytime',
-          description:
-            'Track progress step by step inside authorized workspaces while keeping system directories and credentials protected.',
-          sampleSteps: [
-            'Defaults to “Ask to Approve” before touching files outside your workspace or going online',
-            'Stop, redirect, or add new instructions at any point during execution',
-            'Save any proven multi-step flow as a reusable skill for one-click reuse next time',
-          ],
-        },
-      ],
-      footerNote:
-        'Cross-app desktop control is currently available as an experimental feature on macOS, with confirmation prompts before risky actions.',
-    },
-    zeroBarrierSection: {
-      title: 'Up and running in 3 steps with your own model key',
-      subtitle:
-        'No complex setup. No EvoWork account required. Download, paste a model key, and ship your first file in three minutes.',
-      badge: 'Easy Setup',
-      steps: [
-        {
-          num: '01',
-          title: 'Launch straight into the workspace',
-          desc: 'Open the app and start right away—no sign-up walls or lengthy setup wizards.',
-        },
-        {
-          num: '02',
-          title: 'Add your preferred model key',
-          desc: 'Connect DeepSeek, Kimi (Moonshot), GLM (Zhipu), or other compatible services anytime.',
-        },
-        {
-          num: '03',
-          title: 'Drop files and describe the goal',
-          desc: 'Track progress and preview deliverables side by side, then open directly in your desktop apps.',
-        },
-      ],
-      providersLabel: 'Works with leading model providers',
-      providers: [
-        { name: 'DeepSeek', note: 'V4 Pro / Flash · Step-by-step guide' },
-        { name: 'Kimi (Moonshot)', note: 'K3.1 Pro · Great for long docs' },
-        { name: 'GLM (Zhipu)', note: 'GLM 5.3 · Office-tested' },
-        { name: 'Compatible Services', note: 'Custom endpoint support' },
-      ],
-      guideLinkLabel: 'Read the step-by-step model key guide',
-      noAccountNote:
-        'Your model keys stay encrypted in your OS keychain, masked to the last 4 digits, and never uploaded.',
-    },
-    trustSection: {
-      title: 'Work you can trust: your files stay on your computer',
-      subtitle: 'No fine print—these are the exact same privacy boundaries shown inside EvoWork.',
-      localTitle: 'Stays on your computer',
-      localBadge: 'Local-first · Raw files stay put',
-      localItems: [
-        'PDF, Word, Excel, PowerPoint, archive parsing, and scanned page reading run locally',
-        'File edits, organization, and scheduled tasks execute inside your authorized folders',
-        'Model keys stay encrypted in your system keychain and show only the last four digits',
-        'Sensitive system folders and credential directories stay protected at all times',
-      ],
-      networkTitle: 'When it connects online',
-      networkBadge: 'Transparent & model-only',
-      networkItems: [
-        'Only your prompts and relevant context go to the model provider you choose, without storing originals',
-        'Live web lookups cite every source URL so you can verify claims quickly',
-        'Installing a new skill discloses its actions and external hosts before you approve',
-        'Honest feedback over silent workarounds whenever a model or feature has a limitation',
-      ],
-      tiersTitle: 'You decide how far it can go',
-      tiers: [
-        {
-          name: 'Ask to Approve (Default)',
-          badge: 'Recommended',
-          tone: 'accent',
-          description:
-            'Prompts for your confirmation before editing files outside the workspace or accessing the internet.',
-        },
-        {
-          name: 'Full Access',
-          badge: 'Current task only',
-          tone: 'neutral',
-          description:
-            'Requires explicit confirmation to enable and scopes to one task. Even here, delete actions ask first.',
-        },
-        {
-          name: 'Approve for Me',
-          badge: 'Planned · Not yet enabled',
-          tone: 'muted',
-          description:
-            'Automated risk review that only prompts on flagged actions. Currently disabled and clearly marked in-app.',
-        },
-      ],
-      guardrails: [
-        'Explicit confirmation with exact file paths before deleting or overwriting files',
-        'When you deny an action, EvoWork will not try to work around your decision',
-        'Every step remains expandable and reviewable before you share final deliverables',
-      ],
-    },
-    promptSection: {
-      title: 'Copy a prompt and try real office workflows',
-      subtitle: 'Click any card to copy the prompt—paste it into EvoWork with your own files.',
-      clickHint: 'Click to copy',
-      rows: [
-        [
-          {
-            id: 'p-finance',
-            category: 'Finance',
-            title: 'Market Hotspot Brief',
-            formatTag: '.docx',
-            prompt:
-              'Summarize this week’s key sector policies and market catalysts with data comparisons and risk notes into an executive Word brief.',
-          },
-          {
-            id: 'p-academic',
-            category: 'Academia',
-            title: 'Multi-Paper Literature Review',
-            formatTag: '.docx',
-            prompt:
-              'Read the 5 research PDFs in this folder, compare their methods, findings, and limitations in a table, and compile a formatted reference list.',
-          },
-          {
-            id: 'p-excel',
-            category: 'Finance & Ops',
-            title: 'Multi-Sheet Reconciliation',
-            formatTag: '.xlsx',
-            prompt:
-              'Merge the 3 regional sales workbooks in this folder, write live Excel formulas to reconcile totals by product line, and add a trend chart.',
-          },
-          {
-            id: 'p-ppt',
-            category: 'Presentations',
-            title: 'Quarterly Review Deck',
-            formatTag: '.pptx',
-            prompt:
-              'Turn this Q3 summary memo into a 10-slide editable PowerPoint deck highlighting KPI shifts, project retros, and Q4 priorities.',
-          },
-          {
-            id: 'p-contract',
-            category: 'Legal & Ops',
-            title: 'Scanned Contract Audit',
-            formatTag: '.docx',
-            prompt:
-              'Scan this supplier agreement locally and compile payment terms, liability caps, and auto-renewal risks into a cited Word review table.',
-          },
+    modesTitle: 'Deployment Architectures Matched to Your Security Posture',
+    modesSubtitle:
+      'Every deployment keeps institutional memory and core files under your organization’s control.',
+    modes: [
+      {
+        id: 'cloud',
+        badge: 'Fastest Pilot',
+        title: 'Managed Enterprise Cloud',
+        summary:
+          'Launch a governed organization workspace with unified model quotas and role permissions—ideal for fast single-department pilots.',
+        points: [
+          'Centralized model routing and quotas—no fragmented personal employee accounts',
+          'Raw business files are parsed locally on-device rather than uploaded for parsing',
+          'Instant member management, spend alerts, and offboarding revocation',
         ],
-        [
-          {
-            id: 'p-research',
-            category: 'Deep Research',
-            title: 'Cited Market Comparison',
-            formatTag: '.docx',
-            prompt:
-              'Research 5 leading workplace AI tools online, combine with our local notes, and compile a cited Word comparison report.',
-          },
-          {
-            id: 'p-batch',
-            category: 'Computer Actions',
-            title: 'Batch Invoices & Web Pre-fill',
-            formatTag: 'Files + Web',
-            prompt:
-              'Inspect the PDF invoices in this folder, propose a “Date_Vendor_Amount” rename plan and summary Excel ledger, then pause for my approval.',
-          },
-          {
-            id: 'p-schedule',
-            category: 'Scheduled Tasks',
-            title: 'Friday Delivery Digest',
-            formatTag: 'Schedule',
-            prompt:
-              'Create a recurring task: every Friday at 5 PM, summarize updates in the Project Log folder into a clean delivery digest.',
-          },
-          {
-            id: 'p-minutes',
-            category: 'Meetings',
-            title: 'Meeting Minutes & Owners',
-            formatTag: '.docx',
-            prompt:
-              'Clean up these raw meeting notes into structured minutes with separate tables for Decisions Made and Action Items (owner + due date).',
-          },
-          {
-            id: 'p-email',
-            category: 'Client Comms',
-            title: 'Proposal Email & PDF Quote',
-            formatTag: '.pdf',
-            prompt:
-              'Draft a crisp client follow-up email based on this pricing sheet and attach a clean one-page PDF quotation.',
-          },
+      },
+      {
+        id: 'private',
+        badge: 'Most Popular',
+        title: 'Private On-Prem / VPC Deployment',
+        summary:
+          'Host identity, corporate long-term memory, model gateway, policy engine, and audit logs entirely inside your own infrastructure.',
+        points: [
+          'Complete egress control—connect internal LLMs or approved commercial endpoints',
+          'Supports deep FDE integration with internal ERP, CRM, MES, and OA systems',
+          'Centralized device and session revocation for strict offboarding compliance',
         ],
-      ],
+      },
+      {
+        id: 'airgapped',
+        badge: 'High-Classification',
+        title: 'Air-Gapped Intranet + Local Models',
+        summary:
+          'Designed for classified manufacturing, R&D, and regulated sectors where installers, skills, agents, and inference models stay 100% offline.',
+        points: [
+          'All external network dependencies disabled with zero fallback to public internet',
+          'Internal distribution of desktop packages and vetted enterprise skill catalogs',
+          'Hardware sizing, local model deployment, and joint acceptance testing',
+        ],
+      },
+    ],
+    coreSecurityTitle: 'Core Enterprise Security & Audit Capabilities',
+    coreSecuritySubtitle:
+      'Built natively to eliminate data-leakage anxiety and satisfy strict corporate compliance:',
+    coreSecurityCards: [
+      {
+        id: 'audit-logs',
+        badge: 'Core Capability · 01',
+        title: 'Comprehensive Logging & Enterprise Audit',
+        summary:
+          'Capture and retain complete operational logs—covering task launches, file access, system tool calls, approval decisions, and policy changes—for full accountability and compliance audits.',
+        flowSteps: [
+          'Records complete employee and admin activity searchable by department, user, and date',
+          'Supports centralized archiving, tamper-evident retention, and scheduled audit exports',
+          'Captures blocked high-risk actions and approvals for rapid security reviews',
+        ],
+        highlight: 'Every AI-assisted business output is traceable and audit-ready',
+      },
+      {
+        id: 'sensitive-masking',
+        badge: 'Core Capability · 02',
+        title: 'Sensitive Data Detection & Synthetic Masking',
+        summary:
+          'Automatically detects client names, financials, contract entities, IDs, and accounts before calling external LLMs, replacing them with realistic synthetic values and accurately restoring real values locally upon return.',
+        flowSteps: [
+          'Scans documents and spreadsheets locally for built-in and custom enterprise sensitive fields',
+          'Replaces authentic values with semantically consistent synthetic placeholders before LLM calls',
+          'Restores exact original business values seamlessly on-device when results return',
+        ],
+        highlight:
+          'Zero genuine sensitive data exposed to external LLMs—100% accurate real outputs returned',
+      },
+    ],
+    localModelOptional: {
+      badge: 'Optional Enhancement · Classified Scenarios',
+      title: 'Local Large / Small Models + Local Agents',
+      summary:
+        'For strictly classified workloads where data must never exit your intranet, we also evaluate and deploy local large or small models alongside local agents, assessing targeted fine-tuning when needed.',
+      honestNote:
+        'Honest engineering note: Bounded by local hardware compute, smaller local models offer weaker complex reasoning than flagship cloud models. We benchmark live with your sanitized data upfront so tradeoffs and ROI stay transparent.',
     },
-    bottomCta: {
-      title: 'Leave busywork and formatting to EvoWork',
+    statusTitle: 'Enterprise Capabilities Overview',
+    statusSubtitle:
+      'End-to-end corporate AI Brain covering institutional memory, FDE engineering, security masking, audit logging, and flexible deployment.',
+    statusColumns: ['Capability', 'Delivery', 'Details'],
+    statusRows: [
+      {
+        capability: 'Enterprise Long-Term Memory & Role-Scoped Skills',
+        status: 'ready',
+        statusLabel: 'Core Platform',
+        detail:
+          'Retains company expertise and playbooks permanently so turnover never drains capability.',
+      },
+      {
+        capability: 'FDE Workflow Customization & System Integration (ERP/CRM/MES/OA)',
+        status: 'ready',
+        statusLabel: 'FDE Engineering',
+        detail:
+          'Forward-deployed engineers deliver custom workflows, system connectors, permissions, and acceptance testing.',
+      },
+      {
+        capability: 'Comprehensive Activity Logging & Enterprise Audit',
+        status: 'ready',
+        statusLabel: 'Core Platform',
+        detail:
+          'Complete operational logs retained for centralized archiving, traceability, and audit export.',
+      },
+      {
+        capability: 'Sensitive Data Detection & Synthetic Masking/Restoration',
+        status: 'ready',
+        statusLabel: 'Core Platform',
+        detail:
+          'Substitutes synthetic values before cloud LLM calls and restores authentic data locally on return.',
+      },
+      {
+        capability: 'Role Permissions, Admin Console & Model Independence',
+        status: 'ready',
+        statusLabel: 'Core Platform',
+        detail:
+          'Unified quota budgets, model allowlists, and device revocation without single-vendor lock-in.',
+      },
+      {
+        capability: 'On-Prem Local LLMs / Small Models & Fine-Tuning Assessment',
+        status: 'optional',
+        statusLabel: 'Optional Add-On',
+        detail:
+          'Evaluated and deployed for strictly classified offline workloads with transparent pre-sales benchmarking.',
+      },
+    ],
+    booking: {
+      title: 'Book a Live Executive Demo or Solution Assessment',
       subtitle:
-        'Download free for desktop—no account required. Plug in your model key and deliver finished work in minutes.',
-      primaryLabel: 'Go to Downloads',
-      secondaryLabel: 'Enterprise / Book a Demo',
+        'Bring sanitized business files—our solution and FDE teams will respond within 1–2 business days to demonstrate live end-to-end delivery.',
+      expectationsTitle: 'What you will receive',
+      expectations: [
+        'A live demonstration running your sanitized company files to real deliverables',
+        'A single-department pilot blueprint with clear ROI tracking metrics',
+        'Architecture review covering FDE integration, synthetic masking, audit logging, and deployment options',
+      ],
+      directEmailLabel: 'Or email our enterprise solutions team directly:',
+      form: {
+        nameLabel: 'Your name',
+        namePlaceholder: 'e.g. Alex Chen',
+        emailLabel: 'Work email',
+        emailPlaceholder: 'alex@company.com',
+        companyLabel: 'Company name',
+        companyPlaceholder: 'e.g. Acme Precision Manufacturing',
+        teamSizeLabel: 'Company size',
+        teamSizeOptions: ['Under 50', '50 – 200', '200 – 1,000', '1,000+'],
+        interestsLabel: 'Primary areas of interest',
+        interestOptions: [
+          'Live demo with sanitized company files',
+          'Single-department ROI pilot',
+          'FDE customization & ERP/CRM/OA integration',
+          'Private deployment, masking & audit logs',
+          'Classified local model evaluation',
+        ],
+        notesLabel: 'Business goals & workflows (optional)',
+        notesPlaceholder:
+          'e.g. We want to retain veteran quoting expertise and standardize contract reviews across our sales and legal teams…',
+        consentText:
+          'I agree that the EvoWork team may use these details to respond to my inquiry.',
+        submitLabel: 'Request Executive Demo',
+        submittingLabel: 'Submitting…',
+        previewModeNote:
+          'Submit to confirm your details or reach our enterprise team directly via email below.',
+        validationName: 'Please enter your name',
+        validationEmail: 'Please enter a valid work email address',
+        validationCompany: 'Please enter your company name',
+        validationConsent: 'Please confirm permission for us to contact you',
+        successTitle: 'Request received',
+        successBody:
+          'Thank you! Our enterprise solutions and FDE team will reply via email within 1–2 business days.',
+        successPreviewBody:
+          'Your request details are validated. Click the email button below to send your inquiry directly to our enterprise advisors.',
+        successReset: 'Submit another request',
+        successSecondaryCta: 'Explore Partner Program',
+        errorTitle: 'Could not submit right now',
+        errorFallback:
+          'Your entries are still saved above. Please retry shortly or email us directly at',
+      },
+    },
+  },
+  partners: {
+    eyebrow: 'EvoWork Channel & Partner Program',
+    title: 'Win Enterprise Deals That Generic AI Tools Cannot Close',
+    subtitle:
+      'Enterprise buyers don’t need another consumer chat license—they pay for tailored solutions that integrate into real operations and come with engineering backing. Partner with EvoWork to deliver high-value corporate AI Intelligence Platforms.',
+    primaryCta: 'Apply to Become a Partner',
+    secondaryCta: 'See 6 Proven Delivery Cases',
+    whyTitle: 'Why Channel Partners Switch From Generic AI Tools to EvoWork',
+    whySubtitle:
+      'Generic vendors refuse customization, offer thin margins, and leave partners unsupported. EvoWork turns software resale into sticky, high-margin solution delivery.',
+    whyCompare: [
+      {
+        topic: 'Enterprise Customization',
+        genericTool:
+          'Standardized seats only—no workflow adaptation or system integration, making enterprise deals stall',
+        evoworkPartner:
+          'Tailors knowledge bases, role skills, and business workflows directly to executive priorities',
+      },
+      {
+        topic: 'Vendor Engineering Backing',
+        genericTool: 'Minimal pre-sales or delivery support; partners absorb project risk alone',
+        evoworkPartner:
+          'Vendor FDE engineers co-deliver live demos, ROI pilots, and complex ERP/CRM/OA integrations',
+      },
+      {
+        topic: 'Deal Size & Account Retention',
+        genericTool: 'Commoditized pricing and low switching costs lead to high churn',
+        evoworkPartner:
+          'Platform + custom engineering + integrations + classified local options drive higher ACV and deep retention',
+      },
+    ],
+    supportTitle: 'Four Pillars of Concrete Partner Enablement',
+    supportSubtitle:
+      'We work shoulder-to-shoulder with regional resellers, industry ISVs, and integrators to close flagship accounts.',
+    supportCards: [
+      {
+        id: 'joint-presales',
+        badge: 'Joint Pre-Sales',
+        title: 'Vendor FDE Support for Live Customer Demos',
+        summary:
+          'For key opportunities, our solution architects and FDEs join you on-site or remotely to run live demos on the customer’s sanitized files.',
+        points: [
+          'Ready-to-use executive pitch decks, ROI pilot templates, and vertical solution kits',
+          'Direct engineering Q&A and live proof-of-value sessions for priority deals',
+        ],
+      },
+      {
+        id: 'fde-delivery',
+        badge: 'Delivery Assurance',
+        title: 'Backed From Pilot to Full System Integration',
+        summary:
+          'Our FDE team co-delivers complex workflow engineering, permission architecture, and internal system integration—or trains your delivery team.',
+        points: [
+          'Clear delivery division across core platform, customization, and system integration',
+          'Structured enablement to help partners build recurring AI delivery practices',
+        ],
+      },
+      {
+        id: 'tiered-margin',
+        badge: 'Expanding ACV',
+        title: 'Land With One Department, Expand Across the Enterprise',
+        summary:
+          'Start with a focused pilot and grow naturally into multi-department rollouts, system connectors, and high-classification local enhancements.',
+        points: [
+          'High-value add-on options for private deployment, synthetic masking, audit, and local models',
+          'Compounding institutional memory drives strong multi-year renewals and expansion',
+        ],
+      },
+      {
+        id: 'industry-playbooks',
+        badge: 'Proven Credibility',
+        title: 'Validated Across Manufacturing, Services, Consumer, Medical & Higher Ed',
+        summary:
+          'Leverage anonymized delivery case studies spanning Fortune 500 manufacturing, industrial quoting, listed consumer groups, healthcare, and top universities.',
+        points: [
+          'Backed by a core team from Google, Massachusetts Institute of Technology, and Airbyte',
+          'Shared anonymized vertical playbooks to penetrate regional anchor industries fast',
+        ],
+      },
+    ],
+    booking: {
+      title: 'Apply for Channel Partnership or Co-Sell Support',
+      subtitle:
+        'Have active enterprise opportunities or want to become a regional/vertical partner? Share your details and our partner lead will connect within 1 business day.',
+      expectationsTitle: 'What happens next',
+      expectations: [
+        'Overview of partner tiers, commercial structure, and joint delivery model',
+        'Vertical go-to-market playbooks tailored to your regional target industries',
+        'Scheduling vendor FDE support for your active customer demo opportunities',
+      ],
+      directEmailLabel: 'Direct partner inquiry email:',
+      form: {
+        nameLabel: 'Contact name',
+        namePlaceholder: 'e.g. Jordan Lin',
+        emailLabel: 'Work email',
+        emailPlaceholder: 'partner@company.com',
+        companyLabel: 'Partner / Company name',
+        companyPlaceholder: 'e.g. EastTech Solutions',
+        teamSizeLabel: 'Partnership type',
+        teamSizeOptions: [
+          'Regional Reseller',
+          'System Integrator / ISV',
+          'Digital Consultancy',
+          'Active Co-Sell Deal',
+        ],
+        interestsLabel: 'How can we support you?',
+        interestOptions: [
+          'Partner program & commercial terms',
+          'Joint executive demo for an active lead',
+          'FDE customization & ERP/CRM/OA delivery',
+          'Industry case studies & sales enablement',
+        ],
+        notesLabel: 'Region, vertical focus & opportunity notes (optional)',
+        notesPlaceholder:
+          'e.g. We serve manufacturing and industrial distributors and have 3 clients seeking custom quoting and contract audit workflows…',
+        consentText:
+          'I agree that the EvoWork team may use these details to discuss partnership opportunities.',
+        submitLabel: 'Submit Partner Application',
+        submittingLabel: 'Submitting…',
+        previewModeNote:
+          'Submit to confirm your details or reach our partner team directly via email below.',
+        validationName: 'Please enter your name',
+        validationEmail: 'Please enter a valid work email address',
+        validationCompany: 'Please enter your company name',
+        validationConsent: 'Please confirm permission for us to contact you',
+        successTitle: 'Partner inquiry received',
+        successBody:
+          'Thank you! Our partner lead will contact you via email within 1 business day.',
+        successPreviewBody:
+          'Your partner application details are validated. Click the email button below to send them directly to our partner team.',
+        successReset: 'Submit another application',
+        successSecondaryCta: 'View Enterprise Solutions',
+        errorTitle: 'Could not submit right now',
+        errorFallback:
+          'Your entries are still saved above. Please retry shortly or email us directly at',
+      },
     },
   },
   download: {
-    eyebrow: 'EvoWork · Desktop App',
-    title: 'Download EvoWork and ship your first file in 3 minutes',
+    eyebrow: 'EvoWork · Desktop Client Download',
+    title: 'Download the EvoWork Client for Team Pilots',
     subtitle:
-      'Ready to produce polished Word, Excel, and PowerPoint files right after installation—no account sign-up or extra setup needed.',
+      'For enterprise pilot teams and evaluators—connect to your corporate deployment or evaluate locally with your chosen model key.',
     detectedLabel: 'Recommended for your system',
     downloadButton: 'Download Now',
     requirementsLabel: 'Requirements',
     checksumLabel: 'Setup note',
     unavailableNotice:
-      'Note: Installers are currently available for Apple Silicon Macs (M1–M4) and 64-bit Windows. Intel Mac and Linux builds are not available yet.',
+      'Note: Standard installers cover Apple Silicon Macs (M1–M4) and 64-bit Windows. Intel Mac and Linux packages are evaluated on request for enterprise deliveries.',
     platforms: [
       {
         id: 'macos',
@@ -541,15 +852,15 @@ export const EN_CONTENT: SiteContent = {
         arch: 'Apple Silicon · DMG Installer',
         badge: 'Apple Silicon (M-Series)',
         fileName: 'EvoWork-mac-arm64.dmg',
-        sizeText: '~295 MB (ready to use out of the box)',
+        sizeText: '~295 MB (ready to launch)',
         requirements: 'macOS 13 or later · Apple M1 / M2 / M3 / M4',
         url: SITE_CONFIG.links.macArm64Dmg,
         sha256Hint:
           'Unsigned preview build — see the one-line Terminal step below for first launch',
         highlights: [
-          'Drag to Applications and launch—no extra office add-ins required',
-          'Full local document parsing, scan reading, and desktop actions',
-          'One-click update checks inside Settings with zero forced upgrades',
+          'Connects to corporate policies, knowledge bases, and role-scoped skills',
+          'On-device document parsing, scan reading, and full activity tracing',
+          'Update policy controlled by your enterprise administrator',
         ],
       },
       {
@@ -561,11 +872,11 @@ export const EN_CONTENT: SiteContent = {
         sizeText: 'Guided installer with custom directory & shortcuts',
         requirements: 'Windows 10 / 11 (64-bit)',
         url: SITE_CONFIG.links.windowsSetupExe,
-        sha256Hint: 'Supports custom install folders, shortcuts, and silent in-app upgrades',
+        sha256Hint: 'Supports custom folders, silent upgrades, and intranet distribution',
         highlights: [
-          'Interactive setup wizard with custom install folder and shortcut choices',
-          'Installed versions upgrade seamlessly in-app and relaunch automatically',
-          'Ready to generate Word, Excel, and PowerPoint files immediately',
+          'Built for standard enterprise Windows workstations with guided setup',
+          'Connects cleanly to private enterprise deployments and model gateways',
+          'Local file parsing and standardized corporate outputs ready immediately',
         ],
       },
     ],
@@ -573,49 +884,50 @@ export const EN_CONTENT: SiteContent = {
       badge: 'macOS First Launch Note (Temporary)',
       title: 'Seeing “EvoWork is damaged and can’t be opened” on macOS?',
       subtitle:
-        'The installer is completely intact. Because current builds are awaiting Apple notarization, macOS blocks the first launch. Paste this single command in Terminal after dragging EvoWork into Applications (this step will be removed once notarized).',
+        'The installer is completely intact. Because preview builds await formal Apple notarization, macOS blocks the first launch. Run this single command in Terminal after dragging EvoWork into Applications (removed once notarized).',
       command: 'xattr -cr /Applications/EvoWork.app',
-      note: 'Drag EvoWork into your Applications folder first, then paste and run this command in Terminal.',
+      note: 'Drag EvoWork into Applications first, then paste and run this command in Terminal.',
       steps: [
         'Open the downloaded .dmg and drag EvoWork into Applications.',
         'Open Terminal, copy the command on the right, paste it, and press Return.',
-        'Open EvoWork from Applications—you will go straight into the main workspace.',
+        'Open EvoWork from Applications to enter the workspace.',
       ],
     },
     windowsTip: {
       badge: 'Windows Setup Note',
       title: 'Click “More info → Run anyway” if Windows prompts',
-      body: 'Use the installer wizard to pick your folder and shortcuts. Future updates can be installed silently from Settings → About & Updates.',
+      body: 'Pick your folder and shortcuts in the setup wizard; contact our FDE team for enterprise silent rollout packages.',
     },
-    quickStartTitle: '3 steps to your first finished deliverable',
-    quickStartSubtitle: 'No EvoWork sign-up, no complex setup, no extra office add-ins.',
+    quickStartTitle: '3 Steps to Kick Off a Single-Department Pilot',
+    quickStartSubtitle:
+      'Connect to your enterprise deployment or test locally with your chosen model key.',
     quickStartSteps: [
       {
         number: '01',
-        title: 'Open EvoWork straight into the workspace',
+        title: 'Install and launch EvoWork',
         description:
-          'Skip lengthy onboarding. Your task files stay neatly organized in a dedicated folder that you can change anytime under Settings → General.',
+          'Open directly into the workspace. Task directories stay neatly isolated locally and can be configured under Settings → General.',
       },
       {
         number: '02',
-        title: 'Add a model key in Settings → Models',
+        title: 'Connect your enterprise model gateway or key',
         description:
-          'Paste a key from DeepSeek, Kimi (Moonshot), GLM (Zhipu), or another compatible provider. Keys stay encrypted in your OS keychain.',
+          'Configure your approved model provider (DeepSeek, Kimi, GLM, or internal LLM) in Settings → Models; credentials stay encrypted in the OS keychain.',
         action: {
-          label: 'Read the step-by-step model key guide',
+          label: 'Read the model configuration guide',
           page: 'docs',
           docSlug: 'api-key-setup',
         },
       },
       {
         number: '03',
-        title: 'Drop your files and describe the output',
+        title: 'Validate with sanitized business files',
         description:
-          'Back on the home screen, drag in spreadsheets or PDFs and ask for the Word, Excel, or PowerPoint file you need. Inspect and open finished files right from the side pane.',
+          'Run a sanitized RFP, contract, or operating ledger to evaluate output standards, or book our FDE team for guided multi-department rollout.',
         action: {
-          label: 'Explore office deliverable tips',
-          page: 'docs',
-          docSlug: 'office-deliverables',
+          label: 'Book FDE Live Demo & Pilot Support',
+          page: 'enterprise',
+          anchor: 'booking',
         },
       },
     ],
@@ -623,56 +935,48 @@ export const EN_CONTENT: SiteContent = {
   docs: {
     title: 'Documentation',
     subtitle:
-      'Plain-language guides for everyday workplace tasks—from plugging in a model key to understanding every privacy guardrail.',
-    searchPlaceholder: 'Search guides (e.g. DeepSeek, PPT, schedule, privacy)…',
-    emptySearch: 'No matching guides found. Try searching for “key”, “Word”, or “privacy”.',
+      'Practical guides for enterprise pilot leads, administrators, and operational teams covering pilots, model freedom, institutional skills, and data governance.',
+    searchPlaceholder: 'Search guides (e.g. pilot, model, masking, audit, skills)…',
+    emptySearch: 'No matching guides found. Try searching for “pilot”, “model”, or “security”.',
     onThisPage: 'On this page',
     previousLabel: 'Previous',
     nextLabel: 'Next',
     groups: [
-      { id: 'getting-started', label: 'Getting Started' },
-      { id: 'office', label: 'Office Workflows' },
-      { id: 'workflow', label: 'Pro Skills & Schedules' },
-      { id: 'security', label: 'Security & Boundaries' },
+      { id: 'getting-started', label: 'Pilot & Getting Started' },
+      { id: 'enterprise-workflows', label: 'AI Brain & Department Rollout' },
+      { id: 'security', label: 'Data Security & Compliance' },
     ],
     articles: [
       {
         slug: 'quick-start',
         groupId: 'getting-started',
-        title: 'Install & First Task in 3 Minutes',
+        title: 'Three-Step Enterprise Pilot & Installation',
         summary:
-          'Everything from downloading the desktop app to receiving your first polished Word, Excel, or PPT file.',
+          'How to launch a measurable single-department pilot and prove ROI before company-wide expansion.',
         readingTime: '3 min read',
         sections: [
           {
-            id: 'install',
-            heading: '1. Install the Desktop App',
+            id: 'three-steps',
+            heading: '1. Proven Three-Step Rollout Path',
             paragraphs: [
-              'Download the installer for your operating system from the Download page. EvoWork works out of the box to deliver formatted Word, Excel, and PowerPoint files with zero extra environment setup.',
+              'Start focused and validate real numbers before scaling across the enterprise:',
             ],
             bullets: [
-              'macOS (Apple Silicon): Drag EvoWork into Applications. If prompted on first launch, follow the one-line step on the Download page.',
-              'Windows (64-bit): Run the setup wizard, choose your directory and shortcuts, and launch.',
+              'Step 1 (Live Demo): Bring 2–3 sanitized company documents and verify end-to-end delivery live.',
+              'Step 2 (Measured Pilot): Pick one department and 2–3 recurring tasks; track cycle time, rework rate, and manual review hours.',
+              'Step 3 (Scale & Integrate): Expand across departments and let our FDE team integrate ERP, CRM, MES, and OA systems.',
             ],
           },
           {
-            id: 'first-launch',
-            heading: '2. Straight into the Workspace',
+            id: 'install',
+            heading: '2. Desktop Client Setup & Authorized Folders',
             paragraphs: [
-              'EvoWork opens straight to your workspace with no mandatory account sign-up and no blocking onboarding tour.',
-              'Tasks started without a project folder are saved neatly in a dedicated default directory, changeable anytime under Settings → General.',
-            ],
-          },
-          {
-            id: 'first-task',
-            heading: '3. Delegate Your First Office Task',
-            paragraphs: [
-              'Once you add a model key, drop in your source files (Excel, PDF, screenshots) and explain what you want the same way you would brief a colleague.',
+              'Download the macOS (Apple Silicon) or Windows (64-bit) installer from the Download page. Local business files are processed strictly inside folders authorized by your policy.',
             ],
             callout: {
               tone: 'tip',
-              title: 'How to get great deliverables on the first try',
-              body: 'Include four quick details: source files, target audience, desired file format, and key focus areas. Example: “Using these two October ledgers, create a 2-page Word brief for leadership highlighting channels down more than 10% MoM.”',
+              title: 'Capture veteran expertise first, then replicate',
+              body: 'Have 1–2 senior specialists configure your review checklists, pricing logic, and report standards into company skills first—then grant team-wide access so new hires immediately execute to the same standard.',
             },
           },
         ],
@@ -680,392 +984,133 @@ export const EN_CONTENT: SiteContent = {
       {
         slug: 'api-key-setup',
         groupId: 'getting-started',
-        title: 'Connect a Model Key (DeepSeek / Kimi / GLM)',
+        title: 'Model Independence & Setup (DeepSeek / Kimi / GLM)',
         summary:
-          'No EvoWork account needed—get a key from your preferred provider and paste it into Settings → Models.',
+          'EvoWork avoids single-vendor lock-in—choose commercial or private models freely while retaining all enterprise memory and skills.',
         readingTime: '4 min read',
         sections: [
           {
-            id: 'why-byok',
-            heading: 'Why Use Your Own Model Key?',
+            id: 'model-freedom',
+            heading: 'Why Model Independence Matters for Enterprises',
             paragraphs: [
-              'Your prompts go straight to the model provider you choose and you pay only for what you use—no mandatory platform subscription. Keys stay encrypted inside your operating system keychain and display only their last four digits.',
+              'Models advance rapidly, but your institutional knowledge and workflows should belong to you permanently. EvoWork separates your AI Brain assets from any single model vendor so you can upgrade or switch models anytime.',
             ],
           },
           {
             id: 'deepseek-steps',
-            heading: 'Example: Set Up DeepSeek in 4 Steps',
+            heading: 'Quick Evaluation Setup (DeepSeek Example)',
             paragraphs: [
-              'For everyday work that includes screenshots or scanned images, choose deepseek-flash. For heavy multi-step analysis or long reports, try deepseek-v4-pro.',
+              'In production, tenant admins configure corporate model gateways centrally. For standalone evaluation, paste a key directly under Settings → Models:',
             ],
             bullets: [
-              'Step 1: Open platform.deepseek.com in your browser and sign in.',
-              'Step 2: Check your balance under Usage.',
-              'Step 3: Go to API keys → Create API key, and copy it immediately—keys are shown in full only once.',
-              'Step 4: Open EvoWork Settings → Models, choose DeepSeek, paste the key, and save.',
+              'Step 1: Create an API key in your provider console (e.g. platform.deepseek.com).',
+              'Step 2: Confirm account balance is active.',
+              'Step 3: Paste the key under EvoWork Settings → Models and save.',
+              'Step 4: Keys remain encrypted in your OS keychain and show only the last four digits.',
             ],
-            code: 'Service URL: https://api.deepseek.com\nRecommended models: deepseek-flash (daily work & vision) / deepseek-v4-pro (deep writing)',
+            code: 'Service URL: https://api.deepseek.com\nModels: deepseek-flash (vision & daily analysis) / deepseek-v4-pro (complex reasoning)',
           },
           {
             id: 'other-models',
-            heading: 'Kimi, GLM, and Other Compatible Services',
+            heading: 'Kimi, GLM, and Private Enterprise Models',
             paragraphs: [
-              'EvoWork also supports Kimi (Moonshot), GLM (Zhipu), and other compatible model services. Save multiple keys in Settings → Models and switch whenever you need.',
+              'EvoWork also supports Kimi (Moonshot), GLM (Zhipu), and compatible internal enterprise models. For air-gapped classified workloads, contact our FDE team for local model evaluation.',
             ],
-            callout: {
-              tone: 'warn',
-              title: 'Keep your key private',
-              body: 'Never share your key publicly or paste it into shared documents. If you suspect a leak, revoke it immediately in your provider console.',
-            },
           },
         ],
       },
       {
-        slug: 'office-deliverables',
-        groupId: 'office',
-        title: 'Office Tools: Word, Excel & PowerPoint Guide',
+        slug: 'brain-and-skills',
+        groupId: 'enterprise-workflows',
+        title: 'Long-Term Memory, Custom Skills & 5-Department Rollout',
         summary:
-          'How EvoWork produces clean layouts, verified Excel formulas, and editable slide decks.',
+          'Turn veteran judgment into shared institutional assets across Management, Sales, Quality, After-Sales, and Legal.',
         readingTime: '4 min read',
         sections: [
           {
-            id: 'word-pdf',
-            heading: 'Word Documents & PDF Export',
+            id: 'memory-and-skills',
+            heading: 'Convert Individual Know-How Into Shared Corporate Assets',
             paragraphs: [
-              'EvoWork generates Word files with clean A4 formatting and structured headings—ideal for weekly reports, memos, and research reports. Export to PDF or open directly in Word/WPS from the result panel.',
+              'Once a specialist refines a bid response, contract review, or financial report workflow, save those rules and checklists into an enterprise skill shared by role authorization. New employees ramp immediately and turnover no longer disrupts operations.',
             ],
           },
           {
-            id: 'excel-charts',
-            heading: 'Excel Workbooks & Data Charts',
-            paragraphs: [
-              'When consolidating spreadsheets or reconciling budgets, EvoWork inspects headers, writes live editable Excel formulas, and cross-checks summary totals against raw rows alongside crisp charts.',
-            ],
-          },
-          {
-            id: 'ppt-slides',
-            heading: 'Editable PowerPoint Decks',
-            paragraphs: [
-              'Share your target slide count, audience, and source notes. EvoWork builds native .pptx decks where every text box, table, and chart stays editable in PowerPoint or Keynote.',
-            ],
-            callout: {
-              tone: 'info',
-              title: 'Model choice matters for complex decks',
-              body: 'Deliverable polish on 10+ slide decks or multi-sheet financial models depends on the reasoning capability of the model you choose. Pick a flagship model for complex layouts.',
-            },
-          },
-        ],
-      },
-      {
-        slug: 'library-and-ocr',
-        groupId: 'office',
-        title: 'Local Files, Screenshot Paste & Scan Reading',
-        summary:
-          'Read PDFs, Office files, archives, and scanned documents locally without uploading raw files to third-party drives.',
-        readingTime: '3 min read',
-        sections: [
-          {
-            id: 'supported-files',
-            heading: 'Supported File Formats',
-            paragraphs: [
-              'Drag files into the composer, pick folders, or press ⌘V / Ctrl+V anywhere in the window to paste screenshots directly into your draft.',
-            ],
+            id: 'five-departments',
+            heading: 'Five High-ROI Departmental Scenarios',
+            paragraphs: ['Most enterprise pilots start in one of these five proven departments:'],
             bullets: [
-              'Documents & slides: PDF, Word (.docx), PowerPoint (.pptx), Markdown, TXT',
-              'Spreadsheets & data: Excel (.xlsx), CSV, TSV',
-              'Images & archives: JPG / PNG / GIF / BMP and ZIP / RAR archives',
+              'Management: Cross-department operating reports → executive analysis & leadership decks.',
+              'Sales: RFPs & spec sheets → clause-by-clause technical response & deviation tables.',
+              'Quality: Complaints & production logs → draft 8D reports & weekly quality briefs.',
+              'After-Sales: Service ticket exports → high-frequency fault clustering & improvement proposals.',
+              'Procurement / Legal: Contracts & checklists → tiered risk tables & annotated redlines.',
             ],
           },
           {
-            id: 'local-ocr',
-            heading: 'On-Device Scan Reading & @ Citations',
+            id: 'scheduled-and-fde',
+            heading: 'Scheduled Cadence & FDE System Integration',
             paragraphs: [
-              'Scanned PDFs and contract photos are read locally on your computer so original files never leave disk. Add recurring folders to your Library, then type @ in the composer to reference specific files directly.',
+              'Weekly summaries and compliance reminders run automatically on schedule. When teams need direct integration with ERP, CRM, MES, or OA, our FDE engineers deliver the connectors, permission design, and acceptance testing.',
             ],
-          },
-        ],
-      },
-      {
-        slug: 'automations-and-goals',
-        groupId: 'workflow',
-        title: 'Specialized Skills, Deep Research & Schedules',
-        summary:
-          'Invoke domain skills, schedule recurring reports, and keep long research tasks under control.',
-        readingTime: '4 min read',
-        sections: [
-          {
-            id: 'pro-skills',
-            heading: 'Use Specialized Skills for Finance, Academia & Ops',
-            paragraphs: [
-              'Type / at the start of your message to select specialized skills such as market hotspot analysis, deep literature reading, contract review, or weekly reports. You can also turn any winning session into a reusable custom skill.',
-            ],
-          },
-          {
-            id: 'automations',
-            heading: 'Scheduled Tasks',
-            paragraphs: [
-              'Describe recurring work in plain language—such as “Every Monday at 9 AM, compile last week’s notes into a team report draft.” Set optional active date ranges, pause or resume anytime, and rely on automatic pausing after 3 consecutive failures.',
-            ],
-          },
-          {
-            id: 'goal-budget',
-            heading: 'Keep Long Research Controlled with /goal',
-            paragraphs: [
-              'Start a message with /goal to define a multi-step objective with a usage cap. Pause and resume anytime; hitting the cap immediately stops active execution so spending stays predictable.',
-            ],
-            code: '/goal Complete deep research across 10 industry PDFs into one report and stop if budget is reached',
           },
         ],
       },
       {
         slug: 'security-and-boundaries',
         groupId: 'security',
-        title: 'Security Model, Approval Tiers & Current Scope',
+        title: 'Data Security, Synthetic Masking, Audit Logs & Local Models',
         summary:
-          'Clear documentation of what stays local, how approvals work, and current platform boundaries.',
-        readingTime: '3 min read',
+          'Complete overview of local parsing, role governance, synthetic masking, full audit logs, and optional local model enhancements.',
+        readingTime: '4 min read',
         sections: [
           {
             id: 'privacy-statement',
-            heading: 'Where Does Your Data Go?',
+            heading: '1. Local File Parsing & Transparent Data Flow',
             paragraphs: [
-              'Document parsing, scan reading, local file work, and scheduled tasks run locally on your machine—raw files are not uploaded for parsing.',
-              'Model inference requires internet access: prompts and relevant context are sent to the model provider you select and are not retained.',
+              'EvoWork supports private deployment with on-device or intranet file parsing—raw files are never uploaded externally just to be read.',
+              'Transparent note: When using cloud models, prompts and necessary context go to the enterprise’s chosen model provider; enable synthetic masking whenever sensitive fields are involved.',
+            ],
+          },
+          {
+            id: 'masking-and-audit',
+            heading: '2. Synthetic Data Masking & Comprehensive Audit Logs',
+            paragraphs: [
+              'Before cloud inference, sensitive names, financials, IDs, and accounts are detected locally and replaced with consistent synthetic values—then automatically restored locally upon return.',
+              'Every task, file access, tool action, approval decision, and policy change is logged for enterprise compliance auditing.',
             ],
           },
           {
             id: 'approval-tiers',
-            heading: 'Approval Tiers & Guardrails',
+            heading: '3. Role-Based Authorization & Ask-Before-Acting',
             paragraphs: [
-              '“Ask to Approve” is the default tier—EvoWork asks before editing files outside your workspace or using the internet. “Full Access” requires confirmation and scopes only to the current task.',
-            ],
-            bullets: [
-              'Deleting or overwriting existing files asks for confirmation with exact file paths—even under Full Access, delete actions prompt first.',
-              'Sensitive system folders and credential directories remain protected across all tiers.',
-              '“Approve for Me” (automated risk review) is not enabled yet and is clearly marked in the app.',
+              'Permissions are governed by role and data classification. Destructive actions prompt explicitly with target paths, and sensitive system/credential paths remain hard-blocked.',
             ],
           },
           {
-            id: 'honest-limits',
-            heading: 'Current Platform Scope',
-            paragraphs: ['Current version scope that we continue to expand:'],
-            bullets: [
-              'Installers cover Apple Silicon Macs and 64-bit Windows (no Intel Mac or Linux installers yet).',
-              'macOS builds await formal notarization and require one Terminal step on first launch.',
-              'Cross-app desktop control is currently experimental on macOS.',
+            id: 'local-models-honest',
+            heading: '4. Optional Enhancement: Local Models for Classified Workloads',
+            paragraphs: [
+              'For strictly offline confidential environments, we assess and deploy local large or small models with local agents and evaluate fine-tuning where appropriate. Because smaller local models trail flagship cloud models on complex reasoning, we benchmark live on sanitized files during pre-sales so expectations stay realistic.',
             ],
+            callout: {
+              tone: 'info',
+              title: 'Responsible Usage Scope',
+              body: 'EvoWork analyses and reviews are advisory outputs reviewed by responsible managers; it never directly controls production machinery.',
+            },
           },
         ],
       },
     ],
   },
-  enterprise: {
-    eyebrow: 'EvoWork Enterprise · Local-First Governance',
-    title: 'Bring controllable AI office work into your organization',
-    subtitle:
-      'Keep raw documents on employee machines while centralizing access, model quotas, security policies, and compliance audits—empowering teams without compromising security.',
-    primaryCta: 'Book a Demo & Consultation',
-    secondaryCta: 'Explore Core Security Capabilities',
-    modesTitle: 'Choose the deployment model that fits your security posture',
-    modesSubtitle:
-      'Unified desktop experience and enterprise governance—without forcing sensitive files onto a public cloud.',
-    modes: [
-      {
-        id: 'cloud',
-        badge: 'Fastest Start',
-        title: 'Managed Cloud Organization',
-        summary:
-          'Turnkey organization accounts, shared model routing, and per-member quota controls—roll out to teams in a day.',
-        points: [
-          'Admins configure approved models and usage quotas centrally so staff never manage keys',
-          'Document parsing and local task work remain on each employee’s computer',
-          'Member invitations, usage alerts, and instant device revocation out of the box',
-        ],
-      },
-      {
-        id: 'private',
-        badge: 'Most Popular',
-        title: 'Private On-Prem / VPC Deployment',
-        summary:
-          'Host identity, enterprise model routing, policy distribution, and audit services inside your own network.',
-        points: [
-          'Full egress control—connect to internal LLMs or approved external model services',
-          'Distribute centralized policies controlling allowed models, features, and guardrails',
-          'Revoke device sessions centrally upon offboarding or lost hardware',
-        ],
-      },
-      {
-        id: 'airgapped',
-        badge: 'Dedicated Delivery',
-        title: 'Fully Air-Gapped Deployment',
-        summary:
-          'Built for regulated environments where installers, curated skills, and inference models stay 100% offline.',
-        points: [
-          'All external network dependencies disabled with zero silent fallback to the public internet',
-          'Internal distribution of desktop packages and organization-vetted skill catalogs',
-          'Joint acceptance testing tailored to your internal network environment',
-        ],
-      },
-    ],
-    nextPlanTitle: 'Core Enterprise Security & Audit Capabilities',
-    nextPlanSubtitle:
-      'Built for strict compliance and zero-leakage requirements across finance, legal, and large organizations:',
-    nextPlanCards: [
-      {
-        id: 'audit-logs',
-        badge: 'Core Capability · 01',
-        title: 'Comprehensive Logging & Enterprise Audit',
-        summary:
-          'Capture and retain complete operational logs—covering task launches, file access, web and tool actions, approval decisions, and policy changes—for enterprise compliance audits and traceability.',
-        flowSteps: [
-          'Records complete employee and admin action trails searchable by team, user, and date',
-          'Supports centralized archiving, tamper-evident retention, and one-click audit exports',
-          'Captures blocked high-risk actions and approvals for rapid security reviews',
-        ],
-        highlight: 'Every AI-assisted deliverable becomes traceable and audit-ready',
-      },
-      {
-        id: 'sensitive-masking',
-        badge: 'Core Capability · 02',
-        title: 'Sensitive Data Detection & Synthetic Masking',
-        summary:
-          'Automatically detect sensitive information—names, financials, contract entities, IDs, and accounts—and replace it with realistic synthetic data before sending anything to the LLM, then restore the real values locally when results return.',
-        flowSteps: [
-          'Detects built-in and enterprise-defined sensitive fields locally across docs and tables',
-          'Replaces real values with consistent synthetic placeholders so LLMs never see real sensitive data',
-          'Automatically restores the authentic values on-device once the model returns results',
-        ],
-        highlight:
-          'Zero real sensitive data sent to LLMs—100% accurate real files returned to staff',
-      },
-    ],
-    governanceTitle: 'Governance separated from content by design',
-    governanceSubtitle:
-      'Admins govern permissions, spend, and compliance while employee local documents remain on-device.',
-    governanceCards: [
-      {
-        title: 'Admin console isolated from task content',
-        description:
-          'The enterprise console focuses on members, approved models, quotas, and security policies—without syncing local document contents into the admin panel.',
-      },
-      {
-        title: 'Centralized policy rollout & diff preview',
-        description:
-          'Preview policy changes before rollout, track device adoption status, review revision history, or revoke immediately.',
-      },
-      {
-        title: 'Device revocation & audit export',
-        description:
-          'View active devices per member, revoke one or all devices in one click, and export identity and admin audit reports.',
-      },
-    ],
-    statusTitle: 'Enterprise Capabilities Overview',
-    statusSubtitle:
-      'End-to-end governance covering full audit logging, synthetic data masking, access control, and curated skill distribution.',
-    statusColumns: ['Capability', 'Availability', 'Details'],
-    statusRows: [
-      {
-        capability: 'Comprehensive activity logging & enterprise audit retention',
-        status: 'ready',
-        statusLabel: 'Included',
-        detail:
-          'Retains complete operational logs for enterprise compliance audits and traceability.',
-      },
-      {
-        capability: 'Sensitive info detection & synthetic masking/restoration',
-        status: 'ready',
-        statusLabel: 'Included',
-        detail:
-          'Replaces sensitive fields with synthetic values before LLM calls and restores real data locally on return.',
-      },
-      {
-        capability: 'Organization accounts, email verification & secure session renewal',
-        status: 'ready',
-        statusLabel: 'Included',
-        detail:
-          'Encrypted authentication, OS keychain protection, and seamless background refresh.',
-      },
-      {
-        capability:
-          'Tenant Admin Console (invites, quotas, default models, policies, audit export)',
-        status: 'ready',
-        statusLabel: 'Included',
-        detail: 'Dedicated management console focused on access and spend governance.',
-      },
-      {
-        capability: 'Curated skill distribution & offline office delivery',
-        status: 'ready',
-        statusLabel: 'Included',
-        detail: 'Verified internal skill catalogs and offline-capable desktop office workflows.',
-      },
-      {
-        capability: 'Enterprise SSO & directory integration',
-        status: 'ready',
-        statusLabel: 'Supported',
-        detail: 'Integrates with your organization’s identity provider and group structures.',
-      },
-    ],
-    booking: {
-      title: 'Book a Demo or Discuss Private Deployment',
-      subtitle:
-        'Tell us about your team and workflows—we will get back within 1–2 business days to schedule a live walkthrough.',
-      expectationsTitle: 'What you will get from the session',
-      expectations: [
-        'A live desktop demo tailored to your team’s real files (finance, legal, ops, or research)',
-        'Deep dive into synthetic data masking, full audit logging, and private deployment sizing',
-        'Guidance for piloting the tenant admin console and unified model routing',
-      ],
-      directEmailLabel: 'Prefer email? Reach us directly at',
-      form: {
-        nameLabel: 'Your name',
-        namePlaceholder: 'e.g. Alex Chen',
-        emailLabel: 'Work email',
-        emailPlaceholder: 'alex@company.com',
-        companyLabel: 'Company or team',
-        companyPlaceholder: 'e.g. Acme Operations',
-        teamSizeLabel: 'Estimated team size',
-        teamSizeOptions: ['Under 10', '10 – 50', '50 – 200', '200+'],
-        interestsLabel: 'What are you most interested in?',
-        interestOptions: [
-          'Team trial & central model quotas',
-          'Private / on-prem deployment',
-          'Sensitive data masking & full audit logs',
-          'Internal LLM & domain skills integration',
-        ],
-        notesLabel: 'Workflow notes (optional)',
-        notesPlaceholder:
-          'e.g. Our finance and legal teams need local contract review with synthetic masking and full audit logging…',
-        consentText:
-          'I agree that the EvoWork team may use these details to respond to my inquiry.',
-        submitLabel: 'Request a Demo',
-        submittingLabel: 'Submitting…',
-        previewModeNote:
-          'Submit to confirm your request details or reach our enterprise team directly via email below.',
-        validationName: 'Please enter your name',
-        validationEmail: 'Please enter a valid work email address',
-        validationCompany: 'Please enter your company or team name',
-        validationConsent: 'Please confirm permission for us to contact you',
-        successTitle: 'Request received',
-        successBody:
-          'Thanks for reaching out! We have received your demo request and will reply via email within 1–2 business days.',
-        successPreviewBody:
-          'Your request details are validated. Click the email button below to send your inquiry directly to our enterprise advisors.',
-        successReset: 'Submit another inquiry',
-        successDownloadCta: 'Try the free desktop app now',
-        errorTitle: 'Could not submit right now',
-        errorFallback:
-          'Your entries are still saved above. Please retry shortly or email us directly at',
-      },
-    },
-  },
   footer: {
     copyright: '© 2026 EvoWork',
-    licenseNote: 'Local-first desktop AI work assistant',
+    licenseNote: 'Enterprise AI Intelligence Platform · Tailored AI Solutions',
     links: [
+      { label: 'Enterprise', page: 'enterprise' },
+      { label: 'Partners', page: 'partners' },
       { label: 'Download', page: 'download' },
       { label: 'Docs', page: 'docs', docSlug: 'quick-start' },
-      { label: 'Security', page: 'docs', docSlug: 'security-and-boundaries' },
-      { label: 'Enterprise', page: 'enterprise' },
+      { label: 'Data Security', page: 'docs', docSlug: 'security-and-boundaries' },
     ],
   },
 };
