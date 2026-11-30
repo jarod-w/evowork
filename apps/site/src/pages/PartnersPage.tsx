@@ -73,11 +73,25 @@ export function PartnersPage({
               <tbody>
                 {partners.whyCompare.map((row) => (
                   <tr key={row.topic}>
-                    <td>
+                    <td data-label={content.locale === 'zh' ? '关键维度' : 'Dimension'}>
                       <strong>{row.topic}</strong>
                     </td>
-                    <td className="ews-compare-personal">{row.genericTool}</td>
-                    <td className="ews-compare-evowork">{row.evoworkPartner}</td>
+                    <td
+                      className="ews-compare-personal"
+                      data-label={
+                        content.locale === 'zh' ? '代理通用 AI 工具' : 'Reselling Generic AI Tools'
+                      }
+                    >
+                      {row.genericTool}
+                    </td>
+                    <td
+                      className="ews-compare-evowork"
+                      data-label={
+                        content.locale === 'zh' ? '合作推广 EvoWork' : 'Partnering With EvoWork'
+                      }
+                    >
+                      {row.evoworkPartner}
+                    </td>
                   </tr>
                 ))}
               </tbody>

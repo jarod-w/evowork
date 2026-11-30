@@ -115,11 +115,13 @@ export function HomePage({
                 <tbody>
                   {home.painSection.rows.map((row) => (
                     <tr key={row.dimension}>
-                      <td>
+                      <td data-label={home.painSection.columns[0]}>
                         <strong>{row.dimension}</strong>
                       </td>
-                      <td className="ews-compare-personal">{row.personalAi}</td>
-                      <td className="ews-compare-evowork">
+                      <td className="ews-compare-personal" data-label={home.painSection.columns[1]}>
+                        {row.personalAi}
+                      </td>
+                      <td className="ews-compare-evowork" data-label={home.painSection.columns[2]}>
                         <div className="ews-compare-evowork-inner">
                           <span className="ews-badge-accent">{row.keyTakeaway}</span>
                           <span>{row.evoworkBrain}</span>
@@ -177,11 +179,11 @@ export function HomePage({
                 <tbody>
                   {home.brainSection.departments.map((row) => (
                     <tr key={row.department}>
-                      <td>
+                      <td data-label={home.brainSection.deptColumns[0]}>
                         <strong>{row.department}</strong>
                       </td>
-                      <td>{row.input}</td>
-                      <td>
+                      <td data-label={home.brainSection.deptColumns[1]}>{row.input}</td>
+                      <td data-label={home.brainSection.deptColumns[2]}>
                         <span className="ews-dept-output">{row.output}</span>
                       </td>
                     </tr>

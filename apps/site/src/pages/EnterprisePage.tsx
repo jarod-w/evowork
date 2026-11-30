@@ -176,10 +176,10 @@ export function EnterprisePage({
               <tbody>
                 {enterprise.statusRows.map((row) => (
                   <tr key={row.capability}>
-                    <td>
+                    <td data-label={enterprise.statusColumns[0]}>
                       <strong>{row.capability}</strong>
                     </td>
-                    <td>
+                    <td data-label={enterprise.statusColumns[1]}>
                       <span
                         className={
                           row.status === 'ready' ? 'ews-badge-accent' : 'ews-badge-neutral'
@@ -188,7 +188,7 @@ export function EnterprisePage({
                         {row.statusLabel}
                       </span>
                     </td>
-                    <td>{row.detail}</td>
+                    <td data-label={enterprise.statusColumns[2]}>{row.detail}</td>
                   </tr>
                 ))}
               </tbody>

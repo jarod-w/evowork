@@ -15,6 +15,7 @@ html {
   color: var(--text-primary);
   background: var(--bg-canvas);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 body {
@@ -22,6 +23,7 @@ body {
   background: var(--bg-canvas);
   color: var(--text-primary);
   line-height: 1.6;
+  overflow-x: clip;
 }
 
 a {
@@ -343,7 +345,16 @@ textarea {
   cursor: pointer;
 }
 
+.ews-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg-scrim);
+  pointer-events: auto;
+}
+
 .ews-mobile-drawer {
+  position: relative;
   pointer-events: auto;
   max-width: 72rem;
   margin: var(--space-8) auto 0;
@@ -1516,9 +1527,13 @@ textarea {
   background: color-mix(in srgb, var(--warning-weak) 55%, var(--bg-surface));
   border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border-subtle));
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: var(--space-24);
   align-items: center;
+}
+
+.ews-unsigned-card > * {
+  min-width: 0;
 }
 
 .ews-unsigned-card h3 {
@@ -1543,6 +1558,8 @@ textarea {
 }
 
 .ews-cmd-box {
+  min-width: 0;
+  max-width: 100%;
   padding: var(--space-16);
   border-radius: var(--r-xl);
   background: var(--bg-surface);
@@ -1563,6 +1580,7 @@ textarea {
 
 .ews-cmd-code {
   margin: 0;
+  max-width: 100%;
   padding: var(--space-12);
   border-radius: var(--r-md);
   background: var(--bg-sunken);
@@ -2828,7 +2846,7 @@ textarea {
   .ews-brain-loop,
   .ews-problems-grid,
   .ews-exec-metrics {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ews-docs-layout {
@@ -2844,11 +2862,20 @@ textarea {
   .ews-modes-grid,
   .ews-gov-grid,
   .ews-changelog-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 48rem) {
+  .ews-nav-wrap {
+    padding: max(var(--space-12), env(safe-area-inset-top)) var(--space-12) 0;
+  }
+
+  .ews-nav-pill {
+    padding: var(--space-6) var(--space-8) var(--space-6) var(--space-12);
+    gap: var(--space-8);
+  }
+
   .ews-nav-links,
   .ews-hide-sm {
     display: none;
@@ -2856,43 +2883,327 @@ textarea {
 
   .ews-nav-menu-btn {
     display: inline-flex;
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .ews-locale-pill {
+    min-height: 2.5rem;
+    padding: var(--space-8) var(--space-12);
+  }
+
+  .ews-mobile-link {
+    min-height: 2.75rem;
   }
 
   .ews-container {
     padding: 0 var(--space-16);
   }
 
+  /* ── 手机端首屏与按钮触控优化 ── */
+  .ews-hero {
+    padding: var(--space-32) 0 var(--space-40);
+  }
+
+  .ews-hero-compact {
+    padding: var(--space-24) 0 var(--space-32);
+  }
+
+  .ews-hero-eyebrow {
+    font-size: 0.8125rem;
+    padding: var(--space-6) var(--space-12);
+    margin-bottom: var(--space-16);
+    text-align: center;
+    max-width: 100%;
+  }
+
+  .ews-hero-title {
+    font-size: clamp(1.6875rem, 7vw, 2.125rem);
+    line-height: 1.24;
+    margin-bottom: var(--space-16);
+  }
+
+  .ews-hero-sub {
+    font-size: 0.9375rem;
+    margin-bottom: var(--space-24);
+  }
+
+  .ews-cta-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ews-cta-row .ews-btn {
+    width: 100%;
+    min-height: 2.875rem;
+  }
+
+  .ews-trust-strip {
+    justify-content: flex-start;
+    gap: var(--space-8) var(--space-16);
+    margin-top: var(--space-20);
+    font-size: 0.8125rem;
+  }
+
+  .ews-hero-stage-shell {
+    margin-top: var(--space-32);
+  }
+
+  .ews-stage-scene-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ews-scene-chip {
+    justify-content: center;
+    min-height: 2.5rem;
+    font-size: 0.8125rem;
+  }
+
+  .ews-window-chrome {
+    padding: var(--space-12) var(--space-16);
+  }
+
+  .ews-window-dots,
+  .ews-window-badges {
+    display: none;
+  }
+
+  .ews-window-title {
+    font-size: 0.8125rem;
+    min-width: 0;
+  }
+
+  .ews-window-title span {
+    overflow-wrap: anywhere;
+  }
+
+  .ews-exec-stage-body {
+    padding: var(--space-16);
+    gap: var(--space-12);
+  }
+
+  .ews-exec-summary-banner {
+    padding: var(--space-12) var(--space-16);
+    font-size: 0.875rem;
+    align-items: flex-start;
+  }
+
+  .ews-exec-metric-card {
+    padding: var(--space-12);
+  }
+
+  .ews-wb-table-row {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    padding: var(--space-12);
+  }
+
+  .ews-wb-cell-tag {
+    justify-self: start;
+  }
+
+  /* ── 手机端区块间距与卡片留白 ── */
+  .ews-section {
+    padding: var(--space-40) 0;
+  }
+
+  .ews-section-head {
+    margin-bottom: var(--space-24);
+  }
+
+  .ews-section-head h2 {
+    font-size: 1.5rem;
+    text-wrap: balance;
+  }
+
+  .ews-section-head-tight h3 {
+    font-size: 1.25rem;
+    text-wrap: balance;
+  }
+
+  .ews-section-head p {
+    font-size: 0.9375rem;
+  }
+
+  .ews-cases-wrap {
+    margin-top: var(--space-40);
+  }
+
+  .ews-dept-block {
+    margin-top: var(--space-32);
+  }
+
+  .ews-problems-strip,
+  .ews-brain-step,
+  .ews-roadmap-card,
+  .ews-security-card,
+  .ews-optional-callout,
+  .ews-case-card,
+  .ews-team-card,
+  .ews-conclusion-card,
+  .ews-platform-card,
+  .ews-unsigned-card,
+  .ews-step-card,
+  .ews-mode-card,
+  .ews-full-card,
+  .ews-booking-split,
+  .ews-form-card,
+  .ews-tab-stage {
+    padding: var(--space-16);
+    border-radius: var(--r-xl);
+  }
+
+  .ews-quote-banner {
+    padding: var(--space-16);
+    font-size: 0.9375rem;
+  }
+
+  /* ── 手机端徽章允许换行，避免窄屏横向溢出 ── */
+  .ews-badge-accent,
+  .ews-badge-neutral,
+  .ews-badge-warn {
+    white-space: normal;
+    line-height: 1.35;
+    max-width: 100%;
+  }
+
+  /* ── 手机端表格转为清晰堆叠卡片（告别横向拖拽或挤成竖条）── */
+  .ews-status-table-wrap {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .ews-compare-table,
+  .ews-status-table {
+    display: block;
+  }
+
+  .ews-compare-table thead,
+  .ews-status-table thead {
+    display: none;
+  }
+
+  .ews-compare-table tbody,
+  .ews-status-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+
+  .ews-compare-table tr,
+  .ews-status-table tr {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--r-xl);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    overflow: hidden;
+    box-shadow: var(--shadow-xs);
+  }
+
+  .ews-compare-table td,
+  .ews-status-table td {
+    display: block;
+    width: 100%;
+    padding: var(--space-12) var(--space-16);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 0.875rem;
+  }
+
+  .ews-compare-table tr td:first-child,
+  .ews-status-table tr td:first-child {
+    background: var(--bg-app);
+    font-size: 0.9375rem;
+  }
+
+  .ews-compare-table tr td:last-child,
+  .ews-status-table tr td:last-child {
+    border-bottom: 0;
+  }
+
+  .ews-compare-table td[data-label]::before,
+  .ews-status-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-tertiary);
+    margin-bottom: var(--space-4);
+  }
+
+  /* ── 单列栅格、文档与表单手机优化（16px 防 iOS Safari 自动放大）── */
   .ews-trust-grid,
   .ews-download-grid,
   .ews-provider-list,
   .ews-form-grid,
   .ews-doc-pager,
   .ews-wb-metrics {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ews-field input[type='text'],
+  .ews-field input[type='email'],
+  .ews-field select,
+  .ews-field textarea,
+  .ews-doc-search input {
+    font-size: 1rem;
+  }
+
+  .ews-platform-meta code,
+  .ews-cmd-code,
+  .ews-doc-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .ews-docs-banner {
+    padding: var(--space-24) 0 var(--space-20);
   }
 
   .ews-docs-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-24);
+    padding: var(--space-20) 0 var(--space-40);
   }
 
   .ews-docs-sidebar {
     position: static;
-    border-bottom: 1px solid var(--border-subtle);
-    padding-bottom: var(--space-16);
+    padding: var(--space-16);
+    border-radius: var(--r-xl);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-app);
+    gap: var(--space-12);
   }
 
-  .ews-full-card,
-  .ews-booking-split,
-  .ews-tab-stage {
-    padding: var(--space-20);
+  .ews-doc-nav-item {
+    min-height: 2.5rem;
+    display: flex;
+    align-items: center;
   }
 
-  .ews-wb-table-row {
-    grid-template-columns: 1fr;
-    gap: var(--space-4);
+  .ews-doc-pager-btn.is-next {
+    text-align: left;
+    align-items: flex-start;
   }
 
-  .ews-window-badges {
-    display: none;
+  .ews-bookend {
+    padding: var(--space-40) 0;
+  }
+
+  .ews-footer {
+    padding: var(--space-24) 0 max(var(--space-24), env(safe-area-inset-bottom));
+  }
+
+  .ews-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-12);
+  }
+
+  .ews-footer-links {
+    gap: var(--space-12) var(--space-16);
   }
 }
