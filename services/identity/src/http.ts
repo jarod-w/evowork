@@ -14,6 +14,7 @@ import type { Es256KeyPair } from '@evowork/account';
 import { toJwks } from '@evowork/account';
 
 export interface IdentityServerOptions {
+  readonly auditGateway?: { origin: string; tenants: ReadonlySet<string> };
   readonly identity: Identity;
   readonly keys: Es256KeyPair;
   readonly logger?: Logger;
@@ -459,6 +460,24 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       return;
     }
 
+    if (req.method === 'POST' && path === '/enterprise/v1/audit/events') {
+      const audit = options.auditGateway;
+      if (!audit?.tenants.has(actor.tenant) || !bearer(req.headers.authorization)) {
+        json(res, 403, { error: { code: 'audit_not_enabled' } });
+        return;
+      }
+      const upstream = await fetch(new URL(path, audit.origin), {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+        headers: { authorization: req.headers.authorization!, 'content-type': 'application/json' },
+        body: JSON.stringify(await readJson(req, 768 * 1024)),
+      });
+      res.writeHead(upstream.status, JSON_HEADERS);
+      res.end(await upstream.text());
+      return;
+    }
+
     if (req.method === 'POST' && path === '/v1/responses') {
       await proxyResponses(req, res, actor);
       return;
@@ -509,9 +528,18 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       json(res, 404, { error: { message: '没有这个模型', code: 'not-found' } });
       return;
     }
-    const target = up.baseUrl.endsWith('/v1')
-      ? `${up.baseUrl}/responses`
-      : `${up.baseUrl.replace(/\/$/, '')}/v1/responses`;
+    const audit = options.auditGateway?.tenants.has(actor.tenant)
+      ? options.auditGateway
+      : undefined;
+    if (audit && !bearer(req.headers.authorization)) {
+      json(res, 401, { error: { code: 'audit_identity_required' } });
+      return;
+    }
+    const target = audit
+      ? new URL('/v1/responses', audit.origin).href
+      : up.baseUrl.endsWith('/v1')
+        ? `${up.baseUrl}/responses`
+        : `${up.baseUrl.replace(/\/$/, '')}/v1/responses`;
     const started = Date.now();
     /*
      * **等响应头的时间要有上限，读流的时间不能有。**
@@ -527,8 +555,10 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     try {
       upstream = await fetch(target, {
         method: 'POST',
+        ...(audit ? { redirect: 'error' as const } : {}),
         headers: {
-          authorization: `Bearer ${up.apiKey}`,
+          authorization: audit ? req.headers.authorization! : `Bearer ${up.apiKey}`,
+          ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
           'content-type': 'application/json',
         },
         body: JSON.stringify(raw),
@@ -937,9 +967,14 @@ function strList(value: unknown): readonly string[] | undefined {
   return out;
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(req: IncomingMessage, limit = Infinity): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += (chunk as Buffer).length;
+    if (bytes > limit) throw new Error('request_too_large');
+    chunks.push(chunk as Buffer);
+  }
   if (chunks.length === 0) return {};
   const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {};

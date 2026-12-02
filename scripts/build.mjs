@@ -136,6 +136,11 @@ for (const bundle of BUNDLES) {
      * 它们不是运行时能解析到的 npm 依赖，`--packages=external` 会让产物在服务器上
      * 找不到 `@evowork/logging`。node 内置模块由 `--platform=node` 自动外置。
      */
+    ...(bundle.entry === 'services/gateway/src/main.ts'
+      ? [
+          '--banner:js=import { createRequire as auditRequire } from "node:module"; const require = auditRequire(import.meta.url);',
+        ]
+      : []),
     '--external:electron',
     '--log-level=warning',
   ]);

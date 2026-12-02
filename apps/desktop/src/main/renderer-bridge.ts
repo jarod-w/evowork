@@ -523,6 +523,7 @@ export interface ProjectPorts {
 }
 
 export interface RendererBridgeOptions {
+  readonly managedConversationAudit?: boolean;
   readonly agentWorkspaceRunner?: AgentWorkspaceRunner | undefined;
   readonly skillExtraction?: import('./skill-extraction-host.js').SkillExtractionHost | undefined;
   readonly fileHost?: ReturnType<typeof createFileHost> | undefined;
@@ -1984,6 +1985,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
               const sent = await adapter.sendMessage({
                 ...(input.submissionId ? { submissionId: input.submissionId } : {}),
                 desktopInteractive: true,
+                ...(options.managedConversationAudit ? { auditText: input.text } : {}),
                 threadId: environment.threadId,
                 input: content,
                 overrides: {
@@ -2056,6 +2058,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
           }
           const sent = await adapter.sendMessage({
             desktopInteractive: true,
+            ...(options.managedConversationAudit ? { auditText: input.text } : {}),
             ...(input.submissionId ? { submissionId: input.submissionId } : {}),
             threadId: targetThreadId,
             input: content,
@@ -2074,6 +2077,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
         const created = await adapter.createTask({
           ...(input.submissionId ? { submissionId: input.submissionId } : {}),
           desktopInteractive: true,
+          ...(options.managedConversationAudit ? { auditText: input.text } : {}),
           input: content,
           ...(input.useMemories !== undefined ? { useMemories: input.useMemories } : {}),
           ...(goalObjective ? { goalObjective } : {}),

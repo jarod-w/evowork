@@ -284,6 +284,7 @@ OCR 组件**不在运行时下载**：[ocr-install.ts](../services/runtime-insta
 - 错误码映射不是锦上添花：内核对**映射不上的错误一律当可重试**，于是"模型不存在"会被重试到上限。
   映射表与内核的分流逻辑对照见 [providers/registry.ts](../services/gateway/src/providers/registry.ts) 头注释。
 - **D11 已落地**：内核 `base_url` 恒为 loopback；hosted / private 都经本机网关转发。
+- **原生协作角色指引（2026-11-25）**：使用内核已支持的 `root_agent_usage_hint_text` / `subagent_usage_hint_text`，只描述实际工具与共享目录/并发约束，避免默认协作文本宣称存在未提供的编排器。新装模板与升级迁移一致；仅补缺省，保留用户或企业已有角色定制，协作模式和权限检查继续按原配置执行。
 
 ### ⑥ 产物分享上传：本机内容离开设备的唯一常规通道
 
@@ -405,7 +406,7 @@ watcher 是**轮询 + 对账**（[watcher.ts](../services/artifacts/src/watcher.
    ├─ usage：三家 cache 字段位置各不相同，逐家读；无数据时如实报 0 / 宁可省略，不编
    └─ 错误 → 内核认识的 error.code（映射不上 = 被当成可重试；`code` 缺失回退到 `type`）
    ▼
-SSE 回内核。**全程不落盘 prompt 与响应体**（Q14）
+SSE 回内核。运维日志仅记元数据（Q14）
 ```
 
 ### 5.7 密钥与拓扑（M10a）
@@ -497,7 +498,7 @@ SSE 回内核。**全程不落盘 prompt 与响应体**（Q14）
 
 1. **接口形状** —— 没有接受自由字符串的日志入口；
 2. **字段注册表**（白名单，不是黑名单）—— 只有注册过的字段名 + 符合形状的值能进，未注册的字段**静默丢掉**；
-3. **泄露检测** —— 对输出做 8 字滑窗断言，用于测试与"不落盘"承诺的可审计手段。
+3. **泄露检测** —— 对输出做 8 字滑窗断言，用于验证日志排除正文。
 
 字段类型里**没有"短自由文本"档**：`label` / `title` 这类字段名毫无问题，但值是自然语言。
 想记路径就记 `pathKind + pathDigest + extension`，想记错误就记 `errorClass + errorCode + messageDigest`。

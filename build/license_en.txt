@@ -8,7 +8,7 @@ Please read the following important information carefully before installing or u
 
 2. Network Boundaries & Explicit Consent
 - Without signing in, you may use EvoWork with your own model API keys (BYOK); the client makes zero background requests to EvoWork servers while signed out unless explicitly enabled.
-- Model inference requires network access and sends your prompt and selected context to the model provider you choose. Requests routed through the EvoWork gateway are used only for protocol adaptation and aggregate usage metering; prompts and responses are never persisted to disk.
+- Model inference requires network access and sends your prompt and selected context to the model provider you choose. The EvoWork gateway provides protocol adaptation and aggregate usage metering. If an enterprise deployment enables conversation auditing, users should be informed in advance of the content recorded, its purpose, and the retention period.
 - Sharing artifacts, enabling external connectors, and downloading updates happen only upon your explicit action or configured preference.
 
 3. MIT License & Disclaimer

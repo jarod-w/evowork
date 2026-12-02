@@ -402,7 +402,7 @@ Q1=A（纯本地桌面应用，见 D9）决定了部署面很小：**服务端�
 
 | 出网点 | 谁在发 | 什么时候 |
 | --- | --- | --- |
-| [providers/registry.ts:179](../services/gateway/src/providers/registry.ts) | **网关** | 每次模型调用；prompt 过境但不落盘（Q14） |
+| [providers/registry.ts:179](../services/gateway/src/providers/registry.ts) | **网关** | 每次模型调用；运维日志仅记元数据（Q14） |
 | [artifacts/src/upload.ts:85](../services/artifacts/src/upload.ts) | 桌面 App → 分享托管 | 仅在逐次授权的分享上传 / 撤销时（`service-host.ts` 组装，§5.6） |
 | [gateway/src/forward.ts](../services/gateway/src/forward.ts) · [images.ts](../services/gateway/src/images.ts) | 网关 | hosted 模型转发到 identity；AI 图片请求到服务商 |
 | [account.ts](../apps/desktop/src/main/account.ts) · [policy-pack.ts](../apps/desktop/src/main/policy-pack.ts) | 桌面 App → identity | 登录后：账号、设备、JWKS 与签名策略包 |
@@ -449,14 +449,14 @@ ExecStart=/usr/bin/node /opt/evowork/main.js
 EnvironmentFile=/etc/evowork/gateway.env
 Restart=always
 DynamicUser=yes
-# 网关不需要写盘：Q14 的"不落盘"在这一层也可以由 OS 兜一道
+# 网关不需要写盘：本示例使用只读文件系统
 ReadOnlyPaths=/
 PrivateTmp=yes
 ```
 
 #### Q14 的可审计手段
 
-网关**不落盘 prompt 与响应体**。这不是靠自觉：`@evowork/logging` 没有接受自由字符串的
+网关运维日志排除 prompt 与响应体。`@evowork/logging` 没有接受自由字符串的
 日志入口，未注册的字段会被静默丢掉，测试里还有 8 字滑窗的泄露检测。
 运维侧要验证这件事，看两处：`packages/logging` 的字段注册表、
 `services/gateway/test/pipeline.test.ts` 的 Q14 组。

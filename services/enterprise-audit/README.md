@@ -1,0 +1,33 @@
+# 企业文本对话审计
+
+桌面向账号服务提交本轮原文。账号服务根据已登录租户，将审计事件和该租户的模型请求发送到受信企业网关，模型权限和配额仍由账号服务检查。网关校验用户、设备、会话及回合回执，在 Kafka 副本确认后发送对应文本。首段立即提交，后续相邻增量最多合并约 35 ms / 16 KiB。消费者异步将密文和索引写入 PostgreSQL。消费者离线期间可继续对话，积压须在主题保留期内恢复。
+
+## 部署
+
+1. 在客户内网提供支持 TLS 的 Kafka 集群，建立专用主题。配置三副本、`min.insync.replicas=2`、`cleanup.policy=delete`。主题保留期需覆盖最长数据库恢复和积压追赶时间，也要满足正文删除期限。按租户留存规则不兼容时，使用独立部署和主题。监控最老积压、消费组延迟、磁盘容量、ISR 不足、HTTP 503 和 `audit_archive_batch_failed`。
+2. 在 PostgreSQL 14 或更新版本执行 [schema.sql](schema.sql)。由专用迁移账号持有 schema。写入账号需有 schema 的 USAGE、event 和 conflict 的 SELECT/INSERT、payload 的 INSERT 权限。调查账号只授予 USAGE 和两个调查函数的 EXECUTE 权限；由管理员在 `audit.investigator(login,tenant)` 登记其可调查的租户。使用实名数据库账号，角色均不可有 SUPERUSER、BYPASSRLS 或迁移账号权限。
+3. 在终端网关配置清单中的模型和服务商凭据。在账号服务的租户模型目录中登记对应模型 ID。账号服务只向运维配置的 HTTPS 网关地址转交用户 JWT，受审计租户的模型目录不能指定 JWT 的目的地。网关使用账号服务的 JWT 公钥，网关入口只对受信账号服务开放，桌面只访问企业账号服务。
+4. 启动独立消费者 `pnpm --filter @evowork/enterprise-audit start`。配置消费者的数据库连接、Kafka TLS 及只读主题和消费组权限。网关只需要主题写入与幂等生产所需权限。生产账号按角色分开发放。网关滚动更新前验证所有实例的策略版本、签名密钥及版本化加密密钥一致。
+5. 向用户告知记录范围、用途、查阅角色及期限后，在受管工作站配置目标租户，重新启动桌面应用。该安装只支持经指定网关的受管文本模型。个人安装保持默认配置。
+
+| 进程         | 配置                                                                                                                                                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 账号服务     | `EVOWORK_AUDIT_TENANTS` 逗号分隔的租户 ID，`EVOWORK_AUDIT_GATEWAY_ORIGIN` 受信企业 HTTPS 网关                                                                                                                          |
+| 企业网关     | `EVOWORK_AUTH_MODE=hosted`、`EVOWORK_JWT_PUBLIC_PEM`、相同的 `EVOWORK_AUDIT_TENANTS`、`EVOWORK_AUDIT_RETENTION_DAYS`、`EVOWORK_AUDIT_POLICY_VERSION`、`EVOWORK_AUDIT_KEY_VERSION`                                      |
+| 企业网关密钥 | 由企业密钥管理系统注入 `EVOWORK_AUDIT_KEY` 与独立的 `EVOWORK_AUDIT_SIGNING_KEY`，均为 32 字节随机值的 Base64。前者派生租户内容加密密钥，后者签发回执并生成重放摘要。内容密钥轮换时更新版本，按留存期保留历史解密材料。 |
+| 网关和消费者 | `EVOWORK_AUDIT_BROKERS` 逗号分隔、`EVOWORK_AUDIT_TOPIC`、私有 CA 配置 `NODE_EXTRA_CA_CERTS`。支持 SCRAM-SHA-512，通过各自的 `EVOWORK_AUDIT_SASL_USER` 与 `EVOWORK_AUDIT_SASL_PASSWORD` 注入。                          |
+| 消费者       | `DATABASE_URL`，使用 TLS 校验和最小权限账号。固定消费组为 `evowork-audit-archive-v1`。                                                                                                                                 |
+| 受管桌面     | `EVOWORK_AUDIT_DESKTOP_TENANT` 和企业 HTTPS 账号服务 `EVOWORK_IDENTITY_ORIGIN`。正文与回执由主进程发送，服务端重新验签。                                                                                               |
+| 调查工具     | `DATABASE_URL`、`EVOWORK_AUDIT_READ_KEYS`（从密钥管理系统注入的 JSON 对象，按版本映射 Base64 密钥）                                                                                                                    |
+
+## 查阅和清理
+
+调查员在受控环境执行 `node services/enterprise-audit/read.mjs <tenant> <thread> <reason>`。工具先提交读取人和事由，再按该次授权读取并解密。标准输出是敏感数据。过期正文返回 null。数据库禁止只凭自报租户读取内容。
+
+用独立维护账号每天执行 `psql -v ON_ERROR_STOP=1 -v metadata_days=180 -f services/enterprise-audit/retention.sql`，按合同配置元数据期限。维护账号需能跨租户清理，例如由受控作业使用表所有者权限。配置 Kafka 容量和过期、备份轮转及恢复后清理。相同事件 ID 载荷冲突时保留首次归档并在 `audit.conflict` 留痕，应监控 `audit_event_conflict`。中途失去网关的请求可能只有已确认分段而没有终止记录，调查时按未知结果处理。
+
+## 当前覆盖
+
+支持受管桌面手动提交、追加及本机排队派发的文本、模型可见文本、工具名/调用 ID、终态及用量和应用最终文本。不采集附件二进制、完整工具参数或隐藏推理。未持有有效回合回执的调用在受管网关拒绝；自动化、跨任务派发和未经验证的子代理回合应在覆盖验证后再接入。输入原文来自受管桌面的提交事件。回执校验提交者、设备、会话和回合；自建 API 客户端仍能自行构造输入，当前版本不能用其回执证明实际模型请求与申报原文一致。服务端策略通过部署配置下发，当前以独立受管租户部署为单位；多空间细分、管理界面和单机磁盘队列是后续选项。
+
+使用一次性 PostgreSQL 测试库执行建表后，可运行 `node services/enterprise-audit/archive.integration.mjs` 验证事务回滚、重复消费、冲突、过期及调查授权。该测试写入独立的临时租户，仅用于测试库。

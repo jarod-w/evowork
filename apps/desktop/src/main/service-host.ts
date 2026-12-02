@@ -1,3 +1,4 @@
+import { desktopConversationAudit } from './conversation-audit.js';
 import { disposeSkillReviews } from './catalog-host.js';
 import { migrateSkillMirrors } from './skill-storage.js';
 import { AgentWorkspaceRunner } from '@evowork/kernel-adapter';
@@ -1645,7 +1646,17 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       ),
       { mode: 0o600 },
     );
+  const conversationAudit = desktopConversationAudit(
+    baseEnv.EVOWORK_AUDIT_DESKTOP_TENANT,
+    account,
+    options.fetchFn,
+  );
+  const failedAuditTurns = new Set<string>();
+  const pendingDisplay = new Map<string, Promise<void>>();
   const adapter = createAdapter({
+    ...(conversationAudit
+      ? { auditSubmission: conversationAudit.submit, bindAuditTurn: conversationAudit.bind }
+      : {}),
     ...(options.deliveryTimeoutMs !== undefined
       ? { deliveryTimeoutMs: options.deliveryTimeoutMs }
       : {}),
@@ -1739,7 +1750,53 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         // 否则 UI 立刻重读时会撞上“文件已生成，产物表还是空的”窗口。
         services.flushArtifactReports();
       }
-      for (const mapped of translate(event)) options.emitToRenderer(IPC.uiEvent, mapped);
+      const display = () => {
+        const visible =
+          event.type === 'turn-completed' &&
+          (failedAuditTurns.delete(JSON.stringify([event.threadId, event.turnId])) ||
+            failedAuditTurns.delete(JSON.stringify([event.threadId, ''])))
+            ? {
+                ...event,
+                status: 'failed' as const,
+                error: { message: '最终答复未获企业审计确认。' },
+              }
+            : event;
+        for (const mapped of translate(visible)) options.emitToRenderer(IPC.uiEvent, mapped);
+      };
+      if (conversationAudit && 'threadId' in event) {
+        const thread = event.threadId;
+        const previous = pendingDisplay.get(thread);
+        const final =
+          event.type === 'item-completed' &&
+          event.item.type === 'agentMessage' &&
+          event.item.phase !== 'commentary' &&
+          typeof event.item.text === 'string'
+            ? { turn: event.turnId ?? '', item: event.item.id, text: event.item.text }
+            : undefined;
+        if (previous || final) {
+          const work = (async () => {
+            await previous;
+            if (final) await conversationAudit.final(thread, final.turn, final.item, final.text);
+            display();
+          })()
+            .catch(() => {
+              if (final) failedAuditTurns.add(JSON.stringify([thread, final.turn]));
+              options.emitToRenderer(IPC.uiEvent, {
+                type: 'turn-failed',
+                taskId: thread,
+                message: '最终答复未获企业审计确认。',
+              });
+            })
+            .finally(() => {
+              if (event.type === 'turn-completed') conversationAudit.forget(thread, event.turnId);
+              if (pendingDisplay.get(thread) === work) pendingDisplay.delete(thread);
+            });
+          pendingDisplay.set(thread, work);
+        } else {
+          display();
+          if (event.type === 'turn-completed') conversationAudit.forget(thread, event.turnId);
+        }
+      } else display();
       if (event.type === 'turn-completed' && event.status === 'completed') {
         void adapter.startNextQueued(event.threadId).catch((error: unknown) => {
           logger.warn('desktop.queue.start_failed', {
@@ -2582,6 +2639,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     await environments.validate(cwd);
   });
   const actions = createRendererActions({
+    managedConversationAudit: Boolean(conversationAudit),
     agentWorkspaceRunner,
     fileHost,
     library: getLibraryHost,

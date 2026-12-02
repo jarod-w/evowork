@@ -1,5 +1,5 @@
 ---
-description: 云端 Responses API 网关。全量适配、显式降级、Q14 不落盘正文。
+description: 云端 Responses API 网关。全量适配、显式降级、Q14 运维日志排除正文。
 globs: services/gateway/**/*
 alwaysApply: false
 ---
@@ -18,7 +18,7 @@ Q14 同样覆盖图片正文/提示词/完整响应，日志与 APM 不得保存
 
 1. **降级必须显式。** 能力缺失在响应里标注；无思维链时留空占位，**不得伪造**；
    不支持 cache 时如实上报 0 命中。
-2. **不落盘 prompt 与响应体**（Q14）。应用日志、APM span attribute、错误上报
+2. **运维日志排除 prompt 与响应体**（Q14）。应用日志、APM span attribute、错误上报
    三条路径都不许带正文。只记 token 数 / 时延 / 错误码。实现在 `packages/logging`：
    没有接受自由字符串的入口。
 

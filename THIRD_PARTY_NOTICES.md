@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 118 个包。
+共 133 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -141,6 +141,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `import-meta-resolve` | 4.2.0 | MIT |
 | `internmap` | 1.0.1, 2.0.3 | ISC |
 | `js-yaml` | 4.3.2 | MIT |
+| `kafkajs` | 2.2.4 | MIT |
 | `katex` | 0.16.47 | MIT |
 | `khroma` | 2.1.0 | Unknown |
 | `layout-base` | 1.0.2, 2.0.1 | MIT |
@@ -150,8 +151,20 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `nodemailer` | 10.3.1 | MIT-0 |
 | `package-manager-detector` | 1.8.0 | MIT |
 | `path-data-parser` | 0.1.0 | MIT |
+| `pg` | 8.16.3 | MIT |
+| `pg-cloudflare` | 1.4.1 | MIT |
+| `pg-connection-string` | 2.14.1 | MIT |
+| `pg-int8` | 1.0.1 | ISC |
+| `pg-pool` | 3.14.0 | MIT |
+| `pg-protocol` | 1.16.1 | MIT |
+| `pg-types` | 2.2.0 | MIT |
+| `pgpass` | 1.0.5 | MIT |
 | `points-on-curve` | 0.2.0 | MIT |
 | `points-on-path` | 0.2.1 | MIT |
+| `postgres-array` | 2.0.0 | MIT |
+| `postgres-bytea` | 1.0.1 | MIT |
+| `postgres-date` | 1.0.7 | MIT |
+| `postgres-interval` | 1.2.0 | MIT |
 | `qrcode-generator` | 2.0.4 | MIT |
 | `react` | 19.2.8 | MIT |
 | `react-dom` | 19.2.8 | MIT |
@@ -161,11 +174,13 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `safer-buffer` | 2.1.2 | MIT |
 | `scheduler` | 0.27.0 | MIT |
 | `smol-toml` | 1.9.0 | BSD-3-Clause |
+| `split2` | 4.2.0 | ISC |
 | `strictdom` | 1.0.1 | MIT |
 | `stylis` | 4.4.0 | MIT |
 | `tinyexec` | 1.3.1 | MIT |
 | `ts-dedent` | 2.3.0 | MIT |
 | `uuid` | 14.0.2 | MIT |
+| `xtend` | 4.0.2 | MIT |
 
 ## 3. 解析与产物运行时
 

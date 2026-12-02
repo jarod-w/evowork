@@ -88,7 +88,7 @@ cd ../codex && git --no-pager log --oneline HEAD..origin/main   # 或用工作�
 | K5（品牌） | `scripts/gen-third-party-notices.mjs --check`，**2026-09-26 起进 `pnpm run check`** | 依赖树与 NOTICES 不一致 |
 | K6（Hub 只下行） | `services/catalog/test/hub.test.ts` 扫 catalog 整个 `src/`（也不许依赖 hub-client）；`services/hub-client/test/client.test.ts` 用真 HTTP 服务断言请求头里只多了 `If-None-Match` | 「不该出现 fetch(」/ 请求头里多了 `authorization`、`cookie` 或任何自定义头 —— Hub 是下行通道，不能长成数据面（R12） |
 | K6（不出网） | `services/ingest/test/pipeline.test.ts` 扫 **整个 `src/` 目录**里的 `fetch` / `node:http` | 「解析管道里不该出现 fetch(」——**云端兜底是结构上不存在，不是"默认关闭"**。2026-09-07 从"手工列的文件名单"收紧成整目录：办公扩展的下载器被放进了另一个包（`services/runtime-installer`），这里就不必留口子 |
-| Q14（不落盘正文） | `packages/logging` 的类型 + 字段注册表 + 泄露检测 | 没有接受自由字符串的日志入口；未注册的字段被**静默丢掉** |
+| Q14（运维日志排除正文） | `packages/logging` 的类型 + 字段注册表 + 泄露检测 | 没有接受自由字符串的日志入口；未注册的字段被**静默丢掉** |
 | 01 §9（token-only） | eslint `@evowork/no-style-literals` + `test/styles.test.ts` 扫 CSS | 「组件里不许出现颜色字面量」—— 它拦下过 mermaid 主题的硬编码兜底色 |
 | D10 / Q31（账号是凭据） | `services/store/test/schema-no-tenancy.test.ts` 扫**两个迁移器的全部 DDL** | 「本机表不许有 `tenant_id`」—— 2026-09-08 首次跑它就抓到 `automation` 里两个从没人读写的列（迁移 v3 已删） |
 | Q34（密钥不落明文盘） | `apps/desktop/test/secret-store.test.ts` + IPC 载荷扫描 | 「渲染层收到的任何 payload 里不许出现密钥」；钥匙串不可用时不写明文，除非用户显式选了那条路 |
@@ -277,7 +277,7 @@ python-build-standalone 的 `install_only` 构建，自包含、位置无关、�
 | Q10 产物分享 | 显式授权后上传，默认关闭 + 有效期 | 任何上传动作都要有逐次授权入口 |
 | Q11 并发与预算 | 单用户 3 并行（按本机资源下调）+ 单任务硬预算 + 超预算暂停询问 | 用 `ThreadGoal.tokenBudget` 与 `subagent_start` hook，别自建 |
 | Q13 CLI | 保留，独立品牌「EvoWork CLI」 | CLI 的命令名/帮助文案属于 K5 的对外可见字符串 |
-| **Q14 网关托管** | 云端统一托管为主 + 企业私有部署包；**网关不落盘 prompt 与响应体** | 网关的日志、APM trace（span attribute）、错误上报三条路径都不许带正文，只记 token 数/时延/错误码 |
+| **Q14 网关托管** | 云端统一托管为主 + 企业私有部署包；企业可按租户策略启用对话存档（见设计 25） | 网关的日志、APM trace（span attribute）、错误上报三条路径都不许带正文，只记 token 数/时延/错误码 |
 | **Q15 多设备** | automation 绑定创建它的设备，其他设备只读 + 可「迁移到本机」，离线超 7 天提示迁移 | scheduler 要有 `device_id`；迁移时重置 misfire 基准，否则新设备一上线就补一堆历史触发 |
 | **Q16 国内模型 P0** | **DeepSeek · Kimi · GLM-5.3-flash** 三家 | 网关先按 DeepSeek 做基准实现；GLM-5.3-flash 是轻量档，M0 就用它验证产物质量的下限 |
 | **Q17 个人云盘** | **不做** | 资料库的配额条显示**本机磁盘占用**（产物 + 解析缓存 + 索引），动作是「清理」不是「升级」；别加第五项云端数据面职责 |

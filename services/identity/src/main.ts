@@ -55,7 +55,19 @@ export function main(): void {
   // NaN 的 PORT 会让 `listen()` 同步抛，日志里什么都不剩（与网关同一条，见那边的注释）
   const port = numberEnv('PORT') ?? 8788;
   const host = env('HOST') ?? '127.0.0.1';
+  const auditTenants = env('EVOWORK_AUDIT_TENANTS');
+  const auditOrigin = env('EVOWORK_AUDIT_GATEWAY_ORIGIN');
+  if (auditTenants && (!auditOrigin || new URL(auditOrigin).protocol !== 'https:'))
+    throw new Error('EVOWORK_AUDIT_GATEWAY_ORIGIN must be a trusted HTTPS gateway');
   const server = createIdentityServer({
+    ...(auditTenants && auditOrigin
+      ? {
+          auditGateway: {
+            origin: new URL(auditOrigin).origin,
+            tenants: new Set(auditTenants.split(',').map((t) => t.trim())),
+          },
+        }
+      : {}),
     identity,
     keys,
     logger,

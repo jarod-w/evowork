@@ -6,7 +6,7 @@ import {
   type MemoryTextInput,
   type MemoryTextRecord,
 } from './memory-text-import.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { workspaceRootRefusal } from '@evowork/policy';
@@ -186,6 +186,8 @@ export interface MemorySettings {
 export type { ThreadGoal, ThreadGoalStatus, ThreadSearchOccurrence };
 
 export interface AdapterOptions {
+  readonly bindAuditTurn?: (thread: string, kernelTurn: Promise<string>, receipt: string) => void;
+  readonly auditSubmission?: (thread: string, turn: string, text: string) => Promise<string>;
   readonly deliveryTimeoutMs?: number;
   readonly validateCwd?: (cwd: string) => Promise<string>;
   readonly store: Store;
@@ -307,6 +309,12 @@ export function createAdapter(options: AdapterOptions) {
   const threadRevisions = new Map<string, number>();
   // 仅受信桌面入口本次 turn/start 的来源；不持久化、不继承到内核自动续跑。
   const desktopTurns = new Map<string, string>();
+  async function auditMetadata(thread: string, id: string | undefined, text: string | undefined) {
+    if (!options.auditSubmission || text === undefined) return {};
+    const receipt = await options.auditSubmission(thread, id ?? randomUUID(), text);
+    return { responsesapiClientMetadata: { evowork_audit: receipt } };
+  }
+
   async function startDesktopTurn(
     threadId: string,
     params: unknown,
@@ -317,11 +325,16 @@ export function createAdapter(options: AdapterOptions) {
     if (session.phase !== 'ready')
       throw new TransportClosedError('执行内核尚未恢复，请稍后继续任务');
     try {
-      const response = await session.peer.request<TurnStartResponse>(
-        METHOD.turnStart,
-        params,
-        timeoutMs,
-      );
+      const started = session.peer.request<TurnStartResponse>(METHOD.turnStart, params, timeoutMs);
+      const receipt = (params as { responsesapiClientMetadata?: { evowork_audit?: string } })
+        .responsesapiClientMetadata?.evowork_audit;
+      if (receipt)
+        options.bindAuditTurn?.(
+          threadId,
+          started.then((result) => result.turn.id),
+          receipt,
+        );
+      const response = await started;
       if (interactive && response.turn.status === 'inProgress')
         desktopTurns.set(threadId, response.turn.id);
       return response;
@@ -1838,6 +1851,7 @@ export function createAdapter(options: AdapterOptions) {
       readonly overrides?: ComposerOverrides;
       readonly automationId?: string;
       readonly desktopInteractive?: boolean;
+      readonly auditText?: string;
       readonly submissionId?: string;
       readonly onCreated?: (threadId: string) => void;
       readonly goalObjective?: string;
@@ -1937,6 +1951,7 @@ export function createAdapter(options: AdapterOptions) {
           budgetLimit: budget && budget > 0 ? budget : null,
         });
       }
+      const auditFields = await auditMetadata(threadId, args.submissionId, args.auditText);
       const firstFingerprint = createHash('sha256')
         .update(JSON.stringify([threadId, args.input]))
         .digest('hex');
@@ -1951,6 +1966,7 @@ export function createAdapter(options: AdapterOptions) {
           threadId,
           {
             ...expanded.params,
+            ...auditFields,
             ...(args.submissionId ? { clientUserMessageId: args.submissionId } : {}),
           },
           args.desktopInteractive === true && !args.automationId,
@@ -2107,6 +2123,7 @@ export function createAdapter(options: AdapterOptions) {
       readonly steer?: boolean;
       readonly submissionId?: string;
       readonly desktopInteractive?: boolean;
+      readonly auditText?: string;
     }): Promise<DeliveryResult> {
       const key = args.submissionId;
       const fingerprint = createHash('sha256')
@@ -2193,6 +2210,7 @@ export function createAdapter(options: AdapterOptions) {
           const steerTurnId = args.steer ? activeTurnId(args.threadId) : undefined;
           let turnEnded = false;
           if (args.steer && steerTurnId) {
+            const auditFields = await auditMetadata(args.threadId, key, args.auditText);
             route('steer');
             try {
               await session.peer.request(
@@ -2201,10 +2219,17 @@ export function createAdapter(options: AdapterOptions) {
                   threadId: args.threadId,
                   input: args.input,
                   expectedTurnId: steerTurnId,
+                  ...auditFields,
                   ...(key ? { clientUserMessageId: key } : {}),
                 },
                 deliveryTimeout,
               );
+              if (auditFields.responsesapiClientMetadata)
+                options.bindAuditTurn?.(
+                  args.threadId,
+                  Promise.resolve(steerTurnId),
+                  auditFields.responsesapiClientMetadata.evowork_audit,
+                );
               return { queued: false, steered: true, degradations: [] };
             } catch (error) {
               if (
@@ -2219,20 +2244,30 @@ export function createAdapter(options: AdapterOptions) {
 
           route('queue');
           const id = key ?? `q-${now().toString(36)}-${(queueSequence += 1).toString(36)}`;
-          const queued = pausedQueues.has(args.threadId)
-            ? false
-            : await callExperimental<
-                { readonly queuedSubmission?: { readonly id?: string } } | false
-              >(
-                EXPERIMENTAL_METHOD.threadQueueAdd,
-                { threadId: args.threadId, input: args.input, clientUserMessageId: id },
-                () => false,
-                deliveryTimeout,
-              );
+          const queued =
+            options.auditSubmission || pausedQueues.has(args.threadId)
+              ? false
+              : await callExperimental<
+                  { readonly queuedSubmission?: { readonly id?: string } } | false
+                >(
+                  EXPERIMENTAL_METHOD.threadQueueAdd,
+                  { threadId: args.threadId, input: args.input, clientUserMessageId: id },
+                  () => false,
+                  deliveryTimeout,
+                );
           let localStarted = false;
           if (queued === false) {
             const current = localQueues.get(args.threadId) ?? [];
-            localQueues.set(args.threadId, [...current, { id, input: args.input }]);
+            localQueues.set(args.threadId, [
+              ...current,
+              {
+                id,
+                input: args.input,
+                ...(options.auditSubmission && args.auditText !== undefined
+                  ? { auditText: args.auditText }
+                  : {}),
+              },
+            ]);
             const latest = store.threads.get(args.threadId)?.derived_status;
             if (latest !== 'running' && latest !== 'pending' && !pausedQueues.has(args.threadId)) {
               await this.startNextQueued(args.threadId);
@@ -2286,11 +2321,12 @@ export function createAdapter(options: AdapterOptions) {
           approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
         });
 
+        const auditFields = await auditMetadata(args.threadId, key, args.auditText);
         route('start');
         session.openThreads.add(args.threadId);
         await startDesktopTurn(
           args.threadId,
-          { ...expanded.params, ...(key ? { clientUserMessageId: key } : {}) },
+          { ...expanded.params, ...auditFields, ...(key ? { clientUserMessageId: key } : {}) },
           args.desktopInteractive === true && !row?.automation_id && !row?.parent_thread_id,
           deliveryTimeout,
         );
@@ -2399,7 +2435,11 @@ export function createAdapter(options: AdapterOptions) {
       if (localIndex >= 0) {
         localQueues.set(
           threadId,
-          local.map((entry, index) => (index === localIndex ? { ...entry, input } : entry)),
+          local.map((entry, index) =>
+            index === localIndex
+              ? { ...entry, input, ...(options.auditSubmission ? { auditText: text } : {}) }
+              : entry,
+          ),
         );
         return true;
       }
@@ -2514,11 +2554,13 @@ export function createAdapter(options: AdapterOptions) {
             const fingerprint = createHash('sha256')
               .update(JSON.stringify([threadId, next.input]))
               .digest('hex');
+            const auditFields = await auditMetadata(threadId, dispatchId, next.auditText);
             localQueues.saveReceipt(dispatchId, threadId, { fingerprint, route: 'start' });
             try {
-              await session.peer.request(
-                METHOD.turnStart,
-                { ...expanded.params, clientUserMessageId: dispatchId },
+              await startDesktopTurn(
+                threadId,
+                { ...expanded.params, ...auditFields, clientUserMessageId: dispatchId },
+                false,
                 deliveryTimeout,
               );
               localQueues.saveReceipt(dispatchId, threadId, {

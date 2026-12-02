@@ -6,7 +6,7 @@ import { codeChallengeS256, generateEs256KeyPair } from '@evowork/account';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openIdentityDb } from '../src/db.js';
-import { createIdentityServer } from '../src/http.js';
+import { createIdentityServer, type IdentityServerOptions } from '../src/http.js';
 import { memoryMailer, MailDeliveryError, isTokenMail, type Mailer } from '../src/mailer.js';
 import { TEST_ARGON } from '../src/password.js';
 import { parseMasterKey } from '../src/secret-box.js';
@@ -17,7 +17,11 @@ const MASTER = parseMasterKey('cd'.repeat(32));
 let baseUrl = '';
 let close: () => Promise<void> = async () => undefined;
 
-async function start(mailer: Mailer = memoryMailer(), webOrigin?: string) {
+async function start(
+  mailer: Mailer = memoryMailer(),
+  webOrigin?: string,
+  auditGateway?: IdentityServerOptions['auditGateway'],
+) {
   const db = openIdentityDb(':memory:');
   const keys = generateEs256KeyPair();
   const identity = createIdentity({
@@ -37,6 +41,7 @@ async function start(mailer: Mailer = memoryMailer(), webOrigin?: string) {
     identity,
     keys,
     internalToken: 'svc-token',
+    ...(auditGateway ? { auditGateway } : {}),
     ...(webOrigin ? { webOrigin } : {}),
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -253,85 +258,123 @@ describe('identity HTTP', () => {
    * 于是"答案越长越容易失败"。这条测试卡的就是那一点：**上游还没说完，
    * 下游必须已经拿到字节了**。
    */
-  it('托管转发是边收边转的，不是读完再转；用量从流里那条 completed 取', async () => {
-    let releaseUpstream = () => undefined;
-    const upstreamServer = createServer((_req, res) => {
-      res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
-      res.write(`data: ${JSON.stringify({ type: 'response.created' })}\n\n`);
-      // 先吐一帧就停住 —— 模拟"模型还在写"
-      releaseUpstream = () => {
-        res.write(
-          `data: ${JSON.stringify({
-            type: 'response.completed',
-            response: { id: 'r1', usage: { input_tokens: 40, output_tokens: 60 } },
-          })}\n\n`,
-        );
-        res.end('data: [DONE]\n\n');
+  it.each([false, true])(
+    '托管请求按租户选择网关并实时转发、累计用量（企业审计 %s）',
+    async (managed) => {
+      let releaseUpstream = () => undefined;
+      const calls: { path: string | undefined; auth: string | undefined; audit: unknown }[] = [];
+      const upstreamServer = createServer((req, res) => {
+        calls.push({
+          path: req.url,
+          auth: req.headers.authorization,
+          audit: req.headers['x-evowork-require-audit'],
+        });
+        if (req.url === '/enterprise/v1/audit/events') {
+          res.writeHead(202, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ receipt: 'synthetic-receipt' }));
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+        res.write(`data: ${JSON.stringify({ type: 'response.created' })}\n\n`);
+        // 先吐一帧就停住 —— 模拟"模型还在写"
+        releaseUpstream = () => {
+          res.write(
+            `data: ${JSON.stringify({
+              type: 'response.completed',
+              response: { id: 'r1', usage: { input_tokens: 40, output_tokens: 60 } },
+            })}\n\n`,
+          );
+          res.end('data: [DONE]\n\n');
+        };
+      });
+      await new Promise<void>((resolve) => upstreamServer.listen(0, '127.0.0.1', resolve));
+      const upstreamPort = (upstreamServer.address() as AddressInfo).port;
+
+      const tenants = new Set<string>();
+      await start(
+        memoryMailer(),
+        undefined,
+        managed ? { origin: `http://127.0.0.1:${upstreamPort}`, tenants } : undefined,
+      );
+      const login = await fetch(`${baseUrl}/v1/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          identifier: 'admin@example.com',
+          password: 'change-me',
+          deviceId: 'dev_stream',
+        }),
+      });
+      const tokens = (await login.json()) as { accessToken: string };
+      const auth = { authorization: `Bearer ${tokens.accessToken}` };
+      const { tenantId } = (await (await fetch(baseUrl + '/v1/me', { headers: auth })).json()) as {
+        tenantId: string;
       };
-    });
-    await new Promise<void>((resolve) => upstreamServer.listen(0, '127.0.0.1', resolve));
-    const upstreamPort = (upstreamServer.address() as AddressInfo).port;
+      tenants.add(tenantId);
+      const audit = await fetch(baseUrl + '/enterprise/v1/audit/events', {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({ type: 'user.submitted', text: 'synthetic' }),
+      });
+      expect(audit.status).toBe(managed ? 202 : 403);
+      if (managed) {
+        expect(await audit.json()).toEqual({ receipt: 'synthetic-receipt' });
+        expect(calls[0]?.auth).toBe(auth.authorization);
+      }
+      // 引导密码没改之前，管理端一律 403（与本文件其它用例同一条前置）
+      await fetch(`${baseUrl}/v1/password`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...auth },
+        body: JSON.stringify({ current: 'change-me', next: 'new-pass-1' }),
+      });
+      const registered = await fetch(`${baseUrl}/v1/admin/models`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...auth },
+        body: JSON.stringify({
+          modelId: 'evowork/hosted-flash',
+          displayName: '托管',
+          provider: 'deepseek',
+          upstreamModel: 'deepseek-v4-flash',
+          adapter: 'deepseek',
+          baseUrl: managed ? 'https://vendor.invalid' : `http://127.0.0.1:${upstreamPort}`,
+          apiKey: 'sk-stream-secret',
+        }),
+      });
+      expect(registered.status).toBe(200);
 
-    await start();
-    const login = await fetch(`${baseUrl}/v1/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        identifier: 'admin@example.com',
-        password: 'change-me',
-        deviceId: 'dev_stream',
-      }),
-    });
-    const tokens = (await login.json()) as { accessToken: string };
-    const auth = { authorization: `Bearer ${tokens.accessToken}` };
-    // 引导密码没改之前，管理端一律 403（与本文件其它用例同一条前置）
-    await fetch(`${baseUrl}/v1/password`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...auth },
-      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1' }),
-    });
-    const registered = await fetch(`${baseUrl}/v1/admin/models`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...auth },
-      body: JSON.stringify({
-        modelId: 'evowork/hosted-flash',
-        displayName: '托管',
-        provider: 'deepseek',
-        upstreamModel: 'deepseek-v4-flash',
-        adapter: 'deepseek',
-        baseUrl: `http://127.0.0.1:${upstreamPort}`,
-        apiKey: 'sk-stream-secret',
-      }),
-    });
-    expect(registered.status).toBe(200);
+      const relayed = await fetch(`${baseUrl}/v1/responses`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...auth },
+        body: JSON.stringify({ model: 'evowork/hosted-flash', input: [], stream: true }),
+      });
+      expect(relayed.status).toBe(200);
+      expect(calls.at(-1)).toEqual({
+        path: '/v1/responses',
+        auth: managed ? auth.authorization : 'Bearer sk-stream-secret',
+        audit: managed ? '1' : undefined,
+      });
 
-    const relayed = await fetch(`${baseUrl}/v1/responses`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...auth },
-      body: JSON.stringify({ model: 'evowork/hosted-flash', input: [], stream: true }),
-    });
-    expect(relayed.status).toBe(200);
+      const reader = relayed.body!.getReader();
+      const firstChunk = await reader.read();
+      // **上游此刻还没说完**：读完再转的实现会卡在这一行直到超时
+      expect(new TextDecoder().decode(firstChunk.value)).toContain('response.created');
 
-    const reader = relayed.body!.getReader();
-    const firstChunk = await reader.read();
-    // **上游此刻还没说完**：读完再转的实现会卡在这一行直到超时
-    expect(new TextDecoder().decode(firstChunk.value)).toContain('response.created');
+      releaseUpstream();
+      let rest = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        rest += new TextDecoder().decode(value);
+      }
+      expect(rest).toContain('[DONE]');
 
-    releaseUpstream();
-    let rest = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      rest += new TextDecoder().decode(value);
-    }
-    expect(rest).toContain('[DONE]');
+      // 用量原先从整份 JSON 里取；改成流式之后要从 `response.completed` 那帧取，口径不能丢
+      const quota = await fetch(`${baseUrl}/v1/quota`, { headers: auth });
+      expect(((await quota.json()) as { used: number }).used).toBe(100);
 
-    // 用量原先从整份 JSON 里取；改成流式之后要从 `response.completed` 那帧取，口径不能丢
-    const quota = await fetch(`${baseUrl}/v1/quota`, { headers: auth });
-    expect(((await quota.json()) as { used: number }).used).toBe(100);
-
-    await new Promise<void>((resolve) => upstreamServer.close(() => resolve()));
-  });
+      await new Promise<void>((resolve) => upstreamServer.close(() => resolve()));
+    },
+  );
 });
 
 describe('账号注册完整 HTTP 流程', () => {

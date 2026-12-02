@@ -18,6 +18,7 @@ export interface StoredFollowUp {
   readonly nativeId?: string;
   readonly clientId?: string;
   readonly dispatchId?: string;
+  readonly auditText?: string;
 }
 
 /** 权威待发状态；正文仅存未执行队列，回执不复制正文。 */

@@ -590,7 +590,7 @@ footer{
       <div class="q"><div class="qid">Q14</div><div>
         <div class="qh"><span class="tag major">新增</span><span class="qt">模型网关的托管形态？</span></div>
         <p>Q1=A 把执行面留在本机，但模型调用天然要出网。网关放云端统一托管、企业私有部署，还是桌面内置？</p>
-        <div class="rec"><b>已决策 · 云端托管为主 + 企业私有部署包</b>网关不落盘 prompt 与响应体，只记 token 计数、时延与错误码。要同时管住三条会泄露正文的路径：应用日志、APM trace 的 span attribute、错误上报的异常堆栈。私有部署下密钥由客户自持，EvoWork 云不接触 prompt。</div>
+        <div class="rec"><b>已决策 · 云端托管为主 + 企业私有部署包</b>企业正文留存按租户策略启用（企业 Kafka 版已实现）。运维日志只记 token 计数、时延与错误码。要同时管住三条会泄露正文的路径：应用日志、APM trace 的 span attribute、错误上报的异常堆栈。私有部署下密钥由客户自持，EvoWork 云不接触 prompt。</div>
       </div></div>
 
       <div class="q"><div class="qid">Q15</div><div>

@@ -6,6 +6,9 @@
  * 所以这里用真实的 `fetch` 打真实的端口，而不是调 handler 函数 ——
  * 后者测不出 header、状态码、流式是否被缓冲这几件真正会出问题的事。
  */
+import { generateEs256KeyPair, signAccessToken } from '@evowork/account';
+import { randomBytes } from 'node:crypto';
+import { ConversationAudit, type AuditPublish } from '../src/conversation-audit.js';
 import type { AddressInfo } from 'node:net';
 
 import { createLogger, memorySink } from '@evowork/logging';
@@ -110,11 +113,13 @@ async function start(
     readonly authenticate?: (a?: string) => boolean;
     /** 用一个永远不说话的上游（测心跳） */
     readonly silent?: boolean;
+    readonly audit?: ConversationAudit;
     readonly heartbeatMs?: number;
   } = {},
 ) {
   const server = createGatewayServer({
     models: registry(MODEL),
+    ...(opts.audit ? { audit: opts.audit } : {}),
     providers: { deepseek: opts.silent ? silentProvider() : provider(opts.lines ?? []) },
     configFor: () => ({ baseUrl: 'https://upstream.invalid/v1', apiKey: 'sk-test' }),
     logger: createLogger({ service: 'gateway', sink }),
@@ -750,5 +755,119 @@ describe('hosted 转发（D11）', () => {
     expect(body.data[0]?.layer).toBe('tenant');
     expect(JSON.stringify(body)).not.toContain('apiKey');
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+});
+
+describe('企业审计确认', () => {
+  async function managed(publish: AuditPublish) {
+    const pair = generateEs256KeyPair();
+    const token = (sub: string, tenant: string) => {
+      const iat = Math.floor(Date.now() / 1000);
+      return signAccessToken(pair.privatePem, {
+        tenant,
+        sub,
+        deviceId: 'device-1',
+        scope: 'gateway',
+        role: 'member',
+        quotaClass: 'default',
+        iat,
+        exp: iat + 60,
+      });
+    };
+    const audit = new ConversationAudit({
+      publicPem: pair.publicPem,
+      tenants: new Set(['org']),
+      masterKey: randomBytes(32),
+      signingKey: randomBytes(32),
+      keyVersion: 'v1',
+      policy: 'v1',
+      days: 7,
+      publish,
+    });
+    await start({
+      authenticate: () => true,
+      audit,
+      heartbeatMs: 0,
+      lines: [
+        'data: {"choices":[{"delta":{"content":"visible-output"},"finish_reason":"stop"}]}',
+        'data: [DONE]',
+      ],
+    });
+    const post = (path: string, body: unknown, auth = token('u', 'org')) =>
+      fetch(baseUrl + path, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + auth },
+        body: JSON.stringify(body),
+      });
+    const input = {
+      thread: 'thread-a',
+      turn: 'submission-a',
+      event: 'msg-a',
+      type: 'user.submitted',
+      text: 'input-only',
+    };
+    const admission = await post('/enterprise/v1/audit/events', input);
+    expect(admission.status).toBe(202);
+    const { receipt } = (await admission.json()) as { receipt: string };
+    const req = {
+      model: MODEL.id,
+      input: [],
+      client_metadata: {
+        'x-codex-turn-metadata': JSON.stringify({
+          thread_id: input.thread,
+          turn_id: 'kernel-turn',
+          evowork_audit: receipt,
+        }),
+      },
+    };
+    return { post, req, input, receipt, token };
+  }
+
+  it('拒绝未确认的输出，且正文不进入 Kafka 明文或普通日志', async () => {
+    const records: Parameters<AuditPublish>[1][] = [];
+    const { post, req, input, token } = await managed(async (_key, r) => {
+      records.push(r);
+      if (r.type === 'model.output') throw new Error('unavailable');
+    });
+    expect((await post('/enterprise/v1/audit/events', input, token('u', 'other'))).status).toBe(
+      403,
+    );
+    expect((await post('/v1/responses', req, token('other-user', 'org'))).status).toBe(403);
+    const result = await (await post('/v1/responses', req)).text();
+    expect(result).toContain('audit_unavailable');
+    expect(result).not.toContain('visible-output');
+    expect(result).not.toContain('response.completed');
+    expect(records.map((r) => r.type)).toEqual(['user.submitted', 'model.started', 'model.output']);
+    expect(JSON.stringify([records, sink.records])).not.toMatch(/visible-output|input-only/);
+  });
+
+  it('使用已确认序号归档，并将最终答复绑定到原回合', async () => {
+    const records: Parameters<AuditPublish>[1][] = [];
+    const { post, req, input, receipt } = await managed(async (_key, r) => {
+      records.push(r);
+    });
+    const res = await post('/v1/responses', req);
+    expect(await res.text()).toContain('visible-output');
+    const final = {
+      ...input,
+      type: 'reply.finalized',
+      text: 'final',
+      event: 'item-final',
+      kernelTurn: 'kernel-turn',
+      receipt,
+    };
+    expect((await post('/enterprise/v1/audit/events', final)).status).toBe(202);
+    expect(
+      (await post('/enterprise/v1/audit/events', { ...final, thread: 'different' })).status,
+    ).toBe(403);
+    expect(records.map((r) => r.type)).toEqual([
+      'user.submitted',
+      'model.started',
+      'model.output',
+      'model.ended',
+      'reply.finalized',
+    ]);
+    expect(records.filter((r) => r.request).map((r) => r.seq)).toEqual([0, 1, 2]);
+    expect(records.every((r) => r.turn === input.turn)).toBe(true);
   });
 });

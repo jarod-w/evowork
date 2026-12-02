@@ -14,6 +14,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { errorFields, type Logger } from '@evowork/logging';
 
+import { randomUUID } from 'node:crypto';
+import { auditSegments } from './audit-stream.js';
+import { AuditError, type ConversationAudit } from './conversation-audit.js';
 import type { CapabilityLookup } from './capabilities.js';
 import { handleImageHttp, type ImageProviderConfig } from './images.js';
 import {
@@ -36,6 +39,8 @@ import {
 import { EVENT, keepAliveEvent, toSseData, type ResponsesRequest } from './protocol.js';
 
 export interface ServerOptions extends PipelineDeps {
+  readonly requireHostedRoute?: boolean;
+  readonly audit?: ConversationAudit | undefined;
   readonly imageProvider?: ImageProviderConfig | undefined;
   /**
    * **收窄成合并层的结果**（`layers.ts`）：目录端点必须透出 `credentialSource`
@@ -176,6 +181,11 @@ export function createGatewayServer(options: ServerOptions): Server {
 
   return createServer((req, res) => {
     void handle(req, res).catch((err: unknown) => {
+      if (err instanceof AuditError && !res.headersSent) {
+        res.writeHead(err.status, JSON_HEADERS);
+        res.end(JSON.stringify({ error: { code: err.code } }));
+        return;
+      }
       logger?.error('gateway.http.unhandled', errorFields(err));
       if (!res.headersSent) {
         res.writeHead(500, JSON_HEADERS);
@@ -188,7 +198,7 @@ export function createGatewayServer(options: ServerOptions): Server {
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const requestId = `req_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const requestId = `req_${randomUUID()}`;
 
     if (req.method === 'GET' && (url.pathname === '/healthz' || url.pathname === '/readyz')) {
       res.writeHead(200, JSON_HEADERS);
@@ -228,6 +238,28 @@ export function createGatewayServer(options: ServerOptions): Server {
         return;
       }
       await handleImageHttp(req, res, options.imageProvider);
+      return;
+    }
+
+    if (options.audit && req.method === 'POST' && url.pathname === '/enterprise/v1/audit/events') {
+      if (!(await authenticate(req.headers.authorization))) return unauthorized(res);
+      const id = options.audit.identity(req.headers.authorization);
+      if (!id) throw new AuditError(403, 'audit_not_enabled');
+      let raw: string;
+      try {
+        raw = await readBody(req, 768 * 1024);
+      } catch {
+        throw new AuditError(413, 'audit_event_too_large');
+      }
+      let input: unknown;
+      try {
+        input = JSON.parse(raw);
+      } catch {
+        throw new AuditError(400, 'audit_invalid_event');
+      }
+      const result = await options.audit.desktop(id, input);
+      res.writeHead(202, JSON_HEADERS);
+      res.end(JSON.stringify(result));
       return;
     }
 
@@ -426,6 +458,9 @@ export function createGatewayServer(options: ServerOptions): Server {
      *
      * 拒绝的话用 `denied` 的原文，不改写：它已经是一句能直接显示给用户的话。
      */
+    const identity = options.audit?.identity(req.headers.authorization);
+    if (req.headers['x-evowork-require-audit'] && !identity)
+      throw new AuditError(403, 'audit_not_enabled');
     const resolved = options.models.find(request.model);
     const denied = resolved?.denied;
     if (denied !== undefined) {
@@ -438,7 +473,14 @@ export function createGatewayServer(options: ServerOptions): Server {
       return;
     }
 
+    if (
+      options.requireHostedRoute &&
+      (!forwardReady() || (resolved && resolved.credentialSource !== 'hosted'))
+    ) {
+      throw new AuditError(403, 'managed_model_route_required');
+    }
     if (resolved?.credentialSource === 'hosted' || (resolved === undefined && forwardReady())) {
+      if (identity) throw new AuditError(403, 'audit_terminating_gateway_required');
       const fwd = options.hostedForward;
       if (!fwd || !forwardReady()) {
         res.writeHead(401, JSON_HEADERS);
@@ -473,22 +515,29 @@ export function createGatewayServer(options: ServerOptions): Server {
      * 远小于它的排查成本。那个同步校验是在同一个微任务里抛出来的，
      * 心跳（宏任务）抢不到它前面。
      */
+    const audit = identity ? await options.audit!.open(identity, request, requestId) : undefined;
+    if (res.destroyed || abort.signal.aborted) {
+      await audit?.end('cancelled');
+      return;
+    }
     const stream = startSseStream(res, heartbeatMs, () => res.writeHead(200, SSE_HEADERS));
     try {
       const events = runPipeline(request, { requestId, signal: abort.signal }, options);
-      const iterator = events[Symbol.asyncIterator]();
-
-      for (
-        let next = await iterator.next();
-        !next.done && !res.writableEnded;
-        next = await iterator.next()
-      ) {
+      for await (const event of audit ? auditSegments(events, abort) : events) {
+        if (res.destroyed || abort.signal.aborted) break;
+        if (audit) await audit.before(event);
+        if (res.destroyed || abort.signal.aborted) break;
         // 心跳帧带上 response id：内核不看，但一份自相矛盾的流更难排查
-        if (next.value.type === EVENT.created) {
-          const id = (next.value as { response?: { id?: unknown } }).response?.id;
+        if (event.type === EVENT.created) {
+          const id = (event as { response?: { id?: unknown } }).response?.id;
           if (typeof id === 'string') stream.useResponseId(id);
         }
-        stream.write(toSseData(next.value));
+        stream.write(toSseData(event));
+      }
+      if (abort.signal.aborted || res.destroyed) {
+        await audit?.end('cancelled');
+        stream.stop();
+        return;
       }
       // 内核的 SSE 解析以 `[DONE]` 或流结束为终止条件；两者都发以兼容
       stream.write('data: [DONE]\n\n');
@@ -496,6 +545,21 @@ export function createGatewayServer(options: ServerOptions): Server {
       res.end();
     } catch (err) {
       stream.stop();
+      abort.abort();
+      if (err instanceof AuditError) {
+        if (!res.headersSent) throw err;
+        res.end(
+          toSseData({
+            type: EVENT.failed,
+            response: {
+              id: requestId,
+              error: { code: 'audit_unavailable', message: '审计服务未确认，已中断回复。' },
+            },
+          }),
+        );
+        return;
+      }
+      await audit?.end('failed');
       if (err instanceof ModelNotConfiguredError) {
         logger?.warn('gateway.request.unknown_model', { model: safeToken(err.modelId) });
         res.writeHead(400, JSON_HEADERS);

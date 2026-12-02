@@ -32,6 +32,7 @@ import { mergeModelLayers, type ResolvedModel } from './layers.js';
 import { DEFAULT_BASE_URL, PROVIDERS } from './providers/registry.js';
 import type { ProviderConfig } from './providers/types.js';
 import { createGatewayServer } from './server.js';
+import { configuredAudit } from './audit-kafka.js';
 import { IMAGE_API_BASE } from './images.js';
 import {
   ACCESS_JWT_ENV,
@@ -243,6 +244,8 @@ export function main(): void {
     }
   });
   const server = createGatewayServer({
+    audit: configuredAudit(process.env),
+    requireHostedRoute: Boolean(env('EVOWORK_AUDIT_DESKTOP_TENANT')),
     ...(env('ARK_API_KEY')
       ? {
           imageProvider: {
