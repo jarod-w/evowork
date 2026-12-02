@@ -1,0 +1,173 @@
+{
+  "basis": "Fresh complete 36-case real MiMo / Electron / Playwright run; one decoded representation per tool call",
+  "efunds": {
+    "arguments": {
+      "fund_code": "005827",
+      "modules": [
+        "baseInfo"
+      ]
+    },
+    "errors": [],
+    "baseInfoNonempty": true,
+    "generatedAt": "2026-12-02T22:39:46+08:00",
+    "navDate": "2026-12-02",
+    "answer": "我将按限定范围调用 `fund_profile_query` 的 `baseInfo` 模块，仅核对真实返回字段。\n\n- 名称：返回结果中**未提供基金名称字段**\n- 代码：`005827`\n- 查询生成时间：`2026-12-02 22:39:46 +08:00`\n- 净值数据日期：`2026-12-02`\n- 规模数据截至：`2026-09-30`\n\n`baseInfo` 模块已返回有效数据且无错误，但本次返回未包含基金名称。",
+    "review": "Original 005827/baseInfo queried again. Remote availability is time-specific; no provider root-cause claim."
+  },
+  "sea": {
+    "arguments": {
+      "box_types": "[\"20GP\"]",
+      "pod": "DEHAM",
+      "pol": "CNSHA",
+      "realtime": false
+    },
+    "recordCount": 164,
+    "allRequestedRouteAndBoxType": true,
+    "answer": "我会严格只用已公布连接器工具，依次转换港口并查询历史运价，不下单或修改任何外部状态。\n\n港口转换已返回 `CNSHA`；现在按要求查询 `CNSHA → DEHAM`、`20GP` 的历史运价。\n\n- 港口转换：“上海” → `CNSHA`。\n- 历史公开运价查询返回非空记录。\n- 本次仅执行查询，未订舱；历史记录不代表实时报价或当前有效报价。\n\n```json\n{\n  \"samples\": [\n    {\n      \"recordIndex\": 0,\n      \"pol\": \"CNSHA\",\n      \"pod\": \"DEHAM\",\n      \"boxType\": \"20GP\",\n      \"shipCompany\": \"CMA\",\n      \"shipName\": \"EVER EON\",\n      \"voyage\": \"0SCM3W1MA\",\n      \"runDate\": \"2026-11-20 00:00:00\",\n      \"createTime\": \"2026-11-20 14:19:04\",\n      \"departureTime\": \"2026-12-03 00:00:00\",\n      \"expireDate\": \"2026-12-03 00:00:00\",\n      \"oceanFreight\": 3325.0,\n      \"stdTotalCost\": \"3325.00\",\n      \"currency\": \"USD\",\n      \"currencyOcean\": \"USD\"\n    },\n    {\n      \"recordIndex\": 1,\n      \"pol\": \"CNSHA\",\n      \"pod\": \"DEHAM\",\n      \"boxType\": \"20GP\",\n      \"shipCompany\": \"EMC\",\n      \"shipName\": \"EVER EON\",\n      \"voyage\": \"0841-004W\",\n      \"runDate\": \"2026-11-23 00:00:00\",\n      \"createTime\": \"2026-11-23 14:56:04\",\n      \"departureTime\": \"2026-12-03 00:00:00\",\n      \"expireDate\": \"2026-12-03 00:00:00\",\n      \"oceanFreight\": 2889.0,\n      \"stdTotalCost\": \"2980.00\",\n      \"currency\": \"USD\",\n      \"currencyOcean\": \"USD\"\n    }\n  ]\n}\n```",
+    "recordCorrespondence": {
+      "samples": [
+        {
+          "recordIndex": 0,
+          "pol": "CNSHA",
+          "pod": "DEHAM",
+          "boxType": "20GP",
+          "shipCompany": "CMA",
+          "shipName": "EVER EON",
+          "voyage": "0SCM3W1MA",
+          "runDate": "2026-11-20 00:00:00",
+          "createTime": "2026-11-20 14:19:04",
+          "departureTime": "2026-12-03 00:00:00",
+          "expireDate": "2026-12-03 00:00:00",
+          "oceanFreight": 3325,
+          "stdTotalCost": "3325.00",
+          "currency": "USD",
+          "currencyOcean": "USD"
+        },
+        {
+          "recordIndex": 1,
+          "pol": "CNSHA",
+          "pod": "DEHAM",
+          "boxType": "20GP",
+          "shipCompany": "EMC",
+          "shipName": "EVER EON",
+          "voyage": "0841-004W",
+          "runDate": "2026-11-23 00:00:00",
+          "createTime": "2026-11-23 14:56:04",
+          "departureTime": "2026-12-03 00:00:00",
+          "expireDate": "2026-12-03 00:00:00",
+          "oceanFreight": 2889,
+          "stdTotalCost": "2980.00",
+          "currency": "USD",
+          "currencyOcean": "USD"
+        }
+      ],
+      "expectedSamples": [
+        {
+          "recordIndex": 0,
+          "pol": "CNSHA",
+          "pod": "DEHAM",
+          "boxType": "20GP",
+          "shipCompany": "CMA",
+          "shipName": "EVER EON",
+          "voyage": "0SCM3W1MA",
+          "runDate": "2026-11-20 00:00:00",
+          "createTime": "2026-11-20 14:19:04",
+          "departureTime": "2026-12-03 00:00:00",
+          "expireDate": "2026-12-03 00:00:00",
+          "oceanFreight": 3325,
+          "stdTotalCost": "3325.00",
+          "currency": "USD",
+          "currencyOcean": "USD"
+        },
+        {
+          "recordIndex": 1,
+          "pol": "CNSHA",
+          "pod": "DEHAM",
+          "boxType": "20GP",
+          "shipCompany": "EMC",
+          "shipName": "EVER EON",
+          "voyage": "0841-004W",
+          "runDate": "2026-11-23 00:00:00",
+          "createTime": "2026-11-23 14:56:04",
+          "departureTime": "2026-12-03 00:00:00",
+          "expireDate": "2026-12-03 00:00:00",
+          "oceanFreight": 2889,
+          "stdTotalCost": "2980.00",
+          "currency": "USD",
+          "currencyOcean": "USD"
+        }
+      ],
+      "basis": "当前工具响应原始记录；不同字段必须在同一记录中同时匹配，不跨行独立找值"
+    },
+    "automatedSamplesExactlyMatchOriginalRows": true,
+    "manualNarrativeReview": "See independent sea review; automated match alone does not certify all free prose."
+  },
+  "xq": {
+    "arguments": {
+      "page": 1,
+      "page_size": 3,
+      "query": "兴全"
+    },
+    "fundRows": [
+      {
+        "values": {
+          "fundCode": "029434",
+          "fundName": "兴全合真混合发起式A",
+          "fullFundName": "兴全合真混合型发起式证券投资基金",
+          "fundShareClassType": "A",
+          "fundSubGroupName": "混合型",
+          "riskLevel": "3",
+          "fundManagerNames": "隋毅"
+        }
+      },
+      {
+        "values": {
+          "fundCode": "017845",
+          "fundName": "兴全优选积极三个月持有混合(FOF)C",
+          "fullFundName": "兴全优选积极三个月持有期混合型基金中基金（FOF）",
+          "fundShareClassType": "C",
+          "fundSubGroupName": "FOF",
+          "riskLevel": "3",
+          "fundManagerNames": "丁凯琳,蒋寒尽"
+        }
+      },
+      {
+        "values": {
+          "fundCode": "017844",
+          "fundName": "兴全优选积极三个月持有混合(FOF)A",
+          "fullFundName": "兴全优选积极三个月持有期混合型基金中基金（FOF）",
+          "fundShareClassType": "A",
+          "fundSubGroupName": "FOF",
+          "riskLevel": "3",
+          "fundManagerNames": "丁凯琳,蒋寒尽"
+        }
+      }
+    ],
+    "sources": [
+      {
+        "id": "fund_directory",
+        "service_method": "getFundList",
+        "retrieved_at": "2026-12-02T14:40:59.056876135Z",
+        "identity_binding": "query_parameters"
+      }
+    ],
+    "answer": "查询成功，`search_funds` 实际返回3条公开基金样例：\n\n| 基金代码 | 基金名称 | 份额类型 | 类别 | 风险等级 | 基金经理 |\n|---|---|---|---|---|---|\n| 029434 | 兴全合真混合发起式A | A | 混合型 | 3 | 隋毅 |\n| 017845 | 兴全优选积极三个月持有混合(FOF)C | C | FOF | 3 | 丁凯琳、蒋寒尽 |\n| 017844 | 兴全优选积极三个月持有混合(FOF)A | A | FOF | 3 | 丁凯琳、蒋寒尽 |\n\n- 来源：公司服务公开产品目录，方法 `getFundList`\n- 来源时间：`2026-12-02T14:40:59.056876135Z`（台北时间2026-12-02 22:40:59）\n- 匹配数量：155；当前为第1页、每页3条\n- 来源未提供目录基准日期（`as_of=null`），未返回净值；不构成买卖建议"
+  },
+  "youzan": {
+    "arguments": {
+      "query": "会员管理"
+    },
+    "rawResponse": {
+      "content": [
+        {
+          "text": "内容时效说明：本文反映发布或更新时的信息。产品功能、套餐价格、政策及操作流程可能发生变化。查询或引用当前情况时，请结合本文日期与适用范围，优先核对已生效的最新官方资料。\n\n标题：连锁会员管理软件怎么样？亲测心得分享\nurl: https://www.youzan.com/cms/article/4249.html?utm_source=mcp_search\n内容：连锁会员管理软件怎么样？亲测心得分享\n在传统商超积极转型做新零售的同时，许多的连锁门店也纷纷的加入其中，而连锁门店需要结合自身的经营特点来选择配套的连锁会员管理软件，以此来实现较好的会员管理质量和效率。那么到底该软件怎么样呢？亲测心得分享一下。\n连锁会员管理软件,零售店铺管理软件\n\n标题：连锁会员管理软件一般有哪些功能？优势是什么？\nurl: https://www.youzan.com/cms/article/3504.html?utm_source=mcp_search\n内容：连锁会员管理软件一般有哪些功能？优势是什么？\n现在各行各业都有很多的连锁店，信息化的当下，连锁店需要有一个比较好用的连锁会员管理软件，来对连锁店的客户进行一个系统化的管理，以获取更多的收益。那么，连锁会员管理软件一般有哪些功能？有赞连锁靠谱吗？\n连锁会员管理软件\n\n标题：会员管理系统应该怎么选？选购要注意哪几点？\nurl: https://www.youzan.com/cms/article/4300.html?utm_source=mcp_search\n内容：会员管理系统应该怎么选？选购要注意哪几点？\n无论是零售店铺还是服务门店，都会推出会员模式，更好的抓住稳定流量，而做好会员管理使用专门的管理系统是很必要的，可面对众多的会员管理系统应该怎么选呢？选购要注意哪几点呢？接下来就来同大家认真的分享一下。\n会员管理系统,会员营销管理系统,会员营销系统,会员微信营销系统\n\n标题：微信有那种会员管理小程序吗？\nurl: https://www.youzan.com/cms/article/13984.html?utm_source=mcp_search\n内容：\n\n标题：会员管理营销系统应该怎么做？里面暗藏玄机\nurl: https://www.youzan.com/cms/article/4291.html?utm_source=mcp_search\n内容：会员管理营销系统应该怎么做？里面暗藏玄机\n对于店铺来说，会员是稳定的客流量，直接关乎着店铺的经济收益，因此做好会员营销很关键，打造专属的会员管理营销系统是很有必要的，那么该系统应该怎么做呢？其实里面暗藏着玄机。\n会员管理营销系统,会员积分兑换系统,会员积分商城系统\n\n标题：智卡会员管理系统哪里找？哪种是比较好用的？\nurl: https://www.youzan.com/cms/article/1449.html?utm_source=mcp_search\n内容：智卡会员管理系统哪里找？哪种是比较好用的？\n在如今这个时代开实体店的都怕没有人会上街买东西，有的人表示为何自己的店面跟别人的店面都是在一条街上，别人的店面人流量是很多的，而自己的门店的客流量却是寥寥无几。这时候要是排除地理位置、店面产品等方面的原因，那么只有一种可能，那就是其他的店面都使用了智卡会员管理系统，只有这种会员制才是目前的一种留住客流量的办法之一，那么既然这样的话有的人就想说自己的店也想用到这种智卡会员管理系统的话，大家都是再用什么软件，这种智卡会员管理系统到底应该在哪里寻找？\n智卡会员管理系统哪里找\n\n标题：会员管理系统真的好用吗？如何选择比较好\nurl: https://www.youzan.com/cms/article/4495.html?utm_source=mcp_search\n内容：会员管理系统真的好用吗？如何选择比较好\n导语：在市场上，很多服务业曾经选择用纸张手动记录会员信息。这样，会员信息的丢失就成为非常普遍的问题，企业的工作量也会大幅增加！为了实现店铺多样性的发展和效益，商家需要一个会员管理系统，帮助自己更好的管理店铺。\n会员管理系统真的好用吗\n\n标题：店铺会员管理软件多少钱一套？千万别买贵\nurl: https://www.youzan.com/cms/article/4251.html?utm_source=mcp_search\n内容：店铺会员管理软件多少钱一套？千万别买贵\n店铺要想收获不错的经济效益，做好私域流量管理至关重要，大多数的店铺会有配有店铺会员管理软件，那么该软件多少钱一套呢？接下来教教大家，帮助大家选择更经济划算的产品。\n店铺会员管理软件,电脑店铺进出货管理软件,电商订单管理软件",
+          "type": "text"
+        }
+      ],
+      "structuredContent": null,
+      "_meta": null
+    },
+    "answer": "查询成功，`search_youzan_content` 搜索“会员管理”命中以下公开内容：\n\n- [连锁会员管理软件怎么样？亲测心得分享](https://www.youzan.com/cms/article/4249.html?utm_source=mcp_search)\n- [连锁会员管理软件一般有哪些功能？优势是什么？](https://www.youzan.com/cms/article/3504.html?utm_source=mcp_search)\n- [会员管理系统应该怎么选？选购要注意哪几点？](https://www.youzan.com/cms/article/4300.html?utm_source=mcp_search)\n- [微信有那种会员管理小程序吗？](https://www.youzan.com/cms/article/13984.html?utm_source=mcp_search)\n- [会员管理营销系统应该怎么做？里面暗藏玄机](https://www.youzan.com/cms/article/4291.html?utm_source=mcp_search)\n- [智卡会员管理系统哪里找？哪种是比较好用的？](https://www.youzan.com/cms/article/1449.html?utm_source=mcp_search)\n- [会员管理系统真的好用吗？如何选择比较好](https://www.youzan.com/cms/article/4495.html?utm_source=mcp_search)\n- [店铺会员管理软件多少钱一套？千万别买贵](https://www.youzan.com/cms/article/4251.html?utm_source=mcp_search)\n\n仅使用该连接器的已公布搜索工具；未访问私有商户数据，也未使用其他访问方式。本次查询返回有效公开内容，但这只说明搜索连接器可用，不代表其覆盖所有有赞公开内容。"
+  },
+  "limits": "Only named read-only tools and scenarios tested; no trade, booking, merchant write, or supplier data accuracy certification."
+}

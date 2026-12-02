@@ -1,0 +1,240 @@
+{
+  "published": {
+    "items": 36,
+    "written": [
+      "payload.online.json",
+      "payload.offline.json"
+    ]
+  },
+  "productionRejectsTestSignature": true,
+  "tamperedSignatureRejected": true,
+  "ephemeralPrivateKeyPersisted": false,
+  "items": [
+    {
+      "id": "audit-support",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "1f124f785a8e7e402291df15cc9bf5a9d4c69810dbf1b9ac1f5b0c4082990d7c"
+    },
+    {
+      "id": "close-management",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "2deaebaee412af93f21884f6b11fb5831ce51586c2b2ba36635317e5bd27f830"
+    },
+    {
+      "id": "competitive-analysis",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "e3d5dc3401f8c0799421ed48e420e0e22eee1e54f22a5c4901d02df240fa8033"
+    },
+    {
+      "id": "feature-spec",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "e6af7e2ffe191764fccbb31d51719bf1d33965c2f8c0274ba46f94c1516ae286"
+    },
+    {
+      "id": "financial-statements",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "8bcfb5aba926549d2fbf37067b2766bce77779eeafb4b39907c51c9a7633430f"
+    },
+    {
+      "id": "journal-entry-prep",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "9bfcc566a2fa65b50485f635948554cc236f41f93cdc928586a92cc85c78f0ca"
+    },
+    {
+      "id": "metrics-tracking",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "fbe907aa686f06d318a9389836b542aee8289a874f2caec1627845913c00073e"
+    },
+    {
+      "id": "reconciliation",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "cf4fe2c70d819b75b0cc0dc1663e39c12cf6717487bf57f819e99849c081548e"
+    },
+    {
+      "id": "roadmap-management",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "c19b7489bf3270b269553ff43b47bf4c7a0b710f2f2b834a3e98389ffdad5b9d"
+    },
+    {
+      "id": "stakeholder-comms",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "9d84561405342c74de57138462063be9ab8f2766c23fe9fa0cafa0da95afe8dc"
+    },
+    {
+      "id": "user-research-synthesis",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "59417b55c4c19909e24e38ace217d6f790adf57b62c787d65027d1aa16512e65"
+    },
+    {
+      "id": "variance-analysis",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "5d769eb7906b26c775b86a8d5f7c3f1929f7ecafcf5cc0fc7b690b95a78bbeb6"
+    },
+    {
+      "id": "ai-engineer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.2",
+      "sha256": "a9cfbf28020844276d894551a9af864d50f3891eabfe6860846ece5aa6e605cb"
+    },
+    {
+      "id": "backend-architect",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "a930166a41b0dc348f75363d4c2b73329e33e1e1d7939fb55e3f3bad8986c17b"
+    },
+    {
+      "id": "bilibili-content-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "6263beec46395a49e77ff41618b63d1ff05682796b0aa3c97edee8249af4ed99"
+    },
+    {
+      "id": "brand-guardian",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "d303dbccab4f14510ab706dd00725b43b2163fa9a0d35fceac3702a694b42bfd"
+    },
+    {
+      "id": "compliance-auditor",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "9f1465dc407b9c277b3e5b840144b99d52af4283ab1c2b78dba43bfb7cc25d3f"
+    },
+    {
+      "id": "content-creator",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "6db9358cd375902c8ef720482895dafa24c57bb92a5a6a6ef28cd8633a07971a"
+    },
+    {
+      "id": "discovery-coach",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "e43e3b44eb34d5bf13fe6c27c1b08084a96860c1a23393e8ccb969ba79aa1c36"
+    },
+    {
+      "id": "douyin-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "f2bd3049e1ed4c06de80ab62c97b2d2b5f983cad9748131ae72fda2222f71ba5"
+    },
+    {
+      "id": "executive-summary-generator",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "9cb205ed841fdeadb9d148865a3e47c94c2ba9265f70ccf5b9a60736e62ec9a8"
+    },
+    {
+      "id": "frontend-developer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "83d7f095c21b24413d3d1ca1eeae9eff820b5debf4b88a33cd3fc02ea25fa72c"
+    },
+    {
+      "id": "growth-hacker",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "5b072d6587ef7cfe2b363f7686ff52459d31b204aecf46037d1cc786fb7600b6"
+    },
+    {
+      "id": "outbound-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "c141e96365eb8187cb7400ce76eb01586500e8c4ae2ad80f025d097563b52778"
+    },
+    {
+      "id": "proposal-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "3fa8fce3f9b94f4ef5212f8f9858ff037cd9c23d978254c97945bb6627c24cbf"
+    },
+    {
+      "id": "short-video-editing-coach",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "37f30fef540c3f4eb04abcafcdb2a110383d96fa8646a8429d34a72efcab59de"
+    },
+    {
+      "id": "social-media-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "895856b6abc10c6dd8140d56261cc598e90f78616787b8c0d8a2e6d0347d50df"
+    },
+    {
+      "id": "software-architect",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "0d7d1e1cd71642b1295ec031b6a5dc82f8c0d6f4c51271fa7c43be4ca113da2c"
+    },
+    {
+      "id": "supply-chain-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "f69f6f250e12d239aff728d0c4275fdc4a05ab01138d8273c70382a901720bb3"
+    },
+    {
+      "id": "trend-researcher",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "2b038a5c4a17e786e443c4e44c3ef89081377c787bd8f3cc4c0714d2fb7e1fdd"
+    },
+    {
+      "id": "ui-designer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "90a1505bd3083914a87d2a9e796150961126f39c9e56e0425b86f20c02560917"
+    },
+    {
+      "id": "zhihu-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "1e1068b23481904f17385d8c8f10d727944649b733faa1b6d54f5dbd562a23b9"
+    },
+    {
+      "id": "efunds",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "579b1154380d59cd90994ace94cecc546718300793b4c9f2c09562efa5273413"
+    },
+    {
+      "id": "oneaix-sea-rate-connector",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "3f17908338e455b9460d0cc0861db685b671f81ab10852376144ac28782ad503"
+    },
+    {
+      "id": "xq-fund-data",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "ac62e9e18410fc065a5c46c3339e335b13e6e5d8a32dc1006f4025b3719119cd"
+    },
+    {
+      "id": "youzan-content-search",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "a736e43057861a0c552f41ebe2920c2bd7c2b527e48a4c4cf19c42a003d69077"
+    }
+  ],
+  "revoked": [
+    {
+      "id": "mergerinfo",
+      "kind": "connector",
+      "reason": "服务端 TLS 证书与域名不匹配，暂停此版本；等待服务方恢复可信 MCP 入口后重新核验。",
+      "versions": [
+        "<=1.0.0"
+      ]
+    }
+  ]
+}

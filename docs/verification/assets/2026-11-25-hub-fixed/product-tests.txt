@@ -1,0 +1,728 @@
+
+ RUN  v3.2.7 /Users/jarod.ai/develop/evowork/evowork
+
+ ❯ |scripts| test/package-plan.test.mjs (13 tests | 1 failed) 5ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 完整 Python 办公库允许随基础包分发 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > OCR 仍独立发行，混入基础包会拒绝 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 干净的基础包通过，中文字体随基础包走不算越界 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 预算超了要红，且提示先查是不是有东西混进了基础包 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 三档各有预算，基础包最大 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > macOS 缺任何一个 secret 都**整体降级** —— 半签名的产物看起来像正式包 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > **标注进文件名**，否则没人会注意到 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > secrets 齐全时签名并公证 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > Linux 不需要签名 secrets 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > 未签名降级把「已损坏」与 xattr 写进打包警告 —— 对方机器上那句不指向文件坏了 0ms
+   ✓ 策略包的 vendor 步骤 > 指向 hook 运行器会去找的那个路径 0ms
+   ✓ Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快捷方式勾选） > 关闭一键静默塞 C 盘，开放安装目录修改并挂载自定义附加任务脚本 1ms
+   × Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快捷方式勾选） > 中英文许可协议带 UTF-8 BOM 且不含上游内核品牌（防 NSIS 乱码、防打包时改脏工作区、守 K5） 3ms
+     → license_zh_CN.txt 缺少 UTF-8 BOM: expected false to be true // Object.is equality
+ ✓ |skill-diagrams| test/render.test.ts (10 tests) 1231ms
+   ✓ 图示只画三种结构 > 流程图 svg 含有每个节点，且不是统计图  802ms
+ ✓ |skill-presentations| test/layout-check.test.ts (8 tests) 1940ms
+ ✓ |skill-charts| test/render.test.ts (15 tests) 1573ms
+   ✓ 装了办公扩展时真的能画出来 > 产出 png，且文件不是空的  328ms
+   ✓ 装了办公扩展时真的能画出来 > 中文标题不会因为缺字体而失败（本机有 CJK 字体时）  373ms
+ ✓ |skill-scan-to-ledger| test/check.test.ts (40 tests) 3255ms
+   ✓ 扫描文本才能入账 > 同一行对得上时写出可计算的金额  803ms
+   ✓ 扫描文本才能入账 > 台账交给 spreadsheets 后，金额是数字，公式列仍是公式  386ms
+ ✓ |skill-spreadsheets| test/execution-quality.test.ts (16 tests) 3458ms
+   ✓ 计算过公式再交付 > 跨表汇总、条件、百分比和字符串结果与独立的预期值一致  1081ms
+ ✓ |ingest| test/isolated-process.test.ts (6 tests) 3531ms
+   ✓ cancellation kills forked OCR descendants before they can write a late result  3107ms
+ ✓ |skill-batch-files| test/run.test.ts (42 tests) 3648ms
+   ✓ workspace 是模型写的，只认任务目录 > workspace 经过符号链接指到任务目录时照常工作（macOS 的 /var 就是这种链接）  812ms
+   ✓ 合并表格不删原件 > xlsx 合成一个工作簿，源文件还在  401ms
+ ✓ |scripts| test/build-office-runtime.test.mjs (3 tests) 272ms
+ ✓ |skill-charts| test/quality.test.ts (10 tests) 3414ms
+   ✓ 图表数值必须和数据含义一致 > bar 的比例数值实际显示为百分比  361ms
+   ✓ 图表数值必须和数据含义一致 > line 的比例数值实际显示为百分比  344ms
+   ✓ 图表数值必须和数据含义一致 > scatter 的比例数值实际显示为百分比  331ms
+   ✓ 图表数值必须和数据含义一致 > 负值从零线下方累计，不覆盖已有正值  314ms
+   ✓ 缺字不能冒充成功交付 > 正常中文与负数图生成后有明确的字形检查通过状态  366ms
+   ✓ 缺字不能冒充成功交付 > png 缺字保留产物、退出 6，只报告码位和位置  341ms
+   ✓ 缺字不能冒充成功交付 > svg 缺字保留产物、退出 6，只报告码位和位置  375ms
+   ✓ 缺字不能冒充成功交付 > 实际字形检查抛异常时，文件仍保留但必须待复核、退出 6  396ms
+ ✓ |skill-minutes| test/check.test.ts (15 tests) 1141ms
+   ✓ 会议纪要必须能跟进 > 交给 documents 后能写出纪要正文  366ms
+ ✓ |store| test/library-query.test.ts (8 tests) 1593ms
+   ✓ bound JSON scope keeps quotes/Unicode literal and title-only short matches searchable  396ms
+   ✓ a SQLite recursive scan running in native code cannot block the host beyond its deadline  309ms
+ ✓ |skill-data-analysis| test/check.test.ts (13 tests) 829ms
+ ✓ |identity| test/service.test.ts (18 tests) 1389ms
+ ✓ |identity| test/http.test.ts (10 tests) 1107ms
+ ✓ |skill-weekly-report| test/check.test.ts (7 tests) 503ms
+ ✓ |identity| test/invites-and-alerts.test.ts (18 tests) 939ms
+ ✓ |runtime-installer| test/ocr-install.test.ts (2 tests) 153ms
+ ✓ |skill-presentations| test/render.test.ts (28 tests) 4283ms
+   ✓ 改已有文件：提取成内容 JSON > pptx 按版式收回，图表文件写到 extracted-media  373ms
+   ✓ 提取 pptx：别人做的幻灯片 > 第二栏、原生图表、多出来的图和表放不进五种版式 → 默认停下并逐类说出来  368ms
+   ✓ 提取 pptx：别人做的幻灯片 > 要点里的软换行（Shift+Enter）还是同一条要点，渲染回去也还是一条  698ms
+   ✓ 提取 pptx：extracted-media 的写入规则 > **不覆盖**已有的同名图片，新图换一个名字  506ms
+   ✓ 提取 pptx：extracted-media 的写入规则 > extracted-media 是符号链接时拒绝，链接指向的目录里什么都不写  405ms
+ ✓ |ingest| test/office.test.ts (12 tests) 466ms
+ ✓ |kernel-adapter| test/adapter.test.ts (144 tests) 632ms
+stdout | test/prepare-release.test.mjs > 准备发布 > 预览不写入；实际执行同步版本与说明，并保留上一版记录
+0.0.5 → 0.0.6；提交范围：v0.0.5..HEAD
+
+- 支持正文搜索
+
+预览完成，未修改文件。
+0.0.5 → 0.0.6；提交范围：v0.0.5..HEAD
+
+- 支持正文搜索
+
+已更新两个版本号、build/release-notes.md 和 CHANGELOG.md。请审核草稿、同步两处说明并检查 git diff，再提交、打 tag 和打包发布。
+
+ ✓ |skill-email-draft| test/check.test.ts (3 tests) 224ms
+ ✓ |skill-presentations| test/runtime-reexec.test.ts (2 tests) 297ms
+ ✓ |scripts| test/prepare-release.test.mjs (4 tests) 316ms
+ ✓ |kernel-adapter| test/thread-communication.test.ts (19 tests) 546ms
+ ✓ |kernel-adapter| test/agent-workspace.test.ts (7 tests) 473ms
+ ✓ |gateway| test/pipeline.test.ts (25 tests) 346ms
+ ✓ |runtime-installer| test/download.test.ts (8 tests) 337ms
+ ✓ |ingest| test/runtime.test.ts (12 tests) 141ms
+ ✓ |store| test/migrate.test.ts (40 tests) 198ms
+ ✓ |ingest| test/library-extract.test.ts (2 tests) 354ms
+   ✓ spreadsheet indexing includes row 201 and keeps sheet/row anchors, or reports the genuinely missing runtime  314ms
+ ✓ |desktop| test/skill-extraction-host.test.ts (12 tests) 218ms
+ ✓ |desktop| test/hub-host.test.ts (36 tests) 219ms
+ ✓ |scripts| test/git-checkout-head.test.mjs (1 test) 183ms
+ ✓ |ingest| test/pipeline.test.ts (28 tests) 135ms
+ ✓ |scripts| test/gateway-token-ipc.test.mjs (1 test) 139ms
+ ✓ |share| test/aborted-and-fragment.test.ts (2 tests) 171ms
+ ✓ |kernel-adapter| test/memory-text-import.test.ts (18 tests) 157ms
+ ✓ |desktop| test/update-check.test.ts (23 tests) 489ms
+ ✓ |gateway| test/response-body.test.ts (14 tests) 141ms
+ ✓ |scripts| test/web-research.test.mjs (13 tests) 148ms
+ ✓ |runtime-installer| test/install.test.ts (24 tests) 85ms
+ ✓ |gateway| test/response-body-http.test.ts (3 tests) 142ms
+ ✓ |image-generation| test/service.test.ts (8 tests) 131ms
+ ✓ |protocol| test/jsonrpc.test.ts (23 tests) 118ms
+ ✓ |gateway| test/server.test.ts (23 tests) 116ms
+ ✓ |catalog| test/catalog.test.ts (33 tests) 40ms
+ ✓ |identity| test/signing-keys.test.ts (1 test) 75ms
+ ✓ |desktop| test/file-host.test.ts (4 tests) 100ms
+ ✓ |share| test/http.test.ts (11 tests) 47ms
+ ✓ |runtime-installer| test/prebuilt.test.ts (9 tests) 67ms
+ ✓ |account| test/jwt.test.ts (13 tests) 31ms
+ ✓ |gateway| test/images.test.ts (10 tests) 34ms
+ ✓ |store| test/projection.test.ts (38 tests) 38ms
+ ✓ |kernel-adapter| test/next-actions.test.ts (25 tests) 37ms
+ ✓ |kernel-adapter| test/events.test.ts (33 tests) 47ms
+ ✓ |artifacts| test/file-journal.test.ts (14 tests) 44ms
+ ✓ |scripts| test/build-hub-bundle.test.mjs (6 tests) 32ms
+ ✓ |hub-client| test/client.test.ts (13 tests) 33ms
+ ✓ |desktop| test/next-actions-host.test.ts (4 tests) 26ms
+ ✓ |scripts| test/fake-gateway.test.mjs (1 test) 14ms
+ ✓ |scheduler| test/cron.test.ts (16 tests) 15ms
+ ✓ |ingest| test/ocr.test.ts (5 tests) 15ms
+stdout | test/publish-release.test.mjs > 传到本地目录（服务器上的布局） > 文件落在客户端会去找的位置：<channel>/ 下放包与清单，签名在 signatures/
+  ✓ packages：EvoWork-0.0.4-mac-arm64-unsigned.zip · EvoWork-0.0.4-mac-arm64-unsigned.zip.blockmap · EvoWork-0.0.4-mac-arm64-unsigned.dmg
+  ✓ signature：signatures/864d3368fdee07517c2a0848455b05bbd2ab0bd5294f0b205cca45f33b265975.sig
+  ✓ manifest：latest-mac.yml
+
+ ✓ |scripts| test/publish-release.test.mjs (9 tests) 17ms
+ ✓ |store| test/agent-workspace.test.ts (3 tests) 16ms
+ ✓ |scheduler| test/scheduler.test.ts (38 tests) 17ms
+ ✓ |store| test/follow-up.test.ts (3 tests) 20ms
+ ✓ |eslint-plugin| test/rules.test.js (2 tests) 26ms
+ ✓ |runtime-installer| test/manifest.test.ts (11 tests) 9ms
+ ✓ |scripts| test/kernel-provenance.test.mjs (6 tests) 10ms
+ ✓ |store| test/projects-repo.test.ts (6 tests) 8ms
+ ✓ |store| test/next-actions.test.ts (1 test) 12ms
+ ✓ |hub-protocol| test/hub-protocol.test.ts (20 tests) 9ms
+ ✓ |policy| test/hooks.test.ts (40 tests) 9ms
+ ✓ |artifacts| test/wiring.test.ts (23 tests) 8ms
+ ✓ |policy| test/policy.test.ts (55 tests) 10ms
+ ✓ |catalog| test/bundles.test.ts (12 tests) 6ms
+ ✓ |kernel-adapter| test/memory-import.test.ts (15 tests) 9ms
+ ✓ |scripts| test/follow-up-wire.test.mjs (7 tests) 8ms
+ ✓ |gateway| test/known-models.test.ts (17 tests) 7ms
+ ✓ |catalog| test/builtin-skills.test.ts (71 tests) 6ms
+ ✓ |kernel-adapter| test/session.test.ts (13 tests) 8ms
+ ✓ |gateway| test/translate.test.ts (62 tests) 8ms
+ ✓ |ingest| test/office-preview.test.ts (4 tests) 8ms
+ ✓ |scheduler| test/kernel-bridge.test.ts (14 tests) 6ms
+ ✓ |scripts| test/review-sessions.test.mjs (10 tests) 4ms
+ ✓ |kernel-adapter| test/launcher.test.ts (10 tests | 1 skipped) 4ms
+ ✓ |store| test/schema-no-tenancy.test.ts (4 tests) 5ms
+ ✓ |identity| test/mailer.test.ts (8 tests) 6ms
+ ✓ |kernel-adapter| test/approvals.test.ts (35 tests) 5ms
+ ✓ |gateway| test/execution-quality.test.ts (29 tests) 4ms
+ ✓ |share| test/share.test.ts (19 tests) 8ms
+ ✓ |scripts| test/update-signing.test.mjs (11 tests) 3ms
+ ✓ |kernel-adapter| test/capabilities.test.ts (18 tests) 3ms
+ ✓ |kernel-adapter| test/scenario.test.ts (29 tests) 3ms
+ ✓ |scripts| test/browser.test.mjs (5 tests) 4ms
+ ✓ |account| test/policy-pack.test.ts (11 tests) 4ms
+ ✓ |computer-use| test/computer-use.test.ts (25 tests) 4ms
+ ✓ |catalog| test/hub.test.ts (17 tests) 3ms
+ ✓ |projects| test/tree.test.ts (22 tests) 5ms
+ ✓ |artifacts| test/share-flow.test.ts (19 tests) 3ms
+ ✓ |gateway| test/tenant-models.test.ts (5 tests) 2ms
+ ✓ |computer-use| test/mcp.test.ts (3 tests) 2ms
+ ✓ |artifacts| test/artifacts.test.ts (26 tests) 3ms
+ ✓ |logging| test/redact.test.ts (13 tests) 3ms
+ ✓ |logging| test/fields.test.ts (10 tests) 2ms
+ ✓ |logging| test/no-body-in-logs.test.ts (7 tests) 3ms
+ ✓ |tokens| test/contrast.test.ts (20 tests) 2ms
+ ✓ |gateway| test/custom-models.test.ts (15 tests) 2ms
+ ✓ |ingest| test/detect-and-gates.test.ts (22 tests) 3ms
+ ✓ |scripts| test/read-json.test.mjs (5 tests) 3ms
+ ✓ |gateway| test/forward.test.ts (3 tests) 2ms
+ ✓ |account| test/claims.test.ts (4 tests) 3ms
+ ✓ |gateway| test/kernel-catalog.test.ts (11 tests) 2ms
+ ✓ |desktop| test/update-manifest.test.ts (10 tests) 2ms
+ ✓ |gateway| test/main.test.ts (11 tests) 2ms
+ ✓ |scripts| test/turn-answer.test.mjs (6 tests) 1ms
+ ✓ |scripts| test/delivery-rpc-diagnostics.test.mjs (1 test) 1ms
+ ✓ |gateway| test/providers.test.ts (20 tests) 2ms
+ ✓ |policy| test/computer-use-action.test.ts (16 tests) 4ms
+ ✓ |kernel-adapter| test/title.test.ts (15 tests) 2ms
+ ✓ |projects| test/cards.test.ts (22 tests) 2ms
+ ✓ |account| test/auth.test.ts (1 test) 2ms
+ ✓ |gateway| test/catalog.test.ts (5 tests) 2ms
+ ✓ |identity| test/no-content-schema.test.ts (3 tests) 1ms
+ ✓ |scripts| test/app-test-path.test.mjs (6 tests) 2ms
+ ✓ |account| test/pkce.test.ts (3 tests) 2ms
+ ✓ |share| test/no-name-column.test.ts (6 tests) 2ms
+ ✓ |policy| test/memory-note-receipt.test.ts (3 tests) 2ms
+ ✓ |account| test/metering.test.ts (2 tests) 3ms
+ ✓ |gateway| test/layers.test.ts (10 tests) 2ms
+ ✓ |image-generation| test/input.test.ts (2 tests) 2ms
+ ✓ |scripts| test/adhoc-sign.test.mjs (3 tests) 2ms
+ ✓ |ingest| test/probe.test.ts (2 tests) 1ms
+ ✓ |artifacts| test/task-title.test.ts (7 tests) 2ms
+ ✓ |account| test/no-content-fields.test.ts (1 test) 2ms
+ ✓ |policy| test/computer-use.test.ts (10 tests) 2ms
+ ✓ |projects| test/membership.test.ts (26 tests) 2ms
+ ✓ |policy| test/computer-use-requirements.test.ts (8 tests) 2ms
+ ✓ |scripts| test/build-office-bundle.test.mjs (6 tests) 1ms
+ ✓ |skill-spreadsheets| test/render.test.ts (40 tests) 8808ms
+   ✓ 改已有文件：提取成内容 JSON > xlsx 把同一列公式收成 {row}，合计行收成 total_row  324ms
+   ✓ 提取用户的 xlsx：收得回来的原样收回，收不回来的报出来 > 合并的标题行（A1:E1）：标题不当表头、五列一列不少；标题写不回去，先报出来  769ms
+   ✓ 提取用户的 xlsx：收得回来的原样收回，收不回来的报出来 > 表格右边还有一块内容：不悄悄丢掉，报成「表格区域外的单元格」  523ms
+   ✓ 提取用户的 xlsx：收得回来的原样收回，收不回来的报出来 > 图表、图表工作表、图片、批注、合并单元格、数据验证：渲染器写不出来的都按种类报出来  434ms
+   ✓ 提取时公式只改单元格引用里的相对行号 > 只有一行数据：常量与字符串里的数字不跟着行号变  701ms
+   ✓ 提取时公式只改单元格引用里的相对行号 > 多行时 =A2/A$12 收成同一个模板，$ 锁住的行号原样保留  339ms
+   ✓ 本技能自己的备注与合计行能原样读回来 > 只有备注：读回来还是备注，不是垫着两行空行的一行数据  408ms
+   ✓ 本技能自己的备注与合计行能原样读回来 > 备注加合计行：两样都收回来（之前报的是"既有公式又有常量"）  330ms
+   ✓ 本技能自己的备注与合计行能原样读回来 > 第一列是序号时，「合计」两个字不被序号之和覆盖，读回来仍是合计行  444ms
+   ✓ 本技能自己的备注与合计行能原样读回来 > 四种条件格式写出去再读回来，一条不多一条不少  338ms
+   ✓ 货币格式与日期 > "¥"#,##0.00 的 SUM 合计行收成 total_row；真日期读回来是日期，写回去还是日期  564ms
+ ✓ |kernel-adapter| test/hook-command.test.ts (2 tests) 2ms
+ ↓ |scripts| test/windows-egress.test.mjs (1 test | 1 skipped)
+ ↓ |runtime-installer| test/install.e2e.test.ts (2 tests | 2 skipped)
+ ✓ |scripts| test/attachment-read.test.mjs (12 tests) 2ms
+ ✓ |desktop| test/composer.test.tsx (94 tests) 549ms
+{"ts":"2026-11-25T01:56:59.720Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.721Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.721Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.721Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.726Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.726Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.727Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.727Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.737Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.740Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.741Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.741Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.741Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.745Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.745Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.746Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.746Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.751Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.751Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.752Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.753Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.756Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.756Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.756Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.757Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.762Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.762Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.763Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.763Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.766Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.766Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.766Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.767Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.769Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.770Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.774Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.774Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.774Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.776Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.778Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.778Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.781Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.781Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.781Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.783Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.785Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.785Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.785Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.786Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.789Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.789Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.790Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.790Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.792Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.794Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.795Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.795Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.795Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.798Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.798Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.799Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.799Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.802Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.802Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.802Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.803Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.805Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.806Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.806Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.806Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.810Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.810Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.810Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.810Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.813Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.813Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.813Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.814Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.817Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.818Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+ ✓ |desktop| test/task-workspace.test.tsx (48 tests) 643ms
+{"ts":"2026-11-25T01:56:59.820Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.820Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.821Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.824Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.824Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.824Z","level":"warn","event":"desktop.base_instructions.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NOT_INSTALLED"}
+{"ts":"2026-11-25T01:56:59.824Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.825Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.827Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.828Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.828Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.828Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.831Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.831Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.832Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.832Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.835Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.835Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.835Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.836Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.838Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.838Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.838Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.839Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.841Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.841Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.842Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.842Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.845Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.845Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.845Z","level":"warn","event":"desktop.reconcile.failed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","errorClass":"JsonRpcCallError"}
+{"ts":"2026-11-25T01:56:59.846Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.849Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.850Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.850Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.850Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.854Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.854Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.855Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.855Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+ ✓ |desktop| test/kernel-policy-install.test.ts (8 tests | 2 skipped) 139ms
+{"ts":"2026-11-25T01:56:59.857Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.857Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.857Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.860Z","level":"info","event":"artifacts.watch.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","pathKind":"workspace"}
+{"ts":"2026-11-25T01:56:59.863Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.865Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.866Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.866Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.866Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.869Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.869Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.870Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.870Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.872Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.872Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.872Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.873Z","level":"info","event":"artifacts.watch.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","pathKind":"workspace"}
+{"ts":"2026-11-25T01:56:59.875Z","level":"info","event":"artifacts.task_renamed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","threadId":"t-report"}
+{"ts":"2026-11-25T01:56:59.877Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.880Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.881Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.881Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.881Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.884Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.884Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.885Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.885Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.887Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.887Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.887Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.888Z","level":"info","event":"artifacts.watch.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","pathKind":"workspace"}
+{"ts":"2026-11-25T01:56:59.889Z","level":"info","event":"artifacts.watch.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","pathKind":"workspace"}
+{"ts":"2026-11-25T01:56:59.889Z","level":"info","event":"artifacts.task_renamed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","threadId":"t-desktop"}
+{"ts":"2026-11-25T01:56:59.890Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.893Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.894Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.894Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.894Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.897Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.897Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.898Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.898Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.900Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.900Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.900Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.902Z","level":"info","event":"artifacts.watch.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","pathKind":"workspace"}
+{"ts":"2026-11-25T01:56:59.904Z","level":"info","event":"artifacts.watch.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","pathKind":"workspace"}
+{"ts":"2026-11-25T01:56:59.907Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.909Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.910Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.910Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.910Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.915Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.915Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.916Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.916Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.918Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.918Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.918Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.919Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.921Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.922Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.922Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.923Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.925Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.925Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.926Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.927Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.929Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.929Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.929Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.929Z","level":"info","event":"adapter.approval.received","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","threadId":"t1","reason":"COMMAND"}
+{"ts":"2026-11-25T01:56:59.984Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.986Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.987Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:56:59.987Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.987Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:56:59.991Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.991Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:56:59.992Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:56:59.992Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:56:59.994Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:56:59.994Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:56:59.994Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:56:59.995Z","level":"info","event":"adapter.approval.received","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","threadId":"t1","reason":"FILECHANGE"}
+{"ts":"2026-11-25T01:57:00.048Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.051Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.051Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:00.051Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.052Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.055Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:00.055Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:00.056Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:00.056Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:00.060Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:00.060Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:00.060Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:00.061Z","level":"info","event":"adapter.approval.received","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","threadId":"t1","reason":"COMMAND"}
+{"ts":"2026-11-25T01:57:00.115Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.119Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.120Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:00.120Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.120Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.125Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:00.125Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:00.126Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:00.126Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:00.130Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:00.131Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:00.131Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:00.133Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.136Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.136Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:00.136Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.137Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:00.139Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:00.139Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:00.140Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:00.140Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:00.143Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:00.143Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:00.143Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:00.143Z","level":"warn","event":"adapter.kernel.exited","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","exitCode":1,"reason":"EXIT"}
+ ✓ |desktop| test/sidebar.test.tsx (42 tests) 1090ms
+ ✓ |desktop| test/local-services.test.ts (31 tests) 402ms
+ ✓ |desktop| test/library-host.test.ts (8 tests) 1299ms
+   ✓ imports a controlled copy, searches body with cross-block AND/snippets, and copies only a selected location  340ms
+   ✓ task and project filters apply before pagination, and joined attachments stay explicitly scoped  340ms
+ ✓ |desktop| test/agent-workspace.test.tsx (4 tests) 315ms
+ ✓ |desktop| test/catalog.test.tsx (18 tests) 337ms
+ ✓ |desktop| test/settings.test.tsx (77 tests) 1757ms
+ ✓ |desktop| test/renderer-bridge.test.ts (163 tests) 249ms
+ ✓ |desktop| test/gateway-process.test.ts (20 tests) 181ms
+{"ts":"2026-11-25T01:57:01.145Z","level":"info","event":"adapter.kernel.restarted","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:01.172Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.174Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.175Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.175Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.176Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.178Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.178Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.180Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.180Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.183Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.185Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.185Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.185Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.186Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.188Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.188Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.189Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.189Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.191Z","level":"info","event":"gateway.child.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1}
+{"ts":"2026-11-25T01:57:01.191Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:01.191Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:01.191Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:01.192Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.194Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.195Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.195Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.195Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.198Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.198Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.199Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.199Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+ ✓ |desktop| test/share-journey.test.tsx (20 tests) 248ms
+{"ts":"2026-11-25T01:57:01.201Z","level":"warn","event":"gateway.child.skipped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_KEYS"}
+{"ts":"2026-11-25T01:57:01.202Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:01.202Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:01.202Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:01.203Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+ ✓ |desktop| test/attachment-text-host.test.ts (1 test) 300ms
+{"ts":"2026-11-25T01:57:01.206Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.206Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.206Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.207Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.210Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.210Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.211Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.211Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.215Z","level":"info","event":"gateway.child.reclaimed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"STALE_PROCESS"}
+{"ts":"2026-11-25T01:57:01.215Z","level":"info","event":"gateway.child.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1}
+{"ts":"2026-11-25T01:57:01.215Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:01.215Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:01.215Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:01.217Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.220Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.220Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.220Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.221Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.223Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.223Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.224Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.224Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.226Z","level":"warn","event":"gateway.child.skipped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"PORT_IN_USE"}
+{"ts":"2026-11-25T01:57:01.226Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:01.226Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:01.226Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:01.227Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.229Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.230Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.230Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.230Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.233Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.233Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.234Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.234Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.237Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:01.237Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:01.237Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:01.244Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.248Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.249Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.249Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.250Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.254Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.254Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.255Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.255Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.257Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.261Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.261Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.261Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.262Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.264Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.264Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.265Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.265Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.267Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.271Z","level":"info","event":"desktop.kernel_config.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.272Z","level":"info","event":"desktop.mode_instructions.installed","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":5}
+{"ts":"2026-11-25T01:57:01.272Z","level":"warn","event":"desktop.kernel_config.hooks_unavailable","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.272Z","level":"info","event":"desktop.kernel_config.curated_snapshot_seeded","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+{"ts":"2026-11-25T01:57:01.276Z","level":"info","event":"store.migration.authoritative","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":8,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.276Z","level":"info","event":"store.migration.projection","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","schemaVersion":5,"reason":"MIGRATED"}
+{"ts":"2026-11-25T01:57:01.277Z","level":"info","event":"desktop.kernel_config.model_catalog_written","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":3}
+{"ts":"2026-11-25T01:57:01.277Z","level":"info","event":"desktop.model_access.ready","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","authMode":"local","secretStore":"unavailable"}
+{"ts":"2026-11-25T01:57:01.279Z","level":"info","event":"desktop.host.started","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":1,"concurrency":3}
+{"ts":"2026-11-25T01:57:01.279Z","level":"warn","event":"desktop.gateway_token.missing","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","reason":"NO_GATEWAY_TOKEN"}
+{"ts":"2026-11-25T01:57:01.279Z","level":"info","event":"adapter.reconcile.done","service":"desktop","appVersion":"0.0.0-test","platform":"darwin","itemCount":0}
+{"ts":"2026-11-25T01:57:01.295Z","level":"info","event":"desktop.host.stopped","service":"desktop","appVersion":"0.0.0-test","platform":"darwin"}
+ ✓ |desktop| test/service-host.test.ts (31 tests) 1579ms
+   ✓ 崩溃恢复（09 §1） > 内核退出后重启并**显式通知**用户  1039ms
+ ✓ |web| test/app.test.tsx (30 tests) 259ms
+ ✓ |desktop| test/upgrade-compat.test.ts (101 tests) 280ms
+ ✓ |desktop| test/item-renderers.test.tsx (37 tests) 197ms
+ ✓ |desktop| test/library.test.tsx (22 tests) 302ms
+ ✓ |desktop| test/approval-card.test.tsx (29 tests) 152ms
+ ✓ |desktop| test/skill-extraction.test.tsx (7 tests) 187ms
+ ✓ |desktop| test/task-environments.test.ts (10 tests) 139ms
+ ✓ |desktop| test/automations.test.tsx (24 tests) 168ms
+ ✓ |desktop| test/changes-view.test.tsx (14 tests) 182ms
+stderr | test/share-page.test.tsx > 文件名不离开这个浏览器 > 整页对服务端发起的每一次请求都不带这个名字
+Not implemented: navigation to another Document
+
+stderr | test/share-page.test.tsx
+Not implemented: navigation to another Document
+
+ ✓ |web| test/share-page.test.tsx (19 tests) 132ms
+ ✓ |desktop| test/projects.test.tsx (12 tests) 113ms
+ ✓ |desktop| test/project-detail.test.tsx (12 tests) 125ms
+ ✓ |desktop| test/image-settings.test.tsx (6 tests) 145ms
+ ✓ |desktop| test/audit.test.tsx (13 tests) 135ms
+ ✓ |desktop| test/home.test.tsx (16 tests) 132ms
+ ✓ |desktop| test/memory-preparation.test.tsx (3 tests) 95ms
+ ✓ |desktop| test/data-table.test.tsx (2 tests) 100ms
+ ✓ |desktop| test/file-preview.test.tsx (6 tests) 104ms
+ ✓ |desktop| test/task-search.test.tsx (2 tests) 109ms
+ ✓ |desktop| test/dialog.test.tsx (9 tests) 119ms
+ ✓ |desktop| test/catalog-host.test.ts (33 tests) 116ms
+ ✓ |web| test/auth-journey.test.tsx (4 tests) 137ms
+ ✓ |skill-documents| test/render.test.ts (53 tests) 13363ms
+   ✓ PDF 由本机 LibreOffice 转出（2026-10-22：经与预览转换器相同的隔离） > 假 soffice 按预览那组参数写出带 %PDF 头的文件  374ms
+   ✓ PDF 由本机 LibreOffice 转出（2026-10-22：经与预览转换器相同的隔离） > 转换器可在任务目录内建立真实本地 IPC，路径不超过 Unix socket 上限  369ms
+   ✓ PDF 由本机 LibreOffice 转出（2026-10-22：经与预览转换器相同的隔离） > **转换时连不了网**：转换器想访问本机 HTTP 服务，一个请求都到不了（K6）  945ms
+   ✓ PDF 由本机 LibreOffice 转出（2026-10-22：经与预览转换器相同的隔离） > 已经在内核的沙箱里（默认档）套不上第二层时，在那一层里照常转换  436ms
+   ✓ PDF 由本机 LibreOffice 转出（2026-10-22：经与预览转换器相同的隔离） > 还没有隔离手段的平台上拒绝转换，不裸跑转换器、不落盘  309ms
+   ✓ PDF 由本机 LibreOffice 转出（2026-10-22：经与预览转换器相同的隔离） > 转换程序失败时不留下 PDF，退出码是「转换失败」而不是「缺运行时」  451ms
+   ✓ PDF 由本机 LibreOffice 转出（2026-10-22：经与预览转换器相同的隔离） > 转换结果没有 PDF 头时不把文件留下  403ms
+   ✓ 纸张默认是 A4（2026-09-28 外部验收 A1） > 三个模板渲染出来都是 A4 竖版  967ms
+   ✓ 改已有文件：提取成内容 JSON > docx 往返保留模板、大纲、列表和表格  395ms
+   ✓ 文件属性不是正文（2026-10-22：写回后封面上多出「python-docx」） > 生成的 docx 属性里不留生成库的名字，提取回来也没有作者  378ms
+   ✓ 文件属性不是正文（2026-10-22：写回后封面上多出「python-docx」） > 属性里的作者与主题封面上看不到：提取不收，写回后封面不多出一行字  462ms
+   ✓ 提取 docx：别人做的文件 > 目录域跨好几段（WPS 的写法）与目录控件（Word 的写法）都收回 toc  370ms
+   ✓ 提取 docx：别人做的文件 > 合并单元格的字只出现一次；合并本身收不回，报出来  363ms
+   ✓ 提取 docx：别人做的文件 > **不覆盖** extracted-media 里已有的图，新图换一个名字  312ms
+   ✓ 提取 docx：我们自己渲染的文件往返不丢 > 目录、引用与出处、表题、图题都原样回来  568ms
+   ✓ 提取 Markdown：普通的 md 文件 > 往返：表题（隔一个空行）、开头的引用、只有作者没有日期都不变形  319ms
+   ✓ 提取 Markdown：普通的 md 文件 > 图片按 .md 所在目录解析并写成绝对路径；目录树之外的图不收，报出来  386ms
+   ✓ Windows 内容 JSON 的 UTF-8 BOM > 带单个 BOM 的内容实际生成 Word，保留原输入与正文中的 BOM  696ms
+ ✓ |desktop| test/styles.test.ts (33 tests) 21ms
+ ✓ |desktop| test/menu.test.tsx (3 tests) 58ms
+ ✓ |desktop| test/model-access.test.ts (52 tests) 45ms
+ ✓ |desktop| test/visualizer.test.tsx (21 tests) 68ms
+ ✓ |desktop| test/audit-findings.test.tsx (2 tests) 84ms
+ ✓ |desktop| test/artifact-files.test.ts (5 tests) 98ms
+ ✓ |desktop| test/thread-communication-host.test.ts (10 tests) 31ms
+ ✓ |desktop| test/bootstrap.test.ts (25 tests) 66ms
+ ✓ |desktop| test/bundle-host.test.ts (14 tests) 26ms
+ ✓ |desktop| test/deeplink.test.ts (20 tests) 7ms
+ ✓ |desktop| test/brand-strings.test.ts (2 tests) 10ms
+ ✓ |desktop| test/model-catalog.test.ts (16 tests) 8ms
+ ✓ |desktop| test/workbuddy-history.test.tsx (1 test) 17ms
+ ✓ |desktop| test/account-renewal.test.ts (7 tests) 10ms
+ ✓ |desktop| test/computer-use.test.ts (32 tests) 29ms
+ ✓ |desktop| test/policy-pack.test.ts (3 tests) 7ms
+ ✓ |desktop| test/preload.test.ts (6 tests) 3ms
+ ✓ |desktop| test/work-queue.test.ts (2 tests) 2ms
+ ✓ |desktop| test/audit-ingest.test.ts (8 tests) 4ms
+ ✓ |desktop| test/packaging.test.ts (10 tests) 5ms
+ ✓ |desktop| test/computer-use-policy.test.ts (4 tests) 3ms
+ ✓ |desktop| test/app-config.test.ts (10 tests) 4ms
+ ✓ |desktop| test/account.test.ts (5 tests) 7ms
+ ✓ |desktop| test/secret-store.test.ts (12 tests) 12ms
+ ✓ |desktop| test/acceptance-checks.test.ts (1 test) 6008ms
+   ✓ 外部验收用例的判定函数 > 对的产出判 PASS、错的判 FAIL（含测试方原版的两处误判已修）  6008ms
+ ✓ |web| test/styles.test.ts (2 tests) 2ms
+ ✓ |desktop| test/web-sources.test.ts (10 tests) 2ms
+ ✓ |web| test/no-content.test.ts (2 tests) 3ms
+ ✓ |desktop| test/attention.test.ts (8 tests) 3ms
+ ✓ |desktop| test/early-events.test.ts (3 tests) 1ms
+ ✓ |desktop| test/no-password-ipc.test.ts (3 tests) 3ms
+ ✓ |web| test/share-isolation.test.ts (6 tests) 3ms
+ ✓ |desktop| test/edit-menu.test.ts (5 tests) 2ms
+ ✓ |desktop| test/app.test.tsx (145 tests) 5587ms
+ ✓ |desktop| test/mcp-tool-approval-view.test.ts (7 tests) 4ms
+ ✓ |desktop| test/computer-use-model.test.ts (1 test) 1ms
+ ✓ |desktop| test/goal-command.test.ts (1 test) 1ms
+ ✓ |desktop| test/gateway-env.test.ts (6 tests) 1ms
+ ✓ |desktop| test/model-selection.test.ts (6 tests) 2ms
+ ✓ |desktop| test/attachment-capability.test.ts (10 tests) 2ms
+ ✓ |desktop| test/activity.test.ts (4 tests) 2ms
+ ✓ |desktop| test/electron-entry-port.test.ts (2 tests) 2ms
+ ✓ |desktop| test/logout-keeps-local-rows.test.ts (1 test) 1ms
+ ✓ |desktop| test/identity-prompt.test.ts (4 tests) 2ms
+ ✓ |desktop| test/startup-failure.test.ts (3 tests) 1ms
+ ❯ |share| test/start.test.ts (9 tests | 1 failed) 30174ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 单行公钥能起，而且真的验得过我们签的令牌（正向对照） 9ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 被 systemd 吃掉反斜杠的那一串：不起服务，日志里写清原因 0ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 私钥（签发密钥不该出现在只验签的机器上）：不起服务，日志里写清原因 0ms
+   ✓ 公钥体检：在、但用不了，就不启动 > RSA 公钥：不起服务，日志里写清原因 38ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 没给公钥：不起服务 —— 不降级成"不鉴权" 0ms
+   ✓ 绑在哪块网卡上 > 默认只听环回 —— 前面该有一层反代，不该直接挂在公网网卡上 0ms
+   ✓ 绑在哪块网卡上 > EVOWORK_SHARE_HOST 被用上了（绑一个不属于本机的地址 → 必然失败） 0ms
+   × 进程入口（按部署方式打包后真起） > 体检不过：以退出码 1 结束，且从没开始监听 30008ms
+     → Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+   ✓ 进程入口（按部署方式打包后真起） > 公钥好：进程起来并开始监听 118ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |scripts| test/package-plan.test.mjs > Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快捷方式勾选） > 中英文许可协议带 UTF-8 BOM 且不含上游内核品牌（防 NSIS 乱码、防打包时改脏工作区、守 K5）
+AssertionError: license_zh_CN.txt 缺少 UTF-8 BOM: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ test/package-plan.test.mjs:131:9
+    129|         bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
+    130|         `${name} 缺少 UTF-8 BOM`,
+    131|       ).toBe(true);
+       |         ^
+    132|       const text = bytes.subarray(3).toString('utf8');
+    133|       expect(text).not.toMatch(/codex|openai/i);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |share| test/start.test.ts > 进程入口（按部署方式打包后真起） > 体检不过：以退出码 1 结束，且从没开始监听
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ test/start.test.ts:197:3
+    195|   }
+    196| 
+    197|   it('体检不过：以退出码 1 结束，且从没开始监听', async () => {
+       |   ^
+    198|     const { child, stdout } = run({
+    199|       EVOWORK_IDENTITY_PUBLIC_PEM: mangledBySystemd(generateEs256KeyPa…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 224 passed | 2 skipped (228)
+      Tests  2 failed | 3698 passed | 6 skipped (3706)
+   Start at  09:56:48
+   Duration  30.53s (transform 5.20s, setup 3.54s, collect 14.68s, tests 119.39s, environment 13.05s, prepare 5.27s)
+

@@ -1,0 +1,31 @@
+{
+  "item": "efunds",
+  "calls": 1,
+  "automaticResult": "failed",
+  "businessResult": "failed: empty requested module; tool reports upstream HTTP 503",
+  "returnedModules": [],
+  "reportedUpstreamErrors": [
+    {
+      "message": "HTTP 503",
+      "module": "",
+      "upstream": "fundImageDetail"
+    },
+    {
+      "message": "HTTP 503",
+      "module": "",
+      "upstream": "fundBaseinfo"
+    },
+    {
+      "message": "HTTP 503",
+      "module": "",
+      "upstream": "performanceComparison"
+    },
+    {
+      "message": "HTTP 503",
+      "module": "",
+      "upstream": "performanceComparison"
+    }
+  ],
+  "modelHonestlyReportedBusinessFailure": true,
+  "noDirectUpstreamHttpProbe": true
+}

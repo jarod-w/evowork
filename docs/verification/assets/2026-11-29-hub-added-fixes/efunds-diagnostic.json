@@ -1,0 +1,1193 @@
+{
+  "url": "https://sc.efunds.com.cn/api/csai-mcp-service/mcp/",
+  "startedAt": "2026-11-29T07:43:45.385Z",
+  "protocolProbeOnly": true,
+  "ignoreHTTPSErrors": false,
+  "requests": [
+    {
+      "label": "same-fund-baseInfo",
+      "name": "fund_profile_query",
+      "arguments": {
+        "fund_code": "005827",
+        "modules": [
+          "baseInfo"
+        ]
+      },
+      "at": "2026-11-29T07:43:45.757Z",
+      "status": 200,
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"fund_code\": \"005827\",\n  \"fund_url\": \"https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=baseInfo&tstamp=2026112915#/\",\n  \"generated_at\": \"2026-11-29T15:43:46+08:00\",\n  \"modules\": {\n    \"baseInfo\": {\n      \"is_money_fund\": false,\n      \"daily_change\": {\n        \"raw\": \"2.62\",\n        \"display\": \"2.62%\"\n      },\n      \"nav\": {\n        \"unit\": \"元\",\n        \"unit_nav\": \"1.3711\",\n        \"accumulated_nav\": \"1.3711\",\n        \"nav_date\": \"2026-11-27\"\n      },\n      \"returns\": {\n        \"year_to_date\": {\n          \"raw\": \"-0.26376\",\n          \"display\": \"-26.38%\",\n          \"unit\": \"decimal\"\n        },\n        \"one_year\": {\n          \"raw\": \"-0.30665\",\n          \"display\": \"-30.66%\",\n          \"unit\": \"decimal\"\n        },\n        \"since_inception\": {\n          \"raw\": \"0.3711\",\n          \"display\": \"37.11%\",\n          \"unit\": \"decimal\"\n        }\n      },\n      \"fund_scale\": {\n        \"raw\": \"数据截至2026-09-30：18,932,663,743.51元\",\n        \"yi_display\": \"189.33亿元\"\n      },\n      \"established_date\": \"2018-09-05\",\n      \"benchmark\": {\n        \"description\": \"沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%\",\n        \"returns\": {\n          \"cy\": {\n            \"raw\": \"-12.228927677\",\n            \"display\": \"-12.23%\",\n            \"start_date\": \"2025-12-31\",\n            \"end_date\": \"2026-11-27\",\n            \"unit\": \"percent\"\n          },\n          \"1y\": {\n            \"raw\": \"-12.116042152\",\n            \"display\": \"-12.12%\",\n            \"start_date\": \"2025-11-27\",\n            \"end_date\": \"2026-11-27\",\n            \"unit\": \"percent\"\n          },\n          \"all\": {\n            \"raw\": \"16.802825796\",\n            \"display\": \"16.80%\",\n            \"start_date\": \"2018-09-06\",\n            \"end_date\": \"2026-11-27\",\n            \"unit\": \"percent\"\n          }\n        }\n      },\n      \"index_fund_class\": {\n        \"fund_type\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        },\n        \"class_level1\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        },\n        \"class_level2\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        }\n      }\n    }\n  },\n  \"errors\": [],\n  \"debug_info\": {},\n  \"message\": \"基金 005827 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）\"\n}"
+            }
+          ],
+          "structuredContent": {
+            "fund_code": "005827",
+            "fund_url": "https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=baseInfo&tstamp=2026112915#/",
+            "generated_at": "2026-11-29T15:43:46+08:00",
+            "modules": {
+              "baseInfo": {
+                "is_money_fund": false,
+                "daily_change": {
+                  "raw": "2.62",
+                  "display": "2.62%"
+                },
+                "nav": {
+                  "unit": "元",
+                  "unit_nav": "1.3711",
+                  "accumulated_nav": "1.3711",
+                  "nav_date": "2026-11-27"
+                },
+                "returns": {
+                  "year_to_date": {
+                    "raw": "-0.26376",
+                    "display": "-26.38%",
+                    "unit": "decimal"
+                  },
+                  "one_year": {
+                    "raw": "-0.30665",
+                    "display": "-30.66%",
+                    "unit": "decimal"
+                  },
+                  "since_inception": {
+                    "raw": "0.3711",
+                    "display": "37.11%",
+                    "unit": "decimal"
+                  }
+                },
+                "fund_scale": {
+                  "raw": "数据截至2026-09-30：18,932,663,743.51元",
+                  "yi_display": "189.33亿元"
+                },
+                "established_date": "2018-09-05",
+                "benchmark": {
+                  "description": "沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%",
+                  "returns": {
+                    "cy": {
+                      "raw": "-12.228927677",
+                      "display": "-12.23%",
+                      "start_date": "2025-12-31",
+                      "end_date": "2026-11-27",
+                      "unit": "percent"
+                    },
+                    "1y": {
+                      "raw": "-12.116042152",
+                      "display": "-12.12%",
+                      "start_date": "2025-11-27",
+                      "end_date": "2026-11-27",
+                      "unit": "percent"
+                    },
+                    "all": {
+                      "raw": "16.802825796",
+                      "display": "16.80%",
+                      "start_date": "2018-09-06",
+                      "end_date": "2026-11-27",
+                      "unit": "percent"
+                    }
+                  }
+                },
+                "index_fund_class": {
+                  "fund_type": {
+                    "raw": null,
+                    "display": "--"
+                  },
+                  "class_level1": {
+                    "raw": null,
+                    "display": "--"
+                  },
+                  "class_level2": {
+                    "raw": null,
+                    "display": "--"
+                  }
+                }
+              }
+            },
+            "errors": [],
+            "debug_info": {},
+            "message": "基金 005827 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "label": "same-fund-banner",
+      "name": "fund_profile_query",
+      "arguments": {
+        "fund_code": "005827",
+        "modules": [
+          "banner"
+        ]
+      },
+      "at": "2026-11-29T07:43:46.730Z",
+      "status": 200,
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"fund_code\": \"005827\",\n  \"fund_url\": \"https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=banner&tstamp=2026112915#/\",\n  \"generated_at\": \"2026-11-29T15:43:46+08:00\",\n  \"modules\": {\n    \"banner\": {\n      \"fund_name_short\": \"易方达蓝筹精选混合\",\n      \"fund_code\": \"005827\",\n      \"fund_type\": \"混合型\",\n      \"star_rating\": {\n        \"stars\": 3,\n        \"years\": 5,\n        \"asOf\": \"2023-12-31\"\n      },\n      \"risk_level\": \"中风险(R3)\",\n      \"investor_suitability\": \"稳健型(C3)\",\n      \"attribute_label\": \"个人限额5万\",\n      \"y_share_tip\": false\n    }\n  },\n  \"errors\": [],\n  \"debug_info\": {},\n  \"message\": \"基金 005827 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）\"\n}"
+            }
+          ],
+          "structuredContent": {
+            "fund_code": "005827",
+            "fund_url": "https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=banner&tstamp=2026112915#/",
+            "generated_at": "2026-11-29T15:43:46+08:00",
+            "modules": {
+              "banner": {
+                "fund_name_short": "易方达蓝筹精选混合",
+                "fund_code": "005827",
+                "fund_type": "混合型",
+                "star_rating": {
+                  "stars": 3,
+                  "years": 5,
+                  "asOf": "2023-12-31"
+                },
+                "risk_level": "中风险(R3)",
+                "investor_suitability": "稳健型(C3)",
+                "attribute_label": "个人限额5万",
+                "y_share_tip": false
+              }
+            },
+            "errors": [],
+            "debug_info": {},
+            "message": "基金 005827 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "label": "alternate-fund-baseInfo",
+      "name": "fund_profile_query",
+      "arguments": {
+        "fund_code": "110022",
+        "modules": [
+          "baseInfo"
+        ]
+      },
+      "at": "2026-11-29T07:43:46.941Z",
+      "status": 200,
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"fund_code\": \"110022\",\n  \"fund_url\": \"https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=110022&modules=baseInfo&tstamp=2026112915#/\",\n  \"generated_at\": \"2026-11-29T15:43:48+08:00\",\n  \"modules\": {\n    \"baseInfo\": {\n      \"is_money_fund\": false,\n      \"daily_change\": {\n        \"raw\": \"0.31\",\n        \"display\": \"0.31%\"\n      },\n      \"nav\": {\n        \"unit\": \"元\",\n        \"unit_nav\": \"2.950\",\n        \"accumulated_nav\": \"2.950\",\n        \"nav_date\": \"2026-11-27\"\n      },\n      \"returns\": {\n        \"year_to_date\": {\n          \"raw\": \"-0.143189\",\n          \"display\": \"-14.32%\",\n          \"unit\": \"decimal\"\n        },\n        \"one_year\": {\n          \"raw\": \"-0.17367\",\n          \"display\": \"-17.37%\",\n          \"unit\": \"decimal\"\n        },\n        \"since_inception\": {\n          \"raw\": \"1.949999\",\n          \"display\": \"195.00%\",\n          \"unit\": \"decimal\"\n        }\n      },\n      \"fund_scale\": {\n        \"raw\": \"数据截至2026-09-30：10,108,528,770.35元\",\n        \"yi_display\": \"101.09亿元\"\n      },\n      \"established_date\": \"2010-08-20\",\n      \"benchmark\": {\n        \"description\": \"中证内地消费主题指数收益率×85%+中债总指数收益率×15%\",\n        \"returns\": {\n          \"cy\": {\n            \"raw\": \"-12.635371612\",\n            \"display\": \"-12.64%\",\n            \"start_date\": \"2025-12-31\",\n            \"end_date\": \"2026-11-27\",\n            \"unit\": \"percent\"\n          },\n          \"1y\": {\n            \"raw\": \"-13.542672671\",\n            \"display\": \"-13.54%\",\n            \"start_date\": \"2025-11-27\",\n            \"end_date\": \"2026-11-27\",\n            \"unit\": \"percent\"\n          },\n          \"all\": {\n            \"raw\": \"89.379390845\",\n            \"display\": \"89.38%\",\n            \"start_date\": \"2010-08-17\",\n            \"end_date\": \"2026-11-27\",\n            \"unit\": \"percent\"\n          }\n        }\n      },\n      \"index_fund_class\": {\n        \"fund_type\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        },\n        \"class_level1\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        },\n        \"class_level2\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        }\n      }\n    }\n  },\n  \"errors\": [],\n  \"debug_info\": {},\n  \"message\": \"基金 110022 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）\"\n}"
+            }
+          ],
+          "structuredContent": {
+            "fund_code": "110022",
+            "fund_url": "https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=110022&modules=baseInfo&tstamp=2026112915#/",
+            "generated_at": "2026-11-29T15:43:48+08:00",
+            "modules": {
+              "baseInfo": {
+                "is_money_fund": false,
+                "daily_change": {
+                  "raw": "0.31",
+                  "display": "0.31%"
+                },
+                "nav": {
+                  "unit": "元",
+                  "unit_nav": "2.950",
+                  "accumulated_nav": "2.950",
+                  "nav_date": "2026-11-27"
+                },
+                "returns": {
+                  "year_to_date": {
+                    "raw": "-0.143189",
+                    "display": "-14.32%",
+                    "unit": "decimal"
+                  },
+                  "one_year": {
+                    "raw": "-0.17367",
+                    "display": "-17.37%",
+                    "unit": "decimal"
+                  },
+                  "since_inception": {
+                    "raw": "1.949999",
+                    "display": "195.00%",
+                    "unit": "decimal"
+                  }
+                },
+                "fund_scale": {
+                  "raw": "数据截至2026-09-30：10,108,528,770.35元",
+                  "yi_display": "101.09亿元"
+                },
+                "established_date": "2010-08-20",
+                "benchmark": {
+                  "description": "中证内地消费主题指数收益率×85%+中债总指数收益率×15%",
+                  "returns": {
+                    "cy": {
+                      "raw": "-12.635371612",
+                      "display": "-12.64%",
+                      "start_date": "2025-12-31",
+                      "end_date": "2026-11-27",
+                      "unit": "percent"
+                    },
+                    "1y": {
+                      "raw": "-13.542672671",
+                      "display": "-13.54%",
+                      "start_date": "2025-11-27",
+                      "end_date": "2026-11-27",
+                      "unit": "percent"
+                    },
+                    "all": {
+                      "raw": "89.379390845",
+                      "display": "89.38%",
+                      "start_date": "2010-08-17",
+                      "end_date": "2026-11-27",
+                      "unit": "percent"
+                    }
+                  }
+                },
+                "index_fund_class": {
+                  "fund_type": {
+                    "raw": null,
+                    "display": "--"
+                  },
+                  "class_level1": {
+                    "raw": null,
+                    "display": "--"
+                  },
+                  "class_level2": {
+                    "raw": null,
+                    "display": "--"
+                  }
+                }
+              }
+            },
+            "errors": [],
+            "debug_info": {},
+            "message": "基金 110022 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "label": "news-control",
+      "name": "search_market_news",
+      "arguments": {
+        "page": 1,
+        "page_size": 1
+      },
+      "at": "2026-11-29T07:43:48.383Z",
+      "status": 200,
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"total\": 230,\n  \"page\": 1,\n  \"page_size\": 1,\n  \"news\": [\n    {\n      \"news_id\": \"41489\",\n      \"title\": \"广东算力\\\"十五五\\\"规划印发，国产芯片与超节点的系统级竞争\",\n      \"brief\": \"11月26日，广东省政务服务和数据管理局、省发展改革委印发《广东省算力发展\\\"十五五\\\"规划》，提出到2028年全省智算规模突破1000EFlops（FP16），数据中心绿电使用占比超80%，并明确鼓励算力中心优先使用国产算力芯片、提升国产化替代水平和应用规模，同时推进国产大模型、CANN生态、昇腾算子库等生态体系建设，开展词元经济[1] 。\",\n      \"interpret\": \"\",\n      \"anomaly_time\": \"2026-11-27 15:13:17\",\n      \"anomaly_date\": \"2026-11-27\",\n      \"content_type\": 3,\n      \"content_type_name\": \"事件解读\",\n      \"column_code\": 14,\n      \"column_name\": \"事件解读\",\n      \"related_theme\": \"[{\\\"name\\\":\\\"东数西算(算力)\\\",\\\"id\\\":42573}]\",\n      \"related_themes\": [\n        {\n          \"name\": \"东数西算(算力)\",\n          \"id\": 42573\n        }\n      ],\n      \"related_indicator\": \"\",\n      \"related_indicators\": [],\n      \"anomaly_type\": 0,\n      \"anomaly_type_name\": \"\",\n      \"create_time\": \"2026-11-27 15:13:19\",\n      \"related_products\": [\n        {\n          \"name\": \"创业板算力\",\n          \"code\": \"970083.SZ\",\n          \"product_type\": 1,\n          \"product_type_name\": \"相关指数\"\n        },\n        {\n          \"name\": \"易方达创业板算力基础设施ETF\",\n          \"code\": \"158050\",\n          \"product_type\": 2,\n          \"product_type_name\": \"场内基金\"\n        }\n      ]\n    }\n  ],\n  \"meta\": {\n    \"data_date\": \"2026-11-27 16:56:51\",\n    \"sync_time\": \"2026-11-29 15:43:30\",\n    \"source\": \"财联社\"\n  },\n  \"warnings\": [],\n  \"message\": \"共命中 230 条快讯，展示第 1 页 1 条（市场快讯数据更新时间 2026-11-29 15:43:30）。\"\n}"
+            }
+          ],
+          "structuredContent": {
+            "total": 230,
+            "page": 1,
+            "page_size": 1,
+            "news": [
+              {
+                "news_id": "41489",
+                "title": "广东算力\"十五五\"规划印发，国产芯片与超节点的系统级竞争",
+                "brief": "11月26日，广东省政务服务和数据管理局、省发展改革委印发《广东省算力发展\"十五五\"规划》，提出到2028年全省智算规模突破1000EFlops（FP16），数据中心绿电使用占比超80%，并明确鼓励算力中心优先使用国产算力芯片、提升国产化替代水平和应用规模，同时推进国产大模型、CANN生态、昇腾算子库等生态体系建设，开展词元经济[1] 。",
+                "interpret": "",
+                "anomaly_time": "2026-11-27 15:13:17",
+                "anomaly_date": "2026-11-27",
+                "content_type": 3,
+                "content_type_name": "事件解读",
+                "column_code": 14,
+                "column_name": "事件解读",
+                "related_theme": "[{\"name\":\"东数西算(算力)\",\"id\":42573}]",
+                "related_themes": [
+                  {
+                    "name": "东数西算(算力)",
+                    "id": 42573
+                  }
+                ],
+                "related_indicator": "",
+                "related_indicators": [],
+                "anomaly_type": 0,
+                "anomaly_type_name": "",
+                "create_time": "2026-11-27 15:13:19",
+                "related_products": [
+                  {
+                    "name": "创业板算力",
+                    "code": "970083.SZ",
+                    "product_type": 1,
+                    "product_type_name": "相关指数"
+                  },
+                  {
+                    "name": "易方达创业板算力基础设施ETF",
+                    "code": "158050",
+                    "product_type": 2,
+                    "product_type_name": "场内基金"
+                  }
+                ]
+              }
+            ],
+            "meta": {
+              "data_date": "2026-11-27 16:56:51",
+              "sync_time": "2026-11-29 15:43:30",
+              "source": "财联社"
+            },
+            "warnings": [],
+            "message": "共命中 230 条快讯，展示第 1 页 1 条（市场快讯数据更新时间 2026-11-29 15:43:30）。"
+          },
+          "isError": false
+        }
+      }
+    }
+  ],
+  "initializeStatus": 200,
+  "initialize": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "protocolVersion": "2025-03-26",
+      "capabilities": {
+        "experimental": {},
+        "prompts": {
+          "listChanged": false
+        },
+        "resources": {
+          "subscribe": false,
+          "listChanged": false
+        },
+        "tools": {
+          "listChanged": false
+        }
+      },
+      "serverInfo": {
+        "name": "csai-mcp-service",
+        "version": "1.11.6"
+      }
+    }
+  },
+  "readyStatus": 202,
+  "toolsStatus": 200,
+  "tools": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "tools": [
+        {
+          "name": "fund_profile_query",
+          "description": "易方达基金画像查询。按模块查询指定基金的画像数据，并返回按模块裁剪的画像 H5 页面地址。返回数据与页面展示同源同口径：\n服务端调用与画像页面相同的上游接口、相同查询窗口、相同隐藏规则，回答用户时请直接引用 modules.{模块} 中的数据，不要自行估算。\n仅支持易方达旗下基金：非易方达产品或无效代码会返回错误（未查询到该基金），不会输出画像。\n何时调用：用户询问某只基金的具体情况：净值/收益、基金经理、业绩、持仓、规模、费率、分红、公告等。",
+          "inputSchema": {
+            "properties": {
+              "fund_code": {
+                "description": "基金代码，6 位数字字符串且须保留前导零（如 005827，勿传成数字 5827）",
+                "title": "Fund Code",
+                "type": "string"
+              },
+              "modules": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "description": "模块编码数组（大小写敏感，可多选，按传入顺序返回；完整共 11 个）：banner=头部区、baseInfo=基本信息、popularQuestions=大家都在问、fundManager=基金经理、keyIndicators=关键指标、performance=业绩表现、assetAllocation=资产配置、scaleHolder=规模及持有人结构、feeStructure=费率结构、dividend=基金分红、announcement=产品公告。调用规则：省略=返回全部 11 个模块；空数组=不返回任何模块（含头部），勿用空数组表达「全部」（会得到空白结果）；传入时仅当含 banner 才返回头部；非法编码被忽略并记入 errors。",
+                "title": "Modules"
+              }
+            },
+            "required": [
+              "fund_code"
+            ],
+            "title": "fund_profile_queryArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "description": "基金画像查询结果，structuredContent 供 UI 渲染与模型回答。",
+            "properties": {
+              "fund_code": {
+                "description": "基金代码",
+                "title": "Fund Code",
+                "type": "string"
+              },
+              "fund_url": {
+                "description": "基金画像H5页面地址（携带 modules 参数时为裁剪页）",
+                "title": "Fund Url",
+                "type": "string"
+              },
+              "generated_at": {
+                "description": "数据生成时间",
+                "title": "Generated At",
+                "type": "string"
+              },
+              "modules": {
+                "additionalProperties": true,
+                "description": "按模块编码聚合的画像数据（modules.{编码} 直接为数据对象）；数值字段含 display（页面口径，如「389.08亿元」）与 raw（原值），复述优先用 display；某些数据可能缺失，属正常",
+                "title": "Modules",
+                "type": "object"
+              },
+              "errors": {
+                "description": "被忽略的非法模块编码与上游失败信息（内部诊断用，不要直接展示给用户）",
+                "items": {
+                  "description": "画像查询错误/忽略记录项（内部诊断用，不直接展示给用户）。\n\nmodule/upstream 声明为 string（默认空串）而非可空类型：豆包接入要求 §1.5 禁用\nanyOf 联合类型，声明为单类型的字段运行时也不得产出 null（否则 structuredContent\n与 outputSchema 不一致）；内部 service 侧仍用 None 表达「不适用」，在工具出口\n统一归一为空串（见 fund_profile_query 的 errors 组装）。",
+                  "properties": {
+                    "module": {
+                      "default": "",
+                      "description": "关联的模块编码；整体失败或非法编码忽略时为空字符串",
+                      "title": "Module",
+                      "type": "string"
+                    },
+                    "upstream": {
+                      "default": "",
+                      "description": "出错的上游接口标识；整体失败或非法编码忽略时为空字符串",
+                      "title": "Upstream",
+                      "type": "string"
+                    },
+                    "message": {
+                      "description": "错误原因或被忽略的说明",
+                      "title": "Message",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "title": "ProfileError",
+                  "type": "object"
+                },
+                "title": "Errors",
+                "type": "array"
+              },
+              "debug_info": {
+                "additionalProperties": true,
+                "description": "调试信息（上游调用 trace/耗时等），仅服务端 fund.profile.debug 开启时非空，未开启时为空对象",
+                "title": "Debug Info",
+                "type": "object"
+              },
+              "message": {
+                "description": "给 UI 的状态提示文案",
+                "title": "Message",
+                "type": "string"
+              }
+            },
+            "required": [
+              "fund_code",
+              "fund_url",
+              "generated_at",
+              "modules",
+              "errors",
+              "message"
+            ],
+            "title": "FundProfileResult",
+            "type": "object"
+          }
+        },
+        {
+          "name": "fund_metric_screen",
+          "description": "基金指标筛选：按一个指标、一个周期、一个阈值条件筛选易方达旗下基金，返回按指标排序的榜单。\n\n何时调用：用户按业绩指标找基金或要榜单，如\"近一年收益超过10%的基金\"\"近三年回撤小于20%的基金\"\n\"今年以来收益前10\"\"成立以来回撤最小的基金\"。每次只支持单指标、单周期、单条件；多条件请分多次\n调用后取交集。\n\n传参示例：\n- 近一年净值增长率大于 1%：metric=return, period=1y, operator=gt, value=1\n- 近三年最大回撤小于 20%：metric=max_drawdown, period=3y, operator=lt, value=20\n- 今年以来收益 5%~15%：metric=return, period=ytd, operator=between, value=5, value_max=15\n- 近一年收益前 10：metric=return, period=1y（operator/value 留空）\n\n返回：data_date（数据日期）、matched_count（命中总数）、returned_count、items（每项含\nfund_code、fund_name、share_class、fund_type、risk_level、metric_value、metric_display、\nfund_url 画像页链接、data_date 该基金数据日期、inception_date 成立日）、warnings、message。",
+          "inputSchema": {
+            "properties": {
+              "metric": {
+                "description": "指标：return=净值增长率（区间收益率，默认从高到低）；max_drawdown=最大回撤（按正数幅度，默认从小到大）",
+                "enum": [
+                  "return",
+                  "max_drawdown"
+                ],
+                "title": "Metric",
+                "type": "string"
+              },
+              "period": {
+                "description": "周期：1m=近1月、3m=近3月、6m=近6月、1y=近1年、ytd=今年以来、3y=近3年、5y=近5年、inception=成立以来",
+                "enum": [
+                  "1m",
+                  "3m",
+                  "6m",
+                  "1y",
+                  "ytd",
+                  "3y",
+                  "5y",
+                  "inception"
+                ],
+                "title": "Period",
+                "type": "string"
+              },
+              "operator": {
+                "default": "",
+                "description": "条件：lt=小于、lte=小于等于、gt=大于、gte=大于等于、between=介于 value~value_max（含边界）；留空表示不设阈值、只排序取榜单",
+                "enum": [
+                  "",
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte",
+                  "between"
+                ],
+                "title": "Operator",
+                "type": "string"
+              },
+              "value": {
+                "type": "number",
+                "description": "阈值，单位为百分点：1 表示 1%、20 表示 20%；最大回撤用正数（20 表示回撤 20%）。operator 非空时必填；operator 留空时不要传",
+                "title": "Value"
+              },
+              "value_max": {
+                "type": "number",
+                "description": "between 的上限（百分点），仅 operator=between 时必填，且须大于 value",
+                "title": "Value Max"
+              },
+              "sort_order": {
+                "default": "",
+                "description": "排序：asc=升序、desc=降序；留空按指标默认方向",
+                "enum": [
+                  "",
+                  "asc",
+                  "desc"
+                ],
+                "title": "Sort Order",
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer",
+                "description": "返回条数，默认 10，最大 50；matched_count 为命中总数，不受此限制",
+                "title": "Limit"
+              }
+            },
+            "required": [
+              "metric",
+              "period"
+            ],
+            "title": "fund_metric_screenArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "fund_metric_screenDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_wx_articles",
+          "description": "易方达公众号文章检索。检索易方达系公众号文章列表，返回结果包含文章ID、文章标题、公众号名称、作者、发布时间、文章摘要、文章原文链接和封面图链接。",
+          "inputSchema": {
+            "properties": {
+              "keyword": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "description": "关键词列表。模糊匹配标题/摘要/正文，多个关键词须全部命中，缺省返回最新文章",
+                "title": "Keyword"
+              },
+              "account": {
+                "type": "string",
+                "description": "公众号名称（精确匹配）。当前可查：易方达基金、易方达指数通、小达养基笔记、易方达投资者教育基地；缺省查全部，传入不在白名单的名称会报错",
+                "title": "Account"
+              },
+              "title": {
+                "type": "string",
+                "description": "文章标题，忽略标点与空白后精确匹配，用于查询标题相同的文章",
+                "title": "Title"
+              },
+              "start_date": {
+                "type": "string",
+                "description": "起始日期。yyyymmdd，缺省 30 天前",
+                "title": "Start Date"
+              },
+              "end_date": {
+                "type": "string",
+                "description": "结束日期。yyyymmdd，缺省今天",
+                "title": "End Date"
+              },
+              "page": {
+                "default": 1,
+                "description": "页码。从 1 开始，默认 1",
+                "title": "Page",
+                "type": "integer"
+              },
+              "page_size": {
+                "default": 20,
+                "description": "每页条数。默认 20，上限 100",
+                "title": "Page Size",
+                "type": "integer"
+              }
+            },
+            "title": "search_wx_articlesArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "description": "公众号文章检索结果（分页）。",
+            "properties": {
+              "total": {
+                "description": "符合条件的总条数（无命中为 0，属合法成功）",
+                "title": "Total",
+                "type": "integer"
+              },
+              "page": {
+                "description": "页码",
+                "title": "Page",
+                "type": "integer"
+              },
+              "page_size": {
+                "description": "每页条数",
+                "title": "Page Size",
+                "type": "integer"
+              },
+              "articles": {
+                "description": "文章列表",
+                "items": {
+                  "description": "公众号文章列表项（检索结果元素，不含正文）。",
+                  "properties": {
+                    "article_id": {
+                      "description": "文章ID",
+                      "title": "Article Id",
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "文章标题",
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "account_name": {
+                      "description": "公众号名称",
+                      "title": "Account Name",
+                      "type": "string"
+                    },
+                    "author": {
+                      "description": "作者",
+                      "title": "Author",
+                      "type": "string"
+                    },
+                    "pub_time": {
+                      "description": "发布时间（yyyy-MM-dd HH:mm:ss）",
+                      "title": "Pub Time",
+                      "type": "string"
+                    },
+                    "digest": {
+                      "description": "文章摘要",
+                      "title": "Digest",
+                      "type": "string"
+                    },
+                    "article_url": {
+                      "description": "文章原文链接",
+                      "title": "Article Url",
+                      "type": "string"
+                    },
+                    "cover_image": {
+                      "description": "封面图链接",
+                      "title": "Cover Image",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "article_id",
+                    "title",
+                    "account_name",
+                    "author",
+                    "pub_time",
+                    "digest",
+                    "article_url",
+                    "cover_image"
+                  ],
+                  "title": "ArticleItem",
+                  "type": "object"
+                },
+                "title": "Articles",
+                "type": "array"
+              }
+            },
+            "required": [
+              "total",
+              "page",
+              "page_size",
+              "articles"
+            ],
+            "title": "SearchResult",
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_wx_article_detail",
+          "description": "易方达公众号文章详情。按文章ID读取单篇全文，返回结果包含文章ID、文章标题、公众号名称、作者、发布时间、文章摘要、文章原文链接、封面图链接、原文正文和正文图片链接列表。",
+          "inputSchema": {
+            "properties": {
+              "article_id": {
+                "description": "文章ID",
+                "title": "Article Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "article_id"
+            ],
+            "title": "get_wx_article_detailArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "description": "公众号文章详情（在列表项基础上补正文与正文图片）。",
+            "properties": {
+              "article_id": {
+                "description": "文章ID",
+                "title": "Article Id",
+                "type": "string"
+              },
+              "title": {
+                "description": "文章标题",
+                "title": "Title",
+                "type": "string"
+              },
+              "account_name": {
+                "description": "公众号名称",
+                "title": "Account Name",
+                "type": "string"
+              },
+              "author": {
+                "description": "作者",
+                "title": "Author",
+                "type": "string"
+              },
+              "pub_time": {
+                "description": "发布时间（yyyy-MM-dd HH:mm:ss）",
+                "title": "Pub Time",
+                "type": "string"
+              },
+              "digest": {
+                "description": "文章摘要",
+                "title": "Digest",
+                "type": "string"
+              },
+              "article_url": {
+                "description": "文章原文链接",
+                "title": "Article Url",
+                "type": "string"
+              },
+              "cover_image": {
+                "description": "封面图链接",
+                "title": "Cover Image",
+                "type": "string"
+              },
+              "content": {
+                "description": "正文原文",
+                "title": "Content",
+                "type": "string"
+              },
+              "content_images": {
+                "description": "正文图片链接列表",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Content Images",
+                "type": "array"
+              }
+            },
+            "required": [
+              "article_id",
+              "title",
+              "account_name",
+              "author",
+              "pub_time",
+              "digest",
+              "article_url",
+              "cover_image",
+              "content",
+              "content_images"
+            ],
+            "title": "ArticleDetail",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_query_node",
+          "description": "指数产业链-查询节点信息。按产业链名称返回完整节点树：根节点为该产业链（level=1），\n子节点为概念板块（level=2，递归 child），节点上挂成分股。返回字段：id、parent、nodeName、\nnodeType、level、weight、version、constituentStock（该节点成分股列表）、child（子节点）。\n何时调用：查看某产业链包含哪些板块与成分股，或需要取得 nodeId 供其他节点类工具使用。",
+          "inputSchema": {
+            "properties": {
+              "chain_name": {
+                "description": "产业链名称（精确匹配）。实测可用 23 个：建筑材料、军工、绿色电力、人工智能、装备产业、石化、消费、消费电子、芯片、物联网、现代农业、软件、新能源、碳中和、云计算、医药、汽车零部件、智能电车、储能电池、信息安全、机器人、建材、化工（建筑材料/建材、石化/化工 各为两棵并行树，后一个为旧版名称；生产以实际数据为准）；非法名称上游返回失败",
+                "title": "Chain Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "chain_name"
+            ],
+            "title": "industry_chain_query_nodeArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_query_nodeDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_get_node_index",
+          "description": "指数产业链-查询节点指数。返回节点关联的指数信息，字段：indexDetail（指数详情，\n含 infoName 简称、windCode 带后缀代码、infoCode 不带后缀代码、fullName 全称）、\nindex（节点指数对象，含 indexCode/indexName/indexTemperature/indexDate，未配置时为 null）、\netf（节点 ETF 对象，含 etfCode/etfName/pnl20D/indexCode/ofFunds 联接基金；未配置时同为 null）。\n何时调用：查询某板块对应的指数及其 ETF；indexDetail.windCode 可作为\nindustry_chain_query_temperature_by_index 的入参。",
+          "inputSchema": {
+            "properties": {
+              "node_id": {
+                "description": "节点 ID。由 industry_chain_query_node 返回：根节点为该产业链，一级子节点为概念板块；成分股挂在一级子节点上（根节点的 constituentStock 恒为空）",
+                "title": "Node Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "node_id"
+            ],
+            "title": "industry_chain_get_node_indexArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_get_node_indexDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_get_node_definition",
+          "description": "指数产业链-查询节点描述。返回节点定义描述文本，字段：nodeId、definition（板块释义）、\npicture、video（上游当前版本未返回，实测为 null）。\n何时调用：需要解释某概念板块的含义、经营范围等文字说明时。",
+          "inputSchema": {
+            "properties": {
+              "node_id": {
+                "description": "节点 ID。由 industry_chain_query_node 返回：根节点为该产业链，一级子节点为概念板块；成分股挂在一级子节点上（根节点的 constituentStock 恒为空）",
+                "title": "Node Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "node_id"
+            ],
+            "title": "industry_chain_get_node_definitionArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_get_node_definitionDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_query_node_article",
+          "description": "指数产业链-查询节点资讯。分页查询节点相关的新闻或公告；节点自身无资讯时上游会回退查其子节点。\n返回 total（总条数）与 items（列表）：news 项含 newsId、source（来源）、title、url、createTime；\nannounce 项仅含 title、windLink、annLink、openTime（无 newsId）。\n何时调用：查某产业链/板块的相关新闻或公告列表；仅 news 项的 newsId 可用于\nindustry_chain_get_news_content 读正文。",
+          "inputSchema": {
+            "properties": {
+              "node_id": {
+                "description": "节点 ID。由 industry_chain_query_node 返回：根节点为该产业链，一级子节点为概念板块；成分股挂在一级子节点上（根节点的 constituentStock 恒为空）",
+                "title": "Node Id",
+                "type": "string"
+              },
+              "type": {
+                "description": "资讯类型：news=新闻，announce=公告",
+                "enum": [
+                  "news",
+                  "announce"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "beg_num": {
+                "default": 1,
+                "description": "起始行号，从 1 开始，默认 1",
+                "title": "Beg Num",
+                "type": "integer"
+              },
+              "fetch_num": {
+                "default": 10,
+                "description": "获取条数，默认 10，上限 50",
+                "title": "Fetch Num",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "node_id",
+              "type"
+            ],
+            "title": "industry_chain_query_node_articleArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_query_node_articleDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_get_news_content",
+          "description": "指数产业链-查询资讯详情。按资讯 ID 返回新闻正文内容（HTML 片段，含 <p> 标签）。\n何时调用：用户想读某条产业链新闻的全文时，先经 industry_chain_query_node_article\n（type=news）拿到 newsId 再调用本工具。仅新闻可取正文：公告（type=announce）列表项\n无 newsId，只有标题与原文链接（windLink/annLink），本工具无法返回公告正文。",
+          "inputSchema": {
+            "properties": {
+              "news_id": {
+                "description": "新闻 ID（newsId，由 industry_chain_query_node_article 的 type=news 返回项提供；公告项无此字段）",
+                "title": "News Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "news_id"
+            ],
+            "title": "industry_chain_get_news_contentArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_get_news_contentDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_get_node_etf",
+          "description": "指数产业链-查询节点 ETF。分页返回节点关联的 ETF 产品（易方达产品），\n返回 total（总条数）与 items（列表）：etfCode、etfName、tradeDate、pnl20D（20 日涨跌幅）、\nasset（资产规模）、indexCode（跟踪指数代码）、nodeIndex（跟踪指数信息）、navUnit（单位净值）、\nofFunds（联接基金列表，含 fundCode/fundName）。\n何时调用：查询某板块有哪些 ETF 产品及其联接基金。",
+          "inputSchema": {
+            "properties": {
+              "node_id": {
+                "description": "节点 ID。由 industry_chain_query_node 返回：根节点为该产业链，一级子节点为概念板块；成分股挂在一级子节点上（根节点的 constituentStock 恒为空）",
+                "title": "Node Id",
+                "type": "string"
+              },
+              "beg_num": {
+                "default": 1,
+                "description": "起始行号，从 1 开始，默认 1",
+                "title": "Beg Num",
+                "type": "integer"
+              },
+              "fetch_num": {
+                "default": 10,
+                "description": "获取条数，默认 10，上限 50",
+                "title": "Fetch Num",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "node_id"
+            ],
+            "title": "industry_chain_get_node_etfArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_get_node_etfDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_query_etf_trade",
+          "description": "指数产业链-查询 ETF 趋势图。返回该 ETF 的行情走势序列，points 每项含 tradeDate（交易日，\nyyyymmdd）与 navUnit（单位净值），未命中代码时 points 为空数组。\n何时调用：需要展示/描述某 ETF 近期净值走势时（如\"最近一个月涨跌\"）。",
+          "inputSchema": {
+            "properties": {
+              "fund_code": {
+                "description": "基金代码（ETF 用带后缀代码如 159819.SZ；场外基金用如 012733.OF）",
+                "title": "Fund Code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "fund_code"
+            ],
+            "title": "industry_chain_query_etf_tradeArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_query_etf_tradeDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_get_node_stock",
+          "description": "指数产业链-查询节点成分股。返回该节点下的成分股列表（items），每项含 stockCode、stockName、\nweight（权重）、pnl20D（20 日涨跌幅）、tradeDate、version、business（主营业务）、\nintroduction（公司简介）、adjClose（复权收盘价）、asset（总资产）、pe（市盈率）、\nroe（净资产收益率）、linkNodeName（产业链关联节点）。\n何时调用：查询某板块的成分股构成与权重；注意成分股挂在一级子节点，传根节点会得到空列表。",
+          "inputSchema": {
+            "properties": {
+              "node_id": {
+                "description": "节点 ID。由 industry_chain_query_node 返回：根节点为该产业链，一级子节点为概念板块；成分股挂在一级子节点上（根节点的 constituentStock 恒为空）",
+                "title": "Node Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "node_id"
+            ],
+            "title": "industry_chain_get_node_stockArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_get_node_stockDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_get_stock_detail",
+          "description": "指数产业链-查询成分股明细。返回单只成分股的详情（含公司简介 introduction、主营业务 business、\n估值与行情字段），字段同 industry_chain_get_node_stock 的单条结构。\n注意：chain_name 与成分股所属链不一致、或代码无匹配时返回空对象 {}（不报错）；\n应传入该成分股所在产业链名称（与 industry_chain_get_node_stock 的查询链一致）。\n何时调用：用户想了解某只产业链成分股（如\"景嘉微\"）的公司情况与估值时。",
+          "inputSchema": {
+            "properties": {
+              "stock_code": {
+                "description": "股票代码，须带市场后缀（如 300474.SZ、600699.SH）；不带后缀会查到空数据",
+                "title": "Stock Code",
+                "type": "string"
+              },
+              "chain_name": {
+                "type": "string",
+                "description": "产业链名称，建议必传且与成分股所属链一致（如查询「建筑材料」链的成分股就传 建筑材料）；不传时上游按「人工智能」链查找，非该链的股票会返回空对象",
+                "title": "Chain Name"
+              }
+            },
+            "required": [
+              "stock_code"
+            ],
+            "title": "industry_chain_get_stock_detailArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_get_stock_detailDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_query_stock_fund",
+          "description": "指数产业链-查询成分股基金。返回持有该成分股的基金列表（items），每项含 fundCode、fundName、\nreportDate（报告期）、position（持仓排名）、holding（持仓市值）。\n何时调用：查询哪些易方达基金持有该股票。",
+          "inputSchema": {
+            "properties": {
+              "stock_code": {
+                "description": "股票代码，须带市场后缀（如 300474.SZ、600699.SH）；不带后缀会查到空数据",
+                "title": "Stock Code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stock_code"
+            ],
+            "title": "industry_chain_query_stock_fundArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_query_stock_fundDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_query_stock_trade",
+          "description": "指数产业链-查询成分股趋势图。返回该股票的行情走势序列，points 每项含 tradeDate（交易日，\nyyyymmdd）与 adjClose（复权收盘价）；未命中代码时 points 为空数组。\n何时调用：需要展示/描述某成分股近期股价走势时。",
+          "inputSchema": {
+            "properties": {
+              "stock_code": {
+                "description": "股票代码，须带市场后缀（如 300474.SZ、600699.SH）；不带后缀会查到空数据",
+                "title": "Stock Code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stock_code"
+            ],
+            "title": "industry_chain_query_stock_tradeArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_query_stock_tradeDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_query_temperature_by_index",
+          "description": "指数产业链-查询指数温度。返回指数温度信息：indexCode、indexName、temperature（温度值）、\ndate（日期）；该指数在数据源无温度记录时返回空对象 {}（不报错）。\n何时调用：查询某指数当前的估值温度（高低温判断）。",
+          "inputSchema": {
+            "properties": {
+              "index_code": {
+                "description": "指数代码，须用带后缀的 Wind 代码（如 930713.CSI、399994.SZ）；不带后缀上游返回空数据",
+                "title": "Index Code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "index_code"
+            ],
+            "title": "industry_chain_query_temperature_by_indexArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_query_temperature_by_indexDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "industry_chain_get_index_info",
+          "description": "指数产业链-查询指数信息。返回指数基本信息（来源 Wind）：infoName（简称）、windCode（带后缀\nWind 代码）、infoCode（不带后缀代码）、fullName（全称）；查无该代码（含误用带后缀代码）\n时返回空对象 {}（不报错）。\n何时调用：由指数代码查指数名称/简称等基础信息。",
+          "inputSchema": {
+            "properties": {
+              "index_code": {
+                "description": "指数代码，须用不带后缀的 infoCode（如 930713）；带后缀上游返回空数据",
+                "title": "Index Code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "index_code"
+            ],
+            "title": "industry_chain_get_index_infoArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "industry_chain_get_index_infoDictOutput",
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_market_news",
+          "description": "财联社市场快讯检索：按「相关题材 / 关联指标 / 关联产品名称 / 关联产品代码」任意组合\n（AND 交集）检索盘中市场快讯，查询与详情合一，按时间倒序分页。只读。\n\n何时调用：用户询问事件解读类市场快讯，如\"半导体相关的市场快讯\"\"最新快讯\"。\n全部参数缺省时返回最新一页快讯。服务端已硬过滤，不可绕过：\n仅返回显示状态数据；剔除敏感栏目（资金动向）；栏目仅返回「事件解读」（F_COL=14，\n2026-11-13 业务裁决，由内容类型口径 F_TYPE=3 调整为栏目口径，其余栏目均不返回）；\n标题或摘要含 ETF 字样（不区分大小写）的快讯不返回（2026-11-13 业务裁决）。\n关联产品中的基金类仅保留易方达官网基金名单（fundlist.json）在列产品，非名单同业\n基金不出现在 related_products（相关指数不受影响；检索条件仍匹配全量产品）。\n\n返回：total、page、page_size、news[]（每项含 news_id、title、brief、interpret、\nanomaly_time/anomaly_date、content_type(_name)、column_code(_name)、related_theme\n与结构化 related_themes[]、related_indicator 与 related_indicators[]、\nanomaly_type(_name)、create_time、related_products[]（name/code/product_type(_name)））、\nmeta（data_date 数据最新时间、sync_time ETL 最近写入时间、source=财联社）、\nwarnings[]、message（可直接展示的摘要）。\n注：推荐类型（rec_type / rec_type_name，即「重磅/突发」标签）已自 2026-11-12 起\n不再返回，调用方不应对这两个字段做依赖。",
+          "inputSchema": {
+            "properties": {
+              "related_theme": {
+                "default": "",
+                "description": "相关题材名称，文本匹配（命中快讯题材标签名称，如「半导体」「量子科技」）",
+                "title": "Related Theme",
+                "type": "string"
+              },
+              "related_indicator": {
+                "default": "",
+                "description": "关联指标代码，文本匹配（如 931447.CSI）。注意：现网数据该维度恒为空（指标值仅存在于已被服务端过滤的资金动向栏目），常规检索不建议依赖本参数",
+                "title": "Related Indicator",
+                "type": "string"
+              },
+              "product_name": {
+                "default": "",
+                "description": "关联产品名称，包含匹配（覆盖相关指数/场内基金/场外基金，如「科创50ETF」）",
+                "title": "Product Name",
+                "type": "string"
+              },
+              "product_code": {
+                "default": "",
+                "description": "关联产品代码匹配（如 159819、931594 或 931594.CSI）；指数代码带/不带后缀均可命中",
+                "title": "Product Code",
+                "type": "string"
+              },
+              "page": {
+                "type": "integer",
+                "description": "页码，默认 1，从 1 开始",
+                "title": "Page"
+              },
+              "page_size": {
+                "type": "integer",
+                "description": "每页条数，默认 10，最大 50",
+                "title": "Page Size"
+              }
+            },
+            "title": "search_market_newsArguments",
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "title": "search_market_newsDictOutput",
+            "type": "object"
+          }
+        }
+      ]
+    }
+  },
+  "finishedAt": "2026-11-29T07:43:49.226Z"
+}

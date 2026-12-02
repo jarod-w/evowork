@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "品牌规范顾问",
+    "Brand Guardian Agent Personality"
+  ],
+  "requiredEvidence": "E2",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

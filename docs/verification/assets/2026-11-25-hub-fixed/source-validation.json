@@ -1,0 +1,90 @@
+{
+  "pythonSourcesParsed": 63,
+  "skills": [
+    {
+      "skill": "content/skills/academic-citation-manager",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/cn-stats",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/code-review",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/codebase-design",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/content-eval",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/domain-modeling",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/grill-me",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/handoff",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/implement",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/improve-codebase-architecture",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/open-kimi-ppt",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/prototype",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/research-report",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/tdd",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/teach",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/to-spec",
+      "ok": true,
+      "message": "Skill is valid!"
+    },
+    {
+      "skill": "content/skills/triage",
+      "ok": true,
+      "message": "Skill is valid!"
+    }
+  ]
+}

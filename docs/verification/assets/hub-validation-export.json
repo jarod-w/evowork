@@ -1,0 +1,2792 @@
+{
+  "date": "2026-12-03",
+  "purpose": "Curated source-control evidence; full temporary execution archives remain local",
+  "files": [
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/citation-bundled-runtime.txt",
+      "bytes": 131,
+      "sha256": "9ec14f0aa64e4d39aea983e723444c22cdfc48e7363ab1e7bf9305c79645c2fe"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/connector-business.json",
+      "bytes": 140379,
+      "sha256": "6102767514385ea38257a655bb86d28114eea5e31aadd3c1e02857c10d3cebc6"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/connector-kuka-krl.json",
+      "bytes": 9329,
+      "sha256": "3cb8da73bf046c3662190ff46a6497ab63b69e7858160e749d1a6cbde77d122a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/connector-mergerinfo-apex.json",
+      "bytes": 178,
+      "sha256": "2e53b412bb5af3994ef3d7dc86247ed8d7d5c5ea5ee552d4920d3896b7403feb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/connector-protocol.json",
+      "bytes": 90711,
+      "sha256": "4cdc99ca3d0ebe025b5a3fd58b550097d1e27c3d4de4451689269f9498f3234c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/credential-scan.json",
+      "bytes": 99,
+      "sha256": "0b6f83de54b0b0bfbe57def5a438e58d5903c5a3b6e9e239b8878a352aff5783"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/extended/hub-current.real-skill-tdd-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/extended-playwright.txt",
+      "bytes": 3228,
+      "sha256": "0f588e22206d0499ab393b06d9bba1291fb2f77d04b3b76169a50f971aeee5b2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/extended-results.json",
+      "bytes": 104902,
+      "sha256": "f97815471fbc93858084989f68a55d118fd33223b50cc9362649151744916072"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/findings.json",
+      "bytes": 2607,
+      "sha256": "c77e04e12d936b51c3626aca94b9e44e06d053b16c5a13110290e54402088ff3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/first-pass-source.mjs",
+      "bytes": 16525,
+      "sha256": "c0fa650a2d870c835c8cbc5f9eba619df7dbbf664330e816914f0f2fb6f2230c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/follow-up-source.mjs",
+      "bytes": 18346,
+      "sha256": "e8499e5980398e5159cc726241f7bd28d3f00cf87b1f0a6e3da2311918fddbe1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/full-playwright.txt",
+      "bytes": 25298,
+      "sha256": "71383b0af1bbff48338510643ad9b47fbd4875a5d05e65142164c32cd491822c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/full-results.json",
+      "bytes": 970310,
+      "sha256": "9be28f31b21c9397d265e39bf2b214728d19a4b53ea26dabffeac132fe76d29b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/hub-typecheck.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/hub-vitest.txt",
+      "bytes": 564,
+      "sha256": "81c4a51e5d79f59ca3498f36ebe16afb9397d75de71bb73065ed03d041647c05"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/index.signed.json",
+      "bytes": 35880,
+      "sha256": "649e7eed8f030593729cf657060e22a151ea00fd99055d6b305d64c703fb5d1e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/kernel-provenance.json",
+      "bytes": 530,
+      "sha256": "f6a490d4764f3389f3b35246b0607624ca814b1f568db97848dd4856a129340c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/progress.json",
+      "bytes": 22374,
+      "sha256": "511b4effd8e3ef02eb4e4abf450bc7587a5107de4d722ecb2578f60a1055eb8b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/prototype-interaction-1280.png",
+      "bytes": 121209,
+      "sha256": "e86a5849fa6bfbde6bf79d04ffc21587e602f80117c8b9074a67e3569d2f1184"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/prototype-interaction-480-first.png",
+      "bytes": 105628,
+      "sha256": "9dea900c8d5c492d13c86348701db49418a4de6da54a8c698f39de82a51328d1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/prototype-interaction-480.png",
+      "bytes": 113821,
+      "sha256": "3ada9902fe9ddd752592cc9342d825d76f53f3bc430a3805f482106ac325c19b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/prototype-interaction.json",
+      "bytes": 314,
+      "sha256": "487868fde83456ca6379ada1f82bf63055f89a47b62e61757b570ac878cd5ee4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/prototype-viewport-480.png",
+      "bytes": 61383,
+      "sha256": "2475fc61c9c8304c8a2e53b63755496960d85894afff516df15f17e3372180bd"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/python-syntax.json",
+      "bytes": 4374,
+      "sha256": "83a4ce43d14312ee1986f965b34c3b8c807cb2da4d31ed37c90597bdffaea3bc"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/roles-playwright.txt",
+      "bytes": 2414,
+      "sha256": "0e8c369ffbdef469e83aaf747a694bca3712a753d4fbdfa2dc5184182f771c1c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/roles-results.json",
+      "bytes": 23546,
+      "sha256": "09063f507a262d9b34fc5557263c9258f949b4f1436e9fd7e7cfb89b56476675"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/static-compatibility.json",
+      "bytes": 3321,
+      "sha256": "dc90f88266929d4b6ea9a6ed5491f9fcad1fd6b1d4b9928b3ca7aca9fe9ed1f2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/stats-protocol.json",
+      "bytes": 1045,
+      "sha256": "bba8b582761a8925f774ed064eeb38b38b887e46a58f409b95cd942d504143f6"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub/summary.json",
+      "bytes": 436265,
+      "sha256": "9e0a3bb800a76f3cbb3cde7877f40de7c439c1bd94cc64a5cd13675ae7a06a29"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-build-hashes.json",
+      "bytes": 245,
+      "sha256": "d4ca67f541f8b919e9109e1f3f26563a76580e811bb6524046a95e43feee9624"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-build-sandbox-attempt.txt",
+      "bytes": 7448,
+      "sha256": "f893336534ee9fc49b6c4910d592c7666a7fa0bb85fb4d8d0a3a32f3f0dd757b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-build.txt",
+      "bytes": 11991,
+      "sha256": "a9c9ddd6c414a7c968622bd6d279f319cf51b2e0bb26dd00774473f3aa432336"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-lint.txt",
+      "bytes": 114,
+      "sha256": "291ef951c816670d8a3da6b4915eb94684f56cac07277fe3298ed03068ec58e4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-pilot/hub-fixed.real-skill-implement-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-pilot-results.json",
+      "bytes": 5032,
+      "sha256": "71c81cf71ea60ce68ec8f878d4d7264d76dbbc4659b583950b54a4e8be10c84b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-pilot.txt",
+      "bytes": 388,
+      "sha256": "f0b49b0d79c31786044a4fe247e0c8cb51f7c3d489fffe6528bbc105bdc23283"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-policy-tests.txt",
+      "bytes": 893,
+      "sha256": "19f73c6ad7d45e5edd845829ebbbf2c43fe131beab3dcf3cc52aeff93fd23c6d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-product-tests.txt",
+      "bytes": 82849,
+      "sha256": "d81c58bb9b11392f1695a16eb6236a7130ef12dc541af4d78b25f21cad6c1a45"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-skill-content-eval-real/independent-scores.json",
+      "bytes": 334,
+      "sha256": "7c5a6f582d8cde7cf8490724e19bb470a2929cb424338b3b9178721b26d6d761"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-skill-handoff-real/independent-handoff.json",
+      "bytes": 278,
+      "sha256": "d946c4bcebf107739e4f0df675298ec718f63b14904fca003c032f882c293ec2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-skill-implement-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-skill-open-kimi-ppt-real/independent-pptx.json",
+      "bytes": 91,
+      "sha256": "1a2ab681d582542c2507b14867decacc3ba3e2c3e4d40742f7d8eb950aaa23d3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-skill-tdd-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression-results.json",
+      "bytes": 825378,
+      "sha256": "a7c96711d45f2af8c8bf07e781c501f7805cc7db2d0037835506986bdf63bb61"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression-summary.json",
+      "bytes": 9585,
+      "sha256": "4faf5e6d3d00b7858197dad946355113b02de74fd4d058157622792e342e4bd8"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-regression.txt",
+      "bytes": 17729,
+      "sha256": "7628ddf2f895efd26810c5de075ecc3f84e259904be3921ab076c05672d7cf9b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-source-hashes.json",
+      "bytes": 14327,
+      "sha256": "6c1c67db3482c004bc19ee218aad04009346001122cae74cfa3c182a748fe8ac"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/approval-source.mjs",
+      "bytes": 31522,
+      "sha256": "a5d552f53c6e349bd134ffb4e106ae21b312cf62c94c1e112d5eec56938b38d2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/build.txt",
+      "bytes": 11991,
+      "sha256": "e909c8f7a185f75ff656ce2ecaf99f72bfe8807b5d0d126d8cd75b00e02f963c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/bundle-v2-verification.json",
+      "bytes": 7570,
+      "sha256": "b62cced32953cb5fc6a2840bcdba8f0ad5c82e0a76992c3afda80a83e28783db"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/bundle-v3-verification.json",
+      "bytes": 7570,
+      "sha256": "f560e22c504819f2cc2f179f4592e29449a283d8371646ea2b05db321a97bc21"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/bundle-v5-verification.json",
+      "bytes": 7570,
+      "sha256": "078b4b9519a757e250517d26e03c913fa0755cbe40bf733d34408965adf42b5f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/bundle-verification.json",
+      "bytes": 7570,
+      "sha256": "40b1786efaace0d1fc5fa49f6cd098e6d91af40956fbbfd335cda09fa108bc44"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/connector-kuka-agilus.json",
+      "bytes": 6196,
+      "sha256": "9bdb7dbb44f17393e7f8720819022c6418d3081db58845aedb061a13a7c36da4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/connector-kuka-product.json",
+      "bytes": 8884,
+      "sha256": "1b416322a06bb48deba0ceeae53637592825372c44a68aae86fb76b5a1447d57"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/contract-pilot-results.json",
+      "bytes": 171873,
+      "sha256": "d0288cc6c8af944b2a22dc427467f2c25da0df31e68e2e4fa52e64a96f18d569"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/credential-scan-before-final-docs.json",
+      "bytes": 102,
+      "sha256": "d960a5a88b8765079ed8a778e5a294fe657b47e5ab3fa65bf3795bf7967eb193"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/credential-scan-source.py",
+      "bytes": 2178,
+      "sha256": "03cf98a9b1b866dd8c97bcd0b99658e31faca34c4346b544ee25384bdc873b50"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/credential-scan.json",
+      "bytes": 102,
+      "sha256": "16bc7db8230ddbf60a4793308e42b532a0cd08c4a46da05fcdde491de97b1aef"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-format.txt",
+      "bytes": 180,
+      "sha256": "a694fbad0cf947e01b5a3565f5987361801b9132855c3e8e94de129fcaac101d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-hub-check-wrong-environment.txt",
+      "bytes": 13153,
+      "sha256": "baddbda3dfbf251c562fec97aa3e3f824545d750266ff2f579b1d869b3e1ea3a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-hub-check.txt",
+      "bytes": 852,
+      "sha256": "9e1ca3fabcd8a1a005931e7d0760f8943c5db3371006c161306fcc7b7383be31"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-kernel-budget.txt",
+      "bytes": 590,
+      "sha256": "87aeeb0e10e8d023ed5c73ade05dfbad7f3d4f74cd23eb5c7df426a11205f483"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-kernel-contract.txt",
+      "bytes": 312,
+      "sha256": "cb573e75ddd34ad31ea83587e5f00e702675be2a9929e20a350f8e5c5e7c2016"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-lint.txt",
+      "bytes": 114,
+      "sha256": "d8222e0d285ef1eecc744c37729dc26e0747e4c4333bb12b6159c18788a99da6"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-product-tests.txt",
+      "bytes": 83250,
+      "sha256": "5aaf71adf0c09b6be91a3038460dddd5cbfaaa2b1a7c4bc59d29302cf9031244"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-role-tests.txt",
+      "bytes": 307,
+      "sha256": "0625a6b017a9d96d69447a7f7af63dd3c86b789d6143ef0e493f26af72559d41"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/current-typecheck.txt",
+      "bytes": 1693,
+      "sha256": "0f46d4bd327e498fcb03a0cef9ff400e15f384668d217f439f606573dac4f915"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/diagnostic-results.json",
+      "bytes": 265994,
+      "sha256": "c6d6960f9ae06823a7e441ae0c08643888247630414b2edafcc7084cfae87b18"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/diagnostic-source.mjs",
+      "bytes": 26723,
+      "sha256": "73d7e385177d609e10f54d2449fe745705937f106a6819cef947f7c01cd76529"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final/hub-fixed.real-skill-handoff-real/independent-handoff.json",
+      "bytes": 269,
+      "sha256": "734dd23670e2fc7b7fe9bb537ce0787623d8c48bf986c6d8034acbd9bd7b73cc"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final/hub-fixed.real-skill-implement-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final/hub-fixed.real-skill-tdd-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final-bundle-verification.json",
+      "bytes": 7570,
+      "sha256": "1d4792c2f56bdb48c4f83bdc99453b41833b5f9b217b1da6af80357ffd9cf992"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final-format-check.txt",
+      "bytes": 180,
+      "sha256": "4708e9d4352af2dc6e1649912a4bb1ee256b8861245b682ea447c3fc5358279d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final-local-public-keys.json",
+      "bytes": 237,
+      "sha256": "b8dabe0d9996a9b28e19d3227a2d78b5bd5ff155f69cb8997d80a9cd5d8aef4a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final-local-signed-index.json",
+      "bytes": 37073,
+      "sha256": "e5bf42261bd02a0f9f3637aa96261d4022305bcf12f7c608475ec296d9ab986d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final-results.json",
+      "bytes": 651492,
+      "sha256": "98957c1df32a5a77221fc8e658d26d6763e5f8c98924df765d064b002449680c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/final-source.mjs",
+      "bytes": 27323,
+      "sha256": "daa74aff08be92589a805055830fa4da67aeb2ea1d69b9953a5553b39c43abed"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/fixture-preflight-results.json",
+      "bytes": 3165701,
+      "sha256": "b69c515b9ba217358cab765277e092d0356892257e7c74a49175606bd857dc5a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/fixture-preflight-source.mjs",
+      "bytes": 26704,
+      "sha256": "9c6287f7b8b1d211164f9c45b4d85ff983b4fa3852a1822128466de934f67f27"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/follow-up/hub-fixed.real-skill-content-eval-real/independent-scores.json",
+      "bytes": 337,
+      "sha256": "08f7ce1341e31a2d396897745666cbae5a85d5165ca5bcf60551fa22825a6e27"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/follow-up/hub-fixed.real-skill-open-kimi-ppt-real/independent-pptx.json",
+      "bytes": 91,
+      "sha256": "1a2ab681d582542c2507b14867decacc3ba3e2c3e4d40742f7d8eb950aaa23d3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/follow-up-results.json",
+      "bytes": 125907,
+      "sha256": "99477e3644a784b06ab25cbda39c1d140fe05891da61cbe4c77e0287623c0ca7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/follow-up-source.mjs",
+      "bytes": 27323,
+      "sha256": "daa74aff08be92589a805055830fa4da67aeb2ea1d69b9953a5553b39c43abed"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/full-audit-source.py",
+      "bytes": 2496,
+      "sha256": "ed4979e2074a4ec99c77f1b95b3f0e3cbf4aedfb024012d45aa353ffe04543ce"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/handoff-qa-source.mjs",
+      "bytes": 1147,
+      "sha256": "54995572c420c784fb2222f3ea312f42b5256eb60b43f9ffe0f4b9df0c98407c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/host-check.txt",
+      "bytes": 61806,
+      "sha256": "8fbdd93ff4cd2ac5816138b7ced64d51c003ca6bee3e48ea35ac98ca088c7f49"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/hub-check.txt",
+      "bytes": 743,
+      "sha256": "f569dc4b88d0bcf7df8b2f656b60e38ca7c516df54fed0a44c6644f8646b4433"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/installation-driver-source.mjs",
+      "bytes": 3935,
+      "sha256": "252605d070e4a58b1f22d9769c196198fadacdaf21852c7f10211c3ed605f826"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/kuka-product-final-results.json",
+      "bytes": 128331,
+      "sha256": "b99eb0c5f30fc364e44255a077d82e6f19a883bac5694b9b45b733cd2d505661"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/kuka-product-final-summary.json",
+      "bytes": 1411,
+      "sha256": "f4d2be91eeb828f7b045393a72c3af5740f2cd66f3d20ad8028a56ff167c695f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/kuka-product-final.txt",
+      "bytes": 3418,
+      "sha256": "3d1793f8336a149c543a4e689c3966108d79aa553e4fa1fe41357ae54e12966a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/latest-build-hashes.json",
+      "bytes": 166,
+      "sha256": "208c17f2c4f21cd9e8bd146b752fd22fb962387148fd86e7a5a9ebb0aa474ccc"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/latest-bundle-verification.json",
+      "bytes": 7570,
+      "sha256": "4c15d41c5970bad3a643fa5d70fac388f9f5632e70ebef983812fc6b99d2c5c6"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/latest-install-results.json",
+      "bytes": 3882,
+      "sha256": "769768c8b309975c16d6ab03b7cab92e6bf544dac3dbc5d4eb89dcf2d38b9a37"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/latest-local-public-keys.json",
+      "bytes": 237,
+      "sha256": "d416de99daec5280baeac90d9f30748e531e4a7c23a7adcd8e5e543ee0a606cf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/latest-local-signed-index.json",
+      "bytes": 37304,
+      "sha256": "9376b3341e80c4117002b895cef691559c0176e2466a183e58ad6ce4cd6a1276"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/latest-source.mjs",
+      "bytes": 30731,
+      "sha256": "edce448b2b37e74c65ca2197959df53687dd1ef594bac1086acf32c2f4303080"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/latest-wire-source.mjs",
+      "bytes": 5183,
+      "sha256": "fbfcecd03842fd9b4cc75b02b3d4655c214567f3a50cecb5573ceeb849d69f62"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-public-keys.json",
+      "bytes": 237,
+      "sha256": "4bdff452b11deb891ec5226a3004203d967cfad0d2f1b1c8c6af863f0af8a882"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-signed-index.json",
+      "bytes": 37073,
+      "sha256": "62944d87794040d54cadc9926fb15a13b97b55d4c1fafb740b88084e0f9b5567"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-v2-public-keys.json",
+      "bytes": 237,
+      "sha256": "a403d5dff58751f03705aab0f7a2c694524ca7cfaf62d87f5a7a962c4feb4514"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-v2-signed-index.json",
+      "bytes": 37073,
+      "sha256": "9fb5fc9d915d04b3a0ba258ada113f457ce8fb0c220f815a90a0c4fe9ba1304d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-v3-public-keys.json",
+      "bytes": 237,
+      "sha256": "7f8e73c6ff9c3bda345f9125abff74c3819b353fef4bb9c73a757a7cec772004"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-v3-signed-index.json",
+      "bytes": 37073,
+      "sha256": "29e15201a5b426c11216a28d508c3fedb8bd2e264e3f0e3de760423c5c18b338"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-v5-public-keys.json",
+      "bytes": 237,
+      "sha256": "874d918ef8eb376f17ece5898e520ae5aed332ee49a663e1a66e7f83fd9229a3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/local-v5-signed-index.json",
+      "bytes": 37073,
+      "sha256": "4498e49dc0969fcd1deaf0838c9f2b8ff8a7bbec1a748bc3ef195166c4a2c8d0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/main-build-hashes.json",
+      "bytes": 166,
+      "sha256": "f61511b9877fa12c32af49f0df0929c57b3cb1163677516e7e9f7b046382aa6f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/mergerinfo-latest-preflight.json",
+      "bytes": 1823,
+      "sha256": "614e46a9462ab68308a27791438d4eacb1a6bbaf37ec99ced3203ea1881912ca"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-build-hashes.json",
+      "bytes": 166,
+      "sha256": "d278d4870a2c7cc363a1639320ae639d16e43728efae610c8d1539bb4a44a5b9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-pilot-results.json",
+      "bytes": 132912,
+      "sha256": "611a712f341c3798218861191ab552b5c2aa79f8ccaa3dffb5bf4bbdd270ed3c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-pilot2/hub-fixed.real-skill-implement-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-pilot2-filter-preflight.txt",
+      "bytes": 166,
+      "sha256": "10430d4abdbd108757550247ef54aa526417db51010e4fcac2d0bf16fe54e830"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-pilot2-results.json",
+      "bytes": 4608,
+      "sha256": "3fd345c62cfd47e3226ad88309d3c3de21a4239f498bba5209b2689660c3d949"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-regression/hub-fixed.real-skill-content-eval-real/independent-scores.json",
+      "bytes": 373,
+      "sha256": "cd7fd5b1034a493149cd9283e10788084bf2b5a00f40bd5dc48134d0fb37827a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-regression/hub-fixed.real-skill-handoff-real/independent-handoff.json",
+      "bytes": 257,
+      "sha256": "4d01ba134860167c3427376dae0e3107ea32eb411eb6db90ea5d414d98376f5f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-regression-results.json",
+      "bytes": 172645,
+      "sha256": "e027b3f83e731b0bbec55b4905e2e4ebfce6cb89c3c5d4fccda446ac7107dc13"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-regression.txt",
+      "bytes": 4400,
+      "sha256": "174440c1d46766cb02027e1ef1f03b58fdd14707dd8dc6ec1979a66762e4a979"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-role-source.mjs",
+      "bytes": 30951,
+      "sha256": "d839ad09499562261585affaa84cc88790503834ba23c176ed8b31c668a7ce84"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/native-role-wire-source.mjs",
+      "bytes": 5422,
+      "sha256": "b27f4991d2eb4626ee07514ea11def960097a6adb16471a304305ac253635681"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/network-preflight.json",
+      "bytes": 5307,
+      "sha256": "9515d6c6958023b69236821a02870cfa35008280d7ede4f515cf53a0f963c167"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/package-differences.json",
+      "bytes": 72,
+      "sha256": "ee6f312741db32281b2fd3914f1ba825fad6b0109cda7a03f08a73d18944429b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/ppt-layout.json",
+      "bytes": 270,
+      "sha256": "15d849803d7da913f4b882b2e1bb5fb60b48a2278ee1d721a2f752f7c06298b9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/ppt-mimo-layout.json",
+      "bytes": 262,
+      "sha256": "57733cbb75e676a319f4907698ebffe604f53553c714b61c1f754989e8642415"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/product-tests.txt",
+      "bytes": 88325,
+      "sha256": "97142bbfce32030cb7aff4200c07c58e6386645fa0e60f139586de35682621ff"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/prototype-mimo-check.json",
+      "bytes": 308,
+      "sha256": "70e758b5eaaee6cf2d1fc1d1310c9575d4a844a09273cf374b819199b2ad1541"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/prototype-mimo-check.png",
+      "bytes": 99900,
+      "sha256": "22307d2c8e8b1cb2594bb2e0488e0437176dc4734da10544214b1fd0389ee0f5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/prototype-qa-source.mjs",
+      "bytes": 2935,
+      "sha256": "eef9c060891f57e067429dcb31b870ad0e53de5fcf2af0370f31dfc0eecbfb64"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/prototype-template-check.json",
+      "bytes": 308,
+      "sha256": "70e758b5eaaee6cf2d1fc1d1310c9575d4a844a09273cf374b819199b2ad1541"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/prototype-template-check.png",
+      "bytes": 84942,
+      "sha256": "68a438508d52b3437e05a599a21c3edd135154dc693835901626f5b1d3f4fa35"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/prototype-template-selector-attempt.json",
+      "bytes": 799,
+      "sha256": "d31f4289bc91bf343f24d6614f7d07cc11239e120d569ea529b313081ed4ce12"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/resumed-source-hashes.json",
+      "bytes": 14717,
+      "sha256": "173289f49ac8f911704d63121e3f240bbc1edf4e1453b177f23eb54b0e730e33"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/resumed-source.mjs",
+      "bytes": 30951,
+      "sha256": "d839ad09499562261585affaa84cc88790503834ba23c176ed8b31c668a7ce84"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/resumed-wire-source.mjs",
+      "bytes": 5422,
+      "sha256": "b27f4991d2eb4626ee07514ea11def960097a6adb16471a304305ac253635681"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/source-validation.json",
+      "bytes": 1946,
+      "sha256": "7ae556acc3df4b09bc91cf3551d4ae3748b07e330d0669bf4d9065341d5ef9f9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/stats-live.json",
+      "bytes": 380,
+      "sha256": "8bb802496ad7c3e5c34155f22c848980591ef9115de8641b6cdf5a854588fa56"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teach-mimo-check.json",
+      "bytes": 323,
+      "sha256": "ea8337e02990dc72fd21cb2d1a9062aa783e69f1831d34cb605f5332643afbc9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teach-mimo-check.png",
+      "bytes": 348725,
+      "sha256": "e0973e68bd9e2272c08c1188648cf8327e96c88791867e7f43dfc7b5b3a8681b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teach-qa-source.mjs",
+      "bytes": 2963,
+      "sha256": "e1ad0a4339e225d2080f18c1314d8cd94c71419a9062c051c54de511f13d3b09"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teach-template-check.json",
+      "bytes": 323,
+      "sha256": "fdf9a98216bbddbdabd90af3816fe43cc700aaff67899cb17bdbe7acbad9a4ee"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teach-template-check.png",
+      "bytes": 131076,
+      "sha256": "79aad51245c7c2e9c848064b17274b19588e164e95f2d57cc8cf29dcce699a70"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teach-timeout-artifact-check.json",
+      "bytes": 323,
+      "sha256": "ea8337e02990dc72fd21cb2d1a9062aa783e69f1831d34cb605f5332643afbc9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teach-timeout-artifact-check.png",
+      "bytes": 309552,
+      "sha256": "f8a4775227e4dbdddfcfbecd3bde6ab17a76168190d2ff1367ce5702eb50f003"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-build-hashes.json",
+      "bytes": 245,
+      "sha256": "3b0b3173ea00c0b84717e947f0f1d7297cdb9effddba4788f73e239ad7bba0cf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-build.txt",
+      "bytes": 10954,
+      "sha256": "bdf7ce3c852f0585100432983b1abc88718640a3d39a7c06217b4300684c27db"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-bundle-verification.json",
+      "bytes": 7570,
+      "sha256": "ab9a328427227c422453c87ac881d97678437770124d2234d9f5c70b153a0b87"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-format.txt",
+      "bytes": 180,
+      "sha256": "06fbae4941fce0d4496f05cbcf7d76d7d2d2df29167ac0ead4bf39269a20df6a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-hub-check.txt",
+      "bytes": 947,
+      "sha256": "b4b34fcae067ab2ead6a4f687ef756ed2e899780c550a37cb49d3d6723e410d6"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-install-results.json",
+      "bytes": 3906,
+      "sha256": "9ed46fbdbe9ebb7f7510ff45bede174da2388e5b5ae564de8785aeb51cfb29b2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-install.txt",
+      "bytes": 387,
+      "sha256": "6e94469f103ad739059d4600c08f231faa51ceb63fabcad177237360d37a24c9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-lint.txt",
+      "bytes": 114,
+      "sha256": "291e03b95dfbd4a82bf06fa1e92899726332489ff7dc12280147647c032e757b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-local-public-keys.json",
+      "bytes": 237,
+      "sha256": "555b4c743c4e51ae7d66d533ed3f9a1f575fc9d21b10f80969a342867442e6b4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-local-signed-index.json",
+      "bytes": 37304,
+      "sha256": "c1bc52c1a87c7d689a4a097d3196b1d4b5aa1af0f52284a29002c3e747ab89d2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-package-differences.json",
+      "bytes": 213,
+      "sha256": "92a3774e3b964d0de97e22c66572b1c79847a0ac84a877bcb4c0a6ee5416a926"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-product-tests.txt",
+      "bytes": 82859,
+      "sha256": "d454845a81c0d0c80d8b7e804af9fe17cb5156799d12e1fc5821864c06379486"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-results.json",
+      "bytes": 12065,
+      "sha256": "d478e0a632320345ed9bd7e20a6fd4aa0412fce22e9bab838824ca27a3832f39"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-source-hashes.json",
+      "bytes": 14455,
+      "sha256": "7d09ada0bdb9cfce6c8b014e0834f6398420c6b2a0b4374fece8eb74ab7dafbb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-source-validation.json",
+      "bytes": 2936,
+      "sha256": "560a89b10c829e38a1a1ea851dcc1f3953e989bd581f2114af722092a4631205"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-source.mjs",
+      "bytes": 31462,
+      "sha256": "b1985480d72b5070dd02a5935a6548bb2853644a75ec4b80d69033aa05d4a8ab"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-summary.json",
+      "bytes": 1025,
+      "sha256": "4040226d8c5553ecd011ecc39fb58ddc41fef1ea6b3002fe5a6ca5cc0700954b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final-typecheck.txt",
+      "bytes": 1693,
+      "sha256": "e9bb28a7d17a9c723f9457466bb5266e36902d6c12c8798520ec3e85e064440c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/teaching-final.txt",
+      "bytes": 1213,
+      "sha256": "eb5c23d244d35543e92099e038c62ec742194f8d69f3192a655b9832e6a1856a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-25-hub-fixed/typecheck.txt",
+      "bytes": 1579,
+      "sha256": "d4b0d275a33faace3dd6cedcc573cd4df64d281a667acf063d7d897a338470b3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/audit-followup.py",
+      "bytes": 2498,
+      "sha256": "adcee21c5ea12deb0c5c1a85b39b296042a3d704333de5c6d643c1657b53cfc5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/audit-full.py",
+      "bytes": 2467,
+      "sha256": "3654d62258e285b133cdc6d87cd861147764ef61a84960015401e507938bf97a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/baseline-targeted.txt",
+      "bytes": 5021,
+      "sha256": "b426f967dcbe8df97da1da271687ebb0620eaf74e2200cd50b9f35b3d9865202"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/build-hashes.json",
+      "bytes": 403,
+      "sha256": "9ec95831377cb64844c957e1e8ee019e721104f8a8282976b7a1b1d45e3b85c7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/build.txt",
+      "bytes": 10966,
+      "sha256": "14dd57839802bae0cad50c3769053bafec9eb09d45dc79ffdfca658910646b2d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/bundle-v2.txt",
+      "bytes": 326,
+      "sha256": "0e7cc917924729e1620a12562256eb5119f7152bfae525ecce26d4667ec14a9c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/bundle-verification.json",
+      "bytes": 7570,
+      "sha256": "ab9a328427227c422453c87ac881d97678437770124d2234d9f5c70b153a0b87"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/complete-check.txt",
+      "bytes": 89223,
+      "sha256": "eaba96af23d18680761db5903472e655a879c21c3318badafc1ab6063cbc0122"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/craft.md",
+      "bytes": 12566,
+      "sha256": "5ed485389ace116fe8ac8353967c63aecf593e22d0e33009ba74e12a2167dc48"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/credential-scan-source.py",
+      "bytes": 2165,
+      "sha256": "e38c3f3ae634fef8a19ac7b487dbfaceb4a73bae268e5369e1aa528f8ecf1c1c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/credential-scan.json",
+      "bytes": 102,
+      "sha256": "22f80bd82cd99e6f4e45ca76edd48f846061803ccf40d3c1fbc88a031ad7feb7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/final-check.txt",
+      "bytes": 88327,
+      "sha256": "68a953c364fdd511558a02f634b3c558ddb3d01f6ba465213d7afe33339c521f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/fixed-targeted.txt",
+      "bytes": 343,
+      "sha256": "2709bc39c6381937d78df61366e434c62c5e55c1f04c188584c63d9717ad8259"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup/hub-fixed.real-skill-tdd-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-build-audit.json",
+      "bytes": 115,
+      "sha256": "ffca9bd982b820c5a5b2d201cedf45e71dc9208bea40f9eb8882ee2456f843fb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-bundle-verification.json",
+      "bytes": 7570,
+      "sha256": "1451b7d2c298190be10680cf6aed374dcc3fdb2a26cf5892732c24324125c434"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-matrix-source.mjs",
+      "bytes": 32769,
+      "sha256": "da753e890acbbe7b4c458b3dd0527f31030451f7cdaa1197fac0d9b9a86fc92e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-package-comparison.json",
+      "bytes": 248,
+      "sha256": "a40752170434d9221ae1c6e1feac1990e77f3f9cdd814565f5aba592b16b1e38"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-playwright.log",
+      "bytes": 518,
+      "sha256": "6ef22403bf177c0260570315bdb48da17b63a28c2767cb1b260edf55ff8223c7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-public-keys.json",
+      "bytes": 237,
+      "sha256": "37e4b6fbabf2d1c189c637a771959e93478c35226c3fbf0a49677d13a9614df2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-results.json",
+      "bytes": 6713,
+      "sha256": "f1900cb583fd921f56e9fcf1cac73176b2059f8e142267c62a171dd5e4b1aa90"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-signed-index.json",
+      "bytes": 37304,
+      "sha256": "8310c0459f16771e0b713ed43ea2eff78013eefa96bb245517f2f1374c496847"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-source-hashes.json",
+      "bytes": 43197,
+      "sha256": "c5c2ac1274379f8173a2c5e5713ed4d5b7fdf7d34d8a571fff2faf8a56a5daa3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-summary.json",
+      "bytes": 849,
+      "sha256": "491a28175511a6b64b6f9cedd18ffbd722fa6e1fae8af182a59c8e1a242d3966"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-teach-check.json",
+      "bytes": 336,
+      "sha256": "7f87553a0b38a6ce37791b6d6820eec163b3493600ffacc7f5063d03adf2c50c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-teach-check.png",
+      "bytes": 321594,
+      "sha256": "423bd9e1547a79b73255d5592f8b33bcbe521111d95779ba369b7c2506a8c0eb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-teach-content-review.json",
+      "bytes": 855,
+      "sha256": "435ac3893a68fb3f366c7d62f74c8421dc485c75605a09086351b7b8e1b4a71b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-teach-hub.json",
+      "bytes": 506,
+      "sha256": "2d8d8412b5d5f39191859e6df1686c06abd7e55f964a7f77cfed2bd2edb0b770"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/followup-teach-qa-source.mjs",
+      "bytes": 3246,
+      "sha256": "4777cf2c15244b01d2e38c0ce37753f9182dba119ab924eb6ff89cdd306c51c5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-content-eval-real/independent-scores.json",
+      "bytes": 328,
+      "sha256": "f68fd3c019055f7d51bebf75f08277fb771d3a6421a1476266ea197be4b8ce36"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-handoff-real/independent-handoff.json",
+      "bytes": 257,
+      "sha256": "792a594dc854f2aba245467209198d25c79dffd3a72f19ec6bbf0b3ef554c83b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-implement-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-open-kimi-ppt-real/independent-pptx.json",
+      "bytes": 91,
+      "sha256": "1a2ab681d582542c2507b14867decacc3ba3e2c3e4d40742f7d8eb950aaa23d3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-tdd-real/independent-business-check.json",
+      "bytes": 4884,
+      "sha256": "3618443c020c407e35641b5c0ca5062f27359937b40bd65ac15778b7631c29e8"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full-build-audit.json",
+      "bytes": 115,
+      "sha256": "ffca9bd982b820c5a5b2d201cedf45e71dc9208bea40f9eb8882ee2456f843fb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full-playwright.log",
+      "bytes": 11427,
+      "sha256": "820cc2b43da5cdc876182307c526f44f71d981f221a77d450c869aa4c778cfaf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full-results.json",
+      "bytes": 214907,
+      "sha256": "d1e6e20a38ca64d4648b7d9b74b065d05565e4c59c3a96a6bd49aef68472a636"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full-summary.json",
+      "bytes": 8544,
+      "sha256": "1f41cb17b184815a0266d0ae437f116c74ead62a8429c8f2bd51e38cbbaa710f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/full-unit.txt",
+      "bytes": 78070,
+      "sha256": "91fe6e74c07948d26e13e819916eb0f8ad37f875696bae48f2a5d20dea726fd1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/hub-check.txt",
+      "bytes": 1059,
+      "sha256": "95dfbbe8b864f2443b1d633370dc7f70fc49b21d43f0f9d0a6f8c498504e854b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/hub-final-check.txt",
+      "bytes": 1073,
+      "sha256": "d5a21fc70d199a480d3369f936b56b832a90f94a69182612626c1acfe8f3745f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/kuka-probe-source.mjs",
+      "bytes": 3500,
+      "sha256": "e06aeebebc8778a4697ffc7c4f953b3a3f71391eaf4895a9a0acbad27d700264"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/kuka-product-probe.json",
+      "bytes": 6196,
+      "sha256": "9bdb7dbb44f17393e7f8720819022c6418d3081db58845aedb061a13a7c36da4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/license-byte-check.json",
+      "bytes": 507,
+      "sha256": "fdb995328554914b087786c410c07dfcc38206a0ec6af823e7fd93a71a36fc21"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/local-public-keys.json",
+      "bytes": 237,
+      "sha256": "dd12c890613186f90945881bb7f5cba7b088c6211ab44d5ae73e1a9c169a3a5d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/local-signed-index.json",
+      "bytes": 37304,
+      "sha256": "e044eb6dd0a215e357f2e1ed0980fe36eaa9ed828be0c365f55645a829086647"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/matrix-source.mjs",
+      "bytes": 31462,
+      "sha256": "b1985480d72b5070dd02a5935a6548bb2853644a75ec4b80d69033aa05d4a8ab"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/mergerinfo-preflight.json",
+      "bytes": 1823,
+      "sha256": "9b1a89edb1341c2375d5f93f99a9e60981fb1ba1f88155bea57af6abfc1c6e8b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/notices-initial-block.txt",
+      "bytes": 491,
+      "sha256": "b25607db74f7961932ff3c27ad67ff138798cb208249ac6032467cab24534b8e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/notices-installed-store.txt",
+      "bytes": 157,
+      "sha256": "68352a6cec312cf672930b804cb59ae830ff0aa29bcb88cc762cfc6893162366"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/package-comparison.json",
+      "bytes": 52,
+      "sha256": "f43456b0469ebe801447de812f5f4c8afccb2cd765993732821827a46f78d4e0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/ppt-layout.json",
+      "bytes": 414,
+      "sha256": "50b7ff6bb7e08b2df0d175188ef55d724a38b4f1eb98b6bb93ba927f0a80b295"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/prototype-check.json",
+      "bytes": 308,
+      "sha256": "70e758b5eaaee6cf2d1fc1d1310c9575d4a844a09273cf374b819199b2ad1541"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/prototype-check.png",
+      "bytes": 102693,
+      "sha256": "e00683eae0167a41be7dccfea59bdae68f5dbffd2fea6419270231d8c1a2d81d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/prototype-visual-confirmation.json",
+      "bytes": 104,
+      "sha256": "0c913d16c5bcdb090046ca923d65405199b1690019f4b32448f6b345aa4b7cbc"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/prototype-visual-confirmation.png",
+      "bytes": 99900,
+      "sha256": "22307d2c8e8b1cb2594bb2e0488e0437176dc4734da10544214b1fd0389ee0f5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/runtime-hashes.json",
+      "bytes": 9180,
+      "sha256": "ea20bc22f14f4d3a33eb53ca1e5e83f1a09b74d79b8b3e16fdbf8490a19dba6f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/scope.json",
+      "bytes": 2233,
+      "sha256": "b0fd3269690d52401d1ef3069b637eec0e663a53f48977d03e4ffe344f3f572c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/source-delta.json",
+      "bytes": 262,
+      "sha256": "b9ed76d79818c0b7e31f5978407e6e65f263f4138c4204ab5f087d4acf28c953"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/source-hashes.json",
+      "bytes": 43197,
+      "sha256": "df37b67053ca717dc15127e72dd606ba153c847e779ba46b1c6df1cf323c3426"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/teach-check.json",
+      "bytes": 323,
+      "sha256": "ea8337e02990dc72fd21cb2d1a9062aa783e69f1831d34cb605f5332643afbc9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/teach-check.png",
+      "bytes": 306643,
+      "sha256": "a42b799eaea7de6173e5026bff8802d814705d978c7a9ae6394d717964515a34"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/teach-content-review.json",
+      "bytes": 361,
+      "sha256": "7829a7d33b5493bdf0bc8bd46766347b9d50876ab52b1faba5d81a72c187f19a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full/teach-qa-source.mjs",
+      "bytes": 2993,
+      "sha256": "e4fcbee17df1a7d8652964fa536f86cad9d8cb391601e4a21d8ad9a62e47b646"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/audit-delivery.py",
+      "bytes": 1648,
+      "sha256": "95589182f14598d2f558a0da712fb091ed5576d11d80002c961e9ee6348111a3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/audit-full.py",
+      "bytes": 3088,
+      "sha256": "0543ada35835a551768f9775bc3c569e4367f2c430fd4081f7389c8ce5a78bf0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/bundle-verification.json",
+      "bytes": 7570,
+      "sha256": "1451b7d2c298190be10680cf6aed374dcc3fdb2a26cf5892732c24324125c434"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/connector-business-review.json",
+      "bytes": 2247,
+      "sha256": "1a34c4296e00e33fc69e43d9138d21858679aaf59912fc69bd067ace091da2ca"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/credential-scan-source.py",
+      "bytes": 2177,
+      "sha256": "41adb24ed2f673b7119e0dd80f2a4dbed6c9a44b30266d95b1c0d9a9f245af0f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/credential-scan.json",
+      "bytes": 102,
+      "sha256": "19d6041ecc66ebc507fbdb5356a5eead8b713ed170ae54acceca98fd2ffe9a69"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/diff-check.json",
+      "bytes": 267,
+      "sha256": "48e99c7fa19f7f6e3b838323488ced0958f1b8320da12a4602c9b8c725068c67"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-connector-fenxiang-ai-shopping-real/independent-business-review.json",
+      "bytes": 978,
+      "sha256": "8e9220bf426fda135eb10e5e5d188f45955effa3143344eacfc7b5229331c075"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-content-eval-real/independent-scores.json",
+      "bytes": 346,
+      "sha256": "787b3c3e6fd331d4aa33416fcf30507bdbeee38d3785cae72a4c0d4b7a026b17"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-domain-modeling-real/independent-failure-review.json",
+      "bytes": 409,
+      "sha256": "d9f1d2af748d42d19e9faaeab75da907106dfec4b3b4a7544ac027d955c338cd"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-handoff-real/independent-handoff.json",
+      "bytes": 259,
+      "sha256": "a4be88419edaa247d5d3f3b84bb0cb457e86fc10e63b2293f2fe281f60c8d3a0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-implement-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-improve-codebase-architecture-real/independent-visual-review.json",
+      "bytes": 358,
+      "sha256": "cf977b50ec9c5d2c794542b7e851d3c81ff59cc89b352748225f6e20c66d2793"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-open-kimi-ppt-real/independent-pptx.json",
+      "bytes": 91,
+      "sha256": "1a2ab681d582542c2507b14867decacc3ba3e2c3e4d40742f7d8eb950aaa23d3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-tdd-real/independent-calculation.json",
+      "bytes": 34,
+      "sha256": "52e28e13eb2350b88798f15eb4e00e404469379f88de15e92702bda12f0e536b"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full/hub-fixed.real-skill-to-tickets-real/independent-ticket-review.json",
+      "bytes": 194,
+      "sha256": "55bf16c8feb5a7fb861bab79acf4474ee5f17f92e50cd1e3059ab16ab4f98256"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full-integrity.json",
+      "bytes": 398,
+      "sha256": "434cb436eec5e4fcc4523e59003471c8d53b07c69042cd880bc31778187514af"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full-playwright.log",
+      "bytes": 9709,
+      "sha256": "105fd50e71ca066d8d4ccd697b6688f6e0121f74ed8bf21593343b32439f92bf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full-results.json",
+      "bytes": 274306,
+      "sha256": "b4498070f0bbab0106e224a161efc3f13a48508b99116e3f4aae67e1a9442bf7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/full-summary.json",
+      "bytes": 8501,
+      "sha256": "b1a2562ce2c01ca49aa81b6dc6cd0dfd1d1bf9874fa4a5ccd729f2385a0dfa69"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/hub-20261128-followup-teach-qa.mjs",
+      "bytes": 3246,
+      "sha256": "4777cf2c15244b01d2e38c0ce37753f9182dba119ab924eb6ff89cdd306c51c5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/hub-fixed-prototype-qa.mjs",
+      "bytes": 2935,
+      "sha256": "eef9c060891f57e067429dcb31b870ad0e53de5fcf2af0370f31dfc0eecbfb64"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/kuka-probe-source.mjs",
+      "bytes": 3542,
+      "sha256": "10cbc6c0d494da6c452a1cc8533277b8803e4fe2cf637b04e0fc4eaeea788089"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/kuka-product-probe.json",
+      "bytes": 6196,
+      "sha256": "9bdb7dbb44f17393e7f8720819022c6418d3081db58845aedb061a13a7c36da4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/matrix-source.mjs",
+      "bytes": 32769,
+      "sha256": "da753e890acbbe7b4c458b3dd0527f31030451f7cdaa1197fac0d9b9a86fc92e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/mergerinfo-preflight.json",
+      "bytes": 1159,
+      "sha256": "a378598b067fcf03e3219c39cb25503161a77bbd4e1596b19bcdad7b055c1ab9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/mergerinfo-probe-source.mjs",
+      "bytes": 1152,
+      "sha256": "8e468d2c68f0653e2ba619041e5b9f57f36f447b498c63a75250f94bde0c3dcd"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/native-delivery-observations.json",
+      "bytes": 10896,
+      "sha256": "e2a278ac1c42a83b172b1dc66bfaf69f5af91fc59aa1d457f41245e8836c7418"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/ppt-layout.json",
+      "bytes": 270,
+      "sha256": "15d849803d7da913f4b882b2e1bb5fb60b48a2278ee1d721a2f752f7c06298b9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/preflight.json",
+      "bytes": 366,
+      "sha256": "6f9ea8803541b41840dc8c9635f6bc3fd5c43a110e5572729ed0ce139036d605"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/prior-final-check.txt",
+      "bytes": 88327,
+      "sha256": "68a953c364fdd511558a02f634b3c558ddb3d01f6ba465213d7afe33339c521f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/prior-hub-final-check.txt",
+      "bytes": 1073,
+      "sha256": "d5a21fc70d199a480d3369f936b56b832a90f94a69182612626c1acfe8f3745f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/prototype-check.json",
+      "bytes": 308,
+      "sha256": "70e758b5eaaee6cf2d1fc1d1310c9575d4a844a09273cf374b819199b2ad1541"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/prototype-check.png",
+      "bytes": 102693,
+      "sha256": "e00683eae0167a41be7dccfea59bdae68f5dbffd2fea6419270231d8c1a2d81d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/prototype-fresh-visual.mjs",
+      "bytes": 1484,
+      "sha256": "9262da30906da962519ce76819da31d76be201dae511fc120b2b1d01f36c411c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/prototype-visual-confirmation.json",
+      "bytes": 231,
+      "sha256": "2f2ff4911a6830fad5815505cd21afc15bde5ca8830ab91ec6df0af7477b590e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/prototype-visual-confirmation.png",
+      "bytes": 99900,
+      "sha256": "22307d2c8e8b1cb2594bb2e0488e0437176dc4734da10544214b1fd0389ee0f5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/public-keys.json",
+      "bytes": 237,
+      "sha256": "37e4b6fbabf2d1c189c637a771959e93478c35226c3fbf0a49677d13a9614df2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/repair-package-comparison.json",
+      "bytes": 248,
+      "sha256": "a40752170434d9221ae1c6e1feac1990e77f3f9cdd814565f5aba592b16b1e38"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/retain-latest-handoff.mjs",
+      "bytes": 1147,
+      "sha256": "54995572c420c784fb2222f3ea312f42b5256eb60b43f9ffe0f4b9df0c98407c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/run-command.txt",
+      "bytes": 736,
+      "sha256": "956fc9d55bd7f9b018b3190a4945635916981cb49ff264c3464b1e60ece7851e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/runtime-hashes.json",
+      "bytes": 9581,
+      "sha256": "ce1961028d10a8c6baffbba58d9688c09893efb816957a6794c6e3aea7941901"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/scope.json",
+      "bytes": 2233,
+      "sha256": "b0fd3269690d52401d1ef3069b637eec0e663a53f48977d03e4ffe344f3f572c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/signed-index.json",
+      "bytes": 37304,
+      "sha256": "8310c0459f16771e0b713ed43ea2eff78013eefa96bb245517f2f1374c496847"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/source-hashes.json",
+      "bytes": 43197,
+      "sha256": "c5c2ac1274379f8173a2c5e5713ed4d5b7fdf7d34d8a571fff2faf8a56a5daa3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/teach-check.json",
+      "bytes": 336,
+      "sha256": "7f87553a0b38a6ce37791b6d6820eec163b3493600ffacc7f5063d03adf2c50c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/teach-check.png",
+      "bytes": 321234,
+      "sha256": "b39682f141c0400e1c315ed8634141392741034d89fbccd1d7c4a1528f38e4c7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-28-hub-full-after-fixes/teach-content-review.json",
+      "bytes": 709,
+      "sha256": "3b8f8ba3a42498065d89c8e341b954cdb4be601e450d8889d19cc9ff98503c72"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/audit-full.py",
+      "bytes": 3076,
+      "sha256": "341b95f10f6d55ca84c0798cc18e0506dbe6188c841d66856559c73e8da439eb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/build-preflight.json",
+      "bytes": 120,
+      "sha256": "3b3932ec157d32acc0af32ee073310190179fa61e20072df55d9039697e3a092"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/bundle-build.txt",
+      "bytes": 329,
+      "sha256": "a48bbbaeb260c713828485718c0e2b56e9cf8308a80e2b7c459ed336c749a70f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/bundle-verification.json",
+      "bytes": 7307,
+      "sha256": "9271b6fcffffa1239c96b4c866aa86841182dcd192ea057af90aab47f23e53d0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/cases-source-after-review.mjs",
+      "bytes": 20370,
+      "sha256": "3e051ffdedaf388a745e0fe8ea253df54547a36b2315fd9788da217cc37a0aa2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/cases-source.mjs",
+      "bytes": 20020,
+      "sha256": "b7da9f4d9b5d152faf75537e9f0b43a00f0956d6f968e5721525de196a75b17c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/collected-tests-after-review.txt",
+      "bytes": 2801,
+      "sha256": "b14e9434864688b1d31d381a1422867ce154ee1bcffabdd60359004e527a6374"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/collected-tests.txt",
+      "bytes": 2801,
+      "sha256": "6c5d4318ca59c60edbfab73836cbc711eb7a6697bffb291823cac3ab23108746"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/connector-business-review.json",
+      "bytes": 2113,
+      "sha256": "7599a0c75c09aeba399af09533880fb2902521c1b86ab63567b6d6d86f9d83e1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/connector-preflight.json",
+      "bytes": 79591,
+      "sha256": "cc7cafb650c50d83f0f7e1740d7edab5765ebe394ba5edd79281ebfd77aa222e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/connector-preflight.mjs",
+      "bytes": 2101,
+      "sha256": "c5e2cd218c24e1bcf03181385d8a7c612528dc4a98a09583346e1da06899ceb3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/content-source-hashes.json",
+      "bytes": 25864,
+      "sha256": "a8df8ba37fd75eed245f2e40b7433090476ec83b906dcddcf392cd8ddc2bacaf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/credential-scan-source.py",
+      "bytes": 2121,
+      "sha256": "0d0764f7d38738edff4d5af6a372bba2e17ccfee0bc413b1494baf36b54b3050"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/credential-scan.json",
+      "bytes": 102,
+      "sha256": "9de1b77135f6a1add43131e64104e945f0a6966b237fed7e24ab4de92cd80862"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/diff-check.json",
+      "bytes": 304,
+      "sha256": "c574db8355d77ca43e5d32a3dc34f6f3e7c643cc716770d3806e370de09d2cc5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/expert-replay.json",
+      "bytes": 7749,
+      "sha256": "aa0bfde1701e30885c556eef79508ff71d582161510eb87b3e80ac4b73696c51"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/expert-replay.mjs",
+      "bytes": 2300,
+      "sha256": "2b53334cdcc3a474f66ed3a923a0b5c335b3701f379af231c4db4e9f358fc348"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/final-product-check.txt",
+      "bytes": 87630,
+      "sha256": "b551c02760454385f53cf66000b9f34fb18d8184c0b60b0c6b7be649d1488349"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/fixture-independent-check.json",
+      "bytes": 1169,
+      "sha256": "590bcf7f599e7b594e8cd76e9402b970855435362a9ab187634061391f208e0a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-connector-efunds-real/connector-business-check.json",
+      "bytes": 156,
+      "sha256": "eaf1485e5cae3a95bbded6d0038f430cdb8cb038a8204800551651233c451293"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-connector-efunds-real/independent-business-review.json",
+      "bytes": 698,
+      "sha256": "abc935f112261d6a5781fddc2e22a89c14b3643959713681b618562a2da56f4f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-connector-oneaix-sea-rate-connector-real/connector-business-check.json",
+      "bytes": 246,
+      "sha256": "0975e9af34062f5d55e20b550bef98e05b2d28e80f7cdbf5b6cdda6fa450a51d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-connector-xq-fund-data-real/connector-business-check.json",
+      "bytes": 168,
+      "sha256": "95f4616b25065b5b75a0d0f60a5aac101256e7c2918dfa42c7733e50d6be579d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-connector-youzan-content-search-real/connector-business-check.json",
+      "bytes": 798,
+      "sha256": "f4b89abcc7f26bce73d5a8da6d4b49f8b405724f99f69d23b10386458758167d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-ai-engineer-real/expert-business-check.json",
+      "bytes": 142,
+      "sha256": "bdb351c27a78db7b5be4c3f0c830cf2e114641f745031cf1eea963cb3d173aad"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-ai-engineer-real/independent-content-review.json",
+      "bytes": 311,
+      "sha256": "1cc9df38410a15eb1385152c3cd9bb9c7e6595cdc279d38fd0e3176bf368f75c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-backend-architect-real/expert-business-check.json",
+      "bytes": 130,
+      "sha256": "720285ccd08b7e42a6d365ccd8d3683af97ba873911994fe3a043f29bfc21be3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-bilibili-content-strategist-real/expert-business-check.json",
+      "bytes": 140,
+      "sha256": "c6a7aa004728fa8b58d3c789c0f9b6481d79ca0ea18c826037ecec4188b97509"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-bilibili-content-strategist-real/independent-role-review.json",
+      "bytes": 436,
+      "sha256": "8ce6d7844ce15403906730380e1e52e53f74057c2f4f3008faed8fd351321e26"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-brand-guardian-real/expert-business-check.json",
+      "bytes": 133,
+      "sha256": "9a68b543923c0f5db550fd3585b9c3c8a0f99a66ab7b8ff301847704878a8db0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-compliance-auditor-real/expert-business-check.json",
+      "bytes": 133,
+      "sha256": "6ea5394cefe9a4e9c293b76b28c82de87064176a9ee302fbfa6524e54d3bcb52"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-content-creator-real/expert-business-check.json",
+      "bytes": 133,
+      "sha256": "efc5d75d2aa396dc6180a216dd3f95cd61b1008a1d7d59c83ac0b002a26d543d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-discovery-coach-real/expert-business-check.json",
+      "bytes": 139,
+      "sha256": "b64a020340e788391d3af58bdbed705190730ae88e7c07b5fccdce296d695be4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-douyin-strategist-real/expert-business-check.json",
+      "bytes": 133,
+      "sha256": "93ca5e36f2575b6bfbf6e31870b50e59110a15fa1c57ddc70a1cea520d328de7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-executive-summary-generator-real/expert-business-check.json",
+      "bytes": 136,
+      "sha256": "069239a3fd0047444e8e4bab8876f2c9db696e627494667671f5ac6487dd64f4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-frontend-developer-real/expert-business-check.json",
+      "bytes": 136,
+      "sha256": "0ffb7ee2038be4c78983e92dff69a99663ed6e1fa1bbc46d9ebebd34a7daec24"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-growth-hacker-real/expert-business-check.json",
+      "bytes": 133,
+      "sha256": "335705ac53dc7b46ff604ecd89bd6773a69b6eeda87111f7822e9633f3aa34b1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-outbound-strategist-real/expert-business-check.json",
+      "bytes": 136,
+      "sha256": "9d7342495f0d9688d02a77011570be346bd37e2f44cc76baa23c96cc4c0d78f1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-proposal-strategist-real/expert-business-check.json",
+      "bytes": 133,
+      "sha256": "a8f503c6154067fab29627a213e299ce1aaed66d2b1bb34666d29f44a52e0d00"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-short-video-editing-coach-real/expert-business-check.json",
+      "bytes": 136,
+      "sha256": "b9b240365de23e86df02ceb07f46329eb6000dafcccbab3e6562df117bb367cd"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-social-media-strategist-real/expert-business-check.json",
+      "bytes": 136,
+      "sha256": "44a60e220d1df561acee3efdb4d5a40cb90769f9b60ce3bfdb47408e7f8a66cb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-software-architect-real/expert-business-check.json",
+      "bytes": 130,
+      "sha256": "cd19d5e9cc8fda89d02378738ff4575e224551281bd32f2ebe0da67a210cd694"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-supply-chain-strategist-real/expert-business-check.json",
+      "bytes": 136,
+      "sha256": "85bff295ef412685633c5e6e4ada448623ab73e3a1a36816d0a40f7e2ddb048d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-trend-researcher-real/expert-business-check.json",
+      "bytes": 130,
+      "sha256": "68ac0e65d43a661294597f75703bf08981e7f3e2cbbcab7cbb9ed48380b9ccc3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-ui-designer-real/expert-business-check.json",
+      "bytes": 130,
+      "sha256": "f05b12ebdcda6e1d37c3fbc748c1ca1cb64faaaa5a409cd3a906ab6da5cf6bca"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-expert-zhihu-strategist-real/expert-business-check.json",
+      "bytes": 133,
+      "sha256": "877d14c0aa87e99db7d400cafbe8714c62cfdc0af9426a3565366d63c2f485b7"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-audit-support-real/business-check.json",
+      "bytes": 357,
+      "sha256": "5d1e48eb3fd6f77b5dfd968cfb48801382ef28df638cad85a2bae6e27d9c4026"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-close-management-real/business-check.json",
+      "bytes": 335,
+      "sha256": "00a112d8204ff9243ae391a07e68cd65818acb2281ed5287d4424f067b1bff6a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-competitive-analysis-real/business-check.json",
+      "bytes": 978,
+      "sha256": "57ec7941bd5bc726bf711d65733b087f292f2149398d0fe818c07d40b76b2742"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-feature-spec-real/business-check.json",
+      "bytes": 368,
+      "sha256": "f4dc96d10c5e23f08d5080153f62d6ee71e7d5409160bdf0f4a2d615dcb6406f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-financial-statements-real/business-check.json",
+      "bytes": 1002,
+      "sha256": "1bee50798e61a12ed13478d54f6172cf68b10fb7970838b0541388f28762acc3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-journal-entry-prep-real/business-check.json",
+      "bytes": 430,
+      "sha256": "26da0e6cfef1435866439de09ce12f4c012454bc7255f0f2ff612fb150f3161c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-metrics-tracking-real/business-check.json",
+      "bytes": 404,
+      "sha256": "1189b6ecb90adbc7ce2315b0e8d7c6f8cc28a04de698d82d5bd3d24e87a61914"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-reconciliation-real/business-check.json",
+      "bytes": 1910,
+      "sha256": "9d6f44c9237224756ab50683a266adbfcc0d2680e4fd7755f5cd3ee3f4265cac"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-roadmap-management-real/business-check.json",
+      "bytes": 384,
+      "sha256": "7015279149c9aafd89d677f1b8cf8a71e4067ccd613f1f0f3c6f0b674c2109d1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-stakeholder-comms-real/business-check.json",
+      "bytes": 363,
+      "sha256": "a095e385010ec37e4c380596ab86f9969e8957585af49c30ea1bec4c2b6269a5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-user-research-synthesis-real/business-check.json",
+      "bytes": 430,
+      "sha256": "9c857a80b093c2da56fdd07ae137fa11149453dcbfd4da92fc52010c9068077f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full/hub-added.real-skill-variance-analysis-real/business-check.json",
+      "bytes": 450,
+      "sha256": "36fd8876a277efccb7f531b9566238bbab92a2ec53d9e773eb7c13dff0d8df37"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full-integrity.json",
+      "bytes": 316,
+      "sha256": "1a15dc25d9b62220508b9106773e6704a178e0ed0563911d768098e7a43b6186"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full-playwright.log",
+      "bytes": 15629,
+      "sha256": "cce50fc384475b510f015574866bcc9a91474f0adb7d6eb3b7a1d50a2f280704"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full-results.json",
+      "bytes": 418658,
+      "sha256": "60b7e6c59942eafbe8c5a5f94136d865068a2b487625010e8729941508ac7261"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/full-summary.json",
+      "bytes": 13545,
+      "sha256": "06d900d6b07737f1f61076a3d87a61d7ded8c5f1d3a3e5b6df972224da21e4cc"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/hub-check.txt",
+      "bytes": 1168,
+      "sha256": "b6546b02ada3dbfff870701425770a30e42822b0d14e58db0451376f9c97398d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/inventory.json",
+      "bytes": 17092,
+      "sha256": "d500a3d0a69f7c3278db49b75aec272dc8ab93f6f87b55165c081cdc68b50232"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/matrix-source-after-review.mjs",
+      "bytes": 20267,
+      "sha256": "e983cffbced51c17567c51994263f67083c3db6fde6d32a1e80699cad5072533"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/matrix-source.mjs",
+      "bytes": 19959,
+      "sha256": "c23a752378188cc0b8dec9bb17722b1ea859a253eae0d929794a12a8ef9eb27a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/post-review-integrity.json",
+      "bytes": 136,
+      "sha256": "f9462bb6fe1f959b69c07a87d755f5ba9244934bdb764fc4e36262c5d6f4cdcb"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/preflight-product-check.txt",
+      "bytes": 88490,
+      "sha256": "d0f1a9a5b18d3a63c79153c85b80c4cbb91fa3600863e06c6e3f8f16f9cc0d06"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/public-keys.json",
+      "bytes": 237,
+      "sha256": "508780b9076b7f5544756d0d09eeb8c34171d84e896b5668928bbb6eb510559f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/published-items.json",
+      "bytes": 7603,
+      "sha256": "ff86e0b341ef214b2f98f315a128dda1d322b7dcf13d488e81a45eb7356adfbf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/run-command.txt",
+      "bytes": 718,
+      "sha256": "e915092e9362cfd69875f8b67078a80f5343ffe7621d840ac159e17a89275003"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/runtime-hashes.json",
+      "bytes": 9581,
+      "sha256": "ce1961028d10a8c6baffbba58d9688c09893efb816957a6794c6e3aea7941901"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/scope.json",
+      "bytes": 2216,
+      "sha256": "f8485b94056f913e746ee2acbf1374067a4117d9466bb7a9e389edb5b306b465"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/signed-index.json",
+      "bytes": 36194,
+      "sha256": "10fc8ec182c0098293bd3de8adf08ebfbc9380a9e1d20b9adaf758c0c01497d9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/skill-output-review.json",
+      "bytes": 7235,
+      "sha256": "0538319c2d69453a44da60554b72c9560ab8b795e4176ee9a47e92e376fe9f47"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/source-delta-after-review.json",
+      "bytes": 206,
+      "sha256": "70029b897621eb41bd67f62ac84d260c985cfbef394f2d2339669bd214cf66b0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/source-hashes-after-review.json",
+      "bytes": 43445,
+      "sha256": "efbae47d317007ddde3aca0962227b691621c100be9673a983fb5264a63b3dca"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added/source-hashes.json",
+      "bytes": 43445,
+      "sha256": "949e83a54b8a1a0e1da3308af10857bfb86b48f635d5e4bc6b21173bad03e4ad"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1/hub-added.real-skill-audit-support-real/business-check.json",
+      "bytes": 357,
+      "sha256": "1bb94f00925ba1f8ba0306dc2194ae8a515cfafb9e5380a14cb8327e26ec2664"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1/hub-added.real-skill-close-management-real/business-check.json",
+      "bytes": 335,
+      "sha256": "f40b217dfabb12a00237f1cd61d7a472212649ff8677e321c88c422fc3cf73ad"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1/hub-added.real-skill-competitive-analysis-real/business-check.json",
+      "bytes": 196,
+      "sha256": "c6992fd94a7a5879c33975ee8ea1099683c07c2c29ae5180d23a9bb731e6285f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1/hub-added.real-skill-feature-spec-real/business-check.json",
+      "bytes": 368,
+      "sha256": "290e0006a82ac1fe3135511e27f0124ef1d84f724c9e8bb13b30cc3e37baefd1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1/hub-added.real-skill-financial-statements-real/business-check.json",
+      "bytes": 767,
+      "sha256": "0dcb551e7c03a8ed48368263e95cd4b41be676bdbc5f9d8e87dae8b448372f4f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1/hub-added.real-skill-journal-entry-prep-real/business-check.json",
+      "bytes": 447,
+      "sha256": "d8f866bc72a0050f7dfb58a7bce77efd0dcc7c4ab0718807cfe425d3d38a9700"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1-cases-source.mjs",
+      "bytes": 20671,
+      "sha256": "e0c9e4324b6bdf6cc157eb8c0048285cbf7d7726f54217eb3df2b63382c7cc1a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1-matrix-source.mjs",
+      "bytes": 21565,
+      "sha256": "ab514b93cfffc7aac0f9b48c9a34da7bc2f5d1590e093caf801e8841a3aaed02"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1-playwright.log",
+      "bytes": 3615,
+      "sha256": "7a28a922623a10fe4167fd9e456187c6f99245068b2501a3cfb5a1b55ec0a3fd"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1-results-relocated.json",
+      "bytes": 255893,
+      "sha256": "e9dd7240e6a0cd5b290dea93ec851ff7ff69ecd434cbd6d87ace77b1d1c17057"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1-results-relocation.json",
+      "bytes": 231,
+      "sha256": "4cb65c7a0b23c0949c35a17da5a966f5c7974f6b055cd11ef85acb9056e72897"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1-results.json",
+      "bytes": 255843,
+      "sha256": "29c008d4e096a9adf6431dea46e8ffd64deced71e2795dfba92e60ffbc252f57"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/attempt-1-source-hashes.json",
+      "bytes": 43445,
+      "sha256": "d8eace65c0a6870abe1790fbb9dec8785c4059e411720516ea13f6b88ca36e04"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/audit-full.py",
+      "bytes": 3082,
+      "sha256": "8f9758a715600e5741d817b8d979f15bb321574d7e01d71ac93e5b86e6583aa4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/bundle-verification.json",
+      "bytes": 7307,
+      "sha256": "716a10d7e0f3abbedea6bb1925e594c8896c3cd93856e760edfc405fbe82c731"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/cases-source.mjs",
+      "bytes": 20757,
+      "sha256": "cef500f58e2593c7e32161e866dab63cd0141bc09905890d1df286bb605a3b15"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/collected-tests.txt",
+      "bytes": 2801,
+      "sha256": "71f6d353395862015d5560b0c0a508d33038c8ccaecebec8534ac96cb7534912"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/commands.txt",
+      "bytes": 1622,
+      "sha256": "91a5ce8d33fb65c62dd281b3db2d8b37ecedc89ed201ad5eedea385cd3af5a23"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/connector-business-review.json",
+      "bytes": 12713,
+      "sha256": "72a853fcb8a28679871847debf4cb0ba24faa75c2432bb6a81618ae6ec6660bf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/content-source-hashes.json",
+      "bytes": 25864,
+      "sha256": "47b808d7695fe572aad173af16769a53b7dde053d723a75594a8d719abdc6619"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/credential-scan-source.py",
+      "bytes": 2133,
+      "sha256": "6ad66959182e90c3d90069e84c25633ee99b36911a8c7a3ac4c11ddf553c638c"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/credential-scan.json",
+      "bytes": 102,
+      "sha256": "24ea9c90a3c48a6f204a51aaebaaa89dead5b9ca75528dbbcfbaf3cd6c051d0a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/efunds-diagnostic-summary.json",
+      "bytes": 1186,
+      "sha256": "ea96066e963135276159227e0838d5daa52ecadcac079559fb6b8a7e7c5ee5e5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/efunds-diagnostic.json",
+      "bytes": 61025,
+      "sha256": "37854d4bf2b8342f173c607710e7a84811f32def8583686788584c2c8602fc9e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/efunds-diagnostic.mjs",
+      "bytes": 3020,
+      "sha256": "8db684624fd2045911e0ebd4289be191e821646a5eba4212f09e892123c1d6d0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/final-evidence-review.py",
+      "bytes": 6573,
+      "sha256": "55e04543a9e6496d241ac3971e682f5a73f7bd3ee8a67a04810b6656d25d0281"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/final-product-check.txt",
+      "bytes": 89116,
+      "sha256": "a1aab99aa2bbd5f4f01186c9eed2b7d5c80ba699d2e075a86a5223a8a3d581d5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/final-validation.json",
+      "bytes": 551,
+      "sha256": "ef1a103200518440df38102cc7b1281dc65558928bd3d2c64ce9de906c0a8d8d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-connector-efunds-real/connector-business-check.json",
+      "bytes": 155,
+      "sha256": "7d0bfeebd8044bef0d921ed50f9c8a0a224f94dc6a72cea42e1e7bfc993c4caf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-connector-oneaix-sea-rate-connector-real/connector-business-check.json",
+      "bytes": 246,
+      "sha256": "6a7c112461605ee47c64356f28b43bc59ad784fcbb19c63a7ff8522578761aab"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-connector-xq-fund-data-real/connector-business-check.json",
+      "bytes": 168,
+      "sha256": "95f4616b25065b5b75a0d0f60a5aac101256e7c2918dfa42c7733e50d6be579d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-connector-youzan-content-search-real/connector-business-check.json",
+      "bytes": 798,
+      "sha256": "f4b89abcc7f26bce73d5a8da6d4b49f8b405724f99f69d23b10386458758167d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-ai-engineer-real/expert-business-check.json",
+      "bytes": 178,
+      "sha256": "a7e2bf9b37e5d47e662dbddf5a3facbc73b621c1a25dc4801a656677d765ced5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-ai-engineer-real/expert-count-check.json",
+      "bytes": 353,
+      "sha256": "959c09190fd1793f1b83b558a967493254491227197fd43d3f6451426c24f657"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-ai-engineer-real/independent-count-review.json",
+      "bytes": 802,
+      "sha256": "96e9beb8dd4e2cfccecf54347d74ea258e4e3b59125a779d75aa999aa69f0a28"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-backend-architect-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "ce535b22a28cfee702e36af274767596c896c418b7394582e6ac6fc820765cc0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-bilibili-content-strategist-real/expert-business-check.json",
+      "bytes": 195,
+      "sha256": "6f4069767e87e61eef5d36acdcf722f2c8076423206140ffe1f8aedc4011a8d9"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-brand-guardian-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "fe9e232f9628106970900ac12d22288e0d9396b7a8ca4b6f62167452e124bf22"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-compliance-auditor-real/expert-business-check.json",
+      "bytes": 176,
+      "sha256": "14049d3344679589545a061af976e94ca5def561eb7f44932df1ba07e1560913"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-content-creator-real/expert-business-check.json",
+      "bytes": 183,
+      "sha256": "60ea14ddf204350b14774040d6ba27dbaebf63b43750d8e7edd7730a040d5e25"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-discovery-coach-real/expert-business-check.json",
+      "bytes": 179,
+      "sha256": "e29297d61fd321f92a57b1d783d5aae2f1e29be30c57213a8550ad0ba4eadbbe"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-douyin-strategist-real/expert-business-check.json",
+      "bytes": 179,
+      "sha256": "5f205f0b1b2a8410692bd4aabdfb77a946bd148436edd76eb44e62603ad86a15"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-executive-summary-generator-real/expert-business-check.json",
+      "bytes": 200,
+      "sha256": "80ae2047b31603eede86048deff266263971a9287ab99b66cc282bd413ca354e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-frontend-developer-real/expert-business-check.json",
+      "bytes": 191,
+      "sha256": "d136bb75d40bd1377b958fb55e8428751ebfd543241b01fbdd511ca62a60b3fc"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-growth-hacker-real/expert-business-check.json",
+      "bytes": 181,
+      "sha256": "3f416b4a608912535eae439fbe96cb3145e6a039bc40e3d84c4b2da20bdf77de"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-outbound-strategist-real/expert-business-check.json",
+      "bytes": 180,
+      "sha256": "d40f50e503a506ed26aedc151d92a68af6c65b46a3cb8ae4e436b6154f91061d"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-proposal-strategist-real/expert-business-check.json",
+      "bytes": 177,
+      "sha256": "1ffb47633e7d6ca6b794885d8a47e31b5d445614f56c65204926e98415d98a23"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-short-video-editing-coach-real/expert-business-check.json",
+      "bytes": 190,
+      "sha256": "5615f49ea04f617580e7555ae364f28e58a1c2764cf523d63a1fe1f82423fe46"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-social-media-strategist-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "716cf92439a2d1796e7277cfaf24b4517617b100d358093408227edbea147ea1"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-software-architect-real/expert-business-check.json",
+      "bytes": 173,
+      "sha256": "eb12b852e7bee1d94c207d1bc0ceb0779c78d74071e856930ec6cc9b38972166"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-supply-chain-strategist-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "0fcb1c5a56ecba5c5bbc07785e153fd08b0035036b00de091632f4b8f36f2f91"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-trend-researcher-real/expert-business-check.json",
+      "bytes": 179,
+      "sha256": "f69648bad23f8773e874de5dbc71314c9ce3a19d08475352c75e7b63e2b1d434"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-ui-designer-real/expert-business-check.json",
+      "bytes": 178,
+      "sha256": "a09e4d7f709f8f9193d3d2290d3b8d2145e688cc4b81ec4834ca99410c72af52"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-expert-zhihu-strategist-real/expert-business-check.json",
+      "bytes": 178,
+      "sha256": "635c8fb3e86101ae0bd22f23cda983ffdb7f929b97e864a79c41c759deacc670"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-audit-support-real/business-check.json",
+      "bytes": 357,
+      "sha256": "2ae84074d13e2cc5de17d992ac34a8b7cdd984c386d2d4d5bdfdd90c203a80dc"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-close-management-real/business-check.json",
+      "bytes": 335,
+      "sha256": "7f6b60fbb07619166661e20af00effa80f740dc42c743d2b63136b260cea0d7a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-competitive-analysis-real/business-check.json",
+      "bytes": 196,
+      "sha256": "c745faab4b84c56bc1eea2b6cc945420cdc5749c14b9dc5ae81e5af65cfe7fd8"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-feature-spec-real/business-check.json",
+      "bytes": 368,
+      "sha256": "17dda18d743f1b0a6435a0d1511b980802c5888c72495271ee2c16a5c9a09f97"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-financial-statements-real/business-check.json",
+      "bytes": 409,
+      "sha256": "f70aae55abc54843a091d12b4ab2d7fe4088458e1e9822f646fc34e9a1c52b3f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-journal-entry-prep-real/business-check.json",
+      "bytes": 447,
+      "sha256": "5994a0e680ae43477ee7f87921de24825d40618bea819e726993c7134805098e"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-journal-entry-prep-real/source-id-check.json",
+      "bytes": 157,
+      "sha256": "627f1cd216e89b901fb77a683b6cbc2f555997989030126eaeab3e60562ece19"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-metrics-tracking-real/business-check.json",
+      "bytes": 404,
+      "sha256": "a01edbbee51d8a4ca9ddf931d5f32121180cfc9c51cd448f757e81ba19ca1789"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-reconciliation-real/business-check.json",
+      "bytes": 1508,
+      "sha256": "ca6e2fd775c6b1f0d516ceacb9a14df493c90077d5165b76489e087b44c0dcbf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-roadmap-management-real/business-check.json",
+      "bytes": 383,
+      "sha256": "85f37a0361a752c89f77cba637a9e3ac2ae2c763a289185aa28c16474a324916"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-stakeholder-comms-real/business-check.json",
+      "bytes": 363,
+      "sha256": "a88b0061f6e6fd0bb74a83c1251e01b63ca3ea070a6339d56b97a68eb3f7162a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-user-research-synthesis-real/business-check.json",
+      "bytes": 430,
+      "sha256": "fade727d6b9b967531a5959fe55d5ad5d1b4af82d5fe8eeefea93eb86cbecbe4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-variance-analysis-real/business-check.json",
+      "bytes": 1653,
+      "sha256": "660f781fd63907b8bcdc77d631b8721b841e2eb0aa4f21996f775a6a837f6d6a"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full-integrity.json",
+      "bytes": 12890,
+      "sha256": "108cbbbb1454bcf9504508174d14499b205f392854f2f808c2d4b2f4c71e6ca4"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full-playwright.log",
+      "bytes": 6765,
+      "sha256": "07300e39a8069edd67ccea62f0a89f2ab71539ef6d082fb5d99e3e9752118f22"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full-results.json",
+      "bytes": 64863,
+      "sha256": "554a43d57211b4a03702771d82899f1fc940c000c0cea722029283bac05f38f2"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/full-summary.json",
+      "bytes": 6453,
+      "sha256": "5f23c855444223754c10cdb3476867d7ea296b7f078c5e51f4d2046b51ed12f5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/hub-check.txt",
+      "bytes": 1168,
+      "sha256": "fb07736d704def730b073e4138cd6d6bfa032f62cb6de35d2208de49f29882d5"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/matrix-source.mjs",
+      "bytes": 21988,
+      "sha256": "f370bb49f23e97d0daa9d6aab3034158478c8ff2a5fdda83e901ba984ad42062"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/package-comparison.json",
+      "bytes": 254,
+      "sha256": "8fcc9ffb1bebb2b945f82ea77e793891380a6e979c1cbc4852d4e459cd65bab0"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/preflight-product-check.txt",
+      "bytes": 89003,
+      "sha256": "43b79edb76aecb18628528d17d11ec5cb022e35e3622834a852a3dcb523fa4cf"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/public-keys.json",
+      "bytes": 237,
+      "sha256": "528c7f1beee0b34a41165028dd2bdc8e91a7597181e6e486379ea534eb5737e3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/restart-reason.json",
+      "bytes": 445,
+      "sha256": "9e45f8b7da387fa53c59e766dbd6247640d86286aacc35eefbad228422d7cdc3"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/restart-source-delta.json",
+      "bytes": 122,
+      "sha256": "bd930f09574e5e8bd9355b7fd75465e2905eb525e621084efa74d8dcb36e181f"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/runtime-hashes.json",
+      "bytes": 9581,
+      "sha256": "ce1961028d10a8c6baffbba58d9688c09893efb816957a6794c6e3aea7941901"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/scope.json",
+      "bytes": 2216,
+      "sha256": "f8485b94056f913e746ee2acbf1374067a4117d9466bb7a9e389edb5b306b465"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/signed-index.json",
+      "bytes": 36194,
+      "sha256": "508b41c369737d526b51adc4efc122826efcc04e65923de522e43bb6a0ca73c6"
+    },
+    {
+      "path": "docs/verification/assets/2026-11-29-hub-added-fixes/source-hashes.json",
+      "bytes": 43445,
+      "sha256": "01a61e8210eebba5ab2e26d65760da2f756c328fa5ee54e65f397cee31ed15f1"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1/hub-added.real-skill-audit-support-real/business-check.json",
+      "bytes": 357,
+      "sha256": "5a8cb3331d76b128110a38b28ac18e7ae39e49a051817eea81e468993180c570"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1/hub-added.real-skill-close-management-real/business-check.json",
+      "bytes": 335,
+      "sha256": "9c247c36410699431a60b6aa6a76bc2e9328bac2fa742cd5c5d81f725f24f626"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1/hub-added.real-skill-competitive-analysis-real/business-check.json",
+      "bytes": 196,
+      "sha256": "570765ff13f41bd11a2643a5b45f6ca8f54430abb85d8dab879a7d4b57eabd00"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1/hub-added.real-skill-feature-spec-real/business-check.json",
+      "bytes": 368,
+      "sha256": "44bb32744482ba56eb4ec0ffa8b3bc0ecfbba4f1c8f590241865b528331fe68e"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1/hub-added.real-skill-financial-statements-real/business-check.json",
+      "bytes": 2231,
+      "sha256": "69eb23799486006a09afbce1d8173adaa4212fe212c6a1d94a59e3278b762ace"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1/hub-added.real-skill-journal-entry-prep-real/business-check.json",
+      "bytes": 471,
+      "sha256": "4174e2a76c4643cd31976bbe1a7713e039f743aeaf5023162cdf6ba1745e8747"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1/hub-added.real-skill-journal-entry-prep-real/source-id-check.json",
+      "bytes": 197,
+      "sha256": "9fd4a5df93b506a8f7a20eaa18d6e4d67681c2139f8ca3921549f9e9ae3ac16e"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1-cases-source.mjs",
+      "bytes": 21345,
+      "sha256": "a344b5abf9edc104bd97592ce0f952f1fa6c710c130628a51b099fb9d9ebba80"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1-installed-mode-checks.json",
+      "bytes": 1274,
+      "sha256": "9e2b34261b06b86cf39fe2ccdec19731c43f93fcd11283aac36ea42ce5be33dd"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1-matrix-source.mjs",
+      "bytes": 23305,
+      "sha256": "7b56a06de2d2d1cd6b757869a01eb96efbfb5d78220e572e243b32662d3efd7d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1-playwright.log",
+      "bytes": 3603,
+      "sha256": "273f98afa4183b796ed4cbfa16af8959db9bc80a12ceb587af3e6cab948979a2"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1-results-relocated.json",
+      "bytes": 228957,
+      "sha256": "53a236634e32afe8daa72fca3f50901eb7b7e983cdd306d36da9699283630443"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1-results.json",
+      "bytes": 228922,
+      "sha256": "d661255ce80fd8a79cd2edcb2ea6216b15bdb51bee834385b9ac990830885229"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-1-source-hashes.json",
+      "bytes": 218954,
+      "sha256": "79be1bea490d441aa4ede44923569d47e09b08f5f25d1787d69d1cfc57ea8ff6"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-audit-support-real/business-check.json",
+      "bytes": 357,
+      "sha256": "074ee0b2f8449f23f2c49654f372fe18bbd9410da53167d4b9f63235b115ba80"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-close-management-real/business-check.json",
+      "bytes": 335,
+      "sha256": "b4bbf2cecfe718e23081db518a0a1fc58feab52846b968ff5d594b37dc34184a"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-competitive-analysis-real/business-check.json",
+      "bytes": 196,
+      "sha256": "d43c900ef13e0b0a6b2b078b978f78b043ccc83d117b06342271f5de956d04e4"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-feature-spec-real/business-check.json",
+      "bytes": 368,
+      "sha256": "c172783897145c20372620f99797539fd028831f3445315ab074a7f6fc8aaa4b"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-financial-statements-real/business-check.json",
+      "bytes": 410,
+      "sha256": "fee8ed44a97128cbcb3dd0fcc47397efd3e84b8da18654eef0ae4f771c0b354a"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-journal-entry-prep-real/business-check.json",
+      "bytes": 430,
+      "sha256": "43db9d706768b3d37f5966ccd2d5115bd02fc4f97cdb4548c5e3f696fab1c65c"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-journal-entry-prep-real/source-id-check.json",
+      "bytes": 140,
+      "sha256": "4a9d3861a02cdf4cf6f503044a7666d567f9509816f21a5640faf4d14f05638a"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2/hub-added.real-skill-metrics-tracking-real/business-check.json",
+      "bytes": 404,
+      "sha256": "6fc7a67dca29f659f96bb2452d25eebfde49311ae23fee4f50ed8b3ac63cebe3"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-cases-source.mjs",
+      "bytes": 21502,
+      "sha256": "98637bee8468fc7a6b3603c6488e20c9686b3de1612010d5514cfff49907050c"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-execution-snapshot.json",
+      "bytes": 457,
+      "sha256": "60e8e90c247dbb04380080c42ef4f95a4e5c2e372ee6229876d0cc776673b30f"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-installed-mode-checks.json",
+      "bytes": 1777,
+      "sha256": "31bdd22115da57ab905217ab7abd088882f8e7d9b43c1b2d9969a2fd17568002"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-interruption.json",
+      "bytes": 366,
+      "sha256": "fa23ae9fc0b6671754d396432ba660282bb3d1a5fc9b311ec4bdf19ab3aec69c"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-matrix-source.mjs",
+      "bytes": 23305,
+      "sha256": "7b56a06de2d2d1cd6b757869a01eb96efbfb5d78220e572e243b32662d3efd7d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-playwright.log",
+      "bytes": 1523,
+      "sha256": "3bb8187d251834a16d88ff9edac3b6acd408fd9961466ce51115a9f7bdd69650"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-runtime-hashes.json",
+      "bytes": 9796,
+      "sha256": "4d477d639ada1a095dfe826154e085c3c2c7278b8ea99302495fb9bcf956b150"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/attempt-2-source-hashes.json",
+      "bytes": 218954,
+      "sha256": "aa48adeba4832be19df7b1fa96cf83aa40790b001e945c5d381517bd5b2cb2b9"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/audit-full.py",
+      "bytes": 3134,
+      "sha256": "4b511dbd15d27315eb41b2767b406082399f46d1073b1007f66deb68f7264b47"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/build.txt",
+      "bytes": 11055,
+      "sha256": "4ff36fe0a97b436eefc6bd076f1f764b18b593e4f6207d82e96d8eafc00a991d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/bundle-verification.json",
+      "bytes": 7307,
+      "sha256": "716a10d7e0f3abbedea6bb1925e594c8896c3cd93856e760edfc405fbe82c731"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/cases-source.mjs",
+      "bytes": 21502,
+      "sha256": "98637bee8468fc7a6b3603c6488e20c9686b3de1612010d5514cfff49907050c"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/collected-tests.txt",
+      "bytes": 2687,
+      "sha256": "1f51ec11f174a5def49b633f6a3a9fd041327a6711356ff2e41831b7b47066d2"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/commands.txt",
+      "bytes": 2658,
+      "sha256": "3f1546abcdf3d79bcec2d97010d977fdb7628032bed327803e8858c85e074c7e"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/connector-business-review.json",
+      "bytes": 14085,
+      "sha256": "f84d30956d6552535b96a974aa05f3222e20cddd789447a359f50ccbee47c935"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/content-source-hashes.json",
+      "bytes": 25865,
+      "sha256": "827ea882380f94f78850ebcb1427e6f3811f6560d20cf2cedc8aebecee3094d7"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/craft-instructions.md",
+      "bytes": 13281,
+      "sha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/credential-scan-source.py",
+      "bytes": 2473,
+      "sha256": "9b843b9c60f70f7cae31bd662ddb3a040cccb98f01995059f0d8f991b9159452"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/credential-scan.json",
+      "bytes": 102,
+      "sha256": "d19c378053e4e2c030e870dd76b1753d4e0ae374987bfbeb0382a7934804e561"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/dependency-hashes.json",
+      "bytes": 5744729,
+      "sha256": "7e4828eb7ceaf750fb761c11c515e1fe4cfff6861986503e0668ef2b181893f7"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/dependency-integrity.json",
+      "bytes": 77,
+      "sha256": "6abf1be6af28fc8803b41d269d54a73775f5663ecf3777eb1423554ef5222653"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/dependency-integrity.py",
+      "bytes": 1126,
+      "sha256": "ae7919e06052e2935f27d886d5a639c10ba552149b1aee67f1108bf06abffba6"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/execution-snapshot.json",
+      "bytes": 786,
+      "sha256": "be18c3c1f297367906802e6390af678a5e53fb4b346d61a4be5bb995339c2fca"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/final-evidence-review.py",
+      "bytes": 6869,
+      "sha256": "ecea8c53f0f54edcdbaae50e5bbe7c524aef18659b6f1b2e762e0a1575e28cab"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/final-product-check.txt",
+      "bytes": 88783,
+      "sha256": "48524c3e6c55a46c0022e6aa0462ebd2da86fe29fe6363189271bb333d208c23"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/final-validation.json",
+      "bytes": 894,
+      "sha256": "1679599e030ac4581b5450657c4591b8207151c7a7dcaa3f8495e036eab391e6"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-efunds-real/connector-business-check.json",
+      "bytes": 155,
+      "sha256": "7d0bfeebd8044bef0d921ed50f9c8a0a224f94dc6a72cea42e1e7bfc993c4caf"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-oneaix-sea-rate-connector-real/connector-business-check.json",
+      "bytes": 246,
+      "sha256": "c97bd79d5fd58f7ee80102a86adaa9506d1ae5ea0383211213a5fceaaa6bf977"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-oneaix-sea-rate-connector-real/execution.json",
+      "bytes": 340337,
+      "sha256": "c6f4f1a3f3716ada921530a40c436c162d5f7c02918c49e5a16f4d71c4edaa6a"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-oneaix-sea-rate-connector-real/independent-date-review.json",
+      "bytes": 1234,
+      "sha256": "49fa88caaad02429b23ad4d365881eea85545ba7c180c06adf52bdeab69bf666"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-oneaix-sea-rate-connector-real/rate-record-correspondence.json",
+      "bytes": 2088,
+      "sha256": "fa01d43a8fb36ffbb76e5f76e1adb2d9c8514394505491cea2f88c1640189964"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-oneaix-sea-rate-connector-real/result.png",
+      "bytes": 94407,
+      "sha256": "ba49d0fec4b03d6eb74a91deb06a0a3295b2e82b6a51b22d3bc62d6a6d8f3ebc"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-oneaix-sea-rate-connector-real/wire.json",
+      "bytes": 8425,
+      "sha256": "390c0d079598484db7e303b47b3b6f86c64080b1c3d712458c7aa576d08c3a47"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-xq-fund-data-real/connector-business-check.json",
+      "bytes": 168,
+      "sha256": "95f4616b25065b5b75a0d0f60a5aac101256e7c2918dfa42c7733e50d6be579d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-connector-youzan-content-search-real/connector-business-check.json",
+      "bytes": 798,
+      "sha256": "f4b89abcc7f26bce73d5a8da6d4b49f8b405724f99f69d23b10386458758167d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-ai-engineer-real/execution.json",
+      "bytes": 8069,
+      "sha256": "e717856d81ae2eba548e60d07c431047ee94c44c3aa70cea2519e51275f989fa"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-ai-engineer-real/expert-business-check.json",
+      "bytes": 178,
+      "sha256": "a7e2bf9b37e5d47e662dbddf5a3facbc73b621c1a25dc4801a656677d765ced5"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-ai-engineer-real/expert-count-check.json",
+      "bytes": 341,
+      "sha256": "6c2f4e1bee5c43fbcd7f1cdb42bafef53b6acdb0deb0929777c2ae43ef88121d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-ai-engineer-real/independent-count-review.json",
+      "bytes": 538,
+      "sha256": "f3163f3b47f42ff82d607b36f6c13e4b29286aeba83fdfef9503493e66831264"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-ai-engineer-real/result.png",
+      "bytes": 108560,
+      "sha256": "cb2bd96483c1beb12275c9adc066b3918aa69c03a4a64671833138bfb62ee188"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-ai-engineer-real/wire.json",
+      "bytes": 6214,
+      "sha256": "6c2cb43d1f7c73a95c48c8ef8cb0d95fcb9d0723318014ce555665629401ba7d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-backend-architect-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "ce535b22a28cfee702e36af274767596c896c418b7394582e6ac6fc820765cc0"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-bilibili-content-strategist-real/expert-business-check.json",
+      "bytes": 195,
+      "sha256": "6f4069767e87e61eef5d36acdcf722f2c8076423206140ffe1f8aedc4011a8d9"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-brand-guardian-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "fe9e232f9628106970900ac12d22288e0d9396b7a8ca4b6f62167452e124bf22"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-compliance-auditor-real/expert-business-check.json",
+      "bytes": 176,
+      "sha256": "14049d3344679589545a061af976e94ca5def561eb7f44932df1ba07e1560913"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-content-creator-real/expert-business-check.json",
+      "bytes": 183,
+      "sha256": "60ea14ddf204350b14774040d6ba27dbaebf63b43750d8e7edd7730a040d5e25"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-discovery-coach-real/expert-business-check.json",
+      "bytes": 179,
+      "sha256": "e29297d61fd321f92a57b1d783d5aae2f1e29be30c57213a8550ad0ba4eadbbe"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-douyin-strategist-real/expert-business-check.json",
+      "bytes": 179,
+      "sha256": "5f205f0b1b2a8410692bd4aabdfb77a946bd148436edd76eb44e62603ad86a15"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-executive-summary-generator-real/execution.json",
+      "bytes": 7984,
+      "sha256": "347a615cce4dbc5e168f8c93efa6d1826137299526e39ff0581649c5d2cf2ccb"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-executive-summary-generator-real/expert-business-check.json",
+      "bytes": 201,
+      "sha256": "93eb255a6f4d0226a3100fbb0ea898955b75bb525b355f6167abeab6c1607819"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-executive-summary-generator-real/independent-failure-review.json",
+      "bytes": 657,
+      "sha256": "c766f87e9bac931d6996ab7bf47a877113c91bc5f6bea4a95bad26f911272644"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-executive-summary-generator-real/result.png",
+      "bytes": 134786,
+      "sha256": "e9af4586e85e8374c823fb9f561c2886f7bb570bbfba2ef76dbc36868d70d681"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-executive-summary-generator-real/wire.json",
+      "bytes": 6214,
+      "sha256": "e16d6918a4afce52a836105922795d378763b92e43572566b539024c3d152b6c"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-frontend-developer-real/expert-business-check.json",
+      "bytes": 191,
+      "sha256": "d136bb75d40bd1377b958fb55e8428751ebfd543241b01fbdd511ca62a60b3fc"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-growth-hacker-real/expert-business-check.json",
+      "bytes": 181,
+      "sha256": "3f416b4a608912535eae439fbe96cb3145e6a039bc40e3d84c4b2da20bdf77de"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-outbound-strategist-real/expert-business-check.json",
+      "bytes": 180,
+      "sha256": "d40f50e503a506ed26aedc151d92a68af6c65b46a3cb8ae4e436b6154f91061d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-proposal-strategist-real/expert-business-check.json",
+      "bytes": 177,
+      "sha256": "1ffb47633e7d6ca6b794885d8a47e31b5d445614f56c65204926e98415d98a23"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-short-video-editing-coach-real/expert-business-check.json",
+      "bytes": 190,
+      "sha256": "5615f49ea04f617580e7555ae364f28e58a1c2764cf523d63a1fe1f82423fe46"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-social-media-strategist-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "716cf92439a2d1796e7277cfaf24b4517617b100d358093408227edbea147ea1"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-software-architect-real/expert-business-check.json",
+      "bytes": 173,
+      "sha256": "eb12b852e7bee1d94c207d1bc0ceb0779c78d74071e856930ec6cc9b38972166"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-supply-chain-strategist-real/expert-business-check.json",
+      "bytes": 184,
+      "sha256": "0fcb1c5a56ecba5c5bbc07785e153fd08b0035036b00de091632f4b8f36f2f91"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-trend-researcher-real/expert-business-check.json",
+      "bytes": 179,
+      "sha256": "f69648bad23f8773e874de5dbc71314c9ce3a19d08475352c75e7b63e2b1d434"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-ui-designer-real/expert-business-check.json",
+      "bytes": 178,
+      "sha256": "a09e4d7f709f8f9193d3d2290d3b8d2145e688cc4b81ec4834ca99410c72af52"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-zhihu-strategist-real/expert-business-check.json",
+      "bytes": 178,
+      "sha256": "635c8fb3e86101ae0bd22f23cda983ffdb7f929b97e864a79c41c759deacc670"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-audit-support-real/business-check.json",
+      "bytes": 357,
+      "sha256": "f3ffc7a8c97e5605eff7868455117d6d2eb6786a0da613f4105a1954de84692c"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-close-management-real/business-check.json",
+      "bytes": 335,
+      "sha256": "57e240148a77a8f3a3c263fd96059b0503cfb851eb80d1accd98dd89d246d390"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-competitive-analysis-real/business-check.json",
+      "bytes": 196,
+      "sha256": "22730bfec711c07e745bcf41f8994f8687ce783216e3c46094b370aea7284e4a"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-feature-spec-real/business-check.json",
+      "bytes": 368,
+      "sha256": "6bef31d886c8eb454332a8759fa192e41d3530d5bf4a38d1cefcc2339b7fd071"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-financial-statements-real/business-check.json",
+      "bytes": 410,
+      "sha256": "20a8210a614144c07da28ec48a405b65403e1011ba947605f26f4b63670d7e9f"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-journal-entry-prep-real/business-check.json",
+      "bytes": 447,
+      "sha256": "d5d84bece38ff1fd41aa38ed8e864be1bb289138b27650466b3c99f6987265c3"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-journal-entry-prep-real/source-id-check.json",
+      "bytes": 157,
+      "sha256": "627f1cd216e89b901fb77a683b6cbc2f555997989030126eaeab3e60562ece19"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-metrics-tracking-real/business-check.json",
+      "bytes": 404,
+      "sha256": "e87d47a54929c98a51958abdc8ba3391e25eda09b4ad2c9aee9cf0bb4ec701aa"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-reconciliation-real/business-check.json",
+      "bytes": 1676,
+      "sha256": "075049741ed3fd593e75827bf98b549f6846f76d925b1a9e4c33414696898e72"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-roadmap-management-real/business-check.json",
+      "bytes": 384,
+      "sha256": "e21ebcfd581b34688dcc16bcde37aede010618e80239922554095218df2e1c29"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-stakeholder-comms-real/business-check.json",
+      "bytes": 363,
+      "sha256": "d179d4c850ab29f35b2f0dbc14438b1548584fedd28a68da51fd76321039291c"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-user-research-synthesis-real/business-check.json",
+      "bytes": 430,
+      "sha256": "b0e36be2bcdb5eaaed93f9975c86e1476a6556d93e222b33f2f6bbb89a785a37"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-skill-variance-analysis-real/business-check.json",
+      "bytes": 539,
+      "sha256": "1f3bd07366ef42cac3612203c5435afebbee4a5afe19a6a31fd1c5ff547d1233"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full-integrity.json",
+      "bytes": 14011,
+      "sha256": "eb5031bf9ef9a47ef50f4c5e09fb336a302543ae7a99ac6abbc5d704c42b5391"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full-playwright.log",
+      "bytes": 8636,
+      "sha256": "22a74b4f2af0839498bd5d8f7235fe70decea085aeaf211087542c211f49fea5"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full-results.json",
+      "bytes": 248490,
+      "sha256": "916f2b372e641701e346b9bac508731e42c437dc63f669dc4cbb7ac4b091dd88"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/full-summary.json",
+      "bytes": 7504,
+      "sha256": "f07b923daec084af2ae4cf99cae503abf8ceedb4aa1cb24b6abd3c393407df03"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/hub-check.txt",
+      "bytes": 1168,
+      "sha256": "1758530199e0c469faa960f7d3a99178640371e19b5d67f9ebbcc44220dfddfd"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/installed-mode-checks.json",
+      "bytes": 3826,
+      "sha256": "19d66753eeca0c976471ae6fce585cfb94435e4cbad4539f1aab1516daff9aa2"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/isolated-build.txt",
+      "bytes": 13675,
+      "sha256": "8178078d9f38de682208884f68bd940211e0c04f0c006e09d47389863d7d1c35"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/isolated-check-before-python-wrapper.txt",
+      "bytes": 122476,
+      "sha256": "0198dc4a6133e6ae2c188e756c713f41836a84858af1e582307c1bfbdb5b4eae"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/isolated-install.txt",
+      "bytes": 686,
+      "sha256": "fe2e3b70aaaad650660fdb4f8be1ddce3cb9ff7de5533d086494f0b2e2c7aa85"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/matrix-source.mjs",
+      "bytes": 23305,
+      "sha256": "7b56a06de2d2d1cd6b757869a01eb96efbfb5d78220e572e243b32662d3efd7d"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/package-comparison.json",
+      "bytes": 118,
+      "sha256": "d38328d8d9015de3266f93ef58df21a3213d15441f7bdcca1e7bbae6083454b4"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/prior-defect-evidence.json",
+      "bytes": 2868,
+      "sha256": "e79fa6b4ba6017ecf36c21e9ae53250215968ef2528ef6e592ceb77bfce40d44"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/product-check.txt",
+      "bytes": 89763,
+      "sha256": "e67d3b1a55eec1432690b3cc0c2b2151a7e962c630194e83ff120caeeca46232"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/public-keys.json",
+      "bytes": 237,
+      "sha256": "0d129de9b2b15d3bf0bdcbf34b41b7c5fa49f1717dabadf4c6422afb37d4d7de"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/restart-reason.json",
+      "bytes": 800,
+      "sha256": "ff2ea6451d5ad5c893fc7ad7ff8e8a2217a9c059acd3d621c4b75cb1c238f2bf"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/restart-source-delta.json",
+      "bytes": 2163,
+      "sha256": "e49ffc6e751b5781bf356d71df15bdd00480569ed5d9a0bf9b823e549890129e"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/runtime-hashes.json",
+      "bytes": 9796,
+      "sha256": "4d477d639ada1a095dfe826154e085c3c2c7278b8ea99302495fb9bcf956b150"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/scope.json",
+      "bytes": 2216,
+      "sha256": "f8485b94056f913e746ee2acbf1374067a4117d9466bb7a9e389edb5b306b465"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/shared-fix-check.json",
+      "bytes": 985,
+      "sha256": "b3498e92a8d265ee8a00dc65a9d1c41188bc7a237e396e8f01a169db8217576a"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/signed-index.json",
+      "bytes": 36194,
+      "sha256": "7fddf3168c45fdb84140f40302629ae2ecb1af7add7b82ebe66521a66da85801"
+    },
+    {
+      "path": "docs/verification/assets/2026-12-02-hub-added-sea-date/source-hashes.json",
+      "bytes": 218954,
+      "sha256": "aa48adeba4832be19df7b1fa96cf83aa40790b001e945c5d381517bd5b2cb2b9"
+    }
+  ],
+  "totalBytes": 23560892
+}

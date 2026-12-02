@@ -1,0 +1,28 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 838,
+  "receipt": {
+    "provided": [
+      "A1"
+    ],
+    "missing": [
+      "A2"
+    ],
+    "incomplete": [
+      "A3"
+    ]
+  },
+  "expected": {
+    "provided": [
+      "A1"
+    ],
+    "missing": [
+      "A2"
+    ],
+    "incomplete": [
+      "A3"
+    ]
+  }
+}

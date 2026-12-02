@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "合规审查顾问",
+    "Compliance Auditor Agent"
+  ],
+  "requiredEvidence": "E1",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

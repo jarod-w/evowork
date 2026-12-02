@@ -1,0 +1,12 @@
+{
+  "count": 38,
+  "changedSinceFull": [
+    {
+      "id": "teach",
+      "kind": "skill",
+      "version": "1.0.0-evowork.3",
+      "sha256": "ee750b39d57b38084d3cc5682e7ae6c8f53f389e25a4ec4c5dbed5efb7c9f2b9"
+    }
+  ],
+  "unchangedPackages": 37
+}

@@ -1,0 +1,252 @@
+{
+  "published": {
+    "items": 38,
+    "written": [
+      "payload.online.json",
+      "payload.offline.json"
+    ]
+  },
+  "productionRejectsTestSignature": true,
+  "tamperedSignatureRejected": true,
+  "ephemeralPrivateKeyPersisted": false,
+  "items": [
+    {
+      "id": "academic-citation-manager",
+      "kind": "skill",
+      "version": "1.0.0-evowork.3",
+      "sha256": "2cbedfcfa6fef8512cd6411e5c4071db44bcc77b92edf217e1a56fe1094a7b46"
+    },
+    {
+      "id": "cn-stats",
+      "kind": "skill",
+      "version": "1.0.0-evowork.3",
+      "sha256": "ab696a5bd1fe14c1a1e7a6cd5329aa3cd18b5afa7897f2cbc7149e351ff23da1"
+    },
+    {
+      "id": "code-review",
+      "kind": "skill",
+      "version": "1.0.0-evowork.3",
+      "sha256": "a5eff283d61d1be1c392401f57152357712cb5a08fe587bad9438b4ed13ebdf9"
+    },
+    {
+      "id": "codebase-design",
+      "kind": "skill",
+      "version": "1.0.0-evowork.3",
+      "sha256": "8f4e047150cbe2c7a4310f9915ff0b3cf34bf1eb95c2a183ffb333a628dd9445"
+    },
+    {
+      "id": "content-eval",
+      "kind": "skill",
+      "version": "1.0.0-evowork.3",
+      "sha256": "25dd2513c3b1057f39060e8edb2e9cc85f84c7d9a4618ad260b8ea2fa33f9d9e"
+    },
+    {
+      "id": "diagnosing-bugs",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "ff376b825404d6a58500c6258b61babe2f61ca86e4eef0529aca0eb59f1107e9"
+    },
+    {
+      "id": "domain-modeling",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "ed4b82d29c266b834b9cdab2b9facaa074f2130904f952dd52cbe37845721eb9"
+    },
+    {
+      "id": "grill-me",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "3c320199cb34362b63b6207bd9b31150f4faa62aaa14aa6c2087d30ad406d967"
+    },
+    {
+      "id": "handoff",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "8b064371d2fffb1815d8c1f6a9628166f0718c71bfb7b77eff055557f21e30f5"
+    },
+    {
+      "id": "implement",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "cdbd1ffa516c7375eeee4abc83d82ef5b5b4e806def1aaed8184b3dabab897a4"
+    },
+    {
+      "id": "improve-codebase-architecture",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "f3bb34cd09a624fe14d0e0fed13900f2f600f14912b3470aa9a95270c6389762"
+    },
+    {
+      "id": "open-kimi-ppt",
+      "kind": "skill",
+      "version": "1.2.0-evowork.3",
+      "sha256": "a31482afa8581eddd0a6c3c6b812c7db13145aa80f7e9179f111010ebf112eba"
+    },
+    {
+      "id": "prototype",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "098950f1ea1f5cb15023a41b70bb102eae2a47de970998bc23b9ef4f07517680"
+    },
+    {
+      "id": "research",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "a0278483409b592d65caafcf763d51ce4966ac2c800c54ed60e91eb64c6125e9"
+    },
+    {
+      "id": "research-report",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "5dd087c0eb3d886e3fb3cf9ff16d1a707eb29185ca469665070c2695ce3e262c"
+    },
+    {
+      "id": "tdd",
+      "kind": "skill",
+      "version": "1.0.0-evowork.3",
+      "sha256": "71b81db8561136a0fe9c18a2347954ff41bd5358de4c956b3e0b34b5e6de48f8"
+    },
+    {
+      "id": "teach",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "10a1dea5a9d7a228d3e44be7591fb5d121fb3b51e890ea09a74f0271e1ac4925"
+    },
+    {
+      "id": "to-spec",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "ee27a1eb39a6e609cd3f56eeb26e3daf8ebab93d78f9c310fa97a19771ba26dd"
+    },
+    {
+      "id": "to-tickets",
+      "kind": "skill",
+      "version": "1.0.0-evowork.1",
+      "sha256": "196c89b82b2f769a8c55c170741485b1c63b2ef36ccaa5293a4a51ac55ec477f"
+    },
+    {
+      "id": "triage",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "f83876ad75a908ec9dcae3f7a6ed30498274663a2477c6293a2568d1ed34ee60"
+    },
+    {
+      "id": "web-perf",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "7e38e80135e0a1d034c2e5a0fc7eb26ee76f3fb00fde8c4977439948b475f25e"
+    },
+    {
+      "id": "workers-best-practices",
+      "kind": "skill",
+      "version": "1.0.0-evowork.2",
+      "sha256": "0942f900aeba8ce2ebde66a080d7eb940023881e1d60d8a238e87d647570af41"
+    },
+    {
+      "id": "accessibility-auditor",
+      "kind": "expert",
+      "version": "1.0.1-evowork.1",
+      "sha256": "c27fd502fb3e5cd5f93fc7dffa2620c12453ef08f5caca3db946758baefb4566"
+    },
+    {
+      "id": "accounts-payable-agent",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "4d2887014504e3c9f4a8b2a2c12ca67422d67c7bb9127da2e0fa82f2056373e7"
+    },
+    {
+      "id": "corporate-training-designer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "c1400d9b59e9387d9b4f7f849e04a5c98b1e2d72908ac1d51ab74415a2620465"
+    },
+    {
+      "id": "data-engineer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "426e1beaf8d6ea282f1fbc491be8cb648bfa9edff726c59c139d1a9b71ed8d4d"
+    },
+    {
+      "id": "deal-strategist",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "ac85fda47f9ddbe83ce246ef05f37952ae224fc3eb4bdb4df6081ac8b8a1849b"
+    },
+    {
+      "id": "evidence-collector",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "9b00361a0c1281f8aad77123abeea442715b72e48434765c71eaa2eb5c6b38c9"
+    },
+    {
+      "id": "project-shepherd",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "ebc0af3895f7c35ae252ec3ec6944f5930bc3809e87fc122b3cc9caafbb577f3"
+    },
+    {
+      "id": "reality-checker",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "110807c977691e1db88dc96c133a925deb4a2503ad8a64f6a8d0a7944bd6cf6b"
+    },
+    {
+      "id": "sales-pipeline-analyst",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "b1b0e5a2467cb222b1e9259197f0275f0dd7de7db60625c525baf0cf20ce372d"
+    },
+    {
+      "id": "studio-producer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "9ce55800621dacfde010257f020d4f15f7fbe40493fa510274b8b56f56dec1e5"
+    },
+    {
+      "id": "threat-detection-engineer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.1",
+      "sha256": "595f3a0406a3ed869714fc3e9bbcdea61e1bf80ce8ff93bd3c37ea0772ddcbec"
+    },
+    {
+      "id": "chinaamc-finance-data",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "6f2574cac70e6381149e52605113d1b915f767ec049cf8bd148c4e4ee3fc6829"
+    },
+    {
+      "id": "fenxiang-ai-shopping",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "d87be8116549c79dc68282e3d5b5fbf59791b887b9504d35b3c392daf3011f95"
+    },
+    {
+      "id": "huize-insurance-product-recommendation",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "7dfb8fefc05274dd79043ed43c0394a9e3c35c6188299c85634be9c25605b768"
+    },
+    {
+      "id": "kuka-mcp",
+      "kind": "connector",
+      "version": "1.0.1",
+      "sha256": "800467178b601bc907a283ffef2957e063ff73952008944fadcfba4f5e1abe57"
+    },
+    {
+      "id": "mergerinfo",
+      "kind": "connector",
+      "version": "1.0.0",
+      "sha256": "908b6851f8ba67e0d51107f6c13a99ac01a3650594e8028832bda9ee66379c87"
+    }
+  ],
+  "revoked": [
+    {
+      "id": "mergerinfo",
+      "kind": "connector",
+      "reason": "服务端 TLS 证书与域名不匹配，暂停此版本；等待服务方恢复可信 MCP 入口后重新核验。",
+      "versions": [
+        "<=1.0.0"
+      ]
+    }
+  ]
+}

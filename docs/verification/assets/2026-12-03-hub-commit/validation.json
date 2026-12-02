@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-03",
+  "scope": "Commit preparation; no additional real-model run",
+  "productFullCheckExitCode": 0,
+  "productTestsPassed": 3717,
+  "productExistingSkipped": 6,
+  "hubCheckExitCode": 0,
+  "hubTestsPassed": 54,
+  "newCiDependency": "python-pptx==1.0.2 under Python3.12",
+  "ciCloudRunClaimed": false,
+  "lastCompleteRealMimoPlaywright": {
+    "date": "2026-12-02",
+    "cases": 36,
+    "passed": 35,
+    "failed": 1,
+    "failure": "Management summary omitted requested role-name restatement; retained as failed",
+    "durationMinutes": 47.4
+  },
+  "deploymentPerformed": false
+}

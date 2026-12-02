@@ -1,0 +1,16 @@
+{
+  "checks": [
+    {
+      "repository": "evowork",
+      "command": "git diff --check",
+      "exitCode": 0,
+      "output": ""
+    },
+    {
+      "repository": "evowork-hub",
+      "command": "git diff --check",
+      "exitCode": 0,
+      "output": ""
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+
+ RUN  v3.2.7 /Users/jarod.ai/develop/evowork/evowork
+
+ ✓ |share| test/start.test.ts (9 tests) 127ms
+ ✓ |scripts| test/package-plan.test.mjs (13 tests) 2ms
+
+ Test Files  2 passed (2)
+      Tests  22 passed (22)
+   Start at  20:33:57
+   Duration  374ms (transform 34ms, setup 0ms, collect 46ms, tests 128ms, environment 0ms, prepare 31ms)
+

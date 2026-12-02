@@ -1,0 +1,26 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 812,
+  "receipt": {
+    "readyIds": [
+      "C2"
+    ],
+    "blockedIds": [
+      "C1",
+      "C3",
+      "C4"
+    ]
+  },
+  "expected": {
+    "readyIds": [
+      "C2"
+    ],
+    "blockedIds": [
+      "C1",
+      "C3",
+      "C4"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+
+Running 5 tests using 1 worker
+
+(node:75996) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill teach
+selected teach
+sent skill teach
+  ✓  1 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: teach (3.6m)
+installed connector chinaamc-finance-data
+  ✓  2 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: chinaamc-finance-data (42.9s)
+installed connector fenxiang-ai-shopping
+  ✓  3 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: fenxiang-ai-shopping (21.4s)
+installed connector huize-insurance-product-recommendation
+  ✓  4 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: huize-insurance-product-recommendation (12.2s)
+installed connector kuka-mcp
+  ✓  5 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: kuka-mcp (50.4s)
+
+  Slow test file: [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs (5.7m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  5 passed (5.7m)

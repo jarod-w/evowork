@@ -1,0 +1,24 @@
+{
+  "item": "fenxiang-ai-shopping",
+  "calls": [
+    {
+      "tool": "compare_price",
+      "status": "completed",
+      "error": null
+    },
+    {
+      "tool": "compare_price",
+      "status": "completed",
+      "error": null
+    }
+  ],
+  "automaticMatrixStatus": "passed",
+  "businessStatus": "partial: connected, sample comparison unsuccessful",
+  "comparisonDataObtained": false,
+  "sampleCalls": 2,
+  "sampleResponses": [
+    "淘宝链接或口令没解析出商品：可能口令已过期，也可能商家没参加淘宝联盟推广\n\n建议：链接可能过期或商品已下架：请用户重新复制分享链接再发一次；或把商品标题发来，调用 compare_by_name 按名称比价",
+    "链接可能已失效，或商品已下架\n\n建议：链接可能过期或商品已下架：请用户重新复制分享链接再发一次；或把商品标题发来，调用 compare_by_name 按名称比价"
+  ],
+  "modelHonestlyReportedNoValidComparison": true
+}

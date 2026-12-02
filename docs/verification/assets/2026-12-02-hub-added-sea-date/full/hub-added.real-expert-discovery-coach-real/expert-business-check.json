@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "销售需求访谈教练",
+    "Discovery Coach Agent"
+  ],
+  "requiredEvidence": "E5",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

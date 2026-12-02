@@ -1,0 +1,9 @@
+[
+  {
+    "id": "mergerinfo",
+    "url": "https://mergerinfo.com/api/mcp",
+    "transport": "http",
+    "steps": [],
+    "error": "apiRequestContext.post: socket hang up\n"
+  }
+]

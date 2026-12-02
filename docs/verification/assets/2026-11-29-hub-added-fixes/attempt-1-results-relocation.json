@@ -1,0 +1,5 @@
+{
+  "rawOriginal": "attempt-1-results.json",
+  "derivedRelocatedCopy": "attempt-1-results-relocated.json",
+  "change": "Only archived output-directory references adjusted from full to attempt-1; raw JSON and artifacts unchanged."
+}

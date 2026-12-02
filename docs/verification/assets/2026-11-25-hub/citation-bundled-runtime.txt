@@ -1,0 +1,3 @@
+Python: 3.12.14
+Actual APA: Lovelace, A. (1843). Notes. Scientific Memoirs, 3(None), 666-731.
+Missing issue rendered as None: True

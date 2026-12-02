@@ -1,0 +1,138 @@
+{
+  "config": {
+    "argv": [
+      "/Users/jarod.ai/develop/evowork/evowork/node_modules/.pnpm/electron@44.2.0/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+      "/Users/jarod.ai/develop/evowork/evowork/node_modules/@playwright/test/cli.js",
+      "test",
+      "hub-fixed-install.spec.mjs",
+      "--project=fake",
+      "--retries=0",
+      "--reporter=list,json",
+      "--output=docs/verification/assets/2026-11-25-hub-fixed/latest-install"
+    ],
+    "configFile": "/Users/jarod.ai/develop/evowork/evowork/playwright.config.mjs",
+    "rootDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/global-setup.mjs",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/latest-install",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "fake",
+        "name": "fake",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [
+          "**/*.real.spec.mjs"
+        ],
+        "testMatch": [
+          "**/*.spec.mjs"
+        ],
+        "timeout": 180000
+      },
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/latest-install",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "real",
+        "name": "real",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.real.spec.mjs"
+        ],
+        "timeout": 300000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "hub-fixed-install.spec.mjs",
+      "file": "hub-fixed-install.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "修复后 Hub 全部有效包通过真实界面安装，吊销包不可发现",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "fake",
+              "projectName": "fake",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 18118,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-25T03:57:49.132Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "5dbd6973202a26ff9a1e-b2057eed88a35cbb0076",
+          "file": "hub-fixed-install.spec.mjs",
+          "line": 18,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-25T03:57:48.976Z",
+    "duration": 18291.362,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

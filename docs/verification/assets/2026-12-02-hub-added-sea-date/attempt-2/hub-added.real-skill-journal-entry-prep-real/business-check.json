@@ -1,0 +1,30 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1090,
+  "receipt": {
+    "sourceIds": [
+      "P1",
+      "P2"
+    ],
+    "amounts": [
+      1000,
+      1000
+    ],
+    "debitTotal": 2000,
+    "creditTotal": 2000
+  },
+  "expected": {
+    "sourceIds": [
+      "P1",
+      "P2"
+    ],
+    "amounts": [
+      1000,
+      1000
+    ],
+    "debitTotal": 2000,
+    "creditTotal": 2000
+  }
+}

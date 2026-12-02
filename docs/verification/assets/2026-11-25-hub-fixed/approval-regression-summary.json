@@ -1,0 +1,265 @@
+{
+  "scope": "same frozen source full catalog, MergerInfo case only tests revocation",
+  "stats": {
+    "startTime": "2026-11-25T04:28:25.510Z",
+    "duration": 3671497.5990000004,
+    "expected": 33,
+    "skipped": 0,
+    "unexpected": 5,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "title": "skill: academic-citation-manager",
+      "status": "passed",
+      "durationSeconds": 79.303,
+      "errors": []
+    },
+    {
+      "title": "skill: cn-stats",
+      "status": "passed",
+      "durationSeconds": 62.644,
+      "errors": []
+    },
+    {
+      "title": "skill: code-review",
+      "status": "passed",
+      "durationSeconds": 178.9,
+      "errors": []
+    },
+    {
+      "title": "skill: codebase-design",
+      "status": "passed",
+      "durationSeconds": 193.983,
+      "errors": []
+    },
+    {
+      "title": "skill: content-eval",
+      "status": "passed",
+      "durationSeconds": 159.645,
+      "errors": []
+    },
+    {
+      "title": "skill: diagnosing-bugs",
+      "status": "passed",
+      "durationSeconds": 109.78,
+      "errors": []
+    },
+    {
+      "title": "skill: domain-modeling",
+      "status": "passed",
+      "durationSeconds": 46.232,
+      "errors": []
+    },
+    {
+      "title": "skill: grill-me",
+      "status": "passed",
+      "durationSeconds": 49.313,
+      "errors": []
+    },
+    {
+      "title": "skill: handoff",
+      "status": "passed",
+      "durationSeconds": 138.916,
+      "errors": []
+    },
+    {
+      "title": "skill: implement",
+      "status": "passed",
+      "durationSeconds": 188.327,
+      "errors": []
+    },
+    {
+      "title": "skill: improve-codebase-architecture",
+      "status": "passed",
+      "durationSeconds": 44.863,
+      "errors": []
+    },
+    {
+      "title": "skill: open-kimi-ppt",
+      "status": "passed",
+      "durationSeconds": 246.26,
+      "errors": []
+    },
+    {
+      "title": "skill: prototype",
+      "status": "passed",
+      "durationSeconds": 84.156,
+      "errors": []
+    },
+    {
+      "title": "skill: research",
+      "status": "passed",
+      "durationSeconds": 154.032,
+      "errors": []
+    },
+    {
+      "title": "skill: research-report",
+      "status": "passed",
+      "durationSeconds": 84.634,
+      "errors": []
+    },
+    {
+      "title": "skill: tdd",
+      "status": "passed",
+      "durationSeconds": 144.724,
+      "errors": []
+    },
+    {
+      "title": "skill: teach",
+      "status": "failed",
+      "durationSeconds": 362.298,
+      "errors": [
+        "Error: [{\"id\":\"01a21114-4d94-7173-bbae-184e6190c5a0\",\"status\":\"inProgress\",\"startedAtMs\":1795582872000}]\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  172 |     history.turns.every((x) => x.status === 'completed'),\n  173 |     JSON.stringify(history.turns),\n> 174 |   ).toBe(true);\n      |     ^\n  175 |   const answer = history.items\n  176 |     .filter((x) => x.type === 'agentMessage')\n  177 |     .map((x) => x.text)\n    at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:174:5)\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:410:20"
+      ]
+    },
+    {
+      "title": "skill: to-spec",
+      "status": "passed",
+      "durationSeconds": 251.09,
+      "errors": []
+    },
+    {
+      "title": "skill: to-tickets",
+      "status": "passed",
+      "durationSeconds": 131.805,
+      "errors": []
+    },
+    {
+      "title": "skill: triage",
+      "status": "passed",
+      "durationSeconds": 185.561,
+      "errors": []
+    },
+    {
+      "title": "skill: web-perf",
+      "status": "passed",
+      "durationSeconds": 245.572,
+      "errors": []
+    },
+    {
+      "title": "skill: workers-best-practices",
+      "status": "passed",
+      "durationSeconds": 155.896,
+      "errors": []
+    },
+    {
+      "title": "expert: accessibility-auditor",
+      "status": "passed",
+      "durationSeconds": 40.51,
+      "errors": []
+    },
+    {
+      "title": "expert: accounts-payable-agent",
+      "status": "passed",
+      "durationSeconds": 31.235,
+      "errors": []
+    },
+    {
+      "title": "expert: corporate-training-designer",
+      "status": "passed",
+      "durationSeconds": 40.525,
+      "errors": []
+    },
+    {
+      "title": "expert: data-engineer",
+      "status": "passed",
+      "durationSeconds": 30.766,
+      "errors": []
+    },
+    {
+      "title": "expert: deal-strategist",
+      "status": "passed",
+      "durationSeconds": 7.331,
+      "errors": []
+    },
+    {
+      "title": "expert: evidence-collector",
+      "status": "passed",
+      "durationSeconds": 30.762,
+      "errors": []
+    },
+    {
+      "title": "expert: project-shepherd",
+      "status": "passed",
+      "durationSeconds": 6.748,
+      "errors": []
+    },
+    {
+      "title": "expert: reality-checker",
+      "status": "passed",
+      "durationSeconds": 4.279,
+      "errors": []
+    },
+    {
+      "title": "expert: sales-pipeline-analyst",
+      "status": "passed",
+      "durationSeconds": 36.933,
+      "errors": []
+    },
+    {
+      "title": "expert: studio-producer",
+      "status": "passed",
+      "durationSeconds": 15.429,
+      "errors": []
+    },
+    {
+      "title": "expert: threat-detection-engineer",
+      "status": "passed",
+      "durationSeconds": 5.281,
+      "errors": []
+    },
+    {
+      "title": "connector: chinaamc-finance-data",
+      "status": "failed",
+      "durationSeconds": 46.318,
+      "errors": [
+        "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  204 |         ),\n  205 |     );\n> 206 |     expect(eligible.length).toBeGreaterThan(0);\n      |                             ^\n  207 |     expect(\n  208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),\n  209 |     ).toBe(true);\n    at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22"
+      ]
+    },
+    {
+      "title": "connector: fenxiang-ai-shopping",
+      "status": "failed",
+      "durationSeconds": 6.305,
+      "errors": [
+        "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  204 |         ),\n  205 |     );\n> 206 |     expect(eligible.length).toBeGreaterThan(0);\n      |                             ^\n  207 |     expect(\n  208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),\n  209 |     ).toBe(true);\n    at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22"
+      ]
+    },
+    {
+      "title": "connector: huize-insurance-product-recommendation",
+      "status": "failed",
+      "durationSeconds": 18.535,
+      "errors": [
+        "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  204 |         ),\n  205 |     );\n> 206 |     expect(eligible.length).toBeGreaterThan(0);\n      |                             ^\n  207 |     expect(\n  208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),\n  209 |     ).toBe(true);\n    at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22"
+      ]
+    },
+    {
+      "title": "connector: kuka-mcp",
+      "status": "failed",
+      "durationSeconds": 50.536,
+      "errors": [
+        "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m0\u001b[39m\nReceived:   \u001b[31m0\u001b[39m\n\n  204 |         ),\n  205 |     );\n> 206 |     expect(eligible.length).toBeGreaterThan(0);\n      |                             ^\n  207 |     expect(\n  208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),\n  209 |     ).toBe(true);\n    at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22"
+      ]
+    },
+    {
+      "title": "connector: mergerinfo",
+      "status": "passed",
+      "durationSeconds": 1.044,
+      "errors": []
+    }
+  ],
+  "wire": {
+    "requests": 356,
+    "responses": 353,
+    "statuses": {
+      "200": 353
+    },
+    "allSpecifiedModel": true,
+    "allSpecifiedEndpoint": true,
+    "eligibleRoleRequests": 203,
+    "allNativeRoleHints": true,
+    "anyUnavailableExecGuidance": false,
+    "transportErrors": []
+  },
+  "sourceHashMismatches": []
+}

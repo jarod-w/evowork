@@ -1,0 +1,146 @@
+[
+  {
+    "kind": "skill",
+    "id": "audit-support"
+  },
+  {
+    "kind": "skill",
+    "id": "close-management"
+  },
+  {
+    "kind": "skill",
+    "id": "competitive-analysis"
+  },
+  {
+    "kind": "skill",
+    "id": "feature-spec"
+  },
+  {
+    "kind": "skill",
+    "id": "financial-statements"
+  },
+  {
+    "kind": "skill",
+    "id": "journal-entry-prep"
+  },
+  {
+    "kind": "skill",
+    "id": "metrics-tracking"
+  },
+  {
+    "kind": "skill",
+    "id": "reconciliation"
+  },
+  {
+    "kind": "skill",
+    "id": "roadmap-management"
+  },
+  {
+    "kind": "skill",
+    "id": "stakeholder-comms"
+  },
+  {
+    "kind": "skill",
+    "id": "user-research-synthesis"
+  },
+  {
+    "kind": "skill",
+    "id": "variance-analysis"
+  },
+  {
+    "kind": "expert",
+    "id": "ai-engineer"
+  },
+  {
+    "kind": "expert",
+    "id": "backend-architect"
+  },
+  {
+    "kind": "expert",
+    "id": "bilibili-content-strategist"
+  },
+  {
+    "kind": "expert",
+    "id": "brand-guardian"
+  },
+  {
+    "kind": "expert",
+    "id": "compliance-auditor"
+  },
+  {
+    "kind": "expert",
+    "id": "content-creator"
+  },
+  {
+    "kind": "expert",
+    "id": "discovery-coach"
+  },
+  {
+    "kind": "expert",
+    "id": "douyin-strategist"
+  },
+  {
+    "kind": "expert",
+    "id": "executive-summary-generator"
+  },
+  {
+    "kind": "expert",
+    "id": "frontend-developer"
+  },
+  {
+    "kind": "expert",
+    "id": "growth-hacker"
+  },
+  {
+    "kind": "expert",
+    "id": "outbound-strategist"
+  },
+  {
+    "kind": "expert",
+    "id": "proposal-strategist"
+  },
+  {
+    "kind": "expert",
+    "id": "short-video-editing-coach"
+  },
+  {
+    "kind": "expert",
+    "id": "social-media-strategist"
+  },
+  {
+    "kind": "expert",
+    "id": "software-architect"
+  },
+  {
+    "kind": "expert",
+    "id": "supply-chain-strategist"
+  },
+  {
+    "kind": "expert",
+    "id": "trend-researcher"
+  },
+  {
+    "kind": "expert",
+    "id": "ui-designer"
+  },
+  {
+    "kind": "expert",
+    "id": "zhihu-strategist"
+  },
+  {
+    "kind": "connector",
+    "id": "efunds"
+  },
+  {
+    "kind": "connector",
+    "id": "oneaix-sea-rate-connector"
+  },
+  {
+    "kind": "connector",
+    "id": "xq-fund-data"
+  },
+  {
+    "kind": "connector",
+    "id": "youzan-content-search"
+  }
+]

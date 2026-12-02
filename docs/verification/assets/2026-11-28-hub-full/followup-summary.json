@@ -1,0 +1,39 @@
+{
+  "scope": "TDD assertion correction and teach semantic instruction update; same specified model",
+  "stats": {
+    "startTime": "2026-11-28T13:29:07.091Z",
+    "duration": 237172.178,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "title": "skill: tdd",
+      "status": "passed",
+      "durationSeconds": 93.65,
+      "errors": []
+    },
+    {
+      "title": "skill: teach",
+      "status": "passed",
+      "durationSeconds": 143.321,
+      "errors": []
+    }
+  ],
+  "wire": {
+    "requests": 36,
+    "responses": 36,
+    "statuses": {
+      "200": 36
+    },
+    "allSpecifiedModel": true,
+    "allSpecifiedEndpoint": true,
+    "eligibleRoleRequests": 25,
+    "allNativeRoleHints": true,
+    "anyUnavailableExecGuidance": false,
+    "transportErrors": []
+  },
+  "sourceHashMismatches": []
+}

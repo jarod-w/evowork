@@ -1,0 +1,6 @@
+{
+  "reason": "Receipt sourceIds used provided evidence identifiers rather than record identifiers; original assertion accepted only record ids. Numeric calculation and native delivery were correct.",
+  "action": "Stopped run before source mutation; retain original artifacts, resolve sourceIds only through known input id/evidence mapping, restart all 36 with the same model and Playwright.",
+  "exitCode": 130,
+  "finalRunMustBeFull36": true
+}

@@ -1,0 +1,342 @@
+{
+  "config": {
+    "argv": [
+      "/Users/jarod.ai/develop/evowork/evowork/node_modules/.pnpm/electron@44.2.0/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+      "/Users/jarod.ai/develop/evowork/evowork/node_modules/@playwright/test/cli.js",
+      "test",
+      "hub-fixed.real.spec.mjs",
+      "--project=real",
+      "--grep",
+      "skill: teach$|connector: (chinaamc-finance-data|fenxiang-ai-shopping|huize-insurance-product-recommendation|kuka-mcp)$",
+      "--retries=0",
+      "--reporter=list,json",
+      "--output=docs/verification/assets/2026-11-25-hub-fixed/teaching-final"
+    ],
+    "configFile": "/Users/jarod.ai/develop/evowork/evowork/playwright.config.mjs",
+    "rootDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/global-setup.mjs",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "fake",
+        "name": "fake",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [
+          "**/*.real.spec.mjs"
+        ],
+        "testMatch": [
+          "**/*.spec.mjs"
+        ],
+        "timeout": 180000
+      },
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "real",
+        "name": "real",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.real.spec.mjs"
+        ],
+        "timeout": 300000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "hub-fixed.real.spec.mjs",
+      "file": "hub-fixed.real.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "skill: teach",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 215120,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed skill teach\n"
+                    },
+                    {
+                      "text": "selected teach\n"
+                    },
+                    {
+                      "text": "sent skill teach\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T05:37:31.076Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final/hub-fixed.real-skill-teach-real/attachments/upstream-request-metadata-d8b73b874f96cd687e68e3fda39c686a1f08fe9e.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4f564b1c2638d4e4b8a6-311ff0527ba3398eb45c",
+          "file": "hub-fixed.real.spec.mjs",
+          "line": 260,
+          "column": 3
+        },
+        {
+          "title": "connector: chinaamc-finance-data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 42866,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed connector chinaamc-finance-data\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T05:41:06.208Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final/hub-fixed.real-connector-chinaamc-finance-data-real/attachments/upstream-request-metadata-2823fe2d2f4e6efa2d6979f8dbdde1461a9fd467.jsonl"
+                    },
+                    {
+                      "name": "approval-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final/hub-fixed.real-connector-chinaamc-finance-data-real/attachments/approval-request-metadata-202552d666330504994f760a3383adbd15e828a1.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4f564b1c2638d4e4b8a6-fcb31e5ca35a226098c0",
+          "file": "hub-fixed.real.spec.mjs",
+          "line": 260,
+          "column": 3
+        },
+        {
+          "title": "connector: fenxiang-ai-shopping",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 21379,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed connector fenxiang-ai-shopping\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T05:41:49.078Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final/hub-fixed.real-connector-fenxiang-ai-shopping-real/attachments/upstream-request-metadata-76e3f82177820cf356dc9cfc1d87ffded950597e.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4f564b1c2638d4e4b8a6-1d10fa84392422fe78e8",
+          "file": "hub-fixed.real.spec.mjs",
+          "line": 260,
+          "column": 3
+        },
+        {
+          "title": "connector: huize-insurance-product-recommendation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12224,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed connector huize-insurance-product-recommendation\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T05:42:10.461Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final/hub-fixed.real-connector-h-accfc-ance-product-recommendation-real/attachments/upstream-request-metadata-f071733e719c3d607e9ea4319ecbdd07f1fffb71.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4f564b1c2638d4e4b8a6-b683ae702f2c55670b88",
+          "file": "hub-fixed.real.spec.mjs",
+          "line": 260,
+          "column": 3
+        },
+        {
+          "title": "connector: kuka-mcp",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 50352,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed connector kuka-mcp\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T05:42:22.688Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final/hub-fixed.real-connector-kuka-mcp-real/attachments/upstream-request-metadata-90d150f8c4d1428ca9790d514fb9cbc8b3676cf9.jsonl"
+                    },
+                    {
+                      "name": "approval-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub-fixed/teaching-final/hub-fixed.real-connector-kuka-mcp-real/attachments/approval-request-metadata-4ede3303c94c631eb8ade7352809d84d7e3f5cbe.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4f564b1c2638d4e4b8a6-b1c456fb6b379c1d6663",
+          "file": "hub-fixed.real.spec.mjs",
+          "line": 260,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-25T05:37:30.836Z",
+    "duration": 342214.484,
+    "expected": 5,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

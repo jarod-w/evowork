@@ -1,0 +1,11 @@
+{
+  "requestedTools": [
+    "search_funds"
+  ],
+  "actualTools": [
+    "search_funds"
+  ],
+  "successfulCalls": 1,
+  "hasFundCode": true,
+  "hasFundDescription": true
+}

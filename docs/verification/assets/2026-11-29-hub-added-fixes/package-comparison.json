@@ -1,0 +1,12 @@
+{
+  "scope": 36,
+  "changedPackages": [
+    {
+      "id": "ai-engineer",
+      "kind": "expert",
+      "version": "1.0.0-evowork.2",
+      "sha256": "a9cfbf28020844276d894551a9af864d50f3891eabfe6860846ece5aa6e605cb"
+    }
+  ],
+  "unchangedPackages": 35
+}

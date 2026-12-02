@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "管理层摘要顾问",
+    "Executive Summary Generator Agent Personality"
+  ],
+  "requiredEvidence": "E3",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

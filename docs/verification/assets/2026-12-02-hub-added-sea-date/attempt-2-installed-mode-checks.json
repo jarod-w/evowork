@@ -1,0 +1,37 @@
+{
+  "hub-added.real-skill-audit-support-real": {
+    "expectedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "actualSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  },
+  "hub-added.real-skill-close-management-real": {
+    "expectedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "actualSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  },
+  "hub-added.real-skill-competitive-analysis-real": {
+    "expectedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "actualSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  },
+  "hub-added.real-skill-feature-spec-real": {
+    "expectedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "actualSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  },
+  "hub-added.real-skill-financial-statements-real": {
+    "expectedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "actualSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  },
+  "hub-added.real-skill-journal-entry-prep-real": {
+    "expectedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "actualSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  },
+  "hub-added.real-skill-metrics-tracking-real": {
+    "expectedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "actualSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  }
+}

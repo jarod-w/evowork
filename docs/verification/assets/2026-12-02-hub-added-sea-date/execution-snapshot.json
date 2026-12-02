@@ -1,0 +1,17 @@
+{
+  "root": "/tmp/evowork-sea-date-20261202-snapshot/evowork",
+  "originalRoot": "/Users/jarod.ai/develop/evowork/evowork",
+  "sourceFiles": 1809,
+  "sourceMismatchesBeforeRun": [],
+  "runtimeFiles": 74,
+  "dependencyFiles": 34180,
+  "dependencies": "619 locked packages installed offline with package-import-method copy; cached Electron44.2.0 extracted independently; office runtime copied independently",
+  "externalDependencySymlinks": [],
+  "sharedNodeModulesUsed": false,
+  "rebuiltInsideSnapshot": true,
+  "isolatedFullCheckExitCode": 0,
+  "isolatedFullCheckTestsPassed": 3712,
+  "isolatedFullCheckExistingSkipped": 6,
+  "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-12-02-hub-added-sea-date/full",
+  "otherWorkspaceChangesPreserved": true
+}

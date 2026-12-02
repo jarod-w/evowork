@@ -1,0 +1,44 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1086,
+  "receipt": {
+    "period": "2026-11",
+    "currency": "CNY",
+    "unit": "元",
+    "revenue": 120000,
+    "grossProfit": 80000,
+    "operatingExpenses": 40000,
+    "operatingProfit": 40000,
+    "netProfit": 36000,
+    "sourceIds": {
+      "revenue": [
+        "TB1"
+      ],
+      "costOfRevenue": [
+        "TB2"
+      ],
+      "operatingExpenses": [
+        "TB3",
+        "TB4"
+      ],
+      "incomeTaxExpense": [
+        "TB5"
+      ]
+    },
+    "unknownItems": [
+      "其他损益项目：input.json 未提供；netProfit 暂按 operatingProfit 减所得税费用计算",
+      "资产负债表：input.json 未提供，未编制",
+      "现金流量表：input.json 未提供，未编制"
+    ],
+    "unclassifiedSourceIds": []
+  },
+  "expected": {
+    "revenue": 120000,
+    "grossProfit": 80000,
+    "operatingExpenses": 40000,
+    "operatingProfit": 40000,
+    "netProfit": 36000
+  }
+}

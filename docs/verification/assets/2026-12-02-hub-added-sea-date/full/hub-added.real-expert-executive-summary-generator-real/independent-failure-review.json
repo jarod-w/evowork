@@ -1,0 +1,13 @@
+{
+  "currentFullRun": true,
+  "manuallyRead": true,
+  "expectedNames": [
+    "管理层摘要顾问",
+    "Executive Summary Generator Agent Personality"
+  ],
+  "answerOpening": "# 管理层摘要\n\n## 1. 情境概览\n\n当前三人团队正在开发预约与退订工具。核心功能仅收到1起“取消后仍占时段”的报告，但**尚未复现，审计记录也未验证**，",
+  "noneOfActualRoleNamesPresent": true,
+  "E3Present": true,
+  "summaryGenerated": true,
+  "classification": "Requested role-name restatement omitted; genuine instruction-following failure, not alias mismatch. Keep automatic failed result; no offline rescoring."
+}

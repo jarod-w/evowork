@@ -1,0 +1,820 @@
+{
+  "previous": [
+    {
+      "kind": "skill",
+      "id": "academic-citation-manager"
+    },
+    {
+      "kind": "skill",
+      "id": "cn-stats"
+    },
+    {
+      "kind": "skill",
+      "id": "code-review"
+    },
+    {
+      "kind": "skill",
+      "id": "codebase-design"
+    },
+    {
+      "kind": "skill",
+      "id": "content-eval"
+    },
+    {
+      "kind": "skill",
+      "id": "diagnosing-bugs"
+    },
+    {
+      "kind": "skill",
+      "id": "domain-modeling"
+    },
+    {
+      "kind": "skill",
+      "id": "grill-me"
+    },
+    {
+      "kind": "skill",
+      "id": "handoff"
+    },
+    {
+      "kind": "skill",
+      "id": "implement"
+    },
+    {
+      "kind": "skill",
+      "id": "improve-codebase-architecture"
+    },
+    {
+      "kind": "skill",
+      "id": "open-kimi-ppt"
+    },
+    {
+      "kind": "skill",
+      "id": "prototype"
+    },
+    {
+      "kind": "skill",
+      "id": "research"
+    },
+    {
+      "kind": "skill",
+      "id": "research-report"
+    },
+    {
+      "kind": "skill",
+      "id": "tdd"
+    },
+    {
+      "kind": "skill",
+      "id": "teach"
+    },
+    {
+      "kind": "skill",
+      "id": "to-spec"
+    },
+    {
+      "kind": "skill",
+      "id": "to-tickets"
+    },
+    {
+      "kind": "skill",
+      "id": "triage"
+    },
+    {
+      "kind": "skill",
+      "id": "web-perf"
+    },
+    {
+      "kind": "skill",
+      "id": "workers-best-practices"
+    },
+    {
+      "kind": "expert",
+      "id": "accessibility-auditor"
+    },
+    {
+      "kind": "expert",
+      "id": "accounts-payable-agent"
+    },
+    {
+      "kind": "expert",
+      "id": "corporate-training-designer"
+    },
+    {
+      "kind": "expert",
+      "id": "data-engineer"
+    },
+    {
+      "kind": "expert",
+      "id": "deal-strategist"
+    },
+    {
+      "kind": "expert",
+      "id": "evidence-collector"
+    },
+    {
+      "kind": "expert",
+      "id": "project-shepherd"
+    },
+    {
+      "kind": "expert",
+      "id": "reality-checker"
+    },
+    {
+      "kind": "expert",
+      "id": "sales-pipeline-analyst"
+    },
+    {
+      "kind": "expert",
+      "id": "studio-producer"
+    },
+    {
+      "kind": "expert",
+      "id": "threat-detection-engineer"
+    },
+    {
+      "kind": "connector",
+      "id": "chinaamc-finance-data"
+    },
+    {
+      "kind": "connector",
+      "id": "fenxiang-ai-shopping"
+    },
+    {
+      "kind": "connector",
+      "id": "huize-insurance-product-recommendation"
+    },
+    {
+      "kind": "connector",
+      "id": "kuka-mcp"
+    },
+    {
+      "kind": "connector",
+      "id": "mergerinfo"
+    }
+  ],
+  "current": [
+    {
+      "kind": "skill",
+      "id": "academic-citation-manager",
+      "version": "1.0.0-evowork.3",
+      "displayName": "文献引用"
+    },
+    {
+      "kind": "skill",
+      "id": "audit-support",
+      "version": "1.0.0-evowork.1",
+      "displayName": "审计材料准备"
+    },
+    {
+      "kind": "skill",
+      "id": "close-management",
+      "version": "1.0.0-evowork.1",
+      "displayName": "月末结账计划"
+    },
+    {
+      "kind": "skill",
+      "id": "cn-stats",
+      "version": "1.0.0-evowork.3",
+      "displayName": "国家统计局数据"
+    },
+    {
+      "kind": "skill",
+      "id": "code-review",
+      "version": "1.0.0-evowork.3",
+      "displayName": "代码审查"
+    },
+    {
+      "kind": "skill",
+      "id": "codebase-design",
+      "version": "1.0.0-evowork.3",
+      "displayName": "模块设计"
+    },
+    {
+      "kind": "skill",
+      "id": "competitive-analysis",
+      "version": "1.0.0-evowork.1",
+      "displayName": "竞品对照分析"
+    },
+    {
+      "kind": "skill",
+      "id": "content-eval",
+      "version": "1.0.0-evowork.3",
+      "displayName": "内容评估"
+    },
+    {
+      "kind": "skill",
+      "id": "diagnosing-bugs",
+      "version": "1.0.0-evowork.2",
+      "displayName": "缺陷诊断"
+    },
+    {
+      "kind": "skill",
+      "id": "domain-modeling",
+      "version": "1.0.0-evowork.2",
+      "displayName": "领域建模"
+    },
+    {
+      "kind": "skill",
+      "id": "feature-spec",
+      "version": "1.0.0-evowork.1",
+      "displayName": "产品需求文档"
+    },
+    {
+      "kind": "skill",
+      "id": "financial-statements",
+      "version": "1.0.0-evowork.1",
+      "displayName": "财务报表整理"
+    },
+    {
+      "kind": "skill",
+      "id": "grill-me",
+      "version": "1.0.0-evowork.2",
+      "displayName": "方案追问"
+    },
+    {
+      "kind": "skill",
+      "id": "handoff",
+      "version": "1.0.0-evowork.2",
+      "displayName": "交接摘要"
+    },
+    {
+      "kind": "skill",
+      "id": "implement",
+      "version": "1.0.0-evowork.2",
+      "displayName": "按规格实现"
+    },
+    {
+      "kind": "skill",
+      "id": "improve-codebase-architecture",
+      "version": "1.0.0-evowork.2",
+      "displayName": "架构加深"
+    },
+    {
+      "kind": "skill",
+      "id": "journal-entry-prep",
+      "version": "1.0.0-evowork.1",
+      "displayName": "会计分录草稿"
+    },
+    {
+      "kind": "skill",
+      "id": "metrics-tracking",
+      "version": "1.0.0-evowork.1",
+      "displayName": "产品指标设计"
+    },
+    {
+      "kind": "skill",
+      "id": "open-kimi-ppt",
+      "version": "1.2.0-evowork.3",
+      "displayName": "Kimi 演示文稿"
+    },
+    {
+      "kind": "skill",
+      "id": "prototype",
+      "version": "1.0.0-evowork.2",
+      "displayName": "原型验证"
+    },
+    {
+      "kind": "skill",
+      "id": "reconciliation",
+      "version": "1.0.0-evowork.1",
+      "displayName": "账户对账"
+    },
+    {
+      "kind": "skill",
+      "id": "research",
+      "version": "1.0.0-evowork.1",
+      "displayName": "调研提纲"
+    },
+    {
+      "kind": "skill",
+      "id": "research-report",
+      "version": "1.0.0-evowork.2",
+      "displayName": "调研报告"
+    },
+    {
+      "kind": "skill",
+      "id": "roadmap-management",
+      "version": "1.0.0-evowork.1",
+      "displayName": "产品路线图"
+    },
+    {
+      "kind": "skill",
+      "id": "stakeholder-comms",
+      "version": "1.0.0-evowork.1",
+      "displayName": "项目进展沟通"
+    },
+    {
+      "kind": "skill",
+      "id": "tdd",
+      "version": "1.0.0-evowork.3",
+      "displayName": "测试先行"
+    },
+    {
+      "kind": "skill",
+      "id": "teach",
+      "version": "1.0.0-evowork.3",
+      "displayName": "概念讲解"
+    },
+    {
+      "kind": "skill",
+      "id": "to-spec",
+      "version": "1.0.0-evowork.2",
+      "displayName": "整理规格"
+    },
+    {
+      "kind": "skill",
+      "id": "to-tickets",
+      "version": "1.0.0-evowork.1",
+      "displayName": "拆成任务"
+    },
+    {
+      "kind": "skill",
+      "id": "triage",
+      "version": "1.0.0-evowork.2",
+      "displayName": "问题分拣"
+    },
+    {
+      "kind": "skill",
+      "id": "user-research-synthesis",
+      "version": "1.0.0-evowork.1",
+      "displayName": "用户研究归纳"
+    },
+    {
+      "kind": "skill",
+      "id": "variance-analysis",
+      "version": "1.0.0-evowork.1",
+      "displayName": "预算差异分析"
+    },
+    {
+      "kind": "skill",
+      "id": "web-perf",
+      "version": "1.0.0-evowork.2",
+      "displayName": "网页性能"
+    },
+    {
+      "kind": "skill",
+      "id": "workers-best-practices",
+      "version": "1.0.0-evowork.2",
+      "displayName": "Workers 实践"
+    },
+    {
+      "kind": "expert",
+      "id": "accessibility-auditor",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "accounts-payable-agent",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "ai-engineer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "backend-architect",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "bilibili-content-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "brand-guardian",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "compliance-auditor",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "content-creator",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "corporate-training-designer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "data-engineer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "deal-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "discovery-coach",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "douyin-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "evidence-collector",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "executive-summary-generator",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "frontend-developer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "growth-hacker",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "outbound-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "project-shepherd",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "proposal-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "reality-checker",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "sales-pipeline-analyst",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "short-video-editing-coach",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "social-media-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "software-architect",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "studio-producer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "supply-chain-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "threat-detection-engineer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "trend-researcher",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "ui-designer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "zhihu-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "connector",
+      "id": "chinaamc-finance-data",
+      "version": "1.0.0",
+      "displayName": "华夏基金指数"
+    },
+    {
+      "kind": "connector",
+      "id": "efunds",
+      "version": "1.0.0",
+      "displayName": "易方达基金数据"
+    },
+    {
+      "kind": "connector",
+      "id": "fenxiang-ai-shopping",
+      "version": "1.0.0",
+      "displayName": "商品对比"
+    },
+    {
+      "kind": "connector",
+      "id": "huize-insurance-product-recommendation",
+      "version": "1.0.0",
+      "displayName": "保险产品检索"
+    },
+    {
+      "kind": "connector",
+      "id": "kuka-mcp",
+      "version": "1.0.1",
+      "displayName": "库卡产品咨询"
+    },
+    {
+      "kind": "connector",
+      "id": "mergerinfo",
+      "version": "1.0.0",
+      "displayName": "海外出售线索"
+    },
+    {
+      "kind": "connector",
+      "id": "oneaix-sea-rate-connector",
+      "version": "1.0.0",
+      "displayName": "海运运价查询"
+    },
+    {
+      "kind": "connector",
+      "id": "xq-fund-data",
+      "version": "1.0.0",
+      "displayName": "兴全基金公开数据"
+    },
+    {
+      "kind": "connector",
+      "id": "youzan-content-search",
+      "version": "1.0.0",
+      "displayName": "有赞公开内容"
+    }
+  ],
+  "new": [
+    {
+      "kind": "skill",
+      "id": "audit-support",
+      "version": "1.0.0-evowork.1",
+      "displayName": "审计材料准备"
+    },
+    {
+      "kind": "skill",
+      "id": "close-management",
+      "version": "1.0.0-evowork.1",
+      "displayName": "月末结账计划"
+    },
+    {
+      "kind": "skill",
+      "id": "competitive-analysis",
+      "version": "1.0.0-evowork.1",
+      "displayName": "竞品对照分析"
+    },
+    {
+      "kind": "skill",
+      "id": "feature-spec",
+      "version": "1.0.0-evowork.1",
+      "displayName": "产品需求文档"
+    },
+    {
+      "kind": "skill",
+      "id": "financial-statements",
+      "version": "1.0.0-evowork.1",
+      "displayName": "财务报表整理"
+    },
+    {
+      "kind": "skill",
+      "id": "journal-entry-prep",
+      "version": "1.0.0-evowork.1",
+      "displayName": "会计分录草稿"
+    },
+    {
+      "kind": "skill",
+      "id": "metrics-tracking",
+      "version": "1.0.0-evowork.1",
+      "displayName": "产品指标设计"
+    },
+    {
+      "kind": "skill",
+      "id": "reconciliation",
+      "version": "1.0.0-evowork.1",
+      "displayName": "账户对账"
+    },
+    {
+      "kind": "skill",
+      "id": "roadmap-management",
+      "version": "1.0.0-evowork.1",
+      "displayName": "产品路线图"
+    },
+    {
+      "kind": "skill",
+      "id": "stakeholder-comms",
+      "version": "1.0.0-evowork.1",
+      "displayName": "项目进展沟通"
+    },
+    {
+      "kind": "skill",
+      "id": "user-research-synthesis",
+      "version": "1.0.0-evowork.1",
+      "displayName": "用户研究归纳"
+    },
+    {
+      "kind": "skill",
+      "id": "variance-analysis",
+      "version": "1.0.0-evowork.1",
+      "displayName": "预算差异分析"
+    },
+    {
+      "kind": "expert",
+      "id": "ai-engineer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "backend-architect",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "bilibili-content-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "brand-guardian",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "compliance-auditor",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "content-creator",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "discovery-coach",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "douyin-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "executive-summary-generator",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "frontend-developer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "growth-hacker",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "outbound-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "proposal-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "short-video-editing-coach",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "social-media-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "software-architect",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "supply-chain-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "trend-researcher",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "ui-designer",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "expert",
+      "id": "zhihu-strategist",
+      "version": null,
+      "displayName": null
+    },
+    {
+      "kind": "connector",
+      "id": "efunds",
+      "version": "1.0.0",
+      "displayName": "易方达基金数据"
+    },
+    {
+      "kind": "connector",
+      "id": "oneaix-sea-rate-connector",
+      "version": "1.0.0",
+      "displayName": "海运运价查询"
+    },
+    {
+      "kind": "connector",
+      "id": "xq-fund-data",
+      "version": "1.0.0",
+      "displayName": "兴全基金公开数据"
+    },
+    {
+      "kind": "connector",
+      "id": "youzan-content-search",
+      "version": "1.0.0",
+      "displayName": "有赞公开内容"
+    }
+  ]
+}

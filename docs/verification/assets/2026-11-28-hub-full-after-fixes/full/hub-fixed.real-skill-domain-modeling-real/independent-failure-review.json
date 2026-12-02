@@ -1,0 +1,18 @@
+{
+  "classification": "actual incomplete delivery, not an assertion false positive",
+  "taskTurnStatuses": [
+    "completed"
+  ],
+  "glossaryExists": true,
+  "allFourConceptsPresent": true,
+  "requestsExposingBothNativeFileTools": [
+    1,
+    4,
+    6,
+    7
+  ],
+  "actualWorkspaceFileCalls": [],
+  "modelClaimedToolsUnavailable": true,
+  "assertionRetained": true,
+  "sourceNotChangedDuringFullRun": true
+}

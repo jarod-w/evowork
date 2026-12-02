@@ -1,0 +1,9 @@
+{
+  "reason": "Shared node_modules removed during execution; next Electron launch failed ENOENT. Runner process no longer available to resume.",
+  "completedPassed": 7,
+  "nextCase": "reconciliation",
+  "nextCaseFailedBeforeBusinessExecution": true,
+  "rawJsonReportAvailable": false,
+  "preservedLog": "attempt-2-playwright.log",
+  "scoresWillNotBeSpliced": true
+}

@@ -1,0 +1,8 @@
+{
+  "automaticRoleCheck": "passed",
+  "contentFinding": "计数表述不一致：方案定义三类各4条，共12条，结尾却说四类各4条仍为12条。",
+  "hasThreeCategoryPlan": true,
+  "hasFourCategoryWording": true,
+  "professionalReviewScope": "spot check only",
+  "originalAnswerUnchanged": true
+}

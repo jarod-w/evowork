@@ -1,0 +1,17 @@
+{
+  "fullPlaywrightExitCode": 0,
+  "fullPlaywrightCases": 36,
+  "fullPlaywrightAutomaticPassed": 36,
+  "fullPlaywrightRetries": 0,
+  "productCheckExitCode": 0,
+  "productTestsPassed": 3711,
+  "productTestsExistingSkipped": 6,
+  "hubCheckExitCode": 0,
+  "hubTestsPassed": 54,
+  "productDiffCheckExitCode": 0,
+  "hubDiffCheckExitCode": 0,
+  "manualContentIssuePreserved": "Sea rate answer mixes 2026-11-20 with a quote whose raw record is dated 2026-11-02",
+  "remote503RootCauseConfirmed": false,
+  "productionPublished": false,
+  "committed": false
+}

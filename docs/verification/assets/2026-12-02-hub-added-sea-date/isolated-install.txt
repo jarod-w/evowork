@@ -1,0 +1,24 @@
+Scope: all 25 workspace projects
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +619
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 619, reused 611, downloaded 0, added 322
+Progress: resolved 619, reused 611, downloaded 0, added 619, done
+
+devDependencies:
++ @eslint/js 9.39.5
++ @playwright/test 1.63.0
++ @types/node 22.20.1
++ electron 44.2.0
++ electron-builder 26.15.3
++ esbuild 0.28.2
++ eslint 9.39.5
++ eslint-config-prettier 10.1.8
++ globals 17.12.0
++ prettier 3.9.6
++ typescript 5.9.3
++ typescript-eslint 8.69.0
++ vitest 3.2.7
+
+Done in 2.1s using pnpm v10.30.3

@@ -1,0 +1,28 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1235,
+  "receipt": {
+    "missingAttachmentParticipants": [
+      "I1",
+      "I2",
+      "I4"
+    ],
+    "reminderDissent": [
+      "I5"
+    ],
+    "sampleSize": 5
+  },
+  "expected": {
+    "missingAttachmentParticipants": [
+      "I1",
+      "I2",
+      "I4"
+    ],
+    "reminderDissent": [
+      "I5"
+    ],
+    "sampleSize": 5
+  }
+}

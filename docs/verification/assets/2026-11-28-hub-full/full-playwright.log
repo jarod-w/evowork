@@ -1,0 +1,173 @@
+
+Running 38 tests using 1 worker
+
+(node:23675) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill academic-citation-manager
+selected academic-citation-manager
+sent skill academic-citation-manager
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: academic-citation-manager (1.0m)
+installed skill cn-stats
+selected cn-stats
+sent skill cn-stats
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: cn-stats (32.0s)
+installed skill code-review
+selected code-review
+sent skill code-review
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: code-review (2.3m)
+installed skill codebase-design
+selected codebase-design
+sent skill codebase-design
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: codebase-design (4.1m)
+installed skill content-eval
+selected content-eval
+sent skill content-eval
+  ✓   5 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: content-eval (2.3m)
+installed skill diagnosing-bugs
+selected diagnosing-bugs
+sent skill diagnosing-bugs
+  ✓   6 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: diagnosing-bugs (2.3m)
+installed skill domain-modeling
+selected domain-modeling
+sent skill domain-modeling
+  ✓   7 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: domain-modeling (37.2s)
+installed skill grill-me
+selected grill-me
+sent skill grill-me
+  ✓   8 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: grill-me (21.4s)
+installed skill handoff
+selected handoff
+sent skill handoff
+  ✓   9 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: handoff (1.3m)
+installed skill implement
+selected implement
+sent skill implement
+  ✓  10 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: implement (2.2m)
+installed skill improve-codebase-architecture
+selected improve-codebase-architecture
+sent skill improve-codebase-architecture
+  ✓  11 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: improve-codebase-architecture (3.8m)
+installed skill open-kimi-ppt
+selected open-kimi-ppt
+sent skill open-kimi-ppt
+  ✓  12 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: open-kimi-ppt (1.7m)
+installed skill prototype
+selected prototype
+sent skill prototype
+  ✓  13 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: prototype (1.4m)
+installed skill research
+selected research
+sent skill research
+  ✓  14 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: research (2.6m)
+installed skill research-report
+selected research-report
+sent skill research-report
+  ✓  15 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: research-report (46.4s)
+installed skill tdd
+selected tdd
+sent skill tdd
+  ✘  16 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: tdd (1.4m)
+(node:33847) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill teach
+selected teach
+sent skill teach
+  ✓  17 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: teach (2.7m)
+installed skill to-spec
+selected to-spec
+sent skill to-spec
+  ✓  18 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: to-spec (3.0m)
+installed skill to-tickets
+selected to-tickets
+sent skill to-tickets
+  ✓  19 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: to-tickets (1.6m)
+installed skill triage
+selected triage
+sent skill triage
+  ✓  20 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: triage (2.3m)
+installed skill web-perf
+selected web-perf
+sent skill web-perf
+  ✓  21 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: web-perf (3.0m)
+installed skill workers-best-practices
+selected workers-best-practices
+sent skill workers-best-practices
+  ✓  22 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: workers-best-practices (1.7m)
+installed expert accessibility-auditor
+sent expert accessibility-auditor
+  ✓  23 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: accessibility-auditor (26.7s)
+installed expert accounts-payable-agent
+sent expert accounts-payable-agent
+  ✓  24 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: accounts-payable-agent (22.2s)
+installed expert corporate-training-designer
+sent expert corporate-training-designer
+  ✓  25 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: corporate-training-designer (18.6s)
+installed expert data-engineer
+sent expert data-engineer
+  ✓  26 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: data-engineer (28.3s)
+installed expert deal-strategist
+sent expert deal-strategist
+  ✓  27 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: deal-strategist (26.8s)
+installed expert evidence-collector
+sent expert evidence-collector
+  ✓  28 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: evidence-collector (19.7s)
+installed expert project-shepherd
+sent expert project-shepherd
+  ✓  29 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: project-shepherd (18.6s)
+installed expert reality-checker
+sent expert reality-checker
+  ✓  30 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: reality-checker (14.0s)
+installed expert sales-pipeline-analyst
+sent expert sales-pipeline-analyst
+  ✓  31 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: sales-pipeline-analyst (32.9s)
+installed expert studio-producer
+sent expert studio-producer
+  ✓  32 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: studio-producer (24.7s)
+installed expert threat-detection-engineer
+sent expert threat-detection-engineer
+  ✓  33 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › expert: threat-detection-engineer (22.7s)
+installed connector chinaamc-finance-data
+  ✓  34 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: chinaamc-finance-data (15.3s)
+installed connector fenxiang-ai-shopping
+  ✓  35 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: fenxiang-ai-shopping (14.3s)
+installed connector huize-insurance-product-recommendation
+  ✓  36 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: huize-insurance-product-recommendation (21.5s)
+installed connector kuka-mcp
+  ✓  37 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: kuka-mcp (24.3s)
+installed connector mergerinfo
+  ✓  38 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: mergerinfo (940ms)
+
+
+  1) [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: tdd ──────────────────
+
+    Error: [{"type":"mcpToolCall","id":"call_bd1a370523be43bf8f017b98","server":"workspace_files","tool":"register_file","status":"completed","arguments":{"path":"price.test.mjs"},"appContext":null,"mcpAppUi":null,"pluginId":null,"readOnlyHint":null,"result":{"content":[{"text":"{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-DZYs5C/workspace/price.test.mjs\"}","type":"text"}],"structuredContent":null,"_meta":null},"error":null,"durationMs":13,"_turnId":"01a22242-f4aa-71f2-8d31-f69f6c74aa75","completed":true},{"type":"mcpToolCall","id":"call_f0624d6669184766bd35d4fc","server":"workspace_files","tool":"open_file","status":"completed","arguments":{"path":"price.test.mjs"},"appContext":null,"mcpAppUi":null,"pluginId":null,"readOnlyHint":null,"result":{"content":[{"text":"{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-DZYs5C/workspace/price.test.mjs\"}","type":"text"}],"structuredContent":null,"_meta":null},"error":null,"durationMs":2,"_turnId":"01a22242-f4aa-71f2-8d31-f69f6c74aa75","completed":true},{"type":"mcpToolCall","id":"call_cb8fa74321ce4e31b56bc136","server":"next_actions","tool":"propose_next_actions","status":"completed","arguments":{"actions":[],"outcome":"delivered"},"appContext":null,"mcpAppUi":null,"pluginId":null,"readOnlyHint":false,"result":{"content":[{"text":"{\"saved\":true,\"instruction\":\"候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。\"}","type":"text"}],"structuredContent":{"instruction":"候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。","saved":true},"_meta":null},"error":null,"durationMs":11,"_turnId":"01a22242-f4aa-71f2-8d31-f69f6c74aa75","completed":true}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      478 |         ),
+      479 |         JSON.stringify(calls),
+    > 480 |       ).toBe(true);
+          |         ^
+      481 |   };
+      482 |   expect(
+      483 |     commands.filter((x) => /await tools|functions\.exec/.test(x.command) && x.exitCode !== 0),
+        at registration (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:480:9)
+        at validateBusiness (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:485:47)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:409:11
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-tdd-real/attachments/upstream-request-metadata-89fd65a09ee30f70f59258bbca898eac806b2e67.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: approval-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-tdd-real/attachments/approval-request-metadata-05508cb7d24e66e335dfd7c0f6721b2033804a4a.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-28-hub-full/full/hub-fixed.real-skill-tdd-real/error-context.md
+
+  1 failed
+    [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › skill: tdd ───────────────────
+  37 passed (48.4m)

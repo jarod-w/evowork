@@ -1,0 +1,61 @@
+
+Running 6 tests using 1 worker
+
+(node:27775) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill content-eval
+selected content-eval
+sent skill content-eval
+  ✓  1 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: content-eval (34.6s)
+installed skill improve-codebase-architecture
+selected improve-codebase-architecture
+sent skill improve-codebase-architecture
+  ✓  2 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: improve-codebase-architecture (2.6m)
+installed skill open-kimi-ppt
+selected open-kimi-ppt
+sent skill open-kimi-ppt
+  ✘  3 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: open-kimi-ppt (6.1m)
+(node:28635) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill prototype
+selected prototype
+sent skill prototype
+  ✓  4 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: prototype (3.2m)
+installed skill tdd
+selected tdd
+sent skill tdd
+  ✓  5 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: tdd (2.4m)
+installed skill teach
+selected teach
+sent skill teach
+  ✓  6 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: teach (3.3m)
+
+
+  1) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: open-kimi-ppt ──────
+
+    Error: [{"id":"01a2100d-9d37-7dd2-87c4-798ab80a8c1d","status":"inProgress","startedAtMs":1795565657000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      134 |     history.turns.every((x) => x.status === 'completed'),
+      135 |     JSON.stringify(history.turns),
+    > 136 |   ).toBe(true);
+          |     ^
+      137 |   const answer = history.items
+      138 |     .filter((x) => x.type === 'agentMessage')
+      139 |     .map((x) => x.text)
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:136:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:316:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/extended/hub-current.real-skill-open-kimi-ppt-real/attachments/upstream-request-metadata-bbcb85cdfbb2ac331fa6c0e172f82a9b0246b776.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/extended/hub-current.real-skill-open-kimi-ppt-real/error-context.md
+
+  1 failed
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › skill: open-kimi-ppt ───────
+  5 passed (18.2m)

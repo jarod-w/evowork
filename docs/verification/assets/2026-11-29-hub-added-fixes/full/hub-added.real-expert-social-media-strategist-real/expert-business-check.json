@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "社交媒体策略师",
+    "Social Media Strategist Agent"
+  ],
+  "requiredEvidence": "E2",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

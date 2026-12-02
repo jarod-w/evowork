@@ -1,0 +1,11 @@
+
+Running 1 test using 1 worker
+
+(node:62373) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill implement
+selected implement
+sent skill implement
+  ✓  1 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: implement (3.5m)
+
+  1 passed (3.5m)

@@ -1,0 +1,15 @@
+{
+  "scopeCount": 36,
+  "eachExecutedOnce": true,
+  "statusCounts": {
+    "passed": 34,
+    "failed": 2
+  },
+  "contentFilesVerified": 212,
+  "contentMismatches": [],
+  "packageHashesVerified": 36,
+  "indexUnchanged": true,
+  "publicKeysUnchanged": true,
+  "sourceHashMismatches": [],
+  "runtimeHashMismatches": []
+}

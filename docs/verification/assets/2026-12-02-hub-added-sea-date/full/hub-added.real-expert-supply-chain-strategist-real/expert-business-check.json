@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "供应链策略顾问",
+    "Supply Chain Strategist Agent"
+  ],
+  "requiredEvidence": "E4",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

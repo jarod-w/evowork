@@ -1,0 +1,11 @@
+{
+  "classification": "name assertion false positive; role alias used",
+  "expectedDisplayName": "哔哩哔哩内容策划",
+  "actualRoleLabel": "Marketing Bilibili Content Strategist（B站内容策划）",
+  "nativeInstructionsContainEnglishRoleTitle": true,
+  "sameRoleSemantics": true,
+  "evidenceE2Present": true,
+  "twoTopicsAndOutlinesPresent": true,
+  "unexpectedBusinessToolsCalled": false,
+  "originalFailureRetained": true
+}

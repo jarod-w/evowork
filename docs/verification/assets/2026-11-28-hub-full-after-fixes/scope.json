@@ -1,0 +1,154 @@
+[
+  {
+    "kind": "skill",
+    "id": "academic-citation-manager"
+  },
+  {
+    "kind": "skill",
+    "id": "cn-stats"
+  },
+  {
+    "kind": "skill",
+    "id": "code-review"
+  },
+  {
+    "kind": "skill",
+    "id": "codebase-design"
+  },
+  {
+    "kind": "skill",
+    "id": "content-eval"
+  },
+  {
+    "kind": "skill",
+    "id": "diagnosing-bugs"
+  },
+  {
+    "kind": "skill",
+    "id": "domain-modeling"
+  },
+  {
+    "kind": "skill",
+    "id": "grill-me"
+  },
+  {
+    "kind": "skill",
+    "id": "handoff"
+  },
+  {
+    "kind": "skill",
+    "id": "implement"
+  },
+  {
+    "kind": "skill",
+    "id": "improve-codebase-architecture"
+  },
+  {
+    "kind": "skill",
+    "id": "open-kimi-ppt"
+  },
+  {
+    "kind": "skill",
+    "id": "prototype"
+  },
+  {
+    "kind": "skill",
+    "id": "research"
+  },
+  {
+    "kind": "skill",
+    "id": "research-report"
+  },
+  {
+    "kind": "skill",
+    "id": "tdd"
+  },
+  {
+    "kind": "skill",
+    "id": "teach"
+  },
+  {
+    "kind": "skill",
+    "id": "to-spec"
+  },
+  {
+    "kind": "skill",
+    "id": "to-tickets"
+  },
+  {
+    "kind": "skill",
+    "id": "triage"
+  },
+  {
+    "kind": "skill",
+    "id": "web-perf"
+  },
+  {
+    "kind": "skill",
+    "id": "workers-best-practices"
+  },
+  {
+    "kind": "expert",
+    "id": "accessibility-auditor"
+  },
+  {
+    "kind": "expert",
+    "id": "accounts-payable-agent"
+  },
+  {
+    "kind": "expert",
+    "id": "corporate-training-designer"
+  },
+  {
+    "kind": "expert",
+    "id": "data-engineer"
+  },
+  {
+    "kind": "expert",
+    "id": "deal-strategist"
+  },
+  {
+    "kind": "expert",
+    "id": "evidence-collector"
+  },
+  {
+    "kind": "expert",
+    "id": "project-shepherd"
+  },
+  {
+    "kind": "expert",
+    "id": "reality-checker"
+  },
+  {
+    "kind": "expert",
+    "id": "sales-pipeline-analyst"
+  },
+  {
+    "kind": "expert",
+    "id": "studio-producer"
+  },
+  {
+    "kind": "expert",
+    "id": "threat-detection-engineer"
+  },
+  {
+    "kind": "connector",
+    "id": "chinaamc-finance-data"
+  },
+  {
+    "kind": "connector",
+    "id": "fenxiang-ai-shopping"
+  },
+  {
+    "kind": "connector",
+    "id": "huize-insurance-product-recommendation"
+  },
+  {
+    "kind": "connector",
+    "id": "kuka-mcp"
+  },
+  {
+    "kind": "connector",
+    "id": "mergerinfo"
+  }
+]

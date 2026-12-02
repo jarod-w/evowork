@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "后端架构师",
+    "Backend Architect Agent Personality"
+  ],
+  "requiredEvidence": "E1",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

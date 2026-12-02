@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "软件架构师",
+    "Software Architect Agent"
+  ],
+  "requiredEvidence": "E1",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

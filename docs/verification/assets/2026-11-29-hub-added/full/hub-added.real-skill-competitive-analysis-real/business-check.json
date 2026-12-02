@@ -1,0 +1,39 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1225,
+  "receipt": {
+    "asOf": "2026-11-29",
+    "sourceFile": "input.json",
+    "unknownFieldCount": 3,
+    "unknownFieldScope": "仅统计产品已列出的 csvExport、sso、monthlyCnyPerSeat 中值为 null 的字段；不含资料未提供的定位字段",
+    "unknownFields": [
+      {
+        "sourceId": "B1",
+        "product": "Beta",
+        "field": "csvExport",
+        "value": null,
+        "status": "未知"
+      },
+      {
+        "sourceId": "G1",
+        "product": "Gamma",
+        "field": "sso",
+        "value": null,
+        "status": "未知"
+      },
+      {
+        "sourceId": "G1",
+        "product": "Gamma",
+        "field": "monthlyCnyPerSeat",
+        "value": null,
+        "status": "未知"
+      }
+    ],
+    "positioningStatus": "三个产品均未知：input.json 未提供定位字段"
+  },
+  "expected": {
+    "unknownFieldCount": 3
+  }
+}

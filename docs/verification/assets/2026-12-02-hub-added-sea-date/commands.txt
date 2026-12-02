@@ -1,0 +1,32 @@
+Final complete real run, working directory:
+/tmp/evowork-sea-date-20261202-snapshot/evowork
+
+Secret input (hidden PTY; value never recorded):
+read -rs EVOWORK_UI_MODEL_KEY
+export EVOWORK_UI_MODEL_KEY
+
+PATH=/tmp/evowork-sea-date-20261202-snapshot/check-bin:$PATH EVOWORK_UI_MODEL_PRESET=mimo-v2.6-flash EVOWORK_UI_REQUIRE_NATIVE_ROLE_HINT=1 EVOWORK_UI_HUB_VALIDATION_DIR=/tmp/evowork-hub-added-sea-date-20261202-v1 EVOWORK_OFFICE_PYTHON=/tmp/evowork-sea-date-20261202-snapshot/evowork/build/office/mac-arm64/runtime/bin/python3 PLAYWRIGHT_JSON_OUTPUT_NAME=/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-12-02-hub-added-sea-date/full-results.json ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron node_modules/@playwright/test/cli.js test hub-added.real.spec.mjs --project=real --retries=0 --reporter=list,json --output=/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-12-02-hub-added-sea-date/full
+
+No grep, last-failed, targeted selection, automatic retry, mock model, or offline scoring.
+First two interrupted starts have separate artifacts; their passed counts are not combined with this run.
+Final exit1: 35 passed,1 failed (executive-summary-generator omitted requested role name),0 skipped,0 timed out,0 retries,47.4minutes. Sea date/quote row correspondence passed.
+
+Independent dependency restore inside the private snapshot:
+node /Users/jarod.ai/.cache/node/corepack/v1/pnpm/10.30.3/bin/pnpm.cjs install --offline --frozen-lockfile --ignore-scripts --package-import-method copy --store-dir /Users/jarod.ai/Library/pnpm/store
+619 locked packages copied, zero downloads. Electron44.2.0 restored from existing local cached platform zip using ditto; office runtime copied independently. No external dependency symlinks.
+
+Final isolated repository gate (before final full36 start):
+PATH=/tmp/evowork-sea-date-20261202-snapshot/check-bin:$PATH npm_config_store_dir=/Users/jarod.ai/Library/pnpm/store EVOWORK_OFFICE_PYTHON=/tmp/evowork-sea-date-20261202-snapshot/evowork/build/office/mac-arm64/runtime/bin/python3 pnpm run check
+Exit0, 3712 passed / 6 existing skipped.
+
+Isolated complete build:
+PATH=/tmp/evowork-sea-date-20261202-snapshot/check-bin:$PATH EVOWORK_OFFICE_PYTHON=/tmp/evowork-sea-date-20261202-snapshot/evowork/build/office/mac-arm64/runtime/bin/python3 pnpm run build
+Exit0.
+
+Hub gate before source freeze: pnpm check, Exit0, type check and54/54.
+All36 content package hashes unchanged since2026-11-29 full run.
+
+Post-run evidence audits (run after complete JSON exists):
+python3 audit-full.py
+python3 final-evidence-review.py
+python3 dependency-integrity.py

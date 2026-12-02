@@ -1,0 +1,280 @@
+
+Running 38 tests using 1 worker
+
+(node:64232) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill academic-citation-manager
+selected academic-citation-manager
+sent skill academic-citation-manager
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: academic-citation-manager (1.3m)
+installed skill cn-stats
+selected cn-stats
+sent skill cn-stats
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: cn-stats (1.0m)
+installed skill code-review
+selected code-review
+sent skill code-review
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: code-review (3.0m)
+installed skill codebase-design
+selected codebase-design
+sent skill codebase-design
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: codebase-design (3.2m)
+installed skill content-eval
+selected content-eval
+sent skill content-eval
+  ✓   5 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: content-eval (2.7m)
+installed skill diagnosing-bugs
+selected diagnosing-bugs
+sent skill diagnosing-bugs
+  ✓   6 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: diagnosing-bugs (1.8m)
+installed skill domain-modeling
+selected domain-modeling
+sent skill domain-modeling
+  ✓   7 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: domain-modeling (46.2s)
+installed skill grill-me
+selected grill-me
+sent skill grill-me
+  ✓   8 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: grill-me (49.3s)
+installed skill handoff
+selected handoff
+sent skill handoff
+  ✓   9 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: handoff (2.3m)
+installed skill implement
+selected implement
+sent skill implement
+  ✓  10 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: implement (3.1m)
+installed skill improve-codebase-architecture
+selected improve-codebase-architecture
+sent skill improve-codebase-architecture
+  ✓  11 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: improve-codebase-architecture (44.9s)
+installed skill open-kimi-ppt
+selected open-kimi-ppt
+sent skill open-kimi-ppt
+  ✓  12 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: open-kimi-ppt (4.1m)
+installed skill prototype
+selected prototype
+sent skill prototype
+  ✓  13 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: prototype (1.4m)
+installed skill research
+selected research
+sent skill research
+  ✓  14 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: research (2.6m)
+installed skill research-report
+selected research-report
+sent skill research-report
+  ✓  15 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: research-report (1.4m)
+installed skill tdd
+selected tdd
+sent skill tdd
+  ✓  16 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: tdd (2.4m)
+installed skill teach
+selected teach
+sent skill teach
+  ✘  17 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: teach (6.0m)
+(node:70195) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill to-spec
+selected to-spec
+sent skill to-spec
+  ✓  18 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: to-spec (4.2m)
+installed skill to-tickets
+selected to-tickets
+sent skill to-tickets
+  ✓  19 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: to-tickets (2.2m)
+installed skill triage
+selected triage
+sent skill triage
+  ✓  20 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: triage (3.1m)
+installed skill web-perf
+selected web-perf
+sent skill web-perf
+  ✓  21 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: web-perf (4.1m)
+installed skill workers-best-practices
+selected workers-best-practices
+sent skill workers-best-practices
+  ✓  22 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: workers-best-practices (2.6m)
+installed expert accessibility-auditor
+sent expert accessibility-auditor
+  ✓  23 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: accessibility-auditor (40.5s)
+installed expert accounts-payable-agent
+sent expert accounts-payable-agent
+  ✓  24 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: accounts-payable-agent (31.2s)
+installed expert corporate-training-designer
+sent expert corporate-training-designer
+  ✓  25 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: corporate-training-designer (40.5s)
+installed expert data-engineer
+sent expert data-engineer
+  ✓  26 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: data-engineer (30.8s)
+installed expert deal-strategist
+sent expert deal-strategist
+  ✓  27 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: deal-strategist (7.3s)
+installed expert evidence-collector
+sent expert evidence-collector
+  ✓  28 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: evidence-collector (30.8s)
+installed expert project-shepherd
+sent expert project-shepherd
+  ✓  29 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: project-shepherd (6.7s)
+installed expert reality-checker
+sent expert reality-checker
+  ✓  30 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: reality-checker (4.3s)
+installed expert sales-pipeline-analyst
+sent expert sales-pipeline-analyst
+  ✓  31 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: sales-pipeline-analyst (36.9s)
+installed expert studio-producer
+sent expert studio-producer
+  ✓  32 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: studio-producer (15.4s)
+installed expert threat-detection-engineer
+sent expert threat-detection-engineer
+  ✓  33 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › expert: threat-detection-engineer (5.3s)
+installed connector chinaamc-finance-data
+  ✘  34 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: chinaamc-finance-data (46.3s)
+(node:74029) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed connector fenxiang-ai-shopping
+  ✘  35 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: fenxiang-ai-shopping (6.3s)
+(node:74174) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed connector huize-insurance-product-recommendation
+  ✘  36 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: huize-insurance-product-recommendation (18.5s)
+(node:74326) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed connector kuka-mcp
+  ✘  37 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: kuka-mcp (50.5s)
+(node:74541) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed connector mergerinfo
+  ✓  38 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: mergerinfo (1.0s)
+
+
+  1) [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: teach ────────────────
+
+    Error: [{"id":"01a21114-4d94-7173-bbae-184e6190c5a0","status":"inProgress","startedAtMs":1795582872000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      172 |     history.turns.every((x) => x.status === 'completed'),
+      173 |     JSON.stringify(history.turns),
+    > 174 |   ).toBe(true);
+          |     ^
+      175 |   const answer = history.items
+      176 |     .filter((x) => x.type === 'agentMessage')
+      177 |     .map((x) => x.text)
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:174:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:410:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-skill-teach-real/attachments/upstream-request-metadata-3a3c5ad9123a802959c6e6b0d97b6a0d882be579.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-skill-teach-real/error-context.md
+
+  2) [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: chinaamc-finance-data 
+
+    Error: expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      204 |         ),
+      205 |     );
+    > 206 |     expect(eligible.length).toBeGreaterThan(0);
+          |                             ^
+      207 |     expect(
+      208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),
+      209 |     ).toBe(true);
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-chinaamc-finance-data-real/attachments/upstream-request-metadata-f088d6b6286ab72a07d6746c86b379509af6d7b7.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: approval-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-chinaamc-finance-data-real/attachments/approval-request-metadata-8b98834c6099e03ea733e7736743f0659feb6d6c.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-chinaamc-finance-data-real/error-context.md
+
+  3) [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: fenxiang-ai-shopping 
+
+    Error: expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      204 |         ),
+      205 |     );
+    > 206 |     expect(eligible.length).toBeGreaterThan(0);
+          |                             ^
+      207 |     expect(
+      208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),
+      209 |     ).toBe(true);
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-fenxiang-ai-shopping-real/attachments/upstream-request-metadata-c040e691fb3b9c87443799be6f41a4f587201111.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-fenxiang-ai-shopping-real/error-context.md
+
+  4) [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: huize-insurance-product-recommendation 
+
+    Error: expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      204 |         ),
+      205 |     );
+    > 206 |     expect(eligible.length).toBeGreaterThan(0);
+          |                             ^
+      207 |     expect(
+      208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),
+      209 |     ).toBe(true);
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-h-accfc-ance-product-recommendation-real/attachments/upstream-request-metadata-072a3636097fa4f400022f9a86301fa9ba462a99.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-h-accfc-ance-product-recommendation-real/error-context.md
+
+  5) [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: kuka-mcp ─────────
+
+    Error: expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+      204 |         ),
+      205 |     );
+    > 206 |     expect(eligible.length).toBeGreaterThan(0);
+          |                             ^
+      207 |     expect(
+      208 |       eligible.every((x) => x.hasNativeRoleHint === true && x.hasUnavailableExecGuidance === false),
+      209 |     ).toBe(true);
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:206:29)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:275:22
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-kuka-mcp-real/attachments/upstream-request-metadata-c9ab862b2a88b6bc95b1dd8f7477598933f13d28.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: approval-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-kuka-mcp-real/attachments/approval-request-metadata-aa7957834104ec831c201ed491f316d5838b979b.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub-fixed/approval-regression/hub-fixed.real-connector-kuka-mcp-real/error-context.md
+
+  5 failed
+    [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › skill: teach ─────────────────
+    [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: chinaamc-finance-data 
+    [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: fenxiang-ai-shopping 
+    [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: huize-insurance-product-recommendation 
+    [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:262:3 › connector: kuka-mcp ──────────
+  33 passed (1.0h)

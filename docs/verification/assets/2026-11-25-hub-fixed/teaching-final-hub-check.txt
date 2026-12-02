@@ -1,0 +1,19 @@
+
+ RUN  v3.2.7 /Users/jarod.ai/develop/evowork/evowork-hub
+
+ ✓ pipeline/test/gates.test.ts (14 tests) 4ms
+ ✓ pipeline/test/import-expert.test.ts (5 tests) 61ms
+ ✓ pipeline/test/publish.test.ts (8 tests) 84ms
+ ✓ pipeline/test/renew-index.test.ts (22 tests) 201ms
+ ✓ pipeline/test/kimi-package.test.ts (1 test) 304ms
+   ✓ Kimi 发布包能被客户端解包，且禁用用户包后从安装副本启动  304ms
+ ✓ pipeline/test/kimi-export.test.ts (1 test) 378ms
+   ✓ Kimi 技能：禁用用户包后可加载随包依赖，且导出、隔离和缺组件错误回归通过  378ms
+ ✓ pipeline/test/content-workflows.test.ts (1 test) 379ms
+   ✓ Hub 内容工作流：实际格式化、统计请求、报告和可编辑 PPTX 的回归通过  379ms
+
+ Test Files  7 passed (7)
+      Tests  52 passed (52)
+   Start at  13:36:44
+   Duration  699ms (transform 199ms, setup 0ms, collect 433ms, tests 1.41s, environment 0ms, prepare 234ms)
+

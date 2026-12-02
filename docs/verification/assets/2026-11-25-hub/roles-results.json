@@ -1,0 +1,672 @@
+{
+  "config": {
+    "argv": [
+      "/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node",
+      "/Users/jarod.ai/develop/evowork/evowork/node_modules/@playwright/test/cli.js",
+      "test",
+      "hub-current.real.spec.mjs",
+      "--project=real",
+      "--retries=0",
+      "--reporter=list,json",
+      "-g",
+      "expert:|connector: kuka-mcp$",
+      "--output=docs/verification/assets/2026-11-25-hub/roles"
+    ],
+    "configFile": "/Users/jarod.ai/develop/evowork/evowork/playwright.config.mjs",
+    "rootDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/global-setup.mjs",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "fake",
+        "name": "fake",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [
+          "**/*.real.spec.mjs"
+        ],
+        "testMatch": [
+          "**/*.spec.mjs"
+        ],
+        "timeout": 180000
+      },
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "real",
+        "name": "real",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.real.spec.mjs"
+        ],
+        "timeout": 300000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "hub-current.real.spec.mjs",
+      "file": "hub-current.real.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "expert: accessibility-auditor",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 18187,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert accessibility-auditor\n"
+                    },
+                    {
+                      "text": "sent expert accessibility-auditor\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:06:59.445Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-accessibility-auditor-real/attachments/upstream-request-metadata-448111ad146746b69ea9b13d6d40045db6eee79d.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-f78192afd4b36b35d0ae",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: accounts-payable-agent",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 18155,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert accounts-payable-agent\n"
+                    },
+                    {
+                      "text": "sent expert accounts-payable-agent\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:07:17.642Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-accounts-payable-agent-real/attachments/upstream-request-metadata-6fa0af338d1aa8a90b2b1115662db2361e2ed827.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-034c04edaea492d3ba28",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: corporate-training-designer",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 24129,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert corporate-training-designer\n"
+                    },
+                    {
+                      "text": "sent expert corporate-training-designer\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:07:35.805Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-corporate-training-designer-real/attachments/upstream-request-metadata-1d0cbc810994f61004758f8e93a2117ed426a8f5.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-3437d9e6493d75a6218a",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: data-engineer",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 25697,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert data-engineer\n"
+                    },
+                    {
+                      "text": "sent expert data-engineer\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:07:59.938Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-data-engineer-real/attachments/upstream-request-metadata-2b5016501e2dfbda6b20df145cbc960c08389fcf.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-525b97b6ec7b9b81fe12",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: deal-strategist",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 22648,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert deal-strategist\n"
+                    },
+                    {
+                      "text": "sent expert deal-strategist\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:08:25.638Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-deal-strategist-real/attachments/upstream-request-metadata-dbbf13790813f26427a5e603cde36b233fd1227e.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-40a5a6d291b9c556c9e0",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: evidence-collector",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 22163,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert evidence-collector\n"
+                    },
+                    {
+                      "text": "sent expert evidence-collector\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:08:48.290Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-evidence-collector-real/attachments/upstream-request-metadata-b7a90e6d25cc7cee5423c6cf0464ecbdb82ecaef.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-346ebae4e71588a97604",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: project-shepherd",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 19079,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert project-shepherd\n"
+                    },
+                    {
+                      "text": "sent expert project-shepherd\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:09:10.456Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-project-shepherd-real/attachments/upstream-request-metadata-e8eb5bc37526d46ca42851253ef5f72d714004ed.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-51f68fdacdf720de08e0",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: reality-checker",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 14444,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert reality-checker\n"
+                    },
+                    {
+                      "text": "sent expert reality-checker\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:09:29.539Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-reality-checker-real/attachments/upstream-request-metadata-c0e3c14f559f840cda78a455da5648fbfd0ef392.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-14a13e53467bbcdc5ea1",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: sales-pipeline-analyst",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 26688,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert sales-pipeline-analyst\n"
+                    },
+                    {
+                      "text": "sent expert sales-pipeline-analyst\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:09:43.987Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-sales-pipeline-analyst-real/attachments/upstream-request-metadata-324ea716aee6480c24d07f2c856fdb9ff0833b7a.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-0e69d11c380524d66e18",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: studio-producer",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 15993,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert studio-producer\n"
+                    },
+                    {
+                      "text": "sent expert studio-producer\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:10:10.678Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-studio-producer-real/attachments/upstream-request-metadata-12590bdbab6cc88839240bf203da4ed91ba06bae.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-08655e136b217b1cc66c",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "expert: threat-detection-engineer",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12393,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed expert threat-detection-engineer\n"
+                    },
+                    {
+                      "text": "sent expert threat-detection-engineer\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:10:26.674Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-expert-threat-detection-engineer-real/attachments/upstream-request-metadata-c87fea4ef9b207d2a1155030964ce9e01c765481.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-3aa2711133f848b8746c",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        },
+        {
+          "title": "connector: kuka-mcp",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 21738,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed connector kuka-mcp\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-25T00:10:39.071Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-connector-kuka-mcp-real/attachments/upstream-request-metadata-45fe22b34ca0c16b417b17b575de3fb6e14edd52.jsonl"
+                    },
+                    {
+                      "name": "approval-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-25-hub/roles/hub-current.real-connector-kuka-mcp-real/attachments/approval-request-metadata-2aa38cf82d82565e133c8feaea77c7552b7d65a6.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6a094e34625fbbdf9ed1-afd5cf6cdc4ac9836f6a",
+          "file": "hub-current.real.spec.mjs",
+          "line": 208,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-25T00:06:59.274Z",
+    "duration": 241545.013,
+    "expected": 12,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

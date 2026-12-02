@@ -1,0 +1,28 @@
+{
+  "exampleOutput": [
+    "1",
+    "2",
+    "3"
+  ],
+  "independentCounters": {
+    "a": [
+      1,
+      2
+    ],
+    "b": [
+      1,
+      2
+    ]
+  },
+  "questions": [
+    {
+      "question": "调用 createCounter() 后，返回的函数每次执行时读取的是哪一份内部状态？",
+      "independentlyChosenAnswer": "这一次 createCounter() 调用创建的 value"
+    },
+    {
+      "question": "只运行课程示例时，控制台从第一行到第三行依次输出什么？",
+      "independentlyChosenAnswer": "1、2、3"
+    }
+  ],
+  "finding": "题干明确区分内部状态与运行输出，答案和解释对应实际示例；未重现旧题干的函数变量与返回值混称。"
+}

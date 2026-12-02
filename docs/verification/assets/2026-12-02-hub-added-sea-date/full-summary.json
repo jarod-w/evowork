@@ -1,0 +1,296 @@
+{
+  "scope": "36 additions since previously tested 38; no revoked-case substitution",
+  "stats": {
+    "startTime": "2026-12-02T13:54:20.235Z",
+    "duration": 2843434.111,
+    "expected": 35,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "title": "skill: audit-support",
+      "status": "passed",
+      "durationSeconds": 82.466,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: close-management",
+      "status": "passed",
+      "durationSeconds": 230.099,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: competitive-analysis",
+      "status": "passed",
+      "durationSeconds": 63.189,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: feature-spec",
+      "status": "passed",
+      "durationSeconds": 184.75,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: financial-statements",
+      "status": "passed",
+      "durationSeconds": 88.645,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: journal-entry-prep",
+      "status": "passed",
+      "durationSeconds": 144.53,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: metrics-tracking",
+      "status": "passed",
+      "durationSeconds": 170.213,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: reconciliation",
+      "status": "passed",
+      "durationSeconds": 104.483,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: roadmap-management",
+      "status": "passed",
+      "durationSeconds": 78.964,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: stakeholder-comms",
+      "status": "passed",
+      "durationSeconds": 95.848,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: user-research-synthesis",
+      "status": "passed",
+      "durationSeconds": 92.679,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: variance-analysis",
+      "status": "passed",
+      "durationSeconds": 131.88,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: ai-engineer",
+      "status": "passed",
+      "durationSeconds": 45.147,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: backend-architect",
+      "status": "passed",
+      "durationSeconds": 46.081,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: bilibili-content-strategist",
+      "status": "passed",
+      "durationSeconds": 142.814,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: brand-guardian",
+      "status": "passed",
+      "durationSeconds": 40.38,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: compliance-auditor",
+      "status": "passed",
+      "durationSeconds": 52.165,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: content-creator",
+      "status": "passed",
+      "durationSeconds": 39.983,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: discovery-coach",
+      "status": "passed",
+      "durationSeconds": 33.876,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: douyin-strategist",
+      "status": "passed",
+      "durationSeconds": 40.431,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: executive-summary-generator",
+      "status": "failed",
+      "durationSeconds": 48.419,
+      "attempts": 1,
+      "errors": [
+        "Error: [\"管理层摘要顾问\",\"Executive Summary Generator Agent Personality\"]\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  473 |         relevantTermsPresent: scenario.terms.test(result.answer),\n  474 |       });\n> 475 |       expect(roleNamePresent, JSON.stringify(names)).toBe(true);\n      |                                                      ^\n  476 |       expect(result.answer).toContain(scenario.evidence);\n  477 |       expect(result.answer).toMatch(scenario.terms);\n  478 |       if (item.id === 'ai-engineer') {\n    at /private/tmp/evowork-sea-date-20261202-snapshot/evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:475:54"
+      ]
+    },
+    {
+      "title": "expert: frontend-developer",
+      "status": "passed",
+      "durationSeconds": 31.466,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: growth-hacker",
+      "status": "passed",
+      "durationSeconds": 67.183,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: outbound-strategist",
+      "status": "passed",
+      "durationSeconds": 69.843,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: proposal-strategist",
+      "status": "passed",
+      "durationSeconds": 232.031,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: short-video-editing-coach",
+      "status": "passed",
+      "durationSeconds": 53.813,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: social-media-strategist",
+      "status": "passed",
+      "durationSeconds": 43.097,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: software-architect",
+      "status": "passed",
+      "durationSeconds": 38.515,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: supply-chain-strategist",
+      "status": "passed",
+      "durationSeconds": 51.779,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: trend-researcher",
+      "status": "passed",
+      "durationSeconds": 86.567,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: ui-designer",
+      "status": "passed",
+      "durationSeconds": 40.548,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: zhihu-strategist",
+      "status": "passed",
+      "durationSeconds": 44.609,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "connector: efunds",
+      "status": "passed",
+      "durationSeconds": 22.027,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "connector: oneaix-sea-rate-connector",
+      "status": "passed",
+      "durationSeconds": 54.318,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "connector: xq-fund-data",
+      "status": "passed",
+      "durationSeconds": 19.403,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "connector: youzan-content-search",
+      "status": "passed",
+      "durationSeconds": 30.751,
+      "attempts": 1,
+      "errors": []
+    }
+  ],
+  "wire": {
+    "requests": 263,
+    "requestsWithoutCapturedResponse": [
+      {
+        "case": "hub-added.real-connector-oneaix-sea-rate-connector-real",
+        "pid": 89352,
+        "id": 7,
+        "at": 1796222443729
+      },
+      {
+        "case": "hub-added.real-expert-outbound-strategist-real",
+        "pid": 77842,
+        "id": 6,
+        "at": 1796221784824
+      }
+    ],
+    "responses": 261,
+    "statuses": {
+      "200": 261
+    },
+    "allSpecifiedModel": true,
+    "allSpecifiedEndpoint": true,
+    "eligibleRoleRequests": 112,
+    "allNativeRoleHints": true,
+    "anyUnavailableExecGuidance": false,
+    "transportErrors": []
+  },
+  "sourceHashMismatches": [],
+  "runtimeHashMismatches": []
+}

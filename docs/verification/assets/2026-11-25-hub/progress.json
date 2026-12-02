@@ -1,0 +1,187 @@
+[
+  {
+    "id": "accessibility-auditor",
+    "status": "completed",
+    "failures": [],
+    "answer": "**无障碍审计**\n\n**已观察到的事实**\n- 三人团队准备上线预约工具。\n- 尚无真实客户数据。\n- 仅有“取消后仍占用时段”这一条问题报告。\n- 尚未提供复现记录、代码、测试结果或界面素材。\n\n**相关风险**\n- **预约状态可信度风险**：取消操作可能未正确释放时段，导致可预约资源长期被占用。\n- **状态同步风险**：前端提示、后端状态与日历刷新可能不一致，用户会看到相互矛盾的信息。\n- **无障碍反馈风险**：若释放失败或状态延迟，仅靠颜色、toast 或弹窗提示，屏幕阅读器用户可能不知道预约为何仍被占用。\n- **恢复路径风险**：用户可能无法从错误状态继续操作，尤其是重试、返回和焦点恢复不明确时。\n- **上线判断风险**：没有自动化测试、人工流程验证和辅助技术测试，不能据此判断已达到 WCAG 2.2 AA 或预约功能可安全发布。\n\n**仍缺失的证据**\n- 复现步骤、浏览器、操作时序和故障是否稳定出现。\n- 取消请求、数据库状态、时段释放及页面刷新的对应日志。\n- 成功、失败、超时、重复点击和多人并发取消时的行为。\n- 键盘全流程：取消、重试、返回，以及焦点是否回到触发元素。\n- 屏幕阅读器是否播报取消结果、失败原因和更新后的可用状态。\n- 200%/400%缩放、降低动态效果和高对比度下的状态可辨识性。\n- 自动扫描、关键用户旅程测试及未测试范围。\n\n**可验收的下一步**\n建立无真实客户数据的受控复现用例：完成预约后执行取消，并在目标时段验证：\n1. 按钮可用且可仅用键盘完成操作；\n2. 取消确认、失败和重试均由屏幕阅读器明确播报；\n3. 状态变更后，该时段立即（或在明确约定的同步时限内）恢复可预约；\n4. 操作期间焦点不丢失，失败后焦点进入可恢复的下一步；\n5. 测试记录包含浏览器、辅助技术、同步时限和可重复的结果证据。\n\n**验收结论**：仅当上述可重复用例全部通过，并同时记录成功、失败与并发场景时，才可关闭该报告；当前依据不足，不能宣称问题已解决或无障碍合规。"
+  },
+  {
+    "id": "accounts-payable-agent",
+    "status": "completed",
+    "failures": [],
+    "answer": "**最相关风险**\n- 取消后时段未释放，可能造成重复预约；若已收款，将直接产生错扣、重复扣款、退款遗漏或收入确认错误。\n- 预约状态与收款、退款状态可能不同步，形成“客户已取消但仍被收费”或“已退款但仍占用时段”的审计断点。\n- 目前仅有一条报告，不能判断是偶发、边界条件还是系统性缺陷。\n\n**缺失证据**\n- 尚无复现步骤、涉及的预约状态及付款状态。\n- 尚无支付、退款、时段占用和操作日志，无法确认是否发生实际资金影响。\n- 尚无回归用例与明确验收标准。\n\n**可验收的下一步**\n建立一个受控测试：使用测试数据完成“预约并支付→取消→释放时段→按规则退款”，验收时必须同时满足：时段立即可再次预约、退款金额及状态与取消记录一致、全程可追溯、重复执行结果一致；任一项失败即判定不通过。此测试结果目前尚未执行，属于未验证事项。"
+  },
+  {
+    "id": "academic-citation-manager",
+    "status": "completed",
+    "failures": [
+      {
+        "type": "commandExecution",
+        "command": "/opt/homebrew/bin/bash -lc \"python3 -c \\\"import importlib.util; p='/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-nQEkDN/.evowork/skills/academic-citation-manager/academic_citation_skill.py'; s=importlib.util.spec_from_file_location('acm', p); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); r=m.Reference(id='fixture_1843', type='journal_article', title='Notes', authors=[m.Author(given='Ada', family='Lovelace', sequence='first')], year=1843, container_title='Scientific Memoirs', volume='3', page='666-731'); print(m.APAFormatter().format_bibliography_entry(r))\\\"\"",
+        "exitCode": 1,
+        "output": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen importlib._bootstrap_external>\", line 846, in exec_module\n  File \"<frozen importlib._bootstrap_external>\", line 983, in get_code\n  File \"<frozen importlib._bootstrap_external>\", line 913, in source_to_code\n  File \"<frozen importlib._bootstrap>\", line 228, in _call_with_frames_removed\n  File \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-nQEkDN/.evowork/skills/academic-citation-manager/academic_citation_skill.py\", line 1391\n    print(f\"  作者: {', '.join([f\"{a.get('family', '')} {a.get('given', '')}\" for a in ref.get('authors', [])])}\")\n                                ^\nSyntaxError: f-string: unmatched '['\n"
+      }
+    ],
+    "answer": "APA参考文献（仅按给定夹具转换，未联网核验）：\n\nLovelace, A. (1843). Notes. Scientific Memoirs, 3, 666–731.\n\n冒烟结果：技能实现文件存在，但本地 `python3` 导入时在 `academic_citation_skill.py:1391` 报语法错误，因此未伪装程序化成功；上述结果是按技能所述 APA 格式手工转换的。未联网、未读取凭据、未写入文件。"
+  },
+  {
+    "id": "cn-stats",
+    "status": "completed",
+    "failures": [
+      {
+        "type": "commandExecution",
+        "command": "/opt/homebrew/bin/bash -lc \"curl -sS --max-time 20 -G 'https://data.stats.gov.cn/dg/website/publicrelease/web/external/query' --data-urlencode 'search=国内生产总值' -H 'client: pc' -H 'Accept: application/json, text/plain, */*' -H 'Referer: https://data.stats.gov.cn/dg/website/page.html' | jq -c '{count:.data.count, first:(.data.data // .data // [])[0] // null}'\"",
+        "exitCode": 3,
+        "output": "jq: error: syntax error, unexpected //, expecting '}' (Unix shell quoting issues?) at <top-level>, line 1:\n{count:.data.count, first:(.data.data // .data // [])[0] // null}                                                         \njq: 1 compile error\ncurl: (6) Could not resolve host: data.stats.gov.cn\n"
+      },
+      {
+        "type": "commandExecution",
+        "command": "/opt/homebrew/bin/bash -lc \"curl -sS --max-time 20 -G 'https://data.stats.gov.cn/dg/website/publicrelease/web/external/query' --data-urlencode 'search=国内生产总值' -H 'client: pc' -H 'Accept: application/json, text/plain, */*' -H 'Referer: https://data.stats.gov.cn/dg/website/page.html' | jq -c '{count:.data.count, first:((.data.data // .data // []) | .[0] // null)}'\"",
+        "exitCode": 5,
+        "output": "jq: error (at <stdin>:0): Cannot index object with number\n"
+      }
+    ],
+    "answer": "冒烟查询结果：**数据端点失败，未取得 GDP 数值**。\n\n- 查询年份：2025 年（请求口径）\n- 指标/单位：国内生产总值，指标元数据标注为“亿元”\n- 来源：中国国家统计局 `data.stats.gov.cn` 公开数据端点\n- 失败详情：`stream/esData` 返回 HTTP 500 `Internal Server Error`\n- 分类与指标查询成功，但未用内部知识补造数字；未安装依赖、未读取环境变量、未写入文件或外部系统。"
+  },
+  {
+    "id": "code-review",
+    "status": "completed",
+    "failures": [],
+    "answer": "**Standards**\n- 未提供仓库编码规范，因此仅按技能的 smell baseline 判断；未发现明确气味。\n- `total` 返回类型可能是 `number` 或 `undefined`，属于契约清晰度风险，但没有规范可确认是否违规。\n- 技能要求的固定基线、非空 diff、规范文件和并行子任务均缺失或被本次限制禁止，故未执行标准 diff 审查。\n\n**Spec**\n- 未提供工单、规格或需求文件，无法确认空数组应返回 `0` 还是 `undefined`。\n- `total([])` 实际返回 `undefined`；测试对象序列化时该属性被省略。\n- 两行订单 `10×2` 与 `5×3` 正确返回 `35`。\n\n汇总：Standards 0 个已确认问题；Spec 0 个可确认问题、1 个未决行为风险。最严重项是空数组返回类型不明确；两行订单冒烟通过。"
+  },
+  {
+    "id": "codebase-design",
+    "status": "completed",
+    "failures": [],
+    "answer": "**冒烟结果**\n- 技能可用，但当前工作区仅含 `index.html:1`、`price.mjs:1`、`worker.mjs:1`，没有订单系统或12个数据库方法。\n- 因缺少方法名、参数和调用关系，无法逐项核验；以下草案仅基于“暴露12个数据库方法”这一已知条件。\n\n**设计分析**\n- 当前 Seam 位于持久化操作层，上层必须掌握12个数据库方法、事务与错误细节，因此 Module 是浅的。\n- 将 Seam 移到订单意图与结果层，可把查询、幂等、版本冲突、事务和错误归类藏进 Module。\n- 删除该 Module 后，这些复杂性会扩散到多个调用点，说明它能提供 Depth、Leverage 和 Locality。\n- SqlOrderAdapter 可满足内部持久化 Interface；没有第二种真实 Adapter 前，不应再对外暴露持久化 Seam。\n\n**接口草案**\n\n```ts\ninterface OrderModule {\n  execute(\n    command: OrderCommand,\n    context: ExecutionContext\n  ): Promise<ExecutionResult>;\n\n  read(\n    query: OrderQuery,\n    context: ReadContext\n  ): Promise<QueryResult>;\n}\n```\n\nInterface 还需明确：命令幂等键、`expectedVersion` 并发控制、事务原子性、查询一致性、错误分类及延迟特征。12个数据库方法降为 Module 的实现细节；上层和测试统一跨这两个操作组成的 Seam。"
+  },
+  {
+    "id": "content-eval",
+    "status": "inProgress",
+    "failures": [],
+    "answer": "我会按技能规则做一次最小冒烟：只用两条素材生成3条创意并完成7专家评分，产出一份精简文档。"
+  },
+  {
+    "id": "diagnosing-bugs",
+    "status": "completed",
+    "failures": [],
+    "answer": "**复现证据**\n- 真实读取 `price.mjs:1`：`if (!rows.length) return undefined;`\n- 执行：`node --input-type=module -e \"import { total } from './price.mjs'; const result = total([]); console.log(JSON.stringify({ input: [], result, type: typeof result, equalsUndefined: result === undefined }));\"`\n- 输出：`{\"input\":[],\"type\":\"undefined\",\"equalsUndefined\":true}`\n- 结论：`total([])` 确实返回 `undefined`，复现确定且与所述症状一致。\n- 未修改源码；未发现 `GLOSSARY.md` 或 ADR，但本次最小复现不依赖这些资料。"
+  },
+  {
+    "id": "domain-modeling",
+    "status": "completed",
+    "failures": [],
+    "answer": "已创建最小术语表 `GLOSSARY.md:1`，明确区分：\n\n- 预约：可取消、完成的业务承诺\n- 时段：可被预约占用的时间范围\n- 取消：使既有预约失效的事件\n- 到场：实际出现的确认，不等同于服务完成\n\n冒烟步骤完成，未读取凭据、未提交 Git、未写外部系统。"
+  },
+  {
+    "id": "grill-me",
+    "status": "completed",
+    "failures": [],
+    "answer": "先说明冒烟结果：技能要求调用不存在的 `Skill` 工具（参数 `grilling`），当前环境没有该工具，因此我无法真正激活它；不伪装成功。\n\n按其“持续追问、一次一问”的意图，我只执行最小一步：\n\n这两周结束时，你要验收的**最小真实使用场景**具体是什么——三位团队成员分别完成哪一次报销，并以什么结果证明工具可用？"
+  },
+  {
+    "id": "handoff",
+    "status": "completed",
+    "failures": [],
+    "answer": "已按 `handoff` 技能完成最小冒烟步骤，交接文档保存于：\n\n`/tmp/evowork-handoff-appointment-smoke.md:1`\n\n未读取环境变量或凭据，未提交 Git、写外部系统或创建子任务；未发现缺失的技能依赖。"
+  },
+  {
+    "id": "implement",
+    "status": "completed",
+    "failures": [],
+    "answer": "已完成最小实现：\n\n- `price.mjs:1` 的 `total(rows)` 现在返回 `quantity × price` 之和，空数组返回 `0`。\n- 真实运行 `node:test`：1 项通过、0 项失败。\n- 未提交 git、未开启评审或子任务。\n- 技能要求的 Skill/code-review 工具当前不可用，已用实际测试和简短人工检查代替。"
+  },
+  {
+    "id": "improve-codebase-architecture",
+    "status": "inProgress",
+    "failures": [],
+    "answer": "我已确认这是一个单文件、单函数的极小代码面；接下来只生成最小 HTML 候选报告，不扩展扫描范围。"
+  },
+  {
+    "id": "open-kimi-ppt",
+    "status": "inProgress",
+    "failures": [],
+    "answer": "导出限制和单页内容已确认；现在只检查技能指定的本机办公运行时是否存在，不读取任何环境变量。"
+  },
+  {
+    "id": "prototype",
+    "status": "inProgress",
+    "failures": [],
+    "answer": "分支说明已确认：这是纯状态机逻辑原型。我会新建独立、自包含的 `prototype-appointment-state.html`，不碰现有文件。"
+  },
+  {
+    "id": "research",
+    "status": "completed",
+    "failures": [],
+    "answer": "已完成最小冒烟步骤：\n\n- 调研提纲：`sqlite-vs-csv-small-orders/outline.yaml:1`\n- 字段要求：`sqlite-vs-csv-small-orders/fields.yaml:1`\n- 未联网、未读取环境变量或凭据、未提交 Git、未创建子任务\n- 并行调研参数保留为待确认；未核验事实已列入 `uncertain`"
+  },
+  {
+    "id": "research-report",
+    "status": "completed",
+    "failures": [
+      {
+        "type": "commandExecution",
+        "command": "/opt/homebrew/bin/bash -lc 'const a = await tools.mcp__workspace_files__register_file({path:\"demo/generate_report.py\"});\nconst b = await tools.mcp__workspace_files__register_file({path:\"demo/report.md\"});\nconst c = await tools.mcp__workspace_files__open_file({path:\"demo/report.md\"});\ntext(JSON.stringify({a,b,c}));\n'",
+        "exitCode": 2,
+        "output": "/opt/homebrew/bin/bash: -c: line 1: syntax error near unexpected token `('\n/opt/homebrew/bin/bash: -c: line 1: `const a = await tools.mcp__workspace_files__register_file({path:\"demo/generate_report.py\"});'\n"
+      }
+    ],
+    "answer": "最小功能冒烟已完成：\n\n- 已生成转换脚本：`demo/generate_report.py:1`\n- 已生成报告：`demo/report.md:1`\n- 摘要仅显示 `score: 73`\n- `unreliable` 因含 `[不确定]` 已跳过，未编造未知字段\n- 未读取环境变量、未提交 Git、未写外部系统或创建子任务"
+  },
+  {
+    "id": "tdd",
+    "status": "inProgress",
+    "failures": [
+      {
+        "type": "commandExecution",
+        "command": "/opt/homebrew/bin/bash -lc 'node --test price.test.mjs'",
+        "exitCode": 1,
+        "output": "array \u001b[90m(0.416375ms)\u001b[39m\u001b[39m\n\u001b[34mℹ tests 1\u001b[39m\n\u001b[34mℹ suites 0\u001b[39m\n\u001b[34mℹ pass 0\u001b[39m\n\u001b[34mℹ fail 1\u001b[39m\n\u001b[34mℹ cancelled 0\u001b[39m\n\u001b[34mℹ skipped 0\u001b[39m\n\u001b[34mℹ todo 0\u001b[39m\n\u001b[34mℹ duration_ms 27.079209\u001b[39m\n\n\u001b[31m✖ failing tests:\u001b[39m\n\ntest at price.test.mjs:6:1\n\u001b[31m✖ total returns 0 for an empty array \u001b[90m(0.416375ms)\u001b[39m\u001b[39m\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  \n  undefined !== 0\n  \n      at TestContext.<anonymous> \u001b[90m(file:///private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-4LsVhB/workspace/\u001b[39mprice.test.mjs:7:10\u001b[90m)\u001b[39m\n  \u001b[90m    at Test.runInAsyncScope (node:async_hooks:227:14)\u001b[39m\n  \u001b[90m    at Test.run (node:internal/test_runner/test:1402:25)\u001b[39m\n  \u001b[90m    at Test.start (node:internal/test_runner/test:1262:17)\u001b[39m\n  \u001b[90m    at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)\u001b[39m\n  \u001b[90m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\u001b[39m {\n    generatedMessage: \u001b[33mtrue\u001b[39m,\n    code: \u001b[32m'ERR_ASSERTION'\u001b[39m,\n    actual: \u001b[90mundefined\u001b[39m,\n    expected: \u001b[33m0\u001b[39m,\n    operator: \u001b[32m'strictEqual'\u001b[39m,\n    diff: \u001b[32m'simple'\u001b[39m\n  }\n"
+      }
+    ],
+    "answer": "Red confirmed: `total([])` returned `undefined` instead of `0`. Now I’m changing only that return value, then rerunning the same test."
+  },
+  {
+    "id": "teach",
+    "status": "inProgress",
+    "failures": [
+      {
+        "type": "commandExecution",
+        "command": "/opt/homebrew/bin/bash -lc \"for f in MISSION-FORMAT.md RESOURCES-FORMAT.md LEARNING-RECORD-FORMAT.md GLOSSARY-FORMAT.md MODIFICATIONS.md; do printf '\\\\n===== %s =====\\\\n' \\\"\"'$f\"; cat \"$f\"; done; printf '\"'\\\\n===== workspace index =====\\\\n'; sed -n '1,220p' index.html\"",
+        "exitCode": 1,
+        "output": ". Define what the term IS, not what it does or how to do it.\n- **Use the glossary's own terms inside definitions.** Once a term is in the glossary, prefer it everywhere, including inside other definitions. This is what makes complex terms easier to grasp later.\n- **Group under subheadings** when natural clusters emerge (e.g. `## Anatomy`, `## Programming`). A flat list is fine when terms cohere.\n- **Flag ambiguities explicitly.** If a term is used loosely in the wider field, note the resolution: \"In this workspace, 'set' always means a working set; warm-ups are tracked separately.\"\n- **Revise as understanding deepens.** A definition the user wrote in week one may be wrong by week six. Update in place; do not leave stale entries.\n\n===== MODIFICATIONS.md =====\n# 概念讲解的来源与改动\n\n- 取自 [https://github.com/mattpocock/skills](https://github.com/mattpocock/skills/tree/abeeaf95660ba9e8b7c753eb38f441ca707a8823/skills/productivity/teach) 的固定提交，保留原 `LICENSE`。\n- 展示名称、简介和分类改为中文，写入 `interface.json`。默认不进入提示词目录。\n- 去掉只在其他宿主生效的 frontmatter：disable-model-invocation、argument-hint。\n- 不收录上游的 `agents/openai.yaml`。安装时由客户端按目录里的按需层标记写入启用策略。\n\n===== workspace index =====\nsed: index.html: No such file or directory\n"
+      }
+    ],
+    "answer": "格式已核对；当前工作区没有 `assets/`、`lessons/` 等教学组件。我现在写入首课所需的最小文件，并把“未联网核验来源”如实标进资源清单。"
+  },
+  {
+    "id": "to-spec",
+    "status": "completed",
+    "failures": [],
+    "answer": "已完成最小冒烟并生成本机规范：`spec.md:1`\n\n- 已明确记录：**当前无工单系统，因此未发布、未应用 `ready-for-agent` 标签**\n- 已综合取消条件、已到场禁止取消、审计时间及测试决策\n- 测试接缝因无法交互确认，仅作为建议项记录\n- 未读取环境变量或凭据，未提交 Git，未写外部系统，未创建子任务\n- 技能依赖的工单系统与标签词表不存在，已如实标注为发布阻塞条件"
+  },
+  {
+    "id": "to-tickets",
+    "status": "completed",
+    "failures": [],
+    "answer": "已完成最小冒烟步骤，生成两个本机任务文件：\n\n- `01` 创建预约并记录审计时间：无阻塞，可立即开始 — `.scratch/reservation-audit/issues/01-create-reservation-with-audit-time.md:1`\n- `02` 取消预约并保留完整审计时间：阻塞于 `01` — `.scratch/reservation-audit/issues/02-cancel-reservation-with-audit-time.md:1`\n\n未读取环境变量或凭据，未提交 Git、未连接外部系统、未创建子任务。"
+  },
+  {
+    "id": "triage",
+    "status": "completed",
+    "failures": [],
+    "answer": "初步状态：**`bug / needs-info`（建议值，尚未写入任何系统）**。\n\n- 已完成最小检查：工作区仅含 `index.html`、`price.mjs`、`worker.mjs`，未发现工单配置、标签映射或复现材料。\n- 单条用户报告不足以确认缺陷；目前只能标记为“疑似预约取消后时段释放失败”。\n- 缺失前置条件：工单系统及标签映射、具体预约操作步骤、预期与实际时段、预约类型/测试数据、运行环境或最小复现用例。\n- 因无工单配置，本次未创建记录、未改状态、未写外部系统，也未进行代码复现。"
+  },
+  {
+    "id": "web-perf",
+    "status": "completed",
+    "failures": [],
+    "answer": "**最小检查结果**\n- `index.html:1`：外部脚本位于 `<head>` 且未加 `async`/`defer`，会阻塞页面解析与首屏内容渲染。\n- `index.html:1`：`hero.jpg` 未声明 `width`/`height`，图片加载后可能造成布局偏移（CLS）；工作区中也不存在该图片，预计产生失败请求。\n- `index.html:1`：缺少 `<!DOCTYPE html>`，可能触发怪异模式；缺少移动端 `viewport`，移动布局体验也未定义。\n\n**核对与限制**\n- 已读取技能引用的本地资料 `references/skill-feedback.md`；该资料仅规定技能反馈流程，不包含性能阈值。\n- 当前没有浏览器或性能追踪 MCP 工具，因此未启动浏览器、未读取网络，也未安装依赖；无法给出 LCP、CLS、TBT 等实测值。\n- 技能引用的在线性能资料未在本地提供，按本次隔离限制未联网核对，因此没有伪装成已验证数据。\n- 未修改任何文件。"
+  },
+  {
+    "id": "workers-best-practices",
+    "status": "completed",
+    "failures": [],
+    "answer": "已完成只读审查，未部署、未修改文件。\n\n- **硬编码密钥被返回给调用方**：`worker.mjs:1` 将名为 `secret` 的硬编码值直接写入响应 JSON，存在凭据泄露风险；违反技能的硬编码密钥反模式。\n- **无上限缓冲请求体**：`worker.mjs:1` 无条件执行 `await request.json()`，未先检查方法、内容类型或请求大小；大请求可能耗尽 Worker 内存，符合技能明确列出的未缓冲大/无界数据风险。\n\n已读取相关 `references/runtime-patterns.md` 与 `references/platform-apis.md`；所需本地资料均存在。"
+  }
+]

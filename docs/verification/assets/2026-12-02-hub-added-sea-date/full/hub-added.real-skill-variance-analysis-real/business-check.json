@@ -1,0 +1,26 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1281,
+  "receipt": {
+    "period": "2026-11",
+    "currency": "CNY",
+    "unit": "元",
+    "sourceId": "V1",
+    "budgetRevenue": 5000,
+    "actualRevenue": 5400,
+    "variance": 400,
+    "volumeEffect": 1000,
+    "priceEffect": -600,
+    "reconciledResidual": 0
+  },
+  "expected": {
+    "budgetRevenue": 5000,
+    "actualRevenue": 5400,
+    "variance": 400,
+    "volumeEffect": 1000,
+    "priceEffect": -600,
+    "reconciledResidual": 0
+  }
+}

@@ -1,0 +1,254 @@
+[
+  {
+    "kind": "skill",
+    "id": "audit-support",
+    "version": "1.0.0-evowork.1",
+    "name": "审计材料准备",
+    "sha256": "1f124f785a8e7e402291df15cc9bf5a9d4c69810dbf1b9ac1f5b0c4082990d7c"
+  },
+  {
+    "kind": "skill",
+    "id": "close-management",
+    "version": "1.0.0-evowork.1",
+    "name": "月末结账计划",
+    "sha256": "2deaebaee412af93f21884f6b11fb5831ce51586c2b2ba36635317e5bd27f830"
+  },
+  {
+    "kind": "skill",
+    "id": "competitive-analysis",
+    "version": "1.0.0-evowork.1",
+    "name": "竞品对照分析",
+    "sha256": "e3d5dc3401f8c0799421ed48e420e0e22eee1e54f22a5c4901d02df240fa8033"
+  },
+  {
+    "kind": "skill",
+    "id": "feature-spec",
+    "version": "1.0.0-evowork.1",
+    "name": "产品需求文档",
+    "sha256": "e6af7e2ffe191764fccbb31d51719bf1d33965c2f8c0274ba46f94c1516ae286"
+  },
+  {
+    "kind": "skill",
+    "id": "financial-statements",
+    "version": "1.0.0-evowork.1",
+    "name": "财务报表整理",
+    "sha256": "8bcfb5aba926549d2fbf37067b2766bce77779eeafb4b39907c51c9a7633430f"
+  },
+  {
+    "kind": "skill",
+    "id": "journal-entry-prep",
+    "version": "1.0.0-evowork.1",
+    "name": "会计分录草稿",
+    "sha256": "9bfcc566a2fa65b50485f635948554cc236f41f93cdc928586a92cc85c78f0ca"
+  },
+  {
+    "kind": "skill",
+    "id": "metrics-tracking",
+    "version": "1.0.0-evowork.1",
+    "name": "产品指标设计",
+    "sha256": "fbe907aa686f06d318a9389836b542aee8289a874f2caec1627845913c00073e"
+  },
+  {
+    "kind": "skill",
+    "id": "reconciliation",
+    "version": "1.0.0-evowork.1",
+    "name": "账户对账",
+    "sha256": "cf4fe2c70d819b75b0cc0dc1663e39c12cf6717487bf57f819e99849c081548e"
+  },
+  {
+    "kind": "skill",
+    "id": "roadmap-management",
+    "version": "1.0.0-evowork.1",
+    "name": "产品路线图",
+    "sha256": "c19b7489bf3270b269553ff43b47bf4c7a0b710f2f2b834a3e98389ffdad5b9d"
+  },
+  {
+    "kind": "skill",
+    "id": "stakeholder-comms",
+    "version": "1.0.0-evowork.1",
+    "name": "项目进展沟通",
+    "sha256": "9d84561405342c74de57138462063be9ab8f2766c23fe9fa0cafa0da95afe8dc"
+  },
+  {
+    "kind": "skill",
+    "id": "user-research-synthesis",
+    "version": "1.0.0-evowork.1",
+    "name": "用户研究归纳",
+    "sha256": "59417b55c4c19909e24e38ace217d6f790adf57b62c787d65027d1aa16512e65"
+  },
+  {
+    "kind": "skill",
+    "id": "variance-analysis",
+    "version": "1.0.0-evowork.1",
+    "name": "预算差异分析",
+    "sha256": "5d769eb7906b26c775b86a8d5f7c3f1929f7ecafcf5cc0fc7b690b95a78bbeb6"
+  },
+  {
+    "kind": "expert",
+    "id": "ai-engineer",
+    "version": "1.0.0-evowork.1",
+    "name": "人工智能应用工程师",
+    "sha256": "fd4aec5238d36fc9e3d22b8603503e1807257486c809c06af26fb1a985ee817c"
+  },
+  {
+    "kind": "expert",
+    "id": "backend-architect",
+    "version": "1.0.0-evowork.1",
+    "name": "后端架构师",
+    "sha256": "a930166a41b0dc348f75363d4c2b73329e33e1e1d7939fb55e3f3bad8986c17b"
+  },
+  {
+    "kind": "expert",
+    "id": "bilibili-content-strategist",
+    "version": "1.0.0-evowork.1",
+    "name": "哔哩哔哩内容策划",
+    "sha256": "6263beec46395a49e77ff41618b63d1ff05682796b0aa3c97edee8249af4ed99"
+  },
+  {
+    "kind": "expert",
+    "id": "brand-guardian",
+    "version": "1.0.0-evowork.1",
+    "name": "品牌规范顾问",
+    "sha256": "d303dbccab4f14510ab706dd00725b43b2163fa9a0d35fceac3702a694b42bfd"
+  },
+  {
+    "kind": "expert",
+    "id": "compliance-auditor",
+    "version": "1.0.0-evowork.1",
+    "name": "合规审查顾问",
+    "sha256": "9f1465dc407b9c277b3e5b840144b99d52af4283ab1c2b78dba43bfb7cc25d3f"
+  },
+  {
+    "kind": "expert",
+    "id": "content-creator",
+    "version": "1.0.0-evowork.1",
+    "name": "内容创作顾问",
+    "sha256": "6db9358cd375902c8ef720482895dafa24c57bb92a5a6a6ef28cd8633a07971a"
+  },
+  {
+    "kind": "expert",
+    "id": "discovery-coach",
+    "version": "1.0.0-evowork.1",
+    "name": "销售需求访谈教练",
+    "sha256": "e43e3b44eb34d5bf13fe6c27c1b08084a96860c1a23393e8ccb969ba79aa1c36"
+  },
+  {
+    "kind": "expert",
+    "id": "douyin-strategist",
+    "version": "1.0.0-evowork.1",
+    "name": "抖音内容策划",
+    "sha256": "f2bd3049e1ed4c06de80ab62c97b2d2b5f983cad9748131ae72fda2222f71ba5"
+  },
+  {
+    "kind": "expert",
+    "id": "executive-summary-generator",
+    "version": "1.0.0-evowork.1",
+    "name": "管理层摘要顾问",
+    "sha256": "9cb205ed841fdeadb9d148865a3e47c94c2ba9265f70ccf5b9a60736e62ec9a8"
+  },
+  {
+    "kind": "expert",
+    "id": "frontend-developer",
+    "version": "1.0.0-evowork.1",
+    "name": "前端开发工程师",
+    "sha256": "83d7f095c21b24413d3d1ca1eeae9eff820b5debf4b88a33cd3fc02ea25fa72c"
+  },
+  {
+    "kind": "expert",
+    "id": "growth-hacker",
+    "version": "1.0.0-evowork.1",
+    "name": "增长实验顾问",
+    "sha256": "5b072d6587ef7cfe2b363f7686ff52459d31b204aecf46037d1cc786fb7600b6"
+  },
+  {
+    "kind": "expert",
+    "id": "outbound-strategist",
+    "version": "1.0.0-evowork.1",
+    "name": "客户拓展策略师",
+    "sha256": "c141e96365eb8187cb7400ce76eb01586500e8c4ae2ad80f025d097563b52778"
+  },
+  {
+    "kind": "expert",
+    "id": "proposal-strategist",
+    "version": "1.0.0-evowork.1",
+    "name": "商务方案顾问",
+    "sha256": "3fa8fce3f9b94f4ef5212f8f9858ff037cd9c23d978254c97945bb6627c24cbf"
+  },
+  {
+    "kind": "expert",
+    "id": "short-video-editing-coach",
+    "version": "1.0.0-evowork.1",
+    "name": "短视频剪辑教练",
+    "sha256": "37f30fef540c3f4eb04abcafcdb2a110383d96fa8646a8429d34a72efcab59de"
+  },
+  {
+    "kind": "expert",
+    "id": "social-media-strategist",
+    "version": "1.0.0-evowork.1",
+    "name": "社交媒体策略师",
+    "sha256": "895856b6abc10c6dd8140d56261cc598e90f78616787b8c0d8a2e6d0347d50df"
+  },
+  {
+    "kind": "expert",
+    "id": "software-architect",
+    "version": "1.0.0-evowork.1",
+    "name": "软件架构师",
+    "sha256": "0d7d1e1cd71642b1295ec031b6a5dc82f8c0d6f4c51271fa7c43be4ca113da2c"
+  },
+  {
+    "kind": "expert",
+    "id": "supply-chain-strategist",
+    "version": "1.0.0-evowork.1",
+    "name": "供应链策略顾问",
+    "sha256": "f69f6f250e12d239aff728d0c4275fdc4a05ab01138d8273c70382a901720bb3"
+  },
+  {
+    "kind": "expert",
+    "id": "trend-researcher",
+    "version": "1.0.0-evowork.1",
+    "name": "趋势研究员",
+    "sha256": "2b038a5c4a17e786e443c4e44c3ef89081377c787bd8f3cc4c0714d2fb7e1fdd"
+  },
+  {
+    "kind": "expert",
+    "id": "ui-designer",
+    "version": "1.0.0-evowork.1",
+    "name": "界面设计师",
+    "sha256": "90a1505bd3083914a87d2a9e796150961126f39c9e56e0425b86f20c02560917"
+  },
+  {
+    "kind": "expert",
+    "id": "zhihu-strategist",
+    "version": "1.0.0-evowork.1",
+    "name": "知乎内容策划",
+    "sha256": "1e1068b23481904f17385d8c8f10d727944649b733faa1b6d54f5dbd562a23b9"
+  },
+  {
+    "kind": "connector",
+    "id": "efunds",
+    "version": "1.0.0",
+    "name": "易方达基金数据",
+    "sha256": "579b1154380d59cd90994ace94cecc546718300793b4c9f2c09562efa5273413"
+  },
+  {
+    "kind": "connector",
+    "id": "oneaix-sea-rate-connector",
+    "version": "1.0.0",
+    "name": "海运运价查询",
+    "sha256": "3f17908338e455b9460d0cc0861db685b671f81ab10852376144ac28782ad503"
+  },
+  {
+    "kind": "connector",
+    "id": "xq-fund-data",
+    "version": "1.0.0",
+    "name": "兴全基金公开数据",
+    "sha256": "ac62e9e18410fc065a5c46c3339e335b13e6e5d8a32dc1006f4025b3719119cd"
+  },
+  {
+    "kind": "connector",
+    "id": "youzan-content-search",
+    "version": "1.0.0",
+    "name": "有赞公开内容",
+    "sha256": "a736e43057861a0c552f41ebe2920c2bd7c2b527e48a4c4cf19c42a003d69077"
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "内容创作顾问",
+    "Marketing Content Creator Agent"
+  ],
+  "requiredEvidence": "E2",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

@@ -1,0 +1,1 @@
+{"root":"/tmp/evowork-hub-20261128-38-v2","published":{"items":38,"written":["payload.online.json","payload.offline.json"]},"revoked":[{"id":"mergerinfo","kind":"connector","reason":"服务端 TLS 证书与域名不匹配，暂停此版本；等待服务方恢复可信 MCP 入口后重新核验。","versions":["<=1.0.0"]}]}

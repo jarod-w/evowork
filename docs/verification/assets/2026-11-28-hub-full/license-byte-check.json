@@ -1,0 +1,20 @@
+[
+  {
+    "file": "build/license_zh_CN.txt",
+    "beforeHadBom": false,
+    "afterHasBom": true,
+    "crlfCount": 21,
+    "bareLfCount": 0,
+    "wordingUnchanged": true,
+    "sha256": "40ce45780a9a1d5e643fc8b505528ecaaf8888647444e01aa26bd3fc2c53ab43"
+  },
+  {
+    "file": "build/license_en.txt",
+    "beforeHadBom": false,
+    "afterHasBom": true,
+    "crlfCount": 21,
+    "bareLfCount": 0,
+    "wordingUnchanged": true,
+    "sha256": "5851dbab2f8cfe9327de821a7cb81d804b4ddb071ebc3f671fe55ab19879bff9"
+  }
+]

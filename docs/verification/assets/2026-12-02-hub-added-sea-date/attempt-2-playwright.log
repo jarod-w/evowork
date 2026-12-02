@@ -1,0 +1,27 @@
+
+Running 36 tests using 1 worker
+
+(node:47013) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill audit-support
+sent skill audit-support
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: audit-support (1.1m)
+installed skill close-management
+sent skill close-management
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: close-management (1.2m)
+installed skill competitive-analysis
+sent skill competitive-analysis
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: competitive-analysis (3.1m)
+installed skill feature-spec
+sent skill feature-spec
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: feature-spec (2.4m)
+installed skill financial-statements
+sent skill financial-statements
+  ✓   5 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: financial-statements (2.0m)
+installed skill journal-entry-prep
+sent skill journal-entry-prep
+  ✓   6 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: journal-entry-prep (1.9m)
+installed skill metrics-tracking
+sent skill metrics-tracking
+  ✓   7 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: metrics-tracking (5.2m)
+  ✘   8 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: reconciliation (1ms)

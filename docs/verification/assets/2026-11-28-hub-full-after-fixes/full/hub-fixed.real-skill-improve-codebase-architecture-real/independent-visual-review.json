@@ -1,0 +1,10 @@
+{
+  "screenshotViewed": "offline-report.png",
+  "actualFileEvidenceVisible": true,
+  "offlineBrowserCheck": {
+    "errors": [],
+    "network": []
+  },
+  "footerShowsListLiteral": false,
+  "finding": "备注仍可阅读，但 limitations 数组被 str() 显示为列表字面量；属于本轮人工观察到的排版问题，当前自动用例仍通过。"
+}

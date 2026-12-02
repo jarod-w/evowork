@@ -1,0 +1,165 @@
+[
+  {
+    "id": "academic-citation-manager",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "cn-stats",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "code-review",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": true
+  },
+  {
+    "id": "codebase-design",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "content-eval",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "diagnosing-bugs",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "domain-modeling",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "grill-me",
+    "skillToolDependencies": [
+      "grilling"
+    ],
+    "missing": [
+      "grilling"
+    ],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "handoff",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "implement",
+    "skillToolDependencies": [
+      "tdd"
+    ],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "improve-codebase-architecture",
+    "skillToolDependencies": [
+      "codebase-design",
+      "codebase-design"
+    ],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "open-kimi-ppt",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "prototype",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "research",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "research-report",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": true,
+    "trackerSetup": false
+  },
+  {
+    "id": "tdd",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "teach",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "to-spec",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": true
+  },
+  {
+    "id": "to-tickets",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "triage",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": true
+  },
+  {
+    "id": "web-perf",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  },
+  {
+    "id": "workers-best-practices",
+    "skillToolDependencies": [],
+    "missing": [],
+    "hasAskUserQuestion": false,
+    "trackerSetup": false
+  }
+]

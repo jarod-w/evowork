@@ -1,0 +1,6 @@
+{
+  "apps/desktop/dist/main/bootstrap.bundle.js": "c8ef3089aa7a8ecbfabb9179d01bc63a4da474ad9ba67e22a386323c7b8482cd",
+  "dist/gateway/main.js": "96bf573b2a85e806b0bfa6d0509147fd9354cbd6ce0e2d6e9d06c4014243f682",
+  "build/license_zh_CN.txt": "40ce45780a9a1d5e643fc8b505528ecaaf8888647444e01aa26bd3fc2c53ab43",
+  "build/license_en.txt": "5851dbab2f8cfe9327de821a7cb81d804b4ddb071ebc3f671fe55ab19879bff9"
+}

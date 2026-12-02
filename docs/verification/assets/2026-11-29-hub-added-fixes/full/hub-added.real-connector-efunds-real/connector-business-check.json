@@ -1,0 +1,10 @@
+{
+  "requestedTools": [
+    "fund_profile_query"
+  ],
+  "actualTools": [
+    "fund_profile_query"
+  ],
+  "successfulCalls": 1,
+  "validFundProfile": true
+}

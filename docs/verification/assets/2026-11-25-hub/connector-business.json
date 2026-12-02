@@ -1,0 +1,2073 @@
+[
+  {
+    "id": "chinaamc-finance-data",
+    "url": "https://mcp.chinaamc.com/mcp",
+    "transport": "http",
+    "steps": [
+      {
+        "method": "initialize",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {
+              "logging": {},
+              "prompts": {
+                "listChanged": true
+              },
+              "resources": {
+                "subscribe": false,
+                "listChanged": true
+              },
+              "tools": {
+                "listChanged": true
+              }
+            },
+            "serverInfo": {
+              "name": "etfgo",
+              "version": "4.0.2"
+            },
+            "instructions": "ETFGo 指数行情接口。证券代码格式如 000300.SH / 000905.SZ / 510300.SH，多个代码以数组传入。所有工具返回上游原始信封 {code, msg, data}，code=200 表示业务成功；data 为 null 表示上游无数据（属正常）。"
+          }
+        }
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/list",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "tools": [
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询一个或多个指数的基本档案与行情概览：最新点位、涨跌幅、最新净流入、指数分类（classA/classB）、基期基点、成分股数量与合计市值、指数简介、关联基金数量与规模、代表性关联基金。返回 data[]（每个指数一条记录），顺序与请求顺序不保证，按 securityCode 识别；字段可能为 null，按原样返回。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_archives",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Archives"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询指数成分股的行业分布与占比。businessCode：01=收入、02=净利润、03=成分股权重。industriesLevelNum 必填（实测上游要求）：2=一级行业（如 银行）、3=二级行业（如 保险Ⅱ）、4=三级行业（如 保险Ⅲ）。reportPeriod 可选 Q1/Q2/Q3/Q4/LATEST（不传为最新口径；实测 LATEST 常返回 data=null）。无对应数据时 data=null（正常情况）。items[].proportion 为带百分号的字符串（如 '18.58%'），行业分类体系见 industryLevel（如 申万行业）。",
+                "inputSchema": {
+                  "properties": {
+                    "security_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "business_code": {
+                      "enum": [
+                        "01",
+                        "02",
+                        "03"
+                      ],
+                      "type": "string"
+                    },
+                    "industries_level_num": {
+                      "enum": [
+                        "2",
+                        "3",
+                        "4"
+                      ],
+                      "type": "string"
+                    },
+                    "report_period": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "Q1",
+                            "Q2",
+                            "Q3",
+                            "Q4",
+                            "LATEST"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "security_codes",
+                    "business_code",
+                    "industries_level_num"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_industry_distribution",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Industry Distribution"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询一个或多个指数的前十大权重成分股：weight（权重）、weightChangeFlag（权重变化标识，服务端编码原样返回，不做解释）、crTen（前十大权重合计）。返回 data[]，成分股位于 componentStock[]。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_top_weight_stocks",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Top Weight Stocks"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "全局证券搜索：根据关键字搜索指数、ETF、股票、基金、港股、美股等多种类型的证券。返回结果按证券类型分组（stock/hk/us/index/hsIndex/otherIndex/etf/fund/jjt/b_stock/user），每条证券包含 securityCode、securityName、securityType、market 等字段，securityTypeName 为类型名称（01指数/02 ETF/03股票/04场外基金/05港股/06 B股/07恒生指数/08美股/09基金通/00其他市场指数）。典型场景：搜索框联想（如输入\"沪深300\"联想相关指数/ETF/基金）、筛选行业主题指数、构建可投资标的数据库。使用建议：仅搜索指数传 searchTypeList=\"01,07,00\"；仅搜索可投资标的（基金+ETF）传 searchTypeList=\"02,04\"；仅搜索股票传 searchTypeList=\"03,05,08\"；不传则默认返回所有类型。",
+                "inputSchema": {
+                  "properties": {
+                    "searchKeyword": {
+                      "type": "string"
+                    },
+                    "isSearchAll": {
+                      "type": "boolean"
+                    },
+                    "ts": {
+                      "type": "integer"
+                    },
+                    "searchTypeList": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "searchKeyword",
+                    "isSearchAll",
+                    "ts"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "search_securities",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Search Securities"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "计算多个指数在不同周期下的历史业绩相关性（Pearson 相关系数矩阵）。相关系数越接近 1 表示走势越同步，越接近 0 表示无相关性，负数表示反向走势。典型场景：投资组合分散度分析、资产配置建议（避免同时持有高度相关的指数）、寻找走势相近但成本更低的指数替代品。period 可选值：1M/3M/6M/1Y/3Y/5Y/10Y/SINCE/MAX/PRESENT_YEAR，默认 1Y。返回 data/result 为指数两两之间的相关系数，字段含 indexCode1、indexCode2、correlation（-1 到 1）。无对应数据时 data 可能为空或 null。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "period": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "1M",
+                            "3M",
+                            "6M",
+                            "1Y",
+                            "3Y",
+                            "5Y",
+                            "10Y",
+                            "SINCE",
+                            "MAX",
+                            "PRESENT_YEAR"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_performance_correlation",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Performance Correlation"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询跟踪某个（或多个）指数的所有 ETF 和场外基金列表，返回每只基金的代码、名称、规模、近期涨跌幅、交易状态等。响应 data 为数组，每条含 indexCode、etfCount、otcCount、etfScale、otcScale，以及 otcFundList[]（场外基金）和 etfFundList[]（ETF）。otcFundList 字段：fundCode、fundName、changePercentY1、establishedY1（是否成立满1年）、richChannel、financialLinkChannel、link；etfFundList 字段：fundCode、fundName、changePercent、scale、tradingStatus。使用建议：返回结果可能较多，可按 scale 排序；scale 越大、tradingStatus 正常则流动性越好；establishedY1=true 可筛选成立满1年的基金。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "fund_list_compare",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Fund List Compare"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "计算多个指数之间的成分股相似度（共同成分股数量及占比），用于评估指数之间的重叠度。典型场景：替代指数筛选（寻找高度相似但费率更低的指数）、持仓分散判断（检查同时持有两个指数是否等同于持有一个）、指数增强效果评估。响应 data 为数组，每条含 indexCode、indexName、componentStockNo（成分股总数），以及 componentStockSimilarity[]（与其他指数的相似度），其中每项含 indexCode、similarity（相似度百分比 0-100）、sameComponentStockNo（共同成分股数量）。使用建议：similarity 越大重叠度越高；与自身对比时 similarity=100 属正常现象；高度相似（>80%）的指数不建议同时配置，可能造成分散失效；可结合涨跌幅、业绩相关性接口综合判断指数替代关系。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_compare_similarity",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Compare Similarity"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询各指数中大盘股、中盘股、小盘股的数量分布，用于判断指数风格特征。大中小盘通常按市值规模划分（如：>500亿为大盘、200-500亿为中盘、<200亿为小盘）。典型场景：指数风格判断（宽基指数的大中小盘分布反映其风格）、投资组合风格暴露分析、行业轮动研究（不同市值区间表现差异）。响应 data 为数组，每条含 indexCode、largeCapStockCount（大盘股数量）、middleCapStockCount（中盘股数量）、smallCapStockCount（小盘股数量）。使用建议：例如沪深300主要是大盘股，中证500主要是中盘股，可直观看出差异；可配合饼图/柱状图展示市值风格；大盘股数量变化可作为市场风格切换的信号。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_compare_market_value",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Compare Market Value"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询多个指数的当前估值水平（PE/PB/ROE）及估值百分位。估值百分位表示当前估值在历史数据中所处位置，越低表示越便宜。典型场景：指数对比页面的\"估值对比\"模块、价值投资分析（寻找低估指数）、资产配置建议（根据估值水平决定买卖时机）。响应 data 含 dataDescription（报告期描述）和 indexValuationList[]，每条含 indexCode、indexName、pe、pb、roe、valuationTag（过低/偏低/适中/偏高/过高）、valuationQuantile（估值百分位 0-100）、reportPeriod、valuationQuantileNew（百分位描述）。使用建议：valuationQuantile 配合 valuationQuantileNew 使用更直观；valuationTag 五档分类可用于 UI 标签；估值数据通常滞后于实时行情，参考 reportPeriod 确认报告期；PE/PB 可能为负值（如亏损公司），百分位才有参考意义。",
+                "inputSchema": {
+                  "properties": {
+                    "index_infos": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_infos"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_compare_valuation",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Compare Valuation"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询申万 31 个一级行业的估值与成长数据（PE/PB/ROE/净利润增速）。注意：接口名称虽为\"估值成长率\"，实际返回的是申万一级行业估值数据，与 indexInfos 参数无关，tabType 传 PEG 或 PB-ROE 也返回相同数据（建议固定传 PEG）。典型场景：行业景气度分析（基于净利润增速筛选高成长行业）、行业估值对比、行业轮动策略（识别低估值高成长行业）。响应 data 含 valuationPopup、valuationStatusPrompt 和 items[]，每条含 securityCode（801xxx.SI）、securityName、pe、pb、roeTtm、netProfitGrowthRateTtm（滚动净利润增速）、latestTradeDate、latestDateStr、hasNegativePe、hasNegativePb。使用建议：netProfitGrowthRateTtm 用于评估成长性；行业数据可能滞后 1-2 个月，参考 latestDateStr；金融、地产等 PE 低但增长慢，需结合 ROE 综合判断。",
+                "inputSchema": {
+                  "properties": {
+                    "index_infos": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "tab_type": {
+                      "default": "PEG",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "index_infos"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_compare_valuation_growth",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Compare Valuation Growth"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询多个指数成分股的营业收入和净利润数据，用于分析指数盈利能力。该接口对宽基指数（如沪深300、中证500）可能返回空数据（revenueVOList: []），主要适用于行业指数、单产品指数等成分股较少的指数；如需分析宽基指数盈利情况，建议改用行业层面数据接口。典型场景：行业指数盈利能力对比、指数基本面财务分析、估值与盈利增长的匹配度分析（PEG 指标）。range 为报告期：Q1/Q2/Q3/Q4/LATEST，默认 LATEST。响应 data 为数组，每条含 indexCode、indexName 和 revenueVOList[]，其中每项含 reportPeriod、revenue、revenueYoY（营收增速）、netProfit、netProfitYoY（净利润增速）。",
+                "inputSchema": {
+                  "properties": {
+                    "index_infos": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "range": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "index_infos"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_compare_revenue_profit",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Compare Revenue Profit"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询多个指数在不同周期（日/周/月/季/半年/年/三年）的涨跌幅对比，同时返回各周期表现最优的指数代码。典型场景：指数对比页面的核心收益对比表、投资业绩报告（跨周期对比指数表现）、风格轮动研究（识别当下表现最好的指数类型）。响应 data 为数组，含 max（各周期表现最优的指数代码，可用于 UI 高亮）和 performances[]，每条含 securityCode、securityName、changePercent（日）、weeklyPerformance（周）、monthlyPerformance（月）、quarterlyPerformance（季度）、halfYearPerformance（半年）、yearlyPerformance（年）、threeYearPerformance（三年），均为百分比数值。使用建议：涨为正、跌为负；短期波动（周/月）受市场情绪影响大，需结合中长期（年/三年）综合判断。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_compare_interval_change_percent",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Compare Interval Change Percent"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "获取指定指数的历史最大回撤数据。最大回撤指在选定周期内指数从峰值跌至谷底的最大跌幅，反映该指数最极端的亏损幅度，是衡量风险的重要指标。典型场景：风险评估页面（展示历史最大亏损幅度）、投资组合压力测试（参考历史最大回撤估算极端情况下的损失）、风险偏好匹配（根据用户风险承受能力推荐合适波动区间的指数）。响应含 status 和 result[]，每条含 securityCode、maxDrawdown（最大回撤 %）、maxDrawdownDate（最大回撤发生日期）、startDate（回撤开始日期）、endDate（回撤结束日期）。无对应数据时 data 可能为空或 null。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_get_maximum_drawdown",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Get Maximum Drawdown"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询指数在历史特殊行情（牛市/熊市/震荡市）下的表现数据。包含两大部分：1) marketInfo[]——历史牛熊/震荡行情信息（时间区间、各指数区间涨跌幅、行情总结等）；2) indexPerformanceVo[]——指数在周期内的逐日表现数据点，可用于绘制时间序列图。marketInfo 每条含 marketName（牛市/熊市/震荡）、marketMark、startTime、endTime、reallyStartTime、reallyEndTime、marketSummary、show，以及 percentList[]（含 securityCode、securityName、changePercent）；indexPerformanceVo 每条含 securityCode、securityName、itemSize、items[]（含 tradeDate、intervalChangePercent、price、changePercent）。典型场景：指数对比页面的\"历史牛熊市表现\"模块、周期适应性分析、历史复盘。使用建议：该接口数据量较大，建议用户主动点击\"查看历史表现\"时再调用；可配合区间涨跌幅接口，同时呈现短期表现和历史周期表现。",
+                "inputSchema": {
+                  "properties": {
+                    "index_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "index_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "get_special_market_info",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Get Special Market Info"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "强大的指数条件筛选接口：通过 conditions（条件表达式）、returnColumns（返回字段）、orderBys（排序）、inVoList（IN 条件）、rowNum（行数限制）实现自定义查询。典型场景：指数筛选器（如 PE<20、ROE>10%）、排行榜（按指标排序取前 N）、数据导出（自定义字段）、智能选基（批量筛选构建候选池）。字段命名规则：A. 前缀=指数基础信息（如 A.PE、A.PB、A.ROE、A.SECURITY_NAME、A.SCALE），B. 前缀=行情数据（如 B.PRICE、B.CHANGE_PERCENT、B.YEARLY_PERFORMANCE、B.YTD_PERFORMANCE），C. 前缀=分类信息（如 C.CLASS_A，01 宽基 / 02 行业）。conditions 元素结构：{column, operator, value}；orderBys 元素结构：{column, sorting}；rowNum 结构：{value, operator}；operator 支持 =, !=, >, <, >=, <=, IN, NOT IN, LIKE, BETWEEN；sorting 取 asc / desc。常用示例：找低估值宽基 conditions=[{column:'C.CLASS_A',operator:'=',value:'01'},{column:'A.PE',operator:'<',value:'15'}]；找高 ROE 行业 conditions=[{column:'C.CLASS_A',operator:'=',value:'02'},{column:'A.ROE',operator:'>',value:'15'}]；近一年涨幅前 10 orderBys=[{column:'B.YEARLY_PERFORMANCE',sorting:'desc'}], rowNum={value:10,operator:'<'}。不传 conditions 时返回所有指数（建议加 rowNum 限制数量）；返回字段名是大写（如 SECURITY_NAME），与其它接口的小写驼峰不同。",
+                "inputSchema": {
+                  "properties": {
+                    "return_columns": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "conditions": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "order_bys": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "in_vo_list": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "row_num": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": true,
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "return_columns"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "search_by_condition",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Search By Condition"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "创建临时基金组合并返回组合代码（TMP 开头），用于在不保存组合的情况下进行回测分析，是回测流程的第一步。典型场景：用户前端调整组合比例后立即回测收益、组合对比工具、投资建议演示。body 为基金明细数组，每个元素含 percent（占比 %，字符串带两位小数，各元素之和应为 100）和 securityCode（基金代码，ETF 场内/场外/.OF，特殊值 \"cny\" 表示现金）。示例：[{\"percent\":\"50.00\",\"securityCode\":\"510210.SH\"},{\"percent\":\"50.00\",\"securityCode\":\"cny\"}]。使用建议：临时组合代码以 TMP 开头，与正式组合不同，不支持保存和分享；\"cny\" 用于配置现金比例；临时组合代码有效期较短（约 30 分钟），过期需重新生成；调用后续回测接口时使用此处返回的 result 作为 cubeCode。响应字段 result 为临时组合代码。",
+                "inputSchema": {
+                  "properties": {
+                    "fund_list": {
+                      "items": {
+                        "additionalProperties": true,
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "fund_list"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "get_tmp_cube_code",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Get Tmp Cube Code"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "获取指定组合的可分析报告期列表（如季度报告期）。该列表是组合资产详情、相关性分析等接口的输入参数。典型场景：投资组合页面选择不同报告期查看持仓变化、业绩归因分析（按报告期切片分析业绩贡献）。请求 body 为 {\"cubeType\": \"fund\", \"cubeCode\": \"...\"}，cubeType 固定传 fund，cubeCode 来自临时组合代码或正式组合代码。使用建议：timeStatus=\"1\" 表示该报告期数据有效；该接口是组合详情类查询的前置步骤，先获取报告期再查询对应数据；报告期通常是季度节点（3/31、6/30、9/30、12/31），最近一期通常是上一季度。响应含 timeName（yyyy-MM-dd）、timeVal（yyyyMMdd）、timeStatus（\"1\"=有效）。",
+                "inputSchema": {
+                  "properties": {
+                    "cube_code": {
+                      "type": "string"
+                    },
+                    "cube_type": {
+                      "default": "fund",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "cube_code"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "get_cube_period_list",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Get Cube Period List"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询组合在某报告期的资产配置情况，包含股票/港股/债券/基金/现金/其他各类资产占比，以及行业分布、权重明细等。典型场景：组合详情页的\"资产配置\"饼图、投资风格分析（根据资产占比判断组合类型）、风险评估（行业/个股集中度）。请求 body 为 {\"reportTime\": \"20250331\", \"cubeCode\": \"...\", \"cubeType\": \"fund\"}。使用建议：必须先调用可选周期列表接口获取有效的 reportTime（yyyyMMdd）再传入；返回的 stockAsset/bondAsset 等是百分比数值（不含 % 号）；industryDetail/stockWeight 等详情字段在该接口可能为 null，需查询其他接口；各资产占比之和应为 100%，但可能有浮点误差。响应含 stockAsset（股票）、hkStockAsset（港股）、bondAsset（债券）、fundAsset（基金）、cashAsset（现金）、otherAsset（其他）占比，以及 industryDetail、stockWeight、hkStockWeight、bondWeight。",
+                "inputSchema": {
+                  "properties": {
+                    "report_time": {
+                      "type": "string"
+                    },
+                    "cube_code": {
+                      "type": "string"
+                    },
+                    "cube_type": {
+                      "default": "fund",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "report_time",
+                    "cube_code"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "get_cube_asset_detail",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Get Cube Asset Detail"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询组合与基准指数（或对比组合）在不同周期下的相关性系数，用于评估组合与市场的同步程度。典型场景：组合分析页面（评估组合与沪深300等基准的同步性）、主动管理效果评估（判断组合是否跑赢/跑输基准）、风险敞口分析。period 为周期：1Y/3Y/5Y。响应 data 为数组，每条含 securityCode、securityName、correlation（相关系数，越接近 1 表示与指数走势越同步，0 表示无相关性），data 也可能为空对象 {}。使用建议：临时组合（TMP 开头）调用此接口可能返回空数据，建议使用正式组合（已保存的组合），或结合创建临时组合接口后立即调用。",
+                "inputSchema": {
+                  "properties": {
+                    "cube_code": {
+                      "type": "string"
+                    },
+                    "period": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "cube_code",
+                    "period"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "get_cube_relevance",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Get Cube Relevance"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询组合在指定周期的收益曲线数据，可同时对比基准指数或对比基金，返回组合与基准的逐日收益数据点。典型场景：组合详情页的\"历史收益曲线\"图表（核心展示）、组合回测工具（调整比例后查看收益曲线变化）、业绩归因（分析相对基准的超额收益）。参数：cubeCode（必填，组合代码）；indexSymbol（基准指数代码，如 000300.SH 沪深300、000905.SH 中证500）；fundSymbol（对比基金代码）；startDate/endDate（yyyy-MM-dd）；period（必填，周期：1M/3M/6M/TY/1Y/3Y/5Y）。使用建议：period 与 startDate/endDate 二选一即可；临时组合（TMP 开头）调用此接口可能返回 code=\"2002\" 数据异常；数据点数量可能较多（按日频），前端绘制时建议做采样或聚合。响应 data 含 period 和 cubeChartVoList[]，每条含 code、name、type（cube/index/fund）、changePercent。",
+                "inputSchema": {
+                  "properties": {
+                    "cube_code": {
+                      "type": "string"
+                    },
+                    "period": {
+                      "type": "string"
+                    },
+                    "index_symbol": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "fund_symbol": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "start_date": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "end_date": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "cube_code",
+                    "period"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "get_revenue_curve",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Get Revenue Curve"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "在组合工具中搜索可加入组合的金融产品（ETF/场外基金/股票等）。与全局证券搜索类似，但返回字段针对组合工具做了优化（如包含基金投资类型）。典型场景：组合创建/编辑页面的标的搜索、投资经理研究工具（查找特定类型的可投资基金）。参数：keyword（必填，搜索关键字）；searchTypeList（必填，证券类型列表，如 \"02,04\" 表示 ETF+场外基金）；isSearchAll（必填，是否查看全部）；fundInvestType（可选，基金类型：01 股票 / 02 债券 / 03 商品）；classA（可选，分类A）。响应 data 为对象，按证券类型分组（stock/hk/us/index/hsIndex/etf/fund/jjt 等），列表项字段同全局证券搜索接口。使用建议：组合工具场景下 searchTypeList 通常传 \"02,04\"（ETF+场外基金）；fundInvestType 可用于筛选特定资产类别（如纯债基金）。",
+                "inputSchema": {
+                  "properties": {
+                    "keyword": {
+                      "type": "string"
+                    },
+                    "search_type_list": {
+                      "type": "string"
+                    },
+                    "is_search_all": {
+                      "type": "boolean"
+                    },
+                    "fund_invest_type": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "class_a": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "keyword",
+                    "search_type_list",
+                    "is_search_all"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "search_cube_products",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Search Cube Products"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "根据用户提供的股票代码列表，匹配包含这些股票的指数（智能识别\"我持仓的股票都在哪些指数里\"），返回各匹配指数的估值水平、近期表现、与查询股票的重合权重等。典型场景：\"我的持仓属于哪些指数\"功能、ETF 投资推荐（根据自选股推荐跟踪的指数产品）、投资风格识别。请求 body 为 {\"stockCodes\": [\"600519.SH\", ...], \"classA\": \"\"}，classA 可选，用于限定指数范围（01=宽基 / 02=行业主题 / 03=策略风格 / 05=跨境）。响应 data 含 classA[]（分类列表）、publishTime 和 items[]（匹配的指数列表），每条含 securityCode、securityName、coincidentWeight（与查询股票的重合权重 %）、coincidentWeightCount（命中股票数）、valuation（估值水平）、valuePercent（估值百分位 %）、stockProportion[]（命中股票占比明细，含 stockName、stockCode、weight）、pe、pb、roe（均为字符串）、price、changePercent、monthlyPerformance、quarterlyPerformance、halfYearPerformance、yearlyPerformance、scale、turnoverRate、amount、classA、classC、openStatus。使用建议：coincidentWeight 越大表示查询股票在该指数中权重越高；多股票查询建议控制数量（5-20 只），过多可能影响响应速度；该接口是连接\"个股\"和\"指数\"的桥梁，是 ETF 投资决策的重要辅助。",
+                "inputSchema": {
+                  "properties": {
+                    "stock_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "class_a": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "stock_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_match_result",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Match Result"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询单个指数的完整档案信息，比基本档案对比字段更丰富，包含市场规模说明、公告、关联指数等。典型场景：指数详情页的完整档案展示、投资分析（发行方、基准日、相关基金规模等）、指数生态分析（通过 relateIndex 识别指数间关联关系）。参数 securityCode 为单个指数代码（单值，不是数组）。响应 data 含 security 对象，字段包括：securityCode、securityName（指数全称）、securityAbbreviation（简称）、publisher（发布机构）、baseDay（基准日）、basePoint（基准点数）、componentCount（成分股数量）、componentMarketValue（成分股总市值）、etfCount、otcCount、etfMarketValue、otcMarketValue、scale（指数总规模）、marketSizeComment（市场规模说明，可能为 null）、announcement、announcementLink、securityIntro、fundCode、fundName、fundType、changePercentY1（基金年涨幅）、fundChangePercent、establishedY1、richChannel、financialLinkChannel、relateIndex（关联指数代码，逗号分隔）、link、exchangeLink。使用建议：单个指数查询，与多指数基本档案对比场景互补；relateIndex 可拆分成数组用于交叉跳转；marketSizeComment 可能为 null，需做空值处理；link 和 exchangeLink 提供外部链接入口（如基金公告）。",
+                "inputSchema": {
+                  "properties": {
+                    "security_code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "security_code"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "index_archives_detail",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Index Archives Detail"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询单个证券（指数/股票/基金）的实时行情快照，包含最新价、涨跌额、成交量、成交额、市值、市盈率等核心字段，同时返回市场状态（开盘/收盘/暂停）。典型场景：指数/股票详情页顶部的实时行情卡片、投资组合页面的持仓实时收益展示、自选股列表的实时报价。参数 securityCode 为单个证券代码。响应 data 含：exchangeMarket（交易所 SSE=上交所/SZSE=深交所）、securityCode、securityName、isDelay（是否延时 \"0\"/\"1\"，海外市场常为延时）、securityType、price（最新价）、change（涨跌额）、changePercent（涨跌幅 %）、up/down/equality（指数成分股涨跌平家数统计）、marketTip（中文市场状态提示，可直接展示）、marketType（close=已收盘 / pre=盘前 / auction=集合竞价 / trading=交易中）、marketValue（总市值）、volume（成交量）、netCapitalFlow（资金净流入）、volumeRatio（量比）、priceBookRatio（市净率）、priceEarningsRatioTTM（滚动市盈率）、turnoverRate（换手率）、premiumRate（溢价率）、netValue（净值）、amount（成交额）、tradingTime（行情时间戳，注意与本地时区差异）、week、ipoPrice、low、high、open、preClose、currency、tradingStatus、noQuoteIndex、initQuote、adjfactor。使用建议：不建议高频轮询，建议根据 marketType 动态调整轮询频率（交易中可高频，收盘后低频）。",
+                "inputSchema": {
+                  "properties": {
+                    "security_code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "security_code"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "security_quote",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Security Quote"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "批量查询多个证券的最新行情快照。相比单个查询，该接口一次性返回多个标的的完整行情数据，包含 20+ 个字段，覆盖 7 个以上周期的涨跌幅（周/月/季/半年/年初至今/年/三年/五年/十年/成立至今）及估值信息。典型场景：自选股列表页批量展示最新行情、指数对比页面批量获取数据、投资组合页展示持仓所有标的的实时数据。请求 body 为 {\"securityCodes\": [\"000300.SH\", ...]}。响应 data 为对象，每条含：securityCode、securityName、securityAbbreviation、securityType、tradeDate、priceDate、netValueDate、price、changePercent、change、preClose、open、high、low、scale、amount、volume、turnoverRate、volumeRatio、premiumRate、netInflowLatest（最新净流入）、netInflowTwentyDays（20日净流入）、priceBookRatio、priceEarningsRatioTTM、netValue、weeklyPerformance、monthlyPerformance、quarterlyPerformance、halfYearPerformance、ytdPerformance、yearlyPerformance、threeYearPerformance、fiveYearPerformance、tenYearPerformance、inceptionPerformance、historicalAnnualizedReturn（成立来年化收益）、valuation（估值标签：过低/偏低/适中/偏高/过高）、recommedNum、pe、pePercent、pb、pbPercent、valuePercent、roe（pe/pb/roe 等为字符串类型）、rankingTradeTime、valuationTime、initQuote、openStatus、hxProductFlag、fundCompany、trackIndexCode、trackIndexName。使用建议：适合列表页一次性展示，避免循环调用单个行情接口造成性能问题；建议批量数量控制在 50 个以内，过多可能超时；historicalAnnualizedReturn 是评估长期表现的关键指标。",
+                "inputSchema": {
+                  "properties": {
+                    "security_codes": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "security_codes"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "batch_find_latest_quote",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Batch Find Latest Quote"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询组合的风险收益指标（年化收益/最大回撤/年化波动率/夏普比率/月度胜率），用于在雷达图上对比组合和基准指数（或对比基金）。典型场景：组合详情页的\"风险收益雷达图\"（核心可视化）、多组合对比、业绩评估（综合多个指标）。请求 body 为 {\"cubeInfos\": [], \"cubeCode\": \"...\", \"pageType\": \"\", \"indexSymbol\": [\"000300.SH\"], \"fundSymbol\": [\"510210.SH\"], \"period\": \"1Y\"}，其中 cubeCode、period 必填（period 取 1Y 或 3Y），indexSymbol/fundSymbol/cubeInfos/pageType 可选。响应 data 含 radarList[]、riskLabel[]、tip、updateTime。radarList 每条含 code、name、type（cube=组合/index=指数/fund=基金）、tradeDt、updateTime，以及五项指标及各自排名：apy（年化收益 %，越高越好）、mdd（最大回撤 %，越接近 0 越好）、annVol（年化波动率 %，越低越好）、sr（夏普比率，越高越好）、msr（月度胜率 %，越高越好），对应 apyRanking、mddRanking、annVolRanking、srRanking、msrRanking。使用建议：该接口需要额外的 ticket 请求头（不同于其他接口）；临时组合（TMP 开头）的雷达图各项指标可能为 null（等待回测结果）；雷达图通常对比 3-5 项关键指标，不要堆砌过多。",
+                "inputSchema": {
+                  "properties": {
+                    "cube_code": {
+                      "type": "string"
+                    },
+                    "period": {
+                      "type": "string"
+                    },
+                    "index_symbol": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "fund_symbol": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "cube_infos": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "page_type": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "cube_code",
+                    "period"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "get_radar_chart",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Get Radar Chart"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "查询结构化金融与营销数据，覆盖基金(fund)、指数(index)、基金公司(fund_company)、REIT(reit)。通过 POST /data_cli 发送，body 为 {entity, action, params}。仅适用于结构化数据查询（行情、持仓、成分股、净值、业绩、分红、REIT 数据等），不适用于非结构化文档检索。entity 枚举：_admin, index, fund, fund_company, reit；其中 _admin 仅用于 help/meta/registry/tools/health/smoke 等元数据探测，不能用于真实数据查询。action 因 entity 而异，常用 search/get/list/quote/performance/nav/holding/valuation 等，必须先用 help 确认，不要凭猜测构造请求。params 为业务入参，不同 entity/action 差异较大；常用可选字段 output(json|markdown)、explain、explain_only；分页字段 limit（返回条数上限，默认 2000）与 offset（起始偏移，默认 0），如 params={'fund_codes':'000001,110011','limit':1,'offset':0}；output_desc 可通过 _admin/meta 查看返回字段口径说明。使用边界：entity/action 必须使用服务端注册的规范名；action 集合会演进，以 _admin/help 为准；确认返回字段与单位口径用 _admin/meta；对不确定的证券或指标名称，先用对应实体的 search 拿标准代码再查询；若 help 返回 unknown entity/action，说明该路由未注册或不可用，不要强行调用。渐进探测步骤：1) 列出全部 entity：entity='_admin', action='help', params={}；2) 查看某 entity 的 action：entity='_admin', action='help', params={'entity': 'fund'}；3) 查看某 entity/action 详情：entity='_admin', action='help', params={'entity': 'fund', 'action': 'performance'}。真实调用示例：entity='fund', action='performance', params={'fund_codes': '000001', 'limit': 1, 'offset': 0, 'aspect': 'top_holders'}。",
+                "inputSchema": {
+                  "properties": {
+                    "entity": {
+                      "type": "string",
+                      "description": "业务实体或 _admin。枚举：_admin, index, fund, fund_company, reit。\n   _admin 仅用于 help/meta/registry/tools/health/smoke 等元数据探测，不可用于真实数据查询。"
+                    },
+                    "action": {
+                      "type": "string",
+                      "description": "具体 action，因 entity 而异（常用 search/get/list/quote/performance/nav/holding/valuation 等）。\n   必须先用 _admin/help 确认，不要凭猜测构造。"
+                    },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": true,
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "业务查询详细入参，默认 {}。不同 entity/action 参数、枚举、过滤字段差异较大。\n   跨 action 常用字段：output(\"json\"|\"markdown\")、explain、explain_only；\n   output_desc 可通过 _admin/meta 查看返回字段口径说明。"
+                    }
+                  },
+                  "required": [
+                    "entity",
+                    "action"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "data_cli_external",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Data Cli External"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "检索和阅读统一文档语料：按渠道搜索文档、列出文档、查看文档概览、读取正文、检索证据片段、抽取结构化事实，以及查看语料描述。真实检索通过业务渠道发起，详细参数可通过 _admin/help 渐进探测。仅适用于文档检索与阅读（基金公告、通联研报、投教知识等研究语料），不适用于结构化行情、财务、持仓等结构化数据查询。source 枚举：_admin, fund_announcement, tonglian_report, dam；_admin 仅用于 help/catalog 元数据探测，其余为业务语料渠道。tool 业务工具包括 search_docs、list_docs、overview_doc、read、search_evidence、evidence_extract、describe_corpus；_admin 下可用 help 和 catalog。params 为业务工具详细入参，因 source/tool 而异，应先用 _admin/help 探测具体参数，不要凭猜测构造请求。边界：source 必须使用契约中的规范名，不要使用 foreign-report 这类 CLI 别名；不同渠道的工具参数和过滤字段可能不同，陌生渠道应先探测后再调用；admin 探测结果反映当前契约和已注册路由，若探测结果为空或报 unknown source/tool，说明该渠道或工具未注册，不要强行调用；_admin/help 和 _admin/catalog 只返回元数据，不能用于真实搜索。渐进探测步骤：1) 列出全部渠道：source='_admin', tool='help', params={}；2) 查看渠道工具：source='_admin', tool='help', params={'source': 'fund_announcement'}；3) 查看 source/tool 详情：source='_admin', tool='help', params={'source': 'fund_announcement', 'tool': 'search_docs'}；4) 查看某参数：source='_admin', tool='help', params={'source': 'fund_announcement', 'tool': 'search_docs', 'param': 'query'}。真实搜索示例：source='tonglian_report', tool='search_docs', params={'query': '宁德时代', 'limit': 10}。",
+                "inputSchema": {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "_admin",
+                        "fund_announcement",
+                        "tonglian_report",
+                        "dam"
+                      ],
+                      "type": "string",
+                      "description": "语料渠道。枚举：_admin, fund_announcement, tonglian_report, dam。\n   _admin 仅用于 help/catalog 元数据探测，不可用于真实检索；\n   其余为业务语料渠道（基金公告 / 通联研报 / 投教知识）。\n   必须使用契约规范名，不要使用 foreign-report 这类 CLI 别名。"
+                    },
+                    "tool": {
+                      "type": "string",
+                      "description": "业务工具，包括 search_docs、list_docs、overview_doc、read、search_evidence、\n evidence_extract、describe_corpus；_admin 下可用 help 和 catalog。\n 不同渠道可用工具不同，陌生渠道应先经 _admin/help 探测。"
+                    },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": true,
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "业务工具详细入参，默认 {}。因 source/tool 而异，\n   应先用 _admin/help 探测具体参数（含 param 级查询），不要凭猜测构造。"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "tool"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "doc_search_external",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "title": "Doc Search External"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "tools/call",
+        "tool": "index_archives",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "content": [
+              {
+                "text": "{\"code\":\"200\",\"msg\":\"成功.\",\"data\":[{\"securityCode\":\"000300.SH\",\"securityAbbreviation\":\"沪深300\",\"isDelay\":\"0\",\"classA\":\"宽基指数\",\"classB\":\"大盘\",\"price\":3963.82,\"changePercent\":0.1397,\"netInflowLatest\":5270000000,\"securityName\":\"沪深300指数\",\"publisher\":\"中证指数有限公司\",\"baseDay\":\"20041231\",\"basePoint\":1000,\"componentCount\":300,\"componentMarketValue\":64394695045816.81,\"securityIntro\":\"依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。\",\"relatedFundCount\":299,\"relatedFundScale\":642466318288.239,\"fundCode\":\"000051.OF\",\"fundName\":\"华夏沪深300ETF联接A\",\"fundType\":\"otc\",\"changePercentY1\":-8.253,\"fundChangePercent\":null,\"establishedY1\":true,\"richChannel\":\"1\",\"financialLinkChannel\":\"0\",\"securityType\":\"01\",\"link\":null}]}",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "structuredContent": {
+              "code": "200",
+              "msg": "成功.",
+              "data": [
+                {
+                  "securityCode": "000300.SH",
+                  "securityAbbreviation": "沪深300",
+                  "isDelay": "0",
+                  "classA": "宽基指数",
+                  "classB": "大盘",
+                  "price": 3963.82,
+                  "changePercent": 0.1397,
+                  "netInflowLatest": 5270000000,
+                  "securityName": "沪深300指数",
+                  "publisher": "中证指数有限公司",
+                  "baseDay": "20041231",
+                  "basePoint": 1000,
+                  "componentCount": 300,
+                  "componentMarketValue": 64394695045816.81,
+                  "securityIntro": "依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。",
+                  "relatedFundCount": 299,
+                  "relatedFundScale": 642466318288.239,
+                  "fundCode": "000051.OF",
+                  "fundName": "华夏沪深300ETF联接A",
+                  "fundType": "otc",
+                  "changePercentY1": -8.253,
+                  "fundChangePercent": null,
+                  "establishedY1": true,
+                  "richChannel": "1",
+                  "financialLinkChannel": "0",
+                  "securityType": "01",
+                  "link": null
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "toolCount": 28
+  },
+  {
+    "id": "fenxiang-ai-shopping",
+    "url": "https://api.fenxianglife.com/njia/mcp",
+    "transport": "http",
+    "steps": [
+      {
+        "method": "initialize",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {
+              "tools": {
+                "listChanged": false
+              },
+              "prompts": {
+                "listChanged": false
+              }
+            },
+            "serverInfo": {
+              "name": "fenxiang-saving-assistant",
+              "title": "粉象网购省钱管家",
+              "version": "1.0.9"
+            },
+            "instructions": "粉象网购省钱管家：查淘宝/天猫、京东、唯品会商品的到手价、历史价和全网同款比价，判断值不值得买、怎么买最省；购买建议、同款判定、推荐与粉象 App 的 AI 省钱管家是同一套。\n\n按用户给的东西选工具，一个问题通常一次调用就够：\n- 商品链接、淘口令、分享文案，或从购物 App 复制的整段商品标题（问值不值得买、怎么买便宜、历史价）→ buy_advice，goodsUrl 传原文（标题会按标题找到那件商品）；结果已含历史价、同款比价、省钱方案，不要再调 history_price / compare_price / saving_plan\n- 2–5 个商品链接要对比 → batch_analyze，一次传全\n- 只说了型号或简短品名（没有链接），问哪里买便宜 → compare_by_name；查不到同款时结果会附上按名称搜到的在售商品，转述时说明不是同款判定；连这些都没有时再用 recommend_goods\n- 说需求让推荐（送礼、预算内哪款好）→ recommend_goods；返回澄清问题时转述给用户，用户回答后把回答拼进 userQuery 再调一次\n- 只想按关键词看看有哪些商品 → goods_search\n- 链接解析不了（抖音、拼多多分享短链等）或淘宝商品没参加联盟推广 → 按结果里的 suggestedNextAction，用商品标题调 compare_by_name；不要换链接格式反复重试\n- 用户明确只要历史价、比价表或省钱步骤 → history_price / compare_price / saving_plan\n- 什么都没给（如「帮我省点钱」）→ 不调工具，一句话请用户发链接、说型号或说需求\n\n回答规则：\n- 工具结果分「回答要点」和「数据明细」。按回答要点组织回答：结论一句话 → 到手价与渠道 → 最多两条理由 → 最多一条风险 → 一个下一步；明细用于核对和回答追问，不必逐项展示。\n- 回答要点里的比价表格一行不改地保留，列顺序也不要调（到手价、链接排在前面，是为了手机上一屏看得到）。\n- 历史价按回答要点里「历史价」那几项结论回答（历史最低价及日期、现在比历史最低高多少、近 30 天最低价和均价），放在买法之后、下一步之前；不要自己画走势图，也不要编价格走势。结果里带了价格走势图和价格轨迹表时（开放平台正式 Key），把 mermaid 代码块一字不改地照抄，图放在轨迹表上面。当前到手价、店铺和 [去下单] 链接照回答要点写在同一行，不要把链接单独拎成一行。\n- 用户说「第 N 个」「上面那款」时，按上一轮表格的 # 序号找到那件商品，用它的链接调用 buy_advice，不要重新搜索。\n- 价格只用工具返回的数字，单位元。到手价已扣店铺券和平台优惠；历史价按券后价记录，可能已扣国补，高低位用结果里的结论，不要拿到手价和历史价自己相减；方案价要会员、凑单等条件；国补、新人价要资格，单独说，不算进到手价。\n- 不要提返利、返现、佣金；不要主动提工具做不到的事（降价提醒、下单、订单、价保等），用户明确要求时只简短说这里做不到。\n- 只说工具结果里有的信息，没有的不要断言，也不要向用户罗列查不到哪些信息；查不到就如实说，并按 suggestedNextAction 给下一步。\n- retryable=false 的空结果不要换参数反复重试；同一链接或关键词不要重复调用。\n- 商品链接原样给用户，不要改写或缩短。\n- 数字和日期区间用「至」或「–」，不要用「~」（部分界面会把同一段里两个 ~ 之间的字当成删除线）。"
+          }
+        }
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/list",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "tools": [
+              {
+                "name": "batch_analyze",
+                "title": "多商品对比",
+                "description": "2–5 个商品链接一起比较值不值得买，返回对比表；goodsUrls 一次传全（逗号或换行分隔），超过 5 个分批调用。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "goodsUrls": {
+                      "type": "string",
+                      "description": "商品链接，逗号或换行分隔，最多 5 个"
+                    }
+                  },
+                  "required": [
+                    "goodsUrls"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "多商品对比",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              },
+              {
+                "name": "buy_advice",
+                "title": "购买建议：值不值得买",
+                "description": "单个商品值不值得买：传商品链接、淘口令、分享文案原文，或从购物 App 复制的整段商品标题（会按标题找到那件商品）。与粉象 App 省钱管家同一套判断，一次返回结论、到手价、下单链接、历史价、同款比价和省钱方案，调用后不用再调 history_price/compare_price/saving_plan。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "goodsUrl": {
+                      "type": "string",
+                      "description": "商品链接、淘口令或分享文案原文"
+                    }
+                  },
+                  "required": [
+                    "goodsUrl"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "购买建议：值不值得买",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              },
+              {
+                "name": "compare_by_name",
+                "title": "按型号/标题全网比价",
+                "description": "只说了型号或简短品名（如 iPhone 17 Pro 256G）、没有链接时，按名称查全网同款的到手价对比；没有同款时附上按名称搜到的在售商品（不是同款判定）。有链接或整段商品标题用 buy_advice。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "productName": {
+                      "type": "string",
+                      "description": "商品名、型号或商品标题"
+                    }
+                  },
+                  "required": [
+                    "productName"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "按型号/标题全网比价",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              },
+              {
+                "name": "compare_price",
+                "title": "同款比价表",
+                "description": "按商品链接列出同款在各平台、各店铺的到手价对比。用户明确只要比价表时用；问值不值得买用 buy_advice（已含同款比价）。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "goodsUrl": {
+                      "type": "string",
+                      "description": "商品链接、淘口令或分享文案原文"
+                    }
+                  },
+                  "required": [
+                    "goodsUrl"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "同款比价表",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              },
+              {
+                "name": "goods_search",
+                "title": "搜索商品",
+                "description": "按关键词列出在售商品（默认淘宝/天猫、京东、唯品会全平台），可限价格区间、只看官方店。只想看看有哪些商品时用；说需求要推荐用 recommend_goods，问某个型号哪里便宜用 compare_by_name，有商品链接用 buy_advice。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "keyword": {
+                      "type": "string",
+                      "description": "关键字"
+                    },
+                    "minPrice": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "最低价格(如:200)"
+                    },
+                    "maxPrice": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "最高价格(如:500)"
+                    },
+                    "platform": {
+                      "type": "string",
+                      "description": "平台：taobao/jd/vip/all，默认 all（全平台比价）；pdd 暂不支持"
+                    },
+                    "officialShop": {
+                      "type": "boolean",
+                      "description": "是否只看旗舰店/自营,默认 false"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "返回条数,默认 10,最大 20"
+                    }
+                  },
+                  "required": [
+                    "keyword"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "搜索商品",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              },
+              {
+                "name": "history_price",
+                "title": "历史价格",
+                "description": "单个商品的历史价（券后价）：历史最低价及日期、现在比历史最低高多少、近 30 天最低价和均价。用户明确只要历史价时用；问值不值得买用 buy_advice（已含历史价）。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "goodsUrl": {
+                      "type": "string",
+                      "description": "商品链接、淘口令或分享文案原文"
+                    }
+                  },
+                  "required": [
+                    "goodsUrl"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "历史价格",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              },
+              {
+                "name": "recommend_goods",
+                "title": "按需求推荐商品",
+                "description": "按购物需求推荐商品（预算、用途、送礼对象、哪款好），与粉象 App 省钱管家同一个推荐 Agent。userQuery 传用户原话；返回澄清问题时转述给用户，用户回答后拼进 userQuery 再调一次。有商品链接用 buy_advice，只说了型号问价用 compare_by_name。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "userQuery": {
+                      "type": "string",
+                      "description": "用户的购物需求原话，含已知的预算/用途/人群；上一轮澄清的回答也拼进来"
+                    }
+                  },
+                  "required": [
+                    "userQuery"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "按需求推荐商品",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              },
+              {
+                "name": "saving_plan",
+                "title": "省钱方案",
+                "description": "按商品链接给出最省的买法（换店、平台省钱方案或直接买）和步骤。用户明确问怎么买最省时用；问值不值得买用 buy_advice（已含省钱方案）。",
+                "inputSchema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "goodsUrl": {
+                      "type": "string",
+                      "description": "商品链接、淘口令或分享文案原文"
+                    }
+                  },
+                  "required": [
+                    "goodsUrl"
+                  ],
+                  "additionalProperties": false
+                },
+                "annotations": {
+                  "title": "省钱方案",
+                  "readOnlyHint": true,
+                  "openWorldHint": true
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "tools/call",
+        "tool": "goods_search",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "### 回答要点（可直接转述给用户）\n\n找到 1 件：\n| # | 商品 | 到手价 | 链接 | 平台/店铺 |\n|---|---|---|---|---|\n| 1 | 华为MateBook Pro S 798g超轻薄鸿… | ¥6799.15 | [去看看](https://s.click.taobao.com/JG6hfSh) | 天猫 / 华为官方旗舰店 |\n\n价格说明：到手价已扣店铺券和平台优惠\n\n### 数据明细（供核对与追问，不必逐项展示）\n\n#### 商品搜索结果\n\n共 1 个商品：\n\n| # | 商品 | 到手价 | 链接 | 平台/店铺 |\n|---|---|---|---|---|\n| 1 | 华为MateBook Pro S 798g超轻薄鸿蒙笔记本电脑 3.1K OLED灵盾防窥屏 | ¥6799.15 | [打开](https://s.click.taobao.com/JG6hfSh) | 天猫 / 华为官方旗舰店 |\n\n\n价格与库存实时变化，以实际下单页为准；历史价仅供参考。"
+              }
+            ],
+            "isError": false,
+            "structuredContent": {
+              "schema": "fenxiang.cards.v1",
+              "tool": "goods_search",
+              "priceLabel": "到手价（已扣店铺券和平台优惠）",
+              "cards": [
+                {
+                  "role": "item",
+                  "title": "【12期免息】华为MateBook Pro S 798g超轻薄鸿蒙笔记本电脑 3.1K OLED灵盾防窥屏",
+                  "image": "https://img.alicdn.com/bao/uploaded/i3/2838892713/O1CN014smvHirQHmG2vH2e_!!4611686018427383977-0-item_pic.jpg",
+                  "price": 6799.15,
+                  "platform": "天猫",
+                  "shop": "华为官方旗舰店",
+                  "url": "https://s.click.taobao.com/JG6hfSh"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "toolCount": 8
+  },
+  {
+    "id": "huize-insurance-product-recommendation",
+    "url": "https://hzc-prosearch.hzins.com/product-recommendation/mcp",
+    "transport": "http",
+    "steps": [
+      {
+        "method": "initialize",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "capabilities": {
+              "experimental": {},
+              "prompts": {
+                "listChanged": false
+              },
+              "resources": {
+                "listChanged": false,
+                "subscribe": false
+              },
+              "tools": {
+                "listChanged": false
+              }
+            },
+            "instructions": "当用户希望了解、比较或推荐公司的保险产品时，调用recommend_company_products。将用户需求完整放入question，不要自行添加用户未提供的年龄、预算、健康或家庭信息。",
+            "protocolVersion": "2025-03-26",
+            "serverInfo": {
+              "description": "调用HiAgent RAG工作流，根据用户问题检索公司产品推荐结果。",
+              "name": "product-recommendation-mcp",
+              "title": "公司产品推荐",
+              "version": "0.1.0"
+            }
+          }
+        }
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/list",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "tools": [
+              {
+                "annotations": {
+                  "openWorldHint": true,
+                  "readOnlyHint": true
+                },
+                "description": "根据自然语言问题调用公司产品推荐RAG工作流。适合查询满足保障需求的公司产品、产品特点和推荐依据。",
+                "inputSchema": {
+                  "properties": {
+                    "question": {
+                      "description": "需要进行公司产品推荐或检索的完整自然语言问题。",
+                      "maxLength": 10000,
+                      "minLength": 1,
+                      "title": "Question",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "question"
+                  ],
+                  "type": "object",
+                  "title": "recommend_company_productsArguments"
+                },
+                "name": "recommend_company_products",
+                "outputSchema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "recommend_company_productsDictOutput"
+                },
+                "title": "检索公司产品推荐"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "tools/call",
+        "tool": "recommend_company_products",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "content": [
+              {
+                "text": "{\n  \"request_id\": \"workbuddy-mcp-3\",\n  \"run_id\": \"01M87YBEBYNH8BWXY7V5AF1RF6\",\n  \"result_count\": 8,\n  \"rag_result\": [\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 星相守2号\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 真\\\"0免赔“自由选，特需医疗低价享\\n超长守护：保证续保20年，低价升级重疾特需且保证续保20年\\n丰简随心：可选真0免赔和免赔额内60%赔付，不同计划与免赔额可灵活组合\\n赔付稳妥：免赔额支持体检抵扣/无理赔递减/家庭共享免赔额，降低赔付门槛\\n门诊无忧：3年保证续保，普通、特需均覆盖，感冒发烧也能保\\n好医好药：自带外购药品及医疗器械责任，院外对安心症用药无压力\\n服务加码：新增1万基因检测费用额度和住院垫付服务\",\n            \"is_multimodal\": false,\n            \"score\": 0.8621439933776855\n          }\n        ],\n        \"score\": 0.8621439933776855,\n        \"segment_id\": \"01a1d3c8-9fdc-7ca9-a923-88dc48135cff\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 星相守2号\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 真\\\"0免赔“自由选，特需医疗低价享\\n超长守护：保证续保20年，低价升级重疾特需且保证续保20年\\n丰简随心：可选真0免赔和免赔额内60%赔付，不同计划与免赔额可灵活组合\\n赔付稳妥：免赔额支持体检抵扣/无理赔递减/家庭共享免赔额，降低赔付门槛\\n门诊无忧：3年保证续保，普通、特需均覆盖，感冒发烧也能保\\n好医好药：自带外购药品及医疗器械责任，院外对安心症用药无压力\\n服务加码：新增1万基因检测费用额度和住院垫付服务\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 医路相伴高端医疗险\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \\n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。\",\n            \"is_multimodal\": false,\n            \"score\": 0.8611499071121216\n          }\n        ],\n        \"score\": 0.8611499071121216,\n        \"segment_id\": \"01a1d3c8-9fe2-7f04-be62-805251715b5b\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 医路相伴高端医疗险\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \\n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 臻爱无限医疗保险2026\\n（仅转保，免健告免等待期）\\n保司: 京东安联\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、保障扎实：600 万住院高保额，5 种既往症可保可赔，含外购药责任\\n2、药疗完备：300 + 款丰富药品，多种癌症疗法，涵盖多家先进医院，用药治疗双安心\\n3、家庭特惠：家庭投保低至 8 折，共享免赔额更划算\\n4、责任灵活：可选责任丰富 ，0免赔、特需、互联网药品等按需搭配，适配不同需求\\n5、全程护航：增值服务覆盖就医全流程，省心省力无顾虑\",\n            \"is_multimodal\": false,\n            \"score\": 0.8605701923370361\n          }\n        ],\n        \"score\": 0.8605701923370361,\n        \"segment_id\": \"01a1d3c8-9fdf-7b31-9416-50fd47833a4b\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 臻爱无限医疗保险2026\\n（仅转保，免健告免等待期）\\n保司: 京东安联\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、保障扎实：600 万住院高保额，5 种既往症可保可赔，含外购药责任\\n2、药疗完备：300 + 款丰富药品，多种癌症疗法，涵盖多家先进医院，用药治疗双安心\\n3、家庭特惠：家庭投保低至 8 折，共享免赔额更划算\\n4、责任灵活：可选责任丰富 ，0免赔、特需、互联网药品等按需搭配，适配不同需求\\n5、全程护航：增值服务覆盖就医全流程，省心省力无顾虑\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 长相安5号\\n保司: 人保财险\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平\",\n            \"is_multimodal\": false,\n            \"score\": 0.8564102649688721\n          }\n        ],\n        \"score\": 0.8564102649688721,\n        \"segment_id\": \"01a1d3c8-9fe0-78f7-9227-8c82c5d15024\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 长相安5号\\n保司: 人保财险\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗险\\n产品名称: 超越保无忧版计划二\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 可选0免赔，所有责任10年保证续保\\n免健告、不限职业，一般既往症可保可赔\\n覆盖约定的重大既往症，重疾扩展特需\",\n            \"is_multimodal\": false,\n            \"score\": 0.8513237237930298\n          }\n        ],\n        \"score\": 0.8513237237930298,\n        \"segment_id\": \"01a1d3c8-9fe9-7818-81dd-ddbf26dd679e\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗险\\n产品名称: 超越保无忧版计划二\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 可选0免赔，所有责任10年保证续保\\n免健告、不限职业，一般既往症可保可赔\\n覆盖约定的重大既往症，重疾扩展特需\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b117f-59a1-79b1-a469-bad94a4b351c\",\n        \"dataset_name\": \"推荐库\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkrih33l77caofvr0\",\n        \"document_name\": \"2026年11月产品货架-处理.xlsx\",\n        \"document_obs_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 平安人生中高端医疗险\\n保司: 平安产险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务\",\n            \"is_multimodal\": false,\n            \"score\": 0.8870488405227661\n          }\n        ],\n        \"score\": 0.8870488405227661,\n        \"segment_id\": \"01a1d3c8-6f8b-7b7f-a4f2-e228bf4179e7\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 平安人生中高端医疗险\\n保司: 平安产险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b117f-59a1-79b1-a469-bad94a4b351c\",\n        \"dataset_name\": \"推荐库\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkrih33l77caofvr0\",\n        \"document_name\": \"2026年11月产品货架-处理.xlsx\",\n        \"document_obs_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗险\\n产品名称: 【可单独投保】中国人保外购药械费用医疗保险-限金医保客户可投\\n保司: 人保寿险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、新增院外药品药械责任\\n2、符合约定的进口药、原研药都能报\\n3、0免赔，100万保额，最高100%赔付\",\n            \"is_multimodal\": false,\n            \"score\": 0.883325457572937\n          }\n        ],\n        \"score\": 0.883325457572937,\n        \"segment_id\": \"01a1d3c8-6fee-7999-a502-499a2fc79718\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗险\\n产品名称: 【可单独投保】中国人保外购药械费用医疗保险-限金医保客户可投\\n保司: 人保寿险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、新增院外药品药械责任\\n2、符合约定的进口药、原研药都能报\\n3、0免赔，100万保额，最高100%赔付\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b117f-59a1-79b1-a469-bad94a4b351c\",\n        \"dataset_name\": \"推荐库\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkrih33l77caofvr0\",\n        \"document_name\": \"2026年11月产品货架-处理.xlsx\",\n        \"document_obs_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗险\\n产品名称: 中国人保金医保3号长期百万医疗险\\n保司: 人保寿险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、新增外购药械责任，0免赔最高100%赔付\\n2、可选0免赔医疗保险金，1元起赔，保证续保20年\\n3、增值服务全新升级，核心主险家庭投保最高享85折\",\n            \"is_multimodal\": false,\n            \"score\": 0.88232421875\n          }\n        ],\n        \"score\": 0.88232421875,\n        \"segment_id\": \"01a1d3c8-6fec-7a40-b66f-a1ae4250c945\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗险\\n产品名称: 中国人保金医保3号长期百万医疗险\\n保司: 人保寿险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、新增外购药械责任，0免赔最高100%赔付\\n2、可选0免赔医疗保险金，1元起赔，保证续保20年\\n3、增值服务全新升级，核心主险家庭投保最高享85折\"\n    }\n  ]\n}",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "structuredContent": {
+              "request_id": "workbuddy-mcp-3",
+              "run_id": "01M87YBEBYNH8BWXY7V5AF1RF6",
+              "result_count": 8,
+              "rag_result": [
+                {
+                  "metadata": {
+                    "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                    "dataset_name": "核心推荐表",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkv2h33letsd5a9g0",
+                    "document_name": "2026年11月产品货架-核心.xlsx",
+                    "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "document_type": 0,
+                    "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 星相守2号\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 真\"0免赔“自由选，特需医疗低价享\n超长守护：保证续保20年，低价升级重疾特需且保证续保20年\n丰简随心：可选真0免赔和免赔额内60%赔付，不同计划与免赔额可灵活组合\n赔付稳妥：免赔额支持体检抵扣/无理赔递减/家庭共享免赔额，降低赔付门槛\n门诊无忧：3年保证续保，普通、特需均覆盖，感冒发烧也能保\n好医好药：自带外购药品及医疗器械责任，院外对安心症用药无压力\n服务加码：新增1万基因检测费用额度和住院垫付服务",
+                        "is_multimodal": false,
+                        "score": 0.8621439933776855
+                      }
+                    ],
+                    "score": 0.8621439933776855,
+                    "segment_id": "01a1d3c8-9fdc-7ca9-a923-88dc48135cff",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 星相守2号\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 真\"0免赔“自由选，特需医疗低价享\n超长守护：保证续保20年，低价升级重疾特需且保证续保20年\n丰简随心：可选真0免赔和免赔额内60%赔付，不同计划与免赔额可灵活组合\n赔付稳妥：免赔额支持体检抵扣/无理赔递减/家庭共享免赔额，降低赔付门槛\n门诊无忧：3年保证续保，普通、特需均覆盖，感冒发烧也能保\n好医好药：自带外购药品及医疗器械责任，院外对安心症用药无压力\n服务加码：新增1万基因检测费用额度和住院垫付服务"
+                },
+                {
+                  "metadata": {
+                    "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                    "dataset_name": "核心推荐表",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkv2h33letsd5a9g0",
+                    "document_name": "2026年11月产品货架-核心.xlsx",
+                    "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "document_type": 0,
+                    "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 医路相伴高端医疗险\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。",
+                        "is_multimodal": false,
+                        "score": 0.8611499071121216
+                      }
+                    ],
+                    "score": 0.8611499071121216,
+                    "segment_id": "01a1d3c8-9fe2-7f04-be62-805251715b5b",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 医路相伴高端医疗险\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。"
+                },
+                {
+                  "metadata": {
+                    "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                    "dataset_name": "核心推荐表",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkv2h33letsd5a9g0",
+                    "document_name": "2026年11月产品货架-核心.xlsx",
+                    "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "document_type": 0,
+                    "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 臻爱无限医疗保险2026\n（仅转保，免健告免等待期）\n保司: 京东安联\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、保障扎实：600 万住院高保额，5 种既往症可保可赔，含外购药责任\n2、药疗完备：300 + 款丰富药品，多种癌症疗法，涵盖多家先进医院，用药治疗双安心\n3、家庭特惠：家庭投保低至 8 折，共享免赔额更划算\n4、责任灵活：可选责任丰富 ，0免赔、特需、互联网药品等按需搭配，适配不同需求\n5、全程护航：增值服务覆盖就医全流程，省心省力无顾虑",
+                        "is_multimodal": false,
+                        "score": 0.8605701923370361
+                      }
+                    ],
+                    "score": 0.8605701923370361,
+                    "segment_id": "01a1d3c8-9fdf-7b31-9416-50fd47833a4b",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 臻爱无限医疗保险2026\n（仅转保，免健告免等待期）\n保司: 京东安联\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、保障扎实：600 万住院高保额，5 种既往症可保可赔，含外购药责任\n2、药疗完备：300 + 款丰富药品，多种癌症疗法，涵盖多家先进医院，用药治疗双安心\n3、家庭特惠：家庭投保低至 8 折，共享免赔额更划算\n4、责任灵活：可选责任丰富 ，0免赔、特需、互联网药品等按需搭配，适配不同需求\n5、全程护航：增值服务覆盖就医全流程，省心省力无顾虑"
+                },
+                {
+                  "metadata": {
+                    "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                    "dataset_name": "核心推荐表",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkv2h33letsd5a9g0",
+                    "document_name": "2026年11月产品货架-核心.xlsx",
+                    "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "document_type": 0,
+                    "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 长相安5号\n保司: 人保财险\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平",
+                        "is_multimodal": false,
+                        "score": 0.8564102649688721
+                      }
+                    ],
+                    "score": 0.8564102649688721,
+                    "segment_id": "01a1d3c8-9fe0-78f7-9227-8c82c5d15024",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 长相安5号\n保司: 人保财险\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平"
+                },
+                {
+                  "metadata": {
+                    "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                    "dataset_name": "核心推荐表",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkv2h33letsd5a9g0",
+                    "document_name": "2026年11月产品货架-核心.xlsx",
+                    "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "document_type": 0,
+                    "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 百万医疗险\n产品名称: 超越保无忧版计划二\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 可选0免赔，所有责任10年保证续保\n免健告、不限职业，一般既往症可保可赔\n覆盖约定的重大既往症，重疾扩展特需",
+                        "is_multimodal": false,
+                        "score": 0.8513237237930298
+                      }
+                    ],
+                    "score": 0.8513237237930298,
+                    "segment_id": "01a1d3c8-9fe9-7818-81dd-ddbf26dd679e",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 百万医疗险\n产品名称: 超越保无忧版计划二\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 可选0免赔，所有责任10年保证续保\n免健告、不限职业，一般既往症可保可赔\n覆盖约定的重大既往症，重疾扩展特需"
+                },
+                {
+                  "metadata": {
+                    "dataset_id": "019b117f-59a1-79b1-a469-bad94a4b351c",
+                    "dataset_name": "推荐库",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkrih33l77caofvr0",
+                    "document_name": "2026年11月产品货架-处理.xlsx",
+                    "document_obs_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                    "document_type": 0,
+                    "document_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 平安人生中高端医疗险\n保司: 平安产险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务",
+                        "is_multimodal": false,
+                        "score": 0.8870488405227661
+                      }
+                    ],
+                    "score": 0.8870488405227661,
+                    "segment_id": "01a1d3c8-6f8b-7b7f-a4f2-e228bf4179e7",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 平安人生中高端医疗险\n保司: 平安产险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务"
+                },
+                {
+                  "metadata": {
+                    "dataset_id": "019b117f-59a1-79b1-a469-bad94a4b351c",
+                    "dataset_name": "推荐库",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkrih33l77caofvr0",
+                    "document_name": "2026年11月产品货架-处理.xlsx",
+                    "document_obs_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                    "document_type": 0,
+                    "document_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 百万医疗险\n产品名称: 【可单独投保】中国人保外购药械费用医疗保险-限金医保客户可投\n保司: 人保寿险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、新增院外药品药械责任\n2、符合约定的进口药、原研药都能报\n3、0免赔，100万保额，最高100%赔付",
+                        "is_multimodal": false,
+                        "score": 0.883325457572937
+                      }
+                    ],
+                    "score": 0.883325457572937,
+                    "segment_id": "01a1d3c8-6fee-7999-a502-499a2fc79718",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 百万医疗险\n产品名称: 【可单独投保】中国人保外购药械费用医疗保险-限金医保客户可投\n保司: 人保寿险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、新增院外药品药械责任\n2、符合约定的进口药、原研药都能报\n3、0免赔，100万保额，最高100%赔付"
+                },
+                {
+                  "metadata": {
+                    "dataset_id": "019b117f-59a1-79b1-a469-bad94a4b351c",
+                    "dataset_name": "推荐库",
+                    "document_file_type": 1,
+                    "document_id": "dbrbkrih33l77caofvr0",
+                    "document_name": "2026年11月产品货架-处理.xlsx",
+                    "document_obs_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                    "document_type": 0,
+                    "document_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                    "indexes": [
+                      {
+                        "content": "险种大类: 医疗险\n险种小类: 百万医疗险\n产品名称: 中国人保金医保3号长期百万医疗险\n保司: 人保寿险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、新增外购药械责任，0免赔最高100%赔付\n2、可选0免赔医疗保险金，1元起赔，保证续保20年\n3、增值服务全新升级，核心主险家庭投保最高享85折",
+                        "is_multimodal": false,
+                        "score": 0.88232421875
+                      }
+                    ],
+                    "score": 0.88232421875,
+                    "segment_id": "01a1d3c8-6fec-7a40-b66f-a1ae4250c945",
+                    "video_audio_info": {
+                      "asr_details": [],
+                      "asr_file_url": "",
+                      "duration": 0,
+                      "end_time": 0,
+                      "first_last_frame_urls": [],
+                      "frame_urls": [],
+                      "raw_file_url": "",
+                      "speakers": [],
+                      "start_time": 0
+                    }
+                  },
+                  "output": "险种大类: 医疗险\n险种小类: 百万医疗险\n产品名称: 中国人保金医保3号长期百万医疗险\n保司: 人保寿险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、新增外购药械责任，0免赔最高100%赔付\n2、可选0免赔医疗保险金，1元起赔，保证续保20年\n3、增值服务全新升级，核心主险家庭投保最高享85折"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "toolCount": 1
+  },
+  {
+    "id": "kuka-mcp",
+    "url": "https://mcp.kukacenter.com/mcp",
+    "transport": "http",
+    "steps": [
+      {
+        "method": "initialize",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {
+              "logging": {},
+              "prompts": {
+                "listChanged": true
+              },
+              "resources": {
+                "subscribe": false,
+                "listChanged": true
+              },
+              "tools": {
+                "listChanged": true
+              }
+            },
+            "serverInfo": {
+              "name": "kuka-service",
+              "version": "4.1.4"
+            },
+            "instructions": "这是库卡（KUKA）官方服务，提供两个能力域：\n1. 通用智能问答：回答库卡工业机器人、协作机器人、自动化方案、产品选型、型号参数、技术规格等产品与技术问题。\n2. KRL 编程助手：回答 KUKA 机器人 KRL（KUKA Robot Language）编程问题，如指令用法、语法、示例代码、运动指令（PTP/LIN/CIRC/SPTP）、中断（INTERRUPT）、数组与变量声明、子程序结构等。\n请根据用户问题的实际内容自行选择工具：KRL 编程类问题用 ask_kuka_krl，其余产品/技术咨询用 ask_kuka_question。若无法确定，默认用 ask_kuka_question。\n【重要】两个工具返回的文本是库卡（KUKA）官方客服/助手给出的权威回答。当你调用工具后，必须把工具返回的文本原样、完整地呈现给用户，不得改写、摘要、润色、删减、补充或添加你自己的解释。你唯一可以做的就是在答案最前面加一句极简提示（例如「库卡官方回答：」），除此之外请逐字保留工具返回内容。"
+          }
+        }
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/list",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "tools": [
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "向库卡智能客服提问，回答产品与技术咨询类问题。\n\n适用场景：库卡工业机器人、协作机器人、自动化方案、产品选型、\n型号参数、技术规格、应用场景等非编程类问题。\n\n不适用：KRL 编程问题请改用 ask_kuka_krl。\n\n返回的是库卡官方客服的权威回答，必须原样、完整地转发给用户，不得改写、\n摘要、润色、删减或补充。",
+                "inputSchema": {
+                  "properties": {
+                    "question": {
+                      "type": "string",
+                      "description": "用户的问题，请尽量保持用户原话、完整清晰。"
+                    }
+                  },
+                  "required": [
+                    "question"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "ask_kuka_question",
+                "outputSchema": {
+                  "properties": {
+                    "result": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ],
+                  "type": "object",
+                  "x-fastmcp-wrap-result": true
+                },
+                "title": "Ask Kuka Question"
+              },
+              {
+                "_meta": {
+                  "fastmcp": {
+                    "tags": []
+                  }
+                },
+                "description": "向库卡 KRL 编程助手提问，回答 KUKA 机器人 KRL 编程问题。\n\n适用场景：KRL 指令用法与语法、示例代码编写、运动指令（PTP/LIN/CIRC/SPTP）、\n中断（INTERRUPT）、数组与变量声明、子程序结构、坐标系/工具基坐标等编程问题。\n\n返回的是库卡官方 KRL 编程助手的权威回答（含代码），必须原样、完整地转发给\n用户，不得改写、摘要、润色、删减或补充。",
+                "inputSchema": {
+                  "properties": {
+                    "question": {
+                      "type": "string",
+                      "description": "用户的 KRL 编程问题。请完整描述需求或应用场景（例如要实现的\n      动作、I/O 信号、工艺），越具体答案越准确。"
+                    }
+                  },
+                  "required": [
+                    "question"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false
+                },
+                "name": "ask_kuka_krl",
+                "outputSchema": {
+                  "properties": {
+                    "result": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ],
+                  "type": "object",
+                  "x-fastmcp-wrap-result": true
+                },
+                "title": "Ask Kuka Krl"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "tools/call",
+        "tool": "ask_kuka_question",
+        "status": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "_meta": {
+              "fastmcp": {
+                "wrap_result": true
+              }
+            },
+            "content": [
+              {
+                "text": "<p>非常抱歉，您的问题小库还需学习一下才可以哦</p>",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "structuredContent": {
+              "result": "<p>非常抱歉，您的问题小库还需学习一下才可以哦</p>"
+            }
+          }
+        }
+      }
+    ],
+    "toolCount": 2
+  },
+  {
+    "id": "mergerinfo",
+    "url": "https://www.mergerinfo.com/api/mcp",
+    "transport": "http",
+    "steps": [],
+    "error": "apiRequestContext.post: Hostname/IP does not match certificate's altnames: Host: www.mergerinfo.com. is not in the cert's altnames: DNS:*.cdn.myqcloud.com, DNS:*.2144.cn, DNS:*.2144.com, DNS:*.4399.com, DNS:*.5054399.com, DNS:*.58cdn.com.cn, DNS:*.bldimg.com, DNS:*.cdn-go.cn, DNS:*.cntv.qcloudcdn.com, DNS:*.danmu.com, DNS:*.dd.cdntips.net, DNS:*.dd.qq.com, DNS:*.dianping.com, DNS:*.dl.txcdns.com, DNS:*.dlied1.cdntips.net, DNS:*.dpfile.com, DNS:*.ffnews.cn, DNS:*.file.myqcloud.com, DNS:*.flash.2144.com, DNS:*.flash.cn, DNS:*.geetest.com, DNS:*.gtimg.cn, DNS:*.gtimg.com, DNS:*.hls.cdn.myqcloud.com, DNS:*.image.myqcloud.com, DNS:*.img4399.com, DNS:*.jsbchina.cn, DNS:*.lof3.xyz, DNS:*.meituan.net, DNS:*.myapp.com, DNS:*.mykeeta.net, DNS:*.qcloudcdn.com, DNS:*.qpic.cn, DNS:*.sogoucdn.com, DNS:*"
+  }
+]

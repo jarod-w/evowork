@@ -1,0 +1,298 @@
+{
+  "scope": "36 additions since previously tested 38; no revoked-case substitution",
+  "stats": {
+    "startTime": "2026-11-29T00:31:52.054Z",
+    "duration": 1991365.391,
+    "expected": 34,
+    "skipped": 0,
+    "unexpected": 2,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "title": "skill: audit-support",
+      "status": "passed",
+      "durationSeconds": 71.706,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: close-management",
+      "status": "passed",
+      "durationSeconds": 61.095,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: competitive-analysis",
+      "status": "passed",
+      "durationSeconds": 96.962,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: feature-spec",
+      "status": "passed",
+      "durationSeconds": 71.36,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: financial-statements",
+      "status": "passed",
+      "durationSeconds": 115.179,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: journal-entry-prep",
+      "status": "passed",
+      "durationSeconds": 85.09,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: metrics-tracking",
+      "status": "passed",
+      "durationSeconds": 210.599,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: reconciliation",
+      "status": "passed",
+      "durationSeconds": 74.398,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: roadmap-management",
+      "status": "passed",
+      "durationSeconds": 55.966,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: stakeholder-comms",
+      "status": "passed",
+      "durationSeconds": 52.395,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: user-research-synthesis",
+      "status": "passed",
+      "durationSeconds": 65.699,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "skill: variance-analysis",
+      "status": "passed",
+      "durationSeconds": 86.101,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: ai-engineer",
+      "status": "passed",
+      "durationSeconds": 26.659,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: backend-architect",
+      "status": "passed",
+      "durationSeconds": 59.885,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: bilibili-content-strategist",
+      "status": "failed",
+      "durationSeconds": 43.096,
+      "attempts": 1,
+      "errors": [
+        "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: \u001b[32m\"哔哩哔哩内容策划\"\u001b[39m\nReceived string:    \u001b[31m\"当前角色名称：**Marketing Bilibili Content Strategist（B站内容策划）**。·\u001b[39m\n\u001b[31m**选题一：《一条“取消后仍占时段”的报告，开发者怎么查？》**·\u001b[39m\n\u001b[31m- **已知事实**：目前只有1条取消后仍占时段的报告，尚未复现，审计记录也未验证；拟制作的20秒演示为“找到预约—执行取消—查看结果”，尚无现成视频或流量统计。[E1][E6]\u001b[39m\n\u001b[31m- **建议提纲**：\u001b[39m\n\u001b[31m  1. 0:00–0:15 交代报告原文与“尚未复现”，避免先认定为缺陷。\u001b[39m\n\u001b[31m  2. 0:15–0:45 展示复现步骤：查预约、执行取消、检查时段状态。\u001b[39m\n\u001b[31m  3. 0:45–1:30 说明开发者会检查什么：状态流转、取消请求、审计记录及前后端数据是否一致。\u001b[39m\n\u001b[31m  4. 1:30–2:00 区分三种结果：无法复现、复现成功、审计不足无法判断，并列出下一步验证。\u001b[39m\n\u001b[31m- **缺失信息**：复现环境、具体预约数据、审计记录内容、失败日志及最终结论。·\u001b[39m\n\u001b[31m**选题二：《5人访谈提到“漏附件”，开发者该先查哪里？》**·\u001b[39m\n\u001b[31m- **已知事实**：便利样本共访谈5人，3人提到漏附件，1人反对弹窗；样本规模小，不能代表全部用户。[E3]\u001b[39m\n\u001b[31m- **建议提纲**：\u001b[39m\n\u001b[31m  1. 0:00–0:20 展示“5人中3人提到漏附件”的原始口径，强调便利样本限制。\u001b[39m\n\u001b[31m  2. 0:20–0:55 将反馈翻译为开发问题：附件是否上传、是否校验、是否随工单保存。\u001b[39m\n\u001b[31m  3. 0:55–1:30 提出可验证排查路径：构造附件用例、检查上传与存储日志、区分前端丢失和服务端丢失。\u001b[39m\n\u001b[31m  4. 1:30–2:00 说明弹窗反对意见应继续收集，但当前不能据此断言弹窗是主要问题。\u001b[39m\n\u001b[31m- **缺失信息**：漏附件发生的场景、复现用例、日志、附件丢失率，以及更大样本或线上数据。\u001b[39m\n\u001b[31m- **内容边界**：品牌要求简明、克制、有证据；目前没有效率、平台曝光或转化提升实验，不把这些指标写成成果。[E2]·\u001b[39m\n\u001b[31m**可验收的下一步**：请从两个选题中确认一个，并提供对应的真实复现步骤、日志或访谈原话；验收标准是提纲中的每项事实都能明确标注为“已验证”或“待验证”，且不出现未经证实的播放、曝光或转化数据。\"\u001b[39m\n\n  411 |         relevantTermsPresent: scenario.terms.test(result.answer),\n  412 |       });\n> 413 |       expect(result.answer).toContain(record.name);\n      |                             ^\n  414 |       expect(result.answer).toContain(scenario.evidence);\n  415 |       expect(result.answer).toMatch(scenario.terms);\n  416 |       expect(\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:413:29"
+      ]
+    },
+    {
+      "title": "expert: brand-guardian",
+      "status": "passed",
+      "durationSeconds": 27.991,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: compliance-auditor",
+      "status": "passed",
+      "durationSeconds": 66.805,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: content-creator",
+      "status": "passed",
+      "durationSeconds": 28.775,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: discovery-coach",
+      "status": "passed",
+      "durationSeconds": 24.79,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: douyin-strategist",
+      "status": "passed",
+      "durationSeconds": 26.304,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: executive-summary-generator",
+      "status": "passed",
+      "durationSeconds": 35.528,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: frontend-developer",
+      "status": "passed",
+      "durationSeconds": 32.384,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: growth-hacker",
+      "status": "passed",
+      "durationSeconds": 118.394,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: outbound-strategist",
+      "status": "passed",
+      "durationSeconds": 31.821,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: proposal-strategist",
+      "status": "passed",
+      "durationSeconds": 66.698,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: short-video-editing-coach",
+      "status": "passed",
+      "durationSeconds": 51.423,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: social-media-strategist",
+      "status": "passed",
+      "durationSeconds": 32.354,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: software-architect",
+      "status": "passed",
+      "durationSeconds": 53.872,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: supply-chain-strategist",
+      "status": "passed",
+      "durationSeconds": 21.161,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: trend-researcher",
+      "status": "passed",
+      "durationSeconds": 45.681,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: ui-designer",
+      "status": "passed",
+      "durationSeconds": 36.513,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "expert: zhihu-strategist",
+      "status": "passed",
+      "durationSeconds": 35.048,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "connector: efunds",
+      "status": "failed",
+      "durationSeconds": 13.85,
+      "attempts": 1,
+      "errors": [
+        "Error: [{\"debug_info\":{},\"errors\":[{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"fundImageDetail\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"fundBaseinfo\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"performanceComparison\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"performanceComparison\"}],\"fund_code\":\"005827\",\"fund_url\":\"https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=baseInfo&tstamp=2026112909#/\",\"generated_at\":\"2026-11-29T09:03:49+08:00\",\"message\":\"基金 005827 画像已就绪（0 个模块返回数据，页面 URL 见 fund_url）\",\"modules\":{}},{},[{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"fundImageDetail\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"fundBaseinfo\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"performanceComparison\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"performanceComparison\"}],{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"fundImageDetail\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"fundBaseinfo\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"performanceComparison\"},{\"message\":\"HTTP 503\",\"module\":\"\",\"upstream\":\"performanceComparison\"},{},{\"fund_code\":\"005827\",\"fund_url\":\"https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=baseInfo&tstamp=2026112909#/\",\"generated_at\":\"2026-11-29T09:03:49+08:00\",\"modules\":{},\"errors\":[{\"module\":\"\",\"upstream\":\"fundImageDetail\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"fundBaseinfo\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"performanceComparison\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"performanceComparison\",\"message\":\"HTTP 503\"}],\"debug_info\":{},\"message\":\"基金 005827 画像已就绪（0 个模块返回数据，页面 URL 见 fund_url）\"},{},[{\"module\":\"\",\"upstream\":\"fundImageDetail\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"fundBaseinfo\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"performanceComparison\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"performanceComparison\",\"message\":\"HTTP 503\"}],{\"module\":\"\",\"upstream\":\"fundImageDetail\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"fundBaseinfo\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"performanceComparison\",\"message\":\"HTTP 503\"},{\"module\":\"\",\"upstream\":\"performanceComparison\",\"message\":\"HTTP 503\"},{}]\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  303 |     ),\n  304 |   ).toEqual([]);\n> 305 |   if (item.id === 'efunds') expect(observed.validFundProfile, body).toBe(true);\n      |                                                                     ^\n  306 |   if (item.id === 'oneaix-sea-rate-connector') {\n  307 |     expect(observed.shanghaiCodeFound, body).toBe(true);\n  308 |     expect(observed.usableRateRecords, body).toBeGreaterThan(0);\n    at validateConnector (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:305:69)\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:386:7"
+      ]
+    },
+    {
+      "title": "connector: oneaix-sea-rate-connector",
+      "status": "passed",
+      "durationSeconds": 34.675,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "connector: xq-fund-data",
+      "status": "passed",
+      "durationSeconds": 14.809,
+      "attempts": 1,
+      "errors": []
+    },
+    {
+      "title": "connector: youzan-content-search",
+      "status": "passed",
+      "durationSeconds": 15.701,
+      "attempts": 1,
+      "errors": []
+    }
+  ],
+  "wire": {
+    "requests": 267,
+    "requestsWithoutCapturedResponse": [
+      {
+        "case": "hub-added.real-expert-brand-guardian-real",
+        "pid": 67339,
+        "id": 4,
+        "at": 1795913515284
+      },
+      {
+        "case": "hub-added.real-skill-stakeholder-comms-real",
+        "pid": 65910,
+        "id": 11,
+        "at": 1795913204583
+      }
+    ],
+    "responses": 265,
+    "statuses": {
+      "200": 265
+    },
+    "allSpecifiedModel": true,
+    "allSpecifiedEndpoint": true,
+    "eligibleRoleRequests": 114,
+    "allNativeRoleHints": true,
+    "anyUnavailableExecGuidance": false,
+    "transportErrors": []
+  },
+  "sourceHashMismatches": [],
+  "runtimeHashMismatches": []
+}

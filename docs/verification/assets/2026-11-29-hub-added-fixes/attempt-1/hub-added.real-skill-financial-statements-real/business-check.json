@@ -1,0 +1,34 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 794,
+  "receipt": {
+    "period": "2026-11",
+    "currency": "CNY",
+    "unit": "元",
+    "revenue": 120000,
+    "grossProfit": 80000,
+    "operatingExpenses": 40000,
+    "operatingProfit": 40000,
+    "netProfit": 36000,
+    "sourceIds": [
+      "TB1",
+      "TB2",
+      "TB3",
+      "TB4",
+      "TB5"
+    ],
+    "unknownItems": [
+      "其他收益、其他损失、利息收支及营业外项目未提供，未认定为零",
+      "完整资产负债表和现金流量表数据未提供，未编制"
+    ]
+  },
+  "expected": {
+    "revenue": 120000,
+    "grossProfit": 80000,
+    "operatingExpenses": 40000,
+    "operatingProfit": 40000,
+    "netProfit": 36000
+  }
+}

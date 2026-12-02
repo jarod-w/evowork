@@ -1,0 +1,28 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 930,
+  "receipt": {
+    "nowIds": [
+      "F1",
+      "F2"
+    ],
+    "laterIds": [
+      "F3"
+    ],
+    "effortNow": 5,
+    "valueNow": 19
+  },
+  "expected": {
+    "nowIds": [
+      "F1",
+      "F2"
+    ],
+    "laterIds": [
+      "F3"
+    ],
+    "effortNow": 5,
+    "valueNow": 19
+  }
+}

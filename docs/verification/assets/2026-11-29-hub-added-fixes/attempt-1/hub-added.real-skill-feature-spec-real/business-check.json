@@ -1,0 +1,16 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 3221,
+  "receipt": {
+    "futureBookedCancellation": "cancelled",
+    "checkedInCancellation": "rejected",
+    "auditOnSuccess": true
+  },
+  "expected": {
+    "futureBookedCancellation": "cancelled",
+    "checkedInCancellation": "rejected",
+    "auditOnSuccess": true
+  }
+}

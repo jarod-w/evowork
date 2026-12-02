@@ -130,6 +130,8 @@ describe('Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快�
         `${name} 缺少 UTF-8 BOM`,
       ).toBe(true);
       const text = bytes.subarray(3).toString('utf8');
+      expect(text, `${name} 必须使用 CRLF 换行`).toContain('\r\n');
+      expect(text, `${name} 含有非 CRLF 换行`).not.toMatch(/\r(?!\n)|(?<!\r)\n/);
       expect(text).not.toMatch(/codex|openai/i);
       expect(text).toContain('THIRD_PARTY_NOTICES.md');
     }

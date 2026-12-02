@@ -1,0 +1,257 @@
+{
+  "scope": "same frozen source full catalog, MergerInfo case only tests revocation",
+  "stats": {
+    "startTime": "2026-11-28T12:38:22.748Z",
+    "duration": 2906838.118,
+    "expected": 37,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "title": "skill: academic-citation-manager",
+      "status": "passed",
+      "durationSeconds": 61.458,
+      "errors": []
+    },
+    {
+      "title": "skill: cn-stats",
+      "status": "passed",
+      "durationSeconds": 31.993,
+      "errors": []
+    },
+    {
+      "title": "skill: code-review",
+      "status": "passed",
+      "durationSeconds": 138.27,
+      "errors": []
+    },
+    {
+      "title": "skill: codebase-design",
+      "status": "passed",
+      "durationSeconds": 247.167,
+      "errors": []
+    },
+    {
+      "title": "skill: content-eval",
+      "status": "passed",
+      "durationSeconds": 139.079,
+      "errors": []
+    },
+    {
+      "title": "skill: diagnosing-bugs",
+      "status": "passed",
+      "durationSeconds": 140.708,
+      "errors": []
+    },
+    {
+      "title": "skill: domain-modeling",
+      "status": "passed",
+      "durationSeconds": 37.221,
+      "errors": []
+    },
+    {
+      "title": "skill: grill-me",
+      "status": "passed",
+      "durationSeconds": 21.385,
+      "errors": []
+    },
+    {
+      "title": "skill: handoff",
+      "status": "passed",
+      "durationSeconds": 76.084,
+      "errors": []
+    },
+    {
+      "title": "skill: implement",
+      "status": "passed",
+      "durationSeconds": 129.981,
+      "errors": []
+    },
+    {
+      "title": "skill: improve-codebase-architecture",
+      "status": "passed",
+      "durationSeconds": 225.68,
+      "errors": []
+    },
+    {
+      "title": "skill: open-kimi-ppt",
+      "status": "passed",
+      "durationSeconds": 104.467,
+      "errors": []
+    },
+    {
+      "title": "skill: prototype",
+      "status": "passed",
+      "durationSeconds": 82.271,
+      "errors": []
+    },
+    {
+      "title": "skill: research",
+      "status": "passed",
+      "durationSeconds": 156.479,
+      "errors": []
+    },
+    {
+      "title": "skill: research-report",
+      "status": "passed",
+      "durationSeconds": 46.397,
+      "errors": []
+    },
+    {
+      "title": "skill: tdd",
+      "status": "failed",
+      "durationSeconds": 84.305,
+      "errors": [
+        "Error: [{\"type\":\"mcpToolCall\",\"id\":\"call_bd1a370523be43bf8f017b98\",\"server\":\"workspace_files\",\"tool\":\"register_file\",\"status\":\"completed\",\"arguments\":{\"path\":\"price.test.mjs\"},\"appContext\":null,\"mcpAppUi\":null,\"pluginId\":null,\"readOnlyHint\":null,\"result\":{\"content\":[{\"text\":\"{\\\"ok\\\":true,\\\"path\\\":\\\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-DZYs5C/workspace/price.test.mjs\\\"}\",\"type\":\"text\"}],\"structuredContent\":null,\"_meta\":null},\"error\":null,\"durationMs\":13,\"_turnId\":\"01a22242-f4aa-71f2-8d31-f69f6c74aa75\",\"completed\":true},{\"type\":\"mcpToolCall\",\"id\":\"call_f0624d6669184766bd35d4fc\",\"server\":\"workspace_files\",\"tool\":\"open_file\",\"status\":\"completed\",\"arguments\":{\"path\":\"price.test.mjs\"},\"appContext\":null,\"mcpAppUi\":null,\"pluginId\":null,\"readOnlyHint\":null,\"result\":{\"content\":[{\"text\":\"{\\\"ok\\\":true,\\\"path\\\":\\\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-DZYs5C/workspace/price.test.mjs\\\"}\",\"type\":\"text\"}],\"structuredContent\":null,\"_meta\":null},\"error\":null,\"durationMs\":2,\"_turnId\":\"01a22242-f4aa-71f2-8d31-f69f6c74aa75\",\"completed\":true},{\"type\":\"mcpToolCall\",\"id\":\"call_cb8fa74321ce4e31b56bc136\",\"server\":\"next_actions\",\"tool\":\"propose_next_actions\",\"status\":\"completed\",\"arguments\":{\"actions\":[],\"outcome\":\"delivered\"},\"appContext\":null,\"mcpAppUi\":null,\"pluginId\":null,\"readOnlyHint\":false,\"result\":{\"content\":[{\"text\":\"{\\\"saved\\\":true,\\\"instruction\\\":\\\"候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。\\\"}\",\"type\":\"text\"}],\"structuredContent\":{\"instruction\":\"候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。\",\"saved\":true},\"_meta\":null},\"error\":null,\"durationMs\":11,\"_turnId\":\"01a22242-f4aa-71f2-8d31-f69f6c74aa75\",\"completed\":true}]\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  478 |         ),\n  479 |         JSON.stringify(calls),\n> 480 |       ).toBe(true);\n      |         ^\n  481 |   };\n  482 |   expect(\n  483 |     commands.filter((x) => /await tools|functions\\.exec/.test(x.command) && x.exitCode !== 0),\n    at registration (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:480:9)\n    at validateBusiness (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:485:47)\n    at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:409:11"
+      ]
+    },
+    {
+      "title": "skill: teach",
+      "status": "passed",
+      "durationSeconds": 159.957,
+      "errors": []
+    },
+    {
+      "title": "skill: to-spec",
+      "status": "passed",
+      "durationSeconds": 177.014,
+      "errors": []
+    },
+    {
+      "title": "skill: to-tickets",
+      "status": "passed",
+      "durationSeconds": 98.1,
+      "errors": []
+    },
+    {
+      "title": "skill: triage",
+      "status": "passed",
+      "durationSeconds": 135.877,
+      "errors": []
+    },
+    {
+      "title": "skill: web-perf",
+      "status": "passed",
+      "durationSeconds": 177.662,
+      "errors": []
+    },
+    {
+      "title": "skill: workers-best-practices",
+      "status": "passed",
+      "durationSeconds": 103.19,
+      "errors": []
+    },
+    {
+      "title": "expert: accessibility-auditor",
+      "status": "passed",
+      "durationSeconds": 26.744,
+      "errors": []
+    },
+    {
+      "title": "expert: accounts-payable-agent",
+      "status": "passed",
+      "durationSeconds": 22.197,
+      "errors": []
+    },
+    {
+      "title": "expert: corporate-training-designer",
+      "status": "passed",
+      "durationSeconds": 18.644,
+      "errors": []
+    },
+    {
+      "title": "expert: data-engineer",
+      "status": "passed",
+      "durationSeconds": 28.299,
+      "errors": []
+    },
+    {
+      "title": "expert: deal-strategist",
+      "status": "passed",
+      "durationSeconds": 26.83,
+      "errors": []
+    },
+    {
+      "title": "expert: evidence-collector",
+      "status": "passed",
+      "durationSeconds": 19.682,
+      "errors": []
+    },
+    {
+      "title": "expert: project-shepherd",
+      "status": "passed",
+      "durationSeconds": 18.642,
+      "errors": []
+    },
+    {
+      "title": "expert: reality-checker",
+      "status": "passed",
+      "durationSeconds": 13.998,
+      "errors": []
+    },
+    {
+      "title": "expert: sales-pipeline-analyst",
+      "status": "passed",
+      "durationSeconds": 32.917,
+      "errors": []
+    },
+    {
+      "title": "expert: studio-producer",
+      "status": "passed",
+      "durationSeconds": 24.731,
+      "errors": []
+    },
+    {
+      "title": "expert: threat-detection-engineer",
+      "status": "passed",
+      "durationSeconds": 22.732,
+      "errors": []
+    },
+    {
+      "title": "connector: chinaamc-finance-data",
+      "status": "passed",
+      "durationSeconds": 15.252,
+      "errors": []
+    },
+    {
+      "title": "connector: fenxiang-ai-shopping",
+      "status": "passed",
+      "durationSeconds": 14.265,
+      "errors": []
+    },
+    {
+      "title": "connector: huize-insurance-product-recommendation",
+      "status": "passed",
+      "durationSeconds": 21.464,
+      "errors": []
+    },
+    {
+      "title": "connector: kuka-mcp",
+      "status": "passed",
+      "durationSeconds": 24.327,
+      "errors": []
+    },
+    {
+      "title": "connector: mergerinfo",
+      "status": "passed",
+      "durationSeconds": 0.94,
+      "errors": []
+    }
+  ],
+  "wire": {
+    "requests": 382,
+    "responses": 380,
+    "statuses": {
+      "200": 380
+    },
+    "allSpecifiedModel": true,
+    "allSpecifiedEndpoint": true,
+    "eligibleRoleRequests": 219,
+    "allNativeRoleHints": true,
+    "anyUnavailableExecGuidance": false,
+    "transportErrors": []
+  },
+  "sourceHashMismatches": []
+}

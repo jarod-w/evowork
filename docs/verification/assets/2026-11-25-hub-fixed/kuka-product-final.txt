@@ -1,0 +1,37 @@
+
+Running 1 test using 1 worker
+
+(node:78485) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed connector kuka-mcp
+  ✘  1 [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: kuka-mcp (10.6s)
+
+
+  1) [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: kuka-mcp ─────────
+
+    Error: expect(received).not.toMatch(expected)
+
+    Expected pattern: not /还需学习|无法回答|知识库未覆盖/
+    Received string:      "[{\"type\":\"mcpToolCall\",\"id\":\"call_8952c23c3c8f4e158dc7691f\",\"server\":\"kuka-mcp\",\"tool\":\"ask_kuka_question\",\"status\":\"completed\",\"arguments\":{\"question\":\"请提供一个公开产品样例：库卡工业机器人 KR AGILUS 的主要产品定位和典型应用场景是什么？\"},\"appContext\":null,\"mcpAppUi\":null,\"pluginId\":null,\"readOnlyHint\":null,\"result\":{\"content\":[{\"text\":\"<p>非常抱歉，您的问题小库还需学习一下才可以哦</p>\",\"type\":\"text\"}],\"structuredContent\":{\"result\":\"<p>非常抱歉，您的问题小库还需学习一下才可以哦</p>\"},\"_meta\":{\"fastmcp\":{\"wrap_result\":true}}},\"error\":null,\"durationMs\":4668,\"_turnId\":\"01a2113c-be8b-7813-a8ba-d32c06a24f41\",\"completed\":true}]"
+
+      284 |             calls.filter((x) => x.server === item.id || x.server === item.id.replaceAll('-', '_')),
+      285 |           ),
+    > 286 |         ).not.toMatch(/还需学习|无法回答|知识库未覆盖/);
+          |               ^
+      287 |       expect(
+      288 |         calls.some(
+      289 |           (x) =>
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:286:15
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/kuka-product-final/hub-fixed.real-connector-kuka-mcp-real/attachments/upstream-request-metadata-ddb4e11493fdee4fc9dcc0efa057e86e377ab828.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: approval-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub-fixed/kuka-product-final/hub-fixed.real-connector-kuka-mcp-real/attachments/approval-request-metadata-334369858ebb8055bda5c2e04f6225b90b4204c2.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub-fixed/kuka-product-final/hub-fixed.real-connector-kuka-mcp-real/error-context.md
+
+  1 failed
+    [real] › apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs:260:3 › connector: kuka-mcp ──────────

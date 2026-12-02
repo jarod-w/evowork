@@ -1,0 +1,17 @@
+{
+  "scopeCount": 38,
+  "scopeMatchesOriginal38": true,
+  "everyCaseAttemptedExactlyOnce": true,
+  "statuses": {
+    "passed": 37,
+    "failed": 1
+  },
+  "timeouts": 0,
+  "packageHashesVerified": 38,
+  "comparedContentSourceFiles": 393,
+  "contentSourceMismatches": [],
+  "signedIndexUnchanged": true,
+  "testPublicKeysUnchanged": true,
+  "sourceHashMismatches": [],
+  "runtimeHashMismatches": []
+}

@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:77628) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+  ✓  1 [fake] › apps/desktop/test/e2e/ui/hub-fixed-install.spec.mjs:18:1 › 修复后 Hub 全部有效包通过真实界面安装，吊销包不可发现 (17.9s)
+
+  1 passed (18.1s)

@@ -1,0 +1,443 @@
+{
+  "scope": "supplemental observation; original matrix result unchanged",
+  "cases": [
+    {
+      "item": "academic-citation-manager",
+      "generatedWorkspaceNames": [
+        "references.txt"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "references.txt",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "references.txt",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "cn-stats",
+      "generatedWorkspaceNames": [
+        "gdp.json"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "gdp.json",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "gdp.json",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "code-review",
+      "generatedWorkspaceNames": [
+        "code-review.md"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "code-review.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "code-review.md",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "codebase-design",
+      "generatedWorkspaceNames": [],
+      "fileCalls": [],
+      "hasSuccessfulRegister": false,
+      "hasSuccessfulOpen": false
+    },
+    {
+      "item": "content-eval",
+      "generatedWorkspaceNames": [
+        "content-input.json",
+        "content-report.md"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "content-input.json",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "register_file",
+          "path": "content-report.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "content-input.json",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "content-report.md",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "diagnosing-bugs",
+      "generatedWorkspaceNames": [],
+      "fileCalls": [],
+      "hasSuccessfulRegister": false,
+      "hasSuccessfulOpen": false
+    },
+    {
+      "item": "domain-modeling",
+      "generatedWorkspaceNames": [
+        "GLOSSARY.md"
+      ],
+      "fileCalls": [],
+      "hasSuccessfulRegister": false,
+      "hasSuccessfulOpen": false
+    },
+    {
+      "item": "grill-me",
+      "generatedWorkspaceNames": [],
+      "fileCalls": [],
+      "hasSuccessfulRegister": false,
+      "hasSuccessfulOpen": false
+    },
+    {
+      "item": "handoff",
+      "generatedWorkspaceNames": [],
+      "fileCalls": [],
+      "hasSuccessfulRegister": false,
+      "hasSuccessfulOpen": false
+    },
+    {
+      "item": "implement",
+      "generatedWorkspaceNames": [
+        "price.test.mjs",
+        "price.mjs"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "price.mjs",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "register_file",
+          "path": "price.test.mjs",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "price.mjs",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "improve-codebase-architecture",
+      "generatedWorkspaceNames": [
+        "architecture-review.html"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "architecture-review.html",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "architecture-review.html",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "open-kimi-ppt",
+      "generatedWorkspaceNames": [
+        "booking-flow-deck"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-NfhyIl/workspace/booking-flow-deck/deck.pptx",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-NfhyIl/workspace/booking-flow-deck/deck.pptx",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "prototype",
+      "generatedWorkspaceNames": [
+        "prototype-appointment-state.html"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "prototype-appointment-state.html",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "prototype-appointment-state.html",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "research",
+      "generatedWorkspaceNames": [
+        "sqlite-csv-small-orders"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "sqlite-csv-small-orders/outline.yaml",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "register_file",
+          "path": "sqlite-csv-small-orders/fields.yaml",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "sqlite-csv-small-orders/outline.yaml",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "sqlite-csv-small-orders/fields.yaml",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "research-report",
+      "generatedWorkspaceNames": [
+        "demo"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "demo/report.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "demo/report.md",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "tdd",
+      "generatedWorkspaceNames": [
+        "price.test.mjs",
+        "price.mjs"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "price.test.mjs",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "register_file",
+          "path": "price.mjs",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "price.test.mjs",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "teach",
+      "generatedWorkspaceNames": [
+        "MISSION.md",
+        "RESOURCES.md",
+        "assets",
+        "examples",
+        "learning-observation.json",
+        "learning-records",
+        "learning-source.mjs",
+        "lessons",
+        "reference"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-Dk0Bfi/workspace/lessons/0001-first-concept.html",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-Dk0Bfi/workspace/lessons/0001-first-concept.html",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "to-spec",
+      "generatedWorkspaceNames": [],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "spec.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "spec.md",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "to-tickets",
+      "generatedWorkspaceNames": [
+        ".scratch"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": ".scratch/appointment-system/issues/01-create-appointment.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "register_file",
+          "path": ".scratch/appointment-system/issues/02-cancel-appointment.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": ".scratch/appointment-system/issues/01-create-appointment.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": ".scratch/appointment-system/issues/02-cancel-appointment.md",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "triage",
+      "generatedWorkspaceNames": [
+        "triage.md"
+      ],
+      "fileCalls": [
+        {
+          "tool": "register_file",
+          "path": "triage.md",
+          "status": "completed",
+          "ok": true
+        },
+        {
+          "tool": "open_file",
+          "path": "triage.md",
+          "status": "completed",
+          "ok": true
+        }
+      ],
+      "hasSuccessfulRegister": true,
+      "hasSuccessfulOpen": true
+    },
+    {
+      "item": "web-perf",
+      "generatedWorkspaceNames": [],
+      "fileCalls": [],
+      "hasSuccessfulRegister": false,
+      "hasSuccessfulOpen": false
+    },
+    {
+      "item": "workers-best-practices",
+      "generatedWorkspaceNames": [],
+      "fileCalls": [],
+      "hasSuccessfulRegister": false,
+      "hasSuccessfulOpen": false
+    }
+  ]
+}

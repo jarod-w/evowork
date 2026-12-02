@@ -163,6 +163,12 @@ describe('绑在哪块网卡上', () => {
  * 所以把入口按部署时的方式打成单文件，真起一个进程看。
  */
 describe('进程入口（按部署方式打包后真起）', () => {
+  const children: ReturnType<typeof spawn>[] = [];
+  afterEach(() => {
+    for (const child of children.splice(0)) {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+    }
+  });
   let bundle: string | undefined;
   function entry(): string {
     if (bundle) return bundle;
@@ -184,14 +190,20 @@ describe('进程入口（按部署方式打包后真起）', () => {
 
   function run(over: NodeJS.ProcessEnv) {
     const child = spawn(process.execPath, [entry()], {
-      env: { PATH: process.env.PATH, ...env(over) },
+      // Vitest 可由 Electron 的 Node 模式运行；子进程也必须按 Node 服务启动。
+      env: { PATH: process.env.PATH, ELECTRON_RUN_AS_NODE: '1', ...env(over) },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    children.push(child);
     let stdout = '';
+    let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf8');
     });
-    return { child, stdout: () => stdout };
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    return { child, stdout: () => stdout, stderr: () => stderr };
   }
 
   it('体检不过：以退出码 1 结束，且从没开始监听', async () => {
@@ -206,7 +218,9 @@ describe('进程入口（按部署方式打包后真起）', () => {
           fail(new Error(`带着用不了的公钥开始监听了：\n${stdout()}`));
         }
       });
-      child.once('exit', done);
+      child.once('error', fail);
+      // close 在标准流关闭后触发，确保断言读到完整启动日志。
+      child.once('close', done);
     });
 
     expect(code).toBe(1);
@@ -216,7 +230,7 @@ describe('进程入口（按部署方式打包后真起）', () => {
   // 正向对照：同一个打包产物、同一套观察手段，公钥好的时候确实能看到它起来 ——
   // 否则上一条的"退出码 1"也可能只是"这个产物怎么都起不来"
   it('公钥好：进程起来并开始监听', async () => {
-    const { child, stdout } = run({
+    const { child, stdout, stderr } = run({
       EVOWORK_IDENTITY_PUBLIC_PEM: oneLine(generateEs256KeyPair().publicPem),
     });
     try {
@@ -224,7 +238,10 @@ describe('进程入口（按部署方式打包后真起）', () => {
         child.stdout.on('data', () => {
           if (stdout().includes('share.listening')) done();
         });
-        child.once('exit', (code) => fail(new Error(`进程提前退出：${code}\n${stdout()}`)));
+        child.once('error', fail);
+        child.once('close', (code) =>
+          fail(new Error(`进程提前退出：${code}\n${stdout()}\n${stderr()}`)),
+        );
       });
       expect(child.exitCode).toBeNull();
     } finally {

@@ -1,0 +1,7 @@
+{
+  "changesAfterCompletedFullRun": [
+    "evowork/apps/desktop/test/e2e/ui/hub-added-cases.mjs",
+    "evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs"
+  ],
+  "productAndHubContentChanged": false
+}

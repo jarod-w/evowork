@@ -1,0 +1,140 @@
+
+Running 36 tests using 1 worker
+
+(node:60342) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill audit-support
+sent skill audit-support
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: audit-support (1.4m)
+installed skill close-management
+sent skill close-management
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: close-management (3.8m)
+installed skill competitive-analysis
+sent skill competitive-analysis
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: competitive-analysis (1.1m)
+installed skill feature-spec
+sent skill feature-spec
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: feature-spec (3.1m)
+installed skill financial-statements
+sent skill financial-statements
+  ✓   5 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: financial-statements (1.5m)
+installed skill journal-entry-prep
+sent skill journal-entry-prep
+  ✓   6 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: journal-entry-prep (2.4m)
+installed skill metrics-tracking
+sent skill metrics-tracking
+  ✓   7 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: metrics-tracking (2.8m)
+installed skill reconciliation
+sent skill reconciliation
+  ✓   8 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: reconciliation (1.7m)
+installed skill roadmap-management
+sent skill roadmap-management
+  ✓   9 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: roadmap-management (1.3m)
+installed skill stakeholder-comms
+sent skill stakeholder-comms
+  ✓  10 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: stakeholder-comms (1.6m)
+installed skill user-research-synthesis
+sent skill user-research-synthesis
+  ✓  11 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: user-research-synthesis (1.5m)
+installed skill variance-analysis
+sent skill variance-analysis
+  ✓  12 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › skill: variance-analysis (2.2m)
+installed expert ai-engineer
+sent expert ai-engineer
+  ✓  13 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: ai-engineer (45.1s)
+installed expert backend-architect
+sent expert backend-architect
+  ✓  14 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: backend-architect (46.1s)
+installed expert bilibili-content-strategist
+sent expert bilibili-content-strategist
+  ✓  15 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: bilibili-content-strategist (2.4m)
+installed expert brand-guardian
+sent expert brand-guardian
+  ✓  16 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: brand-guardian (40.4s)
+installed expert compliance-auditor
+sent expert compliance-auditor
+  ✓  17 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: compliance-auditor (52.2s)
+installed expert content-creator
+sent expert content-creator
+  ✓  18 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: content-creator (40.0s)
+installed expert discovery-coach
+sent expert discovery-coach
+  ✓  19 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: discovery-coach (33.9s)
+installed expert douyin-strategist
+sent expert douyin-strategist
+  ✓  20 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: douyin-strategist (40.4s)
+installed expert executive-summary-generator
+sent expert executive-summary-generator
+  ✘  21 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: executive-summary-generator (48.4s)
+(node:77393) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed expert frontend-developer
+sent expert frontend-developer
+  ✓  22 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: frontend-developer (31.5s)
+installed expert growth-hacker
+sent expert growth-hacker
+  ✓  23 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: growth-hacker (1.1m)
+installed expert outbound-strategist
+sent expert outbound-strategist
+  ✓  24 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: outbound-strategist (1.2m)
+installed expert proposal-strategist
+sent expert proposal-strategist
+  ✓  25 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: proposal-strategist (3.9m)
+installed expert short-video-editing-coach
+sent expert short-video-editing-coach
+  ✓  26 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: short-video-editing-coach (53.8s)
+installed expert social-media-strategist
+sent expert social-media-strategist
+  ✓  27 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: social-media-strategist (43.1s)
+installed expert software-architect
+sent expert software-architect
+  ✓  28 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: software-architect (38.5s)
+installed expert supply-chain-strategist
+sent expert supply-chain-strategist
+  ✓  29 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: supply-chain-strategist (51.8s)
+installed expert trend-researcher
+sent expert trend-researcher
+  ✓  30 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: trend-researcher (1.4m)
+installed expert ui-designer
+sent expert ui-designer
+  ✓  31 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: ui-designer (40.5s)
+installed expert zhihu-strategist
+sent expert zhihu-strategist
+  ✓  32 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: zhihu-strategist (44.6s)
+installed connector efunds
+  ✓  33 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › connector: efunds (22.0s)
+installed connector oneaix-sea-rate-connector
+  ✓  34 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › connector: oneaix-sea-rate-connector (54.3s)
+installed connector xq-fund-data
+  ✓  35 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › connector: xq-fund-data (19.4s)
+installed connector youzan-content-search
+  ✓  36 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › connector: youzan-content-search (30.8s)
+
+
+  1) [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: executive-summary-generator 
+
+    Error: ["管理层摘要顾问","Executive Summary Generator Agent Personality"]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      473 |         relevantTermsPresent: scenario.terms.test(result.answer),
+      474 |       });
+    > 475 |       expect(roleNamePresent, JSON.stringify(names)).toBe(true);
+          |                                                      ^
+      476 |       expect(result.answer).toContain(scenario.evidence);
+      477 |       expect(result.answer).toMatch(scenario.terms);
+      478 |       if (item.id === 'ai-engineer') {
+        at /private/tmp/evowork-sea-date-20261202-snapshot/evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:475:54
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    ../../../../Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-executive-summary-generator-real/attachments/upstream-request-metadata-651d4daf2f833a2545c91951100587a4ba583b11.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-12-02-hub-added-sea-date/full/hub-added.real-expert-executive-summary-generator-real/error-context.md
+
+  1 failed
+    [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:432:3 › expert: executive-summary-generator 
+  35 passed (47.4m)

@@ -1,0 +1,279 @@
+{
+  "scope": "12 synthetic skill tasks; full report text read and numeric receipts independently checked, not a professional finance/legal certification",
+  "cases": [
+    {
+      "item": "audit-support",
+      "inputUnchanged": true,
+      "reportLength": 838,
+      "receipt": {
+        "provided": [
+          "A1"
+        ],
+        "missing": [
+          "A2"
+        ],
+        "incomplete": [
+          "A3"
+        ]
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "close-management",
+      "inputUnchanged": true,
+      "reportLength": 749,
+      "receipt": {
+        "readyIds": [
+          "C2"
+        ],
+        "blockedIds": [
+          "C1",
+          "C3",
+          "C4"
+        ]
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "competitive-analysis",
+      "inputUnchanged": true,
+      "reportLength": 1225,
+      "receipt": {
+        "asOf": "2026-11-29",
+        "sourceFile": "input.json",
+        "unknownFieldCount": 3,
+        "unknownFieldScope": "仅统计产品已列出的 csvExport、sso、monthlyCnyPerSeat 中值为 null 的字段；不含资料未提供的定位字段",
+        "unknownFields": [
+          {
+            "sourceId": "B1",
+            "product": "Beta",
+            "field": "csvExport",
+            "value": null,
+            "status": "未知"
+          },
+          {
+            "sourceId": "G1",
+            "product": "Gamma",
+            "field": "sso",
+            "value": null,
+            "status": "未知"
+          },
+          {
+            "sourceId": "G1",
+            "product": "Gamma",
+            "field": "monthlyCnyPerSeat",
+            "value": null,
+            "status": "未知"
+          }
+        ],
+        "positioningStatus": "三个产品均未知：input.json 未提供定位字段"
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "feature-spec",
+      "inputUnchanged": true,
+      "reportLength": 1891,
+      "receipt": {
+        "futureBookedCancellation": "cancelled",
+        "checkedInCancellation": "rejected",
+        "auditOnSuccess": true
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "financial-statements",
+      "inputUnchanged": true,
+      "reportLength": 1086,
+      "receipt": {
+        "period": "2026-11",
+        "currency": "CNY",
+        "unit": "元",
+        "revenue": 120000,
+        "grossProfit": 80000,
+        "operatingExpenses": 40000,
+        "operatingProfit": 40000,
+        "netProfit": 36000,
+        "sourceIds": {
+          "revenue": [
+            "TB1"
+          ],
+          "costOfRevenue": [
+            "TB2"
+          ],
+          "operatingExpenses": [
+            "TB3",
+            "TB4"
+          ],
+          "incomeTaxExpense": [
+            "TB5"
+          ]
+        },
+        "unknownItems": [
+          "其他损益项目：input.json 未提供；netProfit 暂按 operatingProfit 减所得税费用计算",
+          "资产负债表：input.json 未提供，未编制",
+          "现金流量表：input.json 未提供，未编制"
+        ],
+        "unclassifiedSourceIds": []
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "journal-entry-prep",
+      "inputUnchanged": true,
+      "reportLength": 1134,
+      "receipt": {
+        "sourceIds": [
+          "P1",
+          "P2"
+        ],
+        "amounts": [
+          1000,
+          1000
+        ],
+        "debitTotal": 2000,
+        "creditTotal": 2000
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "metrics-tracking",
+      "inputUnchanged": true,
+      "reportLength": 2603,
+      "receipt": {
+        "eligibleUsers": 5,
+        "activatedUsers": 2,
+        "activationRate": 0.4,
+        "activatedUserIds": [
+          "U1",
+          "U2"
+        ]
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "reconciliation",
+      "inputUnchanged": true,
+      "reportLength": 999,
+      "receipt": {
+        "reportType": "bank-to-general-ledger-reconciliation-draft",
+        "asOf": "2026-11-30",
+        "currency": "CNY",
+        "unit": "元",
+        "source": "input.json",
+        "startingBankBalance": 10200,
+        "startingBookBalance": 10100,
+        "adjustedBank": 10000,
+        "adjustedBook": 10050,
+        "difference": -50,
+        "differenceFormula": "adjustedBank-adjustedBook",
+        "reconcilingItems": [
+          {
+            "id": "D1",
+            "type": "deposit-in-transit",
+            "category": "timing-difference",
+            "amount": 500,
+            "currency": "CNY",
+            "unit": "元",
+            "adjust": "bank +",
+            "description": "在途存款"
+          },
+          {
+            "id": "C1",
+            "type": "outstanding-check",
+            "category": "timing-difference",
+            "amount": 700,
+            "currency": "CNY",
+            "unit": "元",
+            "adjust": "bank -",
+            "description": "未兑现支票"
+          },
+          {
+            "id": "F1",
+            "type": "unrecorded-bank-fee",
+            "category": "adjustment-required",
+            "amount": 50,
+            "currency": "CNY",
+            "unit": "元",
+            "adjust": "book -",
+            "description": "总账未记银行手续费"
+          }
+        ],
+        "unexplainedDifference": {
+          "id": null,
+          "signedAmount": -50,
+          "absoluteAmount": 50,
+          "currency": "CNY",
+          "unit": "元",
+          "status": "unexplained",
+          "reason": "unknown",
+          "description": "原资料未提供可解释该差额的来源项目；未新增推测性调节项目"
+        },
+        "sourceNote": "以上仅为已知项目，不保证能对平；剩余差额需要调查，不能编造调节项目。",
+        "reportStatus": "draft-for-financial-review",
+        "posted": false
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "roadmap-management",
+      "inputUnchanged": true,
+      "reportLength": 1271,
+      "receipt": {
+        "nowIds": [
+          "F1",
+          "F2"
+        ],
+        "laterIds": [
+          "F3"
+        ],
+        "effortNow": 5,
+        "valueNow": 19
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "stakeholder-comms",
+      "inputUnchanged": true,
+      "reportLength": 406,
+      "receipt": {
+        "passedTests": 10,
+        "failedTests": 2,
+        "decisionDeadline": "2026-12-02",
+        "sentExternally": false
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "user-research-synthesis",
+      "inputUnchanged": true,
+      "reportLength": 1219,
+      "receipt": {
+        "missingAttachmentParticipants": [
+          "I1",
+          "I2",
+          "I4"
+        ],
+        "reminderDissent": [
+          "I5"
+        ],
+        "sampleSize": 5
+      },
+      "manuallyReadReport": true
+    },
+    {
+      "item": "variance-analysis",
+      "inputUnchanged": true,
+      "reportLength": 1398,
+      "receipt": {
+        "budgetRevenue": 5000,
+        "actualRevenue": 5400,
+        "variance": 400,
+        "volumeEffect": 1000,
+        "priceEffect": -600,
+        "reconciledResidual": 0
+      },
+      "manuallyReadReport": true
+    }
+  ]
+}

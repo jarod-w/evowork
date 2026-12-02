@@ -1,0 +1,42 @@
+
+Running 12 tests using 1 worker
+
+(node:26126) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed expert accessibility-auditor
+sent expert accessibility-auditor
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: accessibility-auditor (18.2s)
+installed expert accounts-payable-agent
+sent expert accounts-payable-agent
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: accounts-payable-agent (18.2s)
+installed expert corporate-training-designer
+sent expert corporate-training-designer
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: corporate-training-designer (24.1s)
+installed expert data-engineer
+sent expert data-engineer
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: data-engineer (25.7s)
+installed expert deal-strategist
+sent expert deal-strategist
+  ✓   5 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: deal-strategist (22.6s)
+installed expert evidence-collector
+sent expert evidence-collector
+  ✓   6 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: evidence-collector (22.2s)
+installed expert project-shepherd
+sent expert project-shepherd
+  ✓   7 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: project-shepherd (19.1s)
+installed expert reality-checker
+sent expert reality-checker
+  ✓   8 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: reality-checker (14.4s)
+installed expert sales-pipeline-analyst
+sent expert sales-pipeline-analyst
+  ✓   9 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: sales-pipeline-analyst (26.7s)
+installed expert studio-producer
+sent expert studio-producer
+  ✓  10 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: studio-producer (16.0s)
+installed expert threat-detection-engineer
+sent expert threat-detection-engineer
+  ✓  11 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › expert: threat-detection-engineer (12.4s)
+installed connector kuka-mcp
+  ✓  12 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:208:3 › connector: kuka-mcp (21.7s)
+
+  12 passed (4.0m)

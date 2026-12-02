@@ -1,0 +1,172 @@
+[1125/115957.198383:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+
+ RUN  v3.2.7 /Users/jarod.ai/develop/evowork/evowork-hub
+
+[1125/115957.344374:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.346677:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.347527:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.348106:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.349235:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.352050:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.353231:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.358832:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.359206:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.360127:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.361139:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+ ✓ pipeline/test/gates.test.ts (14 tests) 3ms
+[1125/115957.514070:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+ ✓ pipeline/test/import-expert.test.ts (5 tests) 68ms
+ ✓ pipeline/test/publish.test.ts (8 tests) 90ms
+[1125/115957.630479:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.654433:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+ ❯ pipeline/test/content-workflows.test.ts (1 test | 1 failed) 295ms
+   × Hub 内容工作流：实际格式化、统计请求、报告和可编辑 PPTX 的回归通过 294ms
+     → Command failed: python3 -s /Users/jarod.ai/develop/evowork/evowork-hub/pipeline/test/content-workflows_test.py
+...2026-11-25 11:59:57,727 - academic_citation_skill - INFO - AcademicCitationManager initialized
+2026-11-25 11:59:57,727 - academic_citation_skill - INFO - Database saved: /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/tmp73n15ilf/.citation-data/reference_database.json
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - Reference added: ref_13f83349
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - AcademicCitationManager initialized
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - Database saved: /var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/tmp73n15ilf/relative-library/reference_database.json
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - Reference added: ref_259a850a
+.........E........
+======================================================================
+ERROR: test_simple_deck_is_editable_and_has_no_network (__main__.PptTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/pipeline/test/content-workflows_test.py", line 176, in test_simple_deck_is_editable_and_has_no_network
+    ppt=module('simple_ppt_workflow',ROOT/'open-kimi-ppt'/'scripts'/'create_deck.py')
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/pipeline/test/content-workflows_test.py", line 17, in module
+    value=importlib.util.module_from_spec(spec);sys.modules[name]=value;spec.loader.exec_module(value);return value
+  File "<frozen importlib._bootstrap_external>", line 850, in exec_module
+  File "<frozen importlib._bootstrap>", line 228, in _call_with_frames_removed
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/content/skills/open-kimi-ppt/scripts/create_deck.py", line 9, in <module>
+    require_office(("pptx", "PIL"))
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/content/skills/open-kimi-ppt/scripts/runtime.py", line 39, in require_office
+    raise ExportError("OFFICE_RUNTIME_REQUIRED：请在 EvoWork 设置中安装或修复办公组件，再重新执行。")
+runtime.ExportError: OFFICE_RUNTIME_REQUIRED：请在 EvoWork 设置中安装或修复办公组件，再重新执行。
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.128s
+
+FAILED (errors=1)
+
+ ✓ pipeline/test/kimi-export.test.ts (1 test) 296ms
+[1125/115957.800702:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+[1125/115957.801210:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+ ✓ pipeline/test/kimi-package.test.ts (1 test) 329ms
+   ✓ Kimi 发布包能被客户端解包，且禁用用户包后从安装副本启动  329ms
+[1125/115957.894400:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+ ❯ pipeline/test/renew-index.test.ts (22 tests | 1 failed) 30171ms
+   ✓ 已批准目录续发 > 真实 Git 内容与吊销检查：未提交变更拒绝，已提交变更改变批准指纹 121ms
+   ✓ 已批准目录续发 > 只更新序号和有效期，保留包哈希、发布时间、审计和吊销列表，客户端仍能验签 5ms
+   ✓ 已批准目录续发 > 还有超过 72 小时不读私钥、不上传 2ms
+   ✓ 已批准目录续发 > 没有批准记录不能凭线上签名自行开始续签 1ms
+   ✓ 已批准目录续发 > 内容或吊销已改变时停止续签 2ms
+   ✓ 已批准目录续发 > 线上回退或同序号替换，即使签名正确也不再续签 3ms
+   ✓ 已批准目录续发 > dry-run 不上传且不改变批准记录 2ms
+   ✓ 已批准目录续发 > 上传失败后下一次重试同一份签名原文，不为同序号生成不同目录 4ms
+   ✓ 已批准目录续发 > 上传已经成功、确认响应丢失：下一次只完成检查点，不重复上传 3ms
+   ✓ 已批准目录续发 > 并发发布/续发共用锁，第二个进程不能上传 3ms
+   ✓ 已批准目录续发 > 签名使用了另一把私钥时拒绝上传 3ms
+   ✓ 已批准目录续发 > 上传前线上发生变化时保留原记录，不覆盖新目录 5ms
+   ✓ 已批准目录续发 > 过期的待发布目录不继续上传 2ms
+   ✓ 独立只读监测 > 正常与异常检查使用同一个版本化告警接口，异常不伪造可信目录信息 1ms
+   ✓ 独立只读监测 > 剩余 259200 秒返回 healthy 与非零告警退出码 1ms
+   ✓ 独立只读监测 > 剩余 172800 秒返回 healthy 与非零告警退出码 1ms
+   ✓ 独立只读监测 > 剩余 172799 秒返回 warning 与非零告警退出码 1ms
+   ✓ 独立只读监测 > 剩余 86400 秒返回 warning 与非零告警退出码 1ms
+   ✓ 独立只读监测 > 剩余 86399 秒返回 critical 与非零告警退出码 1ms
+   ✓ 独立只读监测 > 剩余 0 秒返回 expired 与非零告警退出码 1ms
+   ✓ 独立只读监测 > 剩余 -1 秒返回 expired 与非零告警退出码 1ms
+   × 独立只读监测 > 真实 HTTP 获取、验签与监测贯通；篡改、错误来源和 HTTP 错误都不能报健康 30010ms
+     → Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+     → Server is not running.
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  pipeline/test/content-workflows.test.ts > Hub 内容工作流：实际格式化、统计请求、报告和可编辑 PPTX 的回归通过
+Error: Command failed: python3 -s /Users/jarod.ai/develop/evowork/evowork-hub/pipeline/test/content-workflows_test.py
+...2026-11-25 11:59:57,727 - academic_citation_skill - INFO - AcademicCitationManager initialized
+2026-11-25 11:59:57,727 - academic_citation_skill - INFO - Database saved: /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/tmp73n15ilf/.citation-data/reference_database.json
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - Reference added: ref_13f83349
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - AcademicCitationManager initialized
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - Database saved: /var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/tmp73n15ilf/relative-library/reference_database.json
+2026-11-25 11:59:57,728 - academic_citation_skill - INFO - Reference added: ref_259a850a
+.........E........
+======================================================================
+ERROR: test_simple_deck_is_editable_and_has_no_network (__main__.PptTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/pipeline/test/content-workflows_test.py", line 176, in test_simple_deck_is_editable_and_has_no_network
+    ppt=module('simple_ppt_workflow',ROOT/'open-kimi-ppt'/'scripts'/'create_deck.py')
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/pipeline/test/content-workflows_test.py", line 17, in module
+    value=importlib.util.module_from_spec(spec);sys.modules[name]=value;spec.loader.exec_module(value);return value
+  File "<frozen importlib._bootstrap_external>", line 850, in exec_module
+  File "<frozen importlib._bootstrap>", line 228, in _call_with_frames_removed
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/content/skills/open-kimi-ppt/scripts/create_deck.py", line 9, in <module>
+    require_office(("pptx", "PIL"))
+  File "/Users/jarod.ai/develop/evowork/evowork-hub/content/skills/open-kimi-ppt/scripts/runtime.py", line 39, in require_office
+    raise ExportError("OFFICE_RUNTIME_REQUIRED：请在 EvoWork 设置中安装或修复办公组件，再重新执行。")
+runtime.ExportError: OFFICE_RUNTIME_REQUIRED：请在 EvoWork 设置中安装或修复办公组件，再重新执行。
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.128s
+
+FAILED (errors=1)
+
+ ❯ pipeline/test/content-workflows.test.ts:7:18
+      5| 
+      6| it("Hub 内容工作流：实际格式化、统计请求、报告和可编辑 PPTX 的回归通过", () => {
+      7|   const output = execFileSync(
+       |                  ^
+      8|     process.env.EVOWORK_OFFICE_PYTHON ?? "python3",
+      9|     ["-s", join(HUB_ROOT, "pipeline/test/content-workflows_test.py")],
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  pipeline/test/renew-index.test.ts > 独立只读监测 > 真实 HTTP 获取、验签与监测贯通；篡改、错误来源和 HTTP 错误都不能报健康
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ pipeline/test/renew-index.test.ts:341:3
+    339|   });
+    340| 
+    341|   it("真实 HTTP 获取、验签与监测贯通；篡改、错误来源和 HTTP 错误都不能报健康", async () => {
+       |   ^
+    342|     let body = live.raw;
+    343|     let statusCode = 200;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  pipeline/test/renew-index.test.ts > 独立只读监测 > 真实 HTTP 获取、验签与监测贯通；篡改、错误来源和 HTTP 错误都不能报健康
+Error: Server is not running.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯ Uncaught Exception ⎯⎯⎯⎯⎯
+Error: listen EPERM: operation not permitted 127.0.0.1
+ ❯ Server.setupListenHandle [as _listen2] node:net:2302:21
+ ❯ listenInCluster node:net:2433:12
+ ❯ node:net:2662:7
+ ❯ processTicksAndRejections node:internal/process/task_queues:90:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'EPERM', errno: -1, syscall: 'listen', address: '127.0.0.1' }
+This error originated in "pipeline/test/renew-index.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The latest test that might've caused the error is "真实 HTTP 获取、验签与监测贯通；篡改、错误来源和 HTTP 错误都不能报健康". It might mean one of the following:
+- The error was thrown, while Vitest was running this test.
+- If the error occurred after the test had been completed, this was the last documented test before it was thrown.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  2 failed | 5 passed (7)
+      Tests  2 failed | 50 passed (52)
+     Errors  1 error
+   Start at  11:59:57
+   Duration  30.41s (transform 179ms, setup 0ms, collect 429ms, tests 31.25s, environment 0ms, prepare 199ms)
+
+[1125/120027.762977:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)

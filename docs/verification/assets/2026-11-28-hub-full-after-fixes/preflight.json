@@ -1,0 +1,16 @@
+{
+  "bundle": "/tmp/evowork-hub-20261128-38-v2",
+  "scopeCount": 38,
+  "kinds": {
+    "skill": 22,
+    "expert": 11,
+    "connector": 5
+  },
+  "sourceFilesCompared": 393,
+  "contentSourceMismatches": [],
+  "allPackageHashesVerified": true,
+  "sourceChangesSinceLatestFixes": [],
+  "runtimeFilesVerified": 72,
+  "automaticRetries": 0,
+  "executionTimeoutMs": 360000
+}

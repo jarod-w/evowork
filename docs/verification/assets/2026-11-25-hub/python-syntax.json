@@ -1,0 +1,154 @@
+[
+  {
+    "path": "../evowork-hub/content/skills/academic-citation-manager/academic_citation_skill.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/academic-citation-manager/batch_import.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/browser_export.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/export_images.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/export_pptx.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/local_pptx.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/runtime.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/__init__.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_abnf.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_app.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_cookiejar.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_core.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_exceptions.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_handshake.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_http.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_logging.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_socket.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_ssl_compat.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_url.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_utils.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/websocket/_wsdump.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/__init__.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/composer.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/constructor.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/cyaml.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/dumper.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/emitter.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/error.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/events.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/loader.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/nodes.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/parser.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/reader.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/representer.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/resolver.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/scanner.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/serializer.py",
+    "ok": true
+  },
+  {
+    "path": "../evowork-hub/content/skills/open-kimi-ppt/scripts/vendor/yaml/tokens.py",
+    "ok": true
+  }
+]

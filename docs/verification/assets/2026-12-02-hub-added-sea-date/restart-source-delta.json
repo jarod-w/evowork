@@ -1,0 +1,56 @@
+[
+  {
+    "file": "evowork/.cursor/rules/gateway.mdc",
+    "before": "702c7d22e5d12c4bb9cdb076d2ea82ec220a04cdb817bc747918c5a8b9bfdf72",
+    "after": "d5fd55847c5d3535f74b1a9e195a4717498d097cee8cfa099e8bb89280cf010a",
+    "ours": false
+  },
+  {
+    "file": "evowork/CLAUDE.md",
+    "before": "573362c3bfad207635ce550c8597ab0e13d4e6a385ef09520a9b1e9370e82207",
+    "after": "47b4131b98b8217e7d5dd843f4c2d876acb6a6883625e0a1b78a270128549410",
+    "ours": false
+  },
+  {
+    "file": "evowork/apps/desktop/test/e2e/ui/hub-added-cases.mjs",
+    "before": "a344b5abf9edc104bd97592ce0f952f1fa6c710c130628a51b099fb9d9ebba80",
+    "after": "98637bee8468fc7a6b3603c6488e20c9686b3de1612010d5514cfff49907050c",
+    "ours": true
+  },
+  {
+    "file": "evowork/build/license_en.txt",
+    "before": "5851dbab2f8cfe9327de821a7cb81d804b4ddb071ebc3f671fe55ab19879bff9",
+    "after": "9b16cae96209fba4fd4bedf3829ddf9de0f041110fe22a6939a5d6bdacb7aebb",
+    "ours": false
+  },
+  {
+    "file": "evowork/build/license_zh_CN.txt",
+    "before": "40ce45780a9a1d5e643fc8b505528ecaaf8888647444e01aa26bd3fc2c53ab43",
+    "after": "db9c701cd085d5530e4192d5b7c16ec16cb600271d51d34537c5d8e2daee1287",
+    "ours": false
+  },
+  {
+    "file": "evowork/packages/logging/package.json",
+    "before": "a9a7439921d72186da1491d32ba82ee0f167c53013288eed566a56353a1c1597",
+    "after": "0ff51a44903fd0f12202ec313deb8c68e88cafa15a5669455748217481719c11",
+    "ours": false
+  },
+  {
+    "file": "evowork/packages/logging/src/fields.ts",
+    "before": "86f204c9cb200ef35f8b4fe5c38d3064089cf08380f79bbf8791fe9dafaeec8e",
+    "after": "b7c9ddeb084745d0cc59b18e000ef034f6f7e832b3ceeec4260e4349a96b12b9",
+    "ours": false
+  },
+  {
+    "file": "evowork/packages/logging/src/index.ts",
+    "before": "4b5dd39eda7b0e44ab43aa9dc1221d167422197066b740e243e954c72bf64451",
+    "after": "323002c291c227e796999ad0679dbc4c1af468de76907739b671506db0f2a0bb",
+    "ours": false
+  },
+  {
+    "file": "evowork/services/gateway/README.md",
+    "before": "015fd6f0a58a89cee5c41a543a69a082ec06e3d5d0b18b191d9f4c3b0c07d5ce",
+    "after": "b79da9d50119b008e28650d0b39901473ae87398eb181d1fd7d8f5da2d2e3b12",
+    "ours": false
+  }
+]

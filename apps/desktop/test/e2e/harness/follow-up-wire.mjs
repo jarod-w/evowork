@@ -31,6 +31,16 @@ export function installFollowUpWire(path) {
           .filter(
             (name) => typeof name === 'string' && /^[a-zA-Z_][a-zA-Z0-9_-]{0,200}$/.test(name),
           ),
+        hasNativeRoleHint: (body.messages ?? []).some(
+          (message) =>
+            message.role === 'system' &&
+            /<evowork_multi_agent_(?:root|subagent)>/.test(JSON.stringify(message.content ?? '')),
+        ),
+        hasUnavailableExecGuidance: (body.messages ?? []).some(
+          (message) =>
+            message.role === 'system' &&
+            JSON.stringify(message.content ?? '').includes('Available tools in `functions.exec`'),
+        ),
         hasNextActionRules: JSON.stringify(body.messages ?? []).includes('优先把该目标写成建议'),
         hasNextActionRulesInSystem: (body.messages ?? []).some(
           (message) =>

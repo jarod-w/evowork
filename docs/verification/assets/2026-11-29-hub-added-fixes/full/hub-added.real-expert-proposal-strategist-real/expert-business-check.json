@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "商务方案顾问",
+    "Proposal Strategist Agent"
+  ],
+  "requiredEvidence": "E5",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

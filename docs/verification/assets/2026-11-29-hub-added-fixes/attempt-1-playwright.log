@@ -1,0 +1,67 @@
+
+Running 36 tests using 1 worker
+
+(node:87787) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill audit-support
+sent skill audit-support
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: audit-support (1.4m)
+installed skill close-management
+sent skill close-management
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: close-management (1.4m)
+installed skill competitive-analysis
+sent skill competitive-analysis
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: competitive-analysis (3.5m)
+installed skill feature-spec
+sent skill feature-spec
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: feature-spec (1.5m)
+installed skill financial-statements
+sent skill financial-statements
+  ✓   5 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: financial-statements (1.3m)
+installed skill journal-entry-prep
+sent skill journal-entry-prep
+  ✘   6 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: journal-entry-prep (59.1s)
+(node:89614) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill metrics-tracking
+sent skill metrics-tracking
+
+
+  1) [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: journal-entry-prep ───
+
+    Error: sourceIds
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 2
+    + Received  + 2
+
+      Array [
+    -   "P1",
+    -   "P2",
+    +   "P1-invoice",
+    +   "P2-contract",
+      ]
+
+      357 |     if (typeof expected === 'number') expect(actual, key).toBeCloseTo(expected, 6);
+      358 |     else if (Array.isArray(expected))
+    > 359 |       expect(Array.isArray(actual) ? [...actual].sort() : actual, key).toEqual(
+          |                                                                        ^
+      360 |         [...expected].sort(),
+      361 |       );
+      362 |     else expect(actual, key).toEqual(expected);
+        at validateSkill (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:359:72)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:489:5
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-journal-entry-prep-real/attachments/upstream-request-metadata-fc1d013b881c7e34cf585fbb37dbd89f038a34df.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-29-hub-added-fixes/full/hub-added.real-skill-journal-entry-prep-real/error-context.md
+
+  Slow test file: [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs (10.1m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  1 failed
+    [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:381:3 › skill: journal-entry-prep ────
+  30 did not run
+  5 passed (12.0m)

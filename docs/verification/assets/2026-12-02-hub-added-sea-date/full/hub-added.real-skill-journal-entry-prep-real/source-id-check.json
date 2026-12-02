@@ -1,0 +1,14 @@
+{
+  "original": [
+    "P1-invoice",
+    "P2-contract"
+  ],
+  "resolvedRecordIds": [
+    "P1",
+    "P2"
+  ],
+  "expectedRecordIds": [
+    "P1",
+    "P2"
+  ]
+}

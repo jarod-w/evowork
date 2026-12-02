@@ -1,0 +1,55 @@
+{
+  "stats": {
+    "startTime": "2026-11-25T05:45:21.264Z",
+    "duration": 10785.857,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  },
+  "turns": [
+    {
+      "id": "01a2113c-be8b-7813-a8ba-d32c06a24f41",
+      "status": "completed",
+      "startedAtMs": 1795585523000,
+      "completedAtMs": 1795585531000,
+      "durationMs": 7791
+    }
+  ],
+  "calls": [
+    {
+      "type": "mcpToolCall",
+      "id": "call_8952c23c3c8f4e158dc7691f",
+      "server": "kuka-mcp",
+      "tool": "ask_kuka_question",
+      "status": "completed",
+      "arguments": {
+        "question": "请提供一个公开产品样例：库卡工业机器人 KR AGILUS 的主要产品定位和典型应用场景是什么？"
+      },
+      "appContext": null,
+      "mcpAppUi": null,
+      "pluginId": null,
+      "readOnlyHint": null,
+      "result": {
+        "content": [
+          {
+            "text": "<p>非常抱歉，您的问题小库还需学习一下才可以哦</p>",
+            "type": "text"
+          }
+        ],
+        "structuredContent": {
+          "result": "<p>非常抱歉，您的问题小库还需学习一下才可以哦</p>"
+        },
+        "_meta": {
+          "fastmcp": {
+            "wrap_result": true
+          }
+        }
+      },
+      "error": null,
+      "durationMs": 4668,
+      "_turnId": "01a2113c-be8b-7813-a8ba-d32c06a24f41",
+      "completed": true
+    }
+  ]
+}

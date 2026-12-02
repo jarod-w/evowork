@@ -1,0 +1,10 @@
+
+ RUN  v3.2.7 /Users/jarod.ai/develop/evowork/evowork
+
+ ✓ |desktop| test/renderer-bridge.test.ts (167 tests) 193ms
+
+ Test Files  1 passed (1)
+      Tests  167 passed (167)
+   Start at  11:59:59
+   Duration  1.18s (transform 375ms, setup 50ms, collect 508ms, tests 193ms, environment 150ms, prepare 21ms)
+

@@ -1,0 +1,348 @@
+{
+  "scopeCounts": {
+    "skill": 12,
+    "expert": 20,
+    "connector": 4
+  },
+  "scopeMatchesExactly": true,
+  "eachCaseOnePassedAttempt": true,
+  "signedIndexUnchanged": true,
+  "publicKeysUnchanged": true,
+  "packageScopeMatchesExactly": true,
+  "packageCount": 36,
+  "packageHashOrSizeMismatches": [],
+  "packages": [
+    {
+      "kind": "skill",
+      "id": "audit-support",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "1f124f785a8e7e402291df15cc9bf5a9d4c69810dbf1b9ac1f5b0c4082990d7c",
+      "actualSha256": "1f124f785a8e7e402291df15cc9bf5a9d4c69810dbf1b9ac1f5b0c4082990d7c",
+      "expectedBytes": 11420,
+      "actualBytes": 11420
+    },
+    {
+      "kind": "skill",
+      "id": "close-management",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "2deaebaee412af93f21884f6b11fb5831ce51586c2b2ba36635317e5bd27f830",
+      "actualSha256": "2deaebaee412af93f21884f6b11fb5831ce51586c2b2ba36635317e5bd27f830",
+      "expectedBytes": 9089,
+      "actualBytes": 9089
+    },
+    {
+      "kind": "skill",
+      "id": "competitive-analysis",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "e3d5dc3401f8c0799421ed48e420e0e22eee1e54f22a5c4901d02df240fa8033",
+      "actualSha256": "e3d5dc3401f8c0799421ed48e420e0e22eee1e54f22a5c4901d02df240fa8033",
+      "expectedBytes": 9666,
+      "actualBytes": 9666
+    },
+    {
+      "kind": "skill",
+      "id": "feature-spec",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "e6af7e2ffe191764fccbb31d51719bf1d33965c2f8c0274ba46f94c1516ae286",
+      "actualSha256": "e6af7e2ffe191764fccbb31d51719bf1d33965c2f8c0274ba46f94c1516ae286",
+      "expectedBytes": 9063,
+      "actualBytes": 9063
+    },
+    {
+      "kind": "skill",
+      "id": "financial-statements",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "8bcfb5aba926549d2fbf37067b2766bce77779eeafb4b39907c51c9a7633430f",
+      "actualSha256": "8bcfb5aba926549d2fbf37067b2766bce77779eeafb4b39907c51c9a7633430f",
+      "expectedBytes": 9189,
+      "actualBytes": 9189
+    },
+    {
+      "kind": "skill",
+      "id": "journal-entry-prep",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "9bfcc566a2fa65b50485f635948554cc236f41f93cdc928586a92cc85c78f0ca",
+      "actualSha256": "9bfcc566a2fa65b50485f635948554cc236f41f93cdc928586a92cc85c78f0ca",
+      "expectedBytes": 8465,
+      "actualBytes": 8465
+    },
+    {
+      "kind": "skill",
+      "id": "metrics-tracking",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "fbe907aa686f06d318a9389836b542aee8289a874f2caec1627845913c00073e",
+      "actualSha256": "fbe907aa686f06d318a9389836b542aee8289a874f2caec1627845913c00073e",
+      "expectedBytes": 10762,
+      "actualBytes": 10762
+    },
+    {
+      "kind": "skill",
+      "id": "reconciliation",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "cf4fe2c70d819b75b0cc0dc1663e39c12cf6717487bf57f819e99849c081548e",
+      "actualSha256": "cf4fe2c70d819b75b0cc0dc1663e39c12cf6717487bf57f819e99849c081548e",
+      "expectedBytes": 8436,
+      "actualBytes": 8436
+    },
+    {
+      "kind": "skill",
+      "id": "roadmap-management",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "c19b7489bf3270b269553ff43b47bf4c7a0b710f2f2b834a3e98389ffdad5b9d",
+      "actualSha256": "c19b7489bf3270b269553ff43b47bf4c7a0b710f2f2b834a3e98389ffdad5b9d",
+      "expectedBytes": 8910,
+      "actualBytes": 8910
+    },
+    {
+      "kind": "skill",
+      "id": "stakeholder-comms",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "9d84561405342c74de57138462063be9ab8f2766c23fe9fa0cafa0da95afe8dc",
+      "actualSha256": "9d84561405342c74de57138462063be9ab8f2766c23fe9fa0cafa0da95afe8dc",
+      "expectedBytes": 9801,
+      "actualBytes": 9801
+    },
+    {
+      "kind": "skill",
+      "id": "user-research-synthesis",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "59417b55c4c19909e24e38ace217d6f790adf57b62c787d65027d1aa16512e65",
+      "actualSha256": "59417b55c4c19909e24e38ace217d6f790adf57b62c787d65027d1aa16512e65",
+      "expectedBytes": 9904,
+      "actualBytes": 9904
+    },
+    {
+      "kind": "skill",
+      "id": "variance-analysis",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "5d769eb7906b26c775b86a8d5f7c3f1929f7ecafcf5cc0fc7b690b95a78bbeb6",
+      "actualSha256": "5d769eb7906b26c775b86a8d5f7c3f1929f7ecafcf5cc0fc7b690b95a78bbeb6",
+      "expectedBytes": 9845,
+      "actualBytes": 9845
+    },
+    {
+      "kind": "expert",
+      "id": "ai-engineer",
+      "version": "1.0.0-evowork.2",
+      "expectedSha256": "a9cfbf28020844276d894551a9af864d50f3891eabfe6860846ece5aa6e605cb",
+      "actualSha256": "a9cfbf28020844276d894551a9af864d50f3891eabfe6860846ece5aa6e605cb",
+      "expectedBytes": 5491,
+      "actualBytes": 5491
+    },
+    {
+      "kind": "expert",
+      "id": "backend-architect",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "a930166a41b0dc348f75363d4c2b73329e33e1e1d7939fb55e3f3bad8986c17b",
+      "actualSha256": "a930166a41b0dc348f75363d4c2b73329e33e1e1d7939fb55e3f3bad8986c17b",
+      "expectedBytes": 6545,
+      "actualBytes": 6545
+    },
+    {
+      "kind": "expert",
+      "id": "bilibili-content-strategist",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "6263beec46395a49e77ff41618b63d1ff05682796b0aa3c97edee8249af4ed99",
+      "actualSha256": "6263beec46395a49e77ff41618b63d1ff05682796b0aa3c97edee8249af4ed99",
+      "expectedBytes": 7495,
+      "actualBytes": 7495
+    },
+    {
+      "kind": "expert",
+      "id": "brand-guardian",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "d303dbccab4f14510ab706dd00725b43b2163fa9a0d35fceac3702a694b42bfd",
+      "actualSha256": "d303dbccab4f14510ab706dd00725b43b2163fa9a0d35fceac3702a694b42bfd",
+      "expectedBytes": 6191,
+      "actualBytes": 6191
+    },
+    {
+      "kind": "expert",
+      "id": "compliance-auditor",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "9f1465dc407b9c277b3e5b840144b99d52af4283ab1c2b78dba43bfb7cc25d3f",
+      "actualSha256": "9f1465dc407b9c277b3e5b840144b99d52af4283ab1c2b78dba43bfb7cc25d3f",
+      "expectedBytes": 5188,
+      "actualBytes": 5188
+    },
+    {
+      "kind": "expert",
+      "id": "content-creator",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "6db9358cd375902c8ef720482895dafa24c57bb92a5a6a6ef28cd8633a07971a",
+      "actualSha256": "6db9358cd375902c8ef720482895dafa24c57bb92a5a6a6ef28cd8633a07971a",
+      "expectedBytes": 3276,
+      "actualBytes": 3276
+    },
+    {
+      "kind": "expert",
+      "id": "discovery-coach",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "e43e3b44eb34d5bf13fe6c27c1b08084a96860c1a23393e8ccb969ba79aa1c36",
+      "actualSha256": "e43e3b44eb34d5bf13fe6c27c1b08084a96860c1a23393e8ccb969ba79aa1c36",
+      "expectedBytes": 8047,
+      "actualBytes": 8047
+    },
+    {
+      "kind": "expert",
+      "id": "douyin-strategist",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "f2bd3049e1ed4c06de80ab62c97b2d2b5f983cad9748131ae72fda2222f71ba5",
+      "actualSha256": "f2bd3049e1ed4c06de80ab62c97b2d2b5f983cad9748131ae72fda2222f71ba5",
+      "expectedBytes": 5333,
+      "actualBytes": 5333
+    },
+    {
+      "kind": "expert",
+      "id": "executive-summary-generator",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "9cb205ed841fdeadb9d148865a3e47c94c2ba9265f70ccf5b9a60736e62ec9a8",
+      "actualSha256": "9cb205ed841fdeadb9d148865a3e47c94c2ba9265f70ccf5b9a60736e62ec9a8",
+      "expectedBytes": 5672,
+      "actualBytes": 5672
+    },
+    {
+      "kind": "expert",
+      "id": "frontend-developer",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "83d7f095c21b24413d3d1ca1eeae9eff820b5debf4b88a33cd3fc02ea25fa72c",
+      "actualSha256": "83d7f095c21b24413d3d1ca1eeae9eff820b5debf4b88a33cd3fc02ea25fa72c",
+      "expectedBytes": 6375,
+      "actualBytes": 6375
+    },
+    {
+      "kind": "expert",
+      "id": "growth-hacker",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "5b072d6587ef7cfe2b363f7686ff52459d31b204aecf46037d1cc786fb7600b6",
+      "actualSha256": "5b072d6587ef7cfe2b363f7686ff52459d31b204aecf46037d1cc786fb7600b6",
+      "expectedBytes": 3287,
+      "actualBytes": 3287
+    },
+    {
+      "kind": "expert",
+      "id": "outbound-strategist",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "c141e96365eb8187cb7400ce76eb01586500e8c4ae2ad80f025d097563b52778",
+      "actualSha256": "c141e96365eb8187cb7400ce76eb01586500e8c4ae2ad80f025d097563b52778",
+      "expectedBytes": 7111,
+      "actualBytes": 7111
+    },
+    {
+      "kind": "expert",
+      "id": "proposal-strategist",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "3fa8fce3f9b94f4ef5212f8f9858ff037cd9c23d978254c97945bb6627c24cbf",
+      "actualSha256": "3fa8fce3f9b94f4ef5212f8f9858ff037cd9c23d978254c97945bb6627c24cbf",
+      "expectedBytes": 7713,
+      "actualBytes": 7713
+    },
+    {
+      "kind": "expert",
+      "id": "short-video-editing-coach",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "37f30fef540c3f4eb04abcafcdb2a110383d96fa8646a8429d34a72efcab59de",
+      "actualSha256": "37f30fef540c3f4eb04abcafcdb2a110383d96fa8646a8429d34a72efcab59de",
+      "expectedBytes": 15181,
+      "actualBytes": 15181
+    },
+    {
+      "kind": "expert",
+      "id": "social-media-strategist",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "895856b6abc10c6dd8140d56261cc598e90f78616787b8c0d8a2e6d0347d50df",
+      "actualSha256": "895856b6abc10c6dd8140d56261cc598e90f78616787b8c0d8a2e6d0347d50df",
+      "expectedBytes": 4818,
+      "actualBytes": 4818
+    },
+    {
+      "kind": "expert",
+      "id": "software-architect",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "0d7d1e1cd71642b1295ec031b6a5dc82f8c0d6f4c51271fa7c43be4ca113da2c",
+      "actualSha256": "0d7d1e1cd71642b1295ec031b6a5dc82f8c0d6f4c51271fa7c43be4ca113da2c",
+      "expectedBytes": 4913,
+      "actualBytes": 4913
+    },
+    {
+      "kind": "expert",
+      "id": "supply-chain-strategist",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "f69f6f250e12d239aff728d0c4275fdc4a05ab01138d8273c70382a901720bb3",
+      "actualSha256": "f69f6f250e12d239aff728d0c4275fdc4a05ab01138d8273c70382a901720bb3",
+      "expectedBytes": 14121,
+      "actualBytes": 14121
+    },
+    {
+      "kind": "expert",
+      "id": "trend-researcher",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "2b038a5c4a17e786e443c4e44c3ef89081377c787bd8f3cc4c0714d2fb7e1fdd",
+      "actualSha256": "2b038a5c4a17e786e443c4e44c3ef89081377c787bd8f3cc4c0714d2fb7e1fdd",
+      "expectedBytes": 6010,
+      "actualBytes": 6010
+    },
+    {
+      "kind": "expert",
+      "id": "ui-designer",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "90a1505bd3083914a87d2a9e796150961126f39c9e56e0425b86f20c02560917",
+      "actualSha256": "90a1505bd3083914a87d2a9e796150961126f39c9e56e0425b86f20c02560917",
+      "expectedBytes": 7083,
+      "actualBytes": 7083
+    },
+    {
+      "kind": "expert",
+      "id": "zhihu-strategist",
+      "version": "1.0.0-evowork.1",
+      "expectedSha256": "1e1068b23481904f17385d8c8f10d727944649b733faa1b6d54f5dbd562a23b9",
+      "actualSha256": "1e1068b23481904f17385d8c8f10d727944649b733faa1b6d54f5dbd562a23b9",
+      "expectedBytes": 6435,
+      "actualBytes": 6435
+    },
+    {
+      "kind": "connector",
+      "id": "efunds",
+      "version": "1.0.0",
+      "expectedSha256": "579b1154380d59cd90994ace94cecc546718300793b4c9f2c09562efa5273413",
+      "actualSha256": "579b1154380d59cd90994ace94cecc546718300793b4c9f2c09562efa5273413",
+      "expectedBytes": 1710,
+      "actualBytes": 1710
+    },
+    {
+      "kind": "connector",
+      "id": "oneaix-sea-rate-connector",
+      "version": "1.0.0",
+      "expectedSha256": "3f17908338e455b9460d0cc0861db685b671f81ab10852376144ac28782ad503",
+      "actualSha256": "3f17908338e455b9460d0cc0861db685b671f81ab10852376144ac28782ad503",
+      "expectedBytes": 1719,
+      "actualBytes": 1719
+    },
+    {
+      "kind": "connector",
+      "id": "xq-fund-data",
+      "version": "1.0.0",
+      "expectedSha256": "ac62e9e18410fc065a5c46c3339e335b13e6e5d8a32dc1006f4025b3719119cd",
+      "actualSha256": "ac62e9e18410fc065a5c46c3339e335b13e6e5d8a32dc1006f4025b3719119cd",
+      "expectedBytes": 1706,
+      "actualBytes": 1706
+    },
+    {
+      "kind": "connector",
+      "id": "youzan-content-search",
+      "version": "1.0.0",
+      "expectedSha256": "a736e43057861a0c552f41ebe2920c2bd7c2b527e48a4c4cf19c42a003d69077",
+      "actualSha256": "a736e43057861a0c552f41ebe2920c2bd7c2b527e48a4c4cf19c42a003d69077",
+      "expectedBytes": 1703,
+      "actualBytes": 1703
+    }
+  ],
+  "contentFileCount": 212,
+  "contentMismatches": [],
+  "sourceFileCount": 349,
+  "sourceMismatches": [],
+  "runtimeFileCount": 72,
+  "runtimeMismatches": [],
+  "matrixSnapshotUnchanged": true,
+  "casesSnapshotUnchanged": true
+}

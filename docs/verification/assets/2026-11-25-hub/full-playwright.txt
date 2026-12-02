@@ -1,0 +1,366 @@
+
+Running 38 tests using 1 worker
+
+(node:18454) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill academic-citation-manager
+selected academic-citation-manager
+sent skill academic-citation-manager
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: academic-citation-manager (1.7m)
+installed skill cn-stats
+selected cn-stats
+sent skill cn-stats
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: cn-stats (1.9m)
+installed skill code-review
+selected code-review
+sent skill code-review
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: code-review (1.1m)
+installed skill codebase-design
+selected codebase-design
+sent skill codebase-design
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: codebase-design (20.2s)
+installed skill content-eval
+selected content-eval
+sent skill content-eval
+  ✘   5 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: content-eval (2.5m)
+(node:19750) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill diagnosing-bugs
+selected diagnosing-bugs
+sent skill diagnosing-bugs
+  ✓   6 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: diagnosing-bugs (10.1s)
+installed skill domain-modeling
+selected domain-modeling
+sent skill domain-modeling
+  ✓   7 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: domain-modeling (52.6s)
+installed skill grill-me
+selected grill-me
+sent skill grill-me
+  ✓   8 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: grill-me (18.2s)
+installed skill handoff
+selected handoff
+sent skill handoff
+  ✓   9 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: handoff (42.2s)
+installed skill implement
+selected implement
+sent skill implement
+  ✓  10 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: implement (2.0m)
+installed skill improve-codebase-architecture
+selected improve-codebase-architecture
+sent skill improve-codebase-architecture
+  ✘  11 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: improve-codebase-architecture (2.5m)
+(node:20999) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill open-kimi-ppt
+selected open-kimi-ppt
+sent skill open-kimi-ppt
+  ✘  12 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: open-kimi-ppt (2.6m)
+(node:21322) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill prototype
+selected prototype
+sent skill prototype
+  ✘  13 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: prototype (2.5m)
+(node:21572) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill research
+selected research
+sent skill research
+  ✓  14 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: research (1.0m)
+installed skill research-report
+selected research-report
+sent skill research-report
+  ✓  15 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: research-report (1.7m)
+installed skill tdd
+selected tdd
+sent skill tdd
+  ✘  16 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: tdd (2.5m)
+(node:22358) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill teach
+selected teach
+sent skill teach
+  ✘  17 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: teach (2.5m)
+(node:22617) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed skill to-spec
+selected to-spec
+sent skill to-spec
+  ✓  18 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: to-spec (2.0m)
+installed skill to-tickets
+selected to-tickets
+sent skill to-tickets
+  ✓  19 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: to-tickets (1.2m)
+installed skill triage
+selected triage
+sent skill triage
+  ✓  20 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: triage (52.1s)
+installed skill web-perf
+selected web-perf
+sent skill web-perf
+  ✓  21 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: web-perf (1.2m)
+installed skill workers-best-practices
+selected workers-best-practices
+sent skill workers-best-practices
+  ✓  22 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: workers-best-practices (59.2s)
+installed expert accessibility-auditor
+sent expert accessibility-auditor
+  ✓  23 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: accessibility-auditor (6.3s)
+installed expert accounts-payable-agent
+sent expert accounts-payable-agent
+  ✓  24 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: accounts-payable-agent (17.6s)
+installed expert corporate-training-designer
+sent expert corporate-training-designer
+  ✓  25 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: corporate-training-designer (24.7s)
+installed expert data-engineer
+sent expert data-engineer
+  ✓  26 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: data-engineer (25.7s)
+installed expert deal-strategist
+sent expert deal-strategist
+  ✓  27 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: deal-strategist (23.6s)
+installed expert evidence-collector
+sent expert evidence-collector
+  ✓  28 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: evidence-collector (17.5s)
+installed expert project-shepherd
+sent expert project-shepherd
+  ✓  29 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: project-shepherd (27.7s)
+installed expert reality-checker
+sent expert reality-checker
+  ✓  30 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: reality-checker (40.6s)
+installed expert sales-pipeline-analyst
+sent expert sales-pipeline-analyst
+  ✓  31 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: sales-pipeline-analyst (6.8s)
+installed expert studio-producer
+sent expert studio-producer
+  ✓  32 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: studio-producer (28.7s)
+installed expert threat-detection-engineer
+sent expert threat-detection-engineer
+  ✓  33 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › expert: threat-detection-engineer (38.5s)
+installed connector chinaamc-finance-data
+  ✓  34 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: chinaamc-finance-data (1.1m)
+installed connector fenxiang-ai-shopping
+  ✓  35 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: fenxiang-ai-shopping (23.9s)
+installed connector huize-insurance-product-recommendation
+  ✓  36 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: huize-insurance-product-recommendation (25.4s)
+installed connector kuka-mcp
+  ✘  37 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: kuka-mcp (19.2s)
+(node:25907) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+installed connector mergerinfo
+  ✘  38 [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: mergerinfo (31.8s)
+
+
+  1) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: content-eval ───────
+
+    Error: [{"id":"01a20fe5-c938-73a2-9082-d946fee1856e","status":"inProgress","startedAtMs":1795563047000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      110 |   expect(history.turns.length).toBeGreaterThan(0);
+      111 |   expect(
+    > 112 |     history.turns.every((x) => x.status === 'completed'),
+          |     ^
+      113 |     JSON.stringify(history.turns),
+      114 |   ).toBe(true);
+      115 |   const answer = history.items
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:112:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:287:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-content-eval-real/attachments/upstream-request-metadata-9117c45409001ba75920bcc53701ccff932a3823.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-content-eval-real/error-context.md
+
+  2) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: improve-codebase-architecture 
+
+    Error: [{"id":"01a20feb-d6b7-7a00-ba17-d4e60e589a43","status":"inProgress","startedAtMs":1795563443000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      110 |   expect(task.modelId).toMatch(/(?:xiaomi|private)\/mimo-v2\.6-flash$/);
+      111 |   expect(history.turns.length).toBeGreaterThan(0);
+    > 112 |   expect(
+          |     ^
+      113 |     history.turns.every((x) => x.status === 'completed'),
+      114 |     JSON.stringify(history.turns),
+      115 |   ).toBe(true);
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:112:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:287:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-improve-codebase-architecture-real/attachments/upstream-request-metadata-c31c5c3129245bcebe7a9e6894113a885f548e53.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-improve-codebase-architecture-real/error-context.md
+
+  3) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: open-kimi-ppt ──────
+
+    Error: [{"id":"01a20fee-2f32-7c80-b431-76cf511f68b1","status":"inProgress","startedAtMs":1795563597000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      110 |   expect(task.modelId).toMatch(/(?:xiaomi|private)\/mimo-v2\.6-flash$/);
+      111 |   expect(history.turns.length).toBeGreaterThan(0);
+    > 112 |   expect(
+          |     ^
+      113 |     history.turns.every((x) => x.status === 'completed'),
+      114 |     JSON.stringify(history.turns),
+      115 |   ).toBe(true);
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:112:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:287:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-open-kimi-ppt-real/attachments/upstream-request-metadata-c44f0226c62d031e758d036d92886133f2a6558f.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-open-kimi-ppt-real/error-context.md
+
+  4) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: prototype ──────────
+
+    Error: [{"id":"01a20ff0-833a-7d63-9156-688e2c4c4a11","status":"inProgress","startedAtMs":1795563750000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      110 |   expect(task.modelId).toMatch(/(?:xiaomi|private)\/mimo-v2\.6-flash$/);
+      111 |   expect(history.turns.length).toBeGreaterThan(0);
+    > 112 |   expect(
+          |     ^
+      113 |     history.turns.every((x) => x.status === 'completed'),
+      114 |     JSON.stringify(history.turns),
+      115 |   ).toBe(true);
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:112:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:287:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-prototype-real/attachments/upstream-request-metadata-38aed5afcd649102b4dbae71ccd75470d8f2ecfe.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-prototype-real/error-context.md
+
+  5) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: tdd ────────────────
+
+    Error: [{"id":"01a20ff5-4eb7-7f10-ac09-cb1abd22432c","status":"inProgress","startedAtMs":1795564064000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      110 |     const workspace = await electronApp.evaluate(() => globalThis.__evoworkE2E.workspace);
+      111 |     const outputs = readdirSync(workspace).filter(
+    > 112 |       (name) => !name.startsWith('.') && !['index.html', 'price.mjs', 'worker.mjs'].includes(name),
+          |     ^
+      113 |     );
+      114 |     await save(info, 'delivered-files', outputs);
+      115 |     for (const name of outputs)
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:112:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:287:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-tdd-real/attachments/upstream-request-metadata-b16b5942674361933c2024f2f815884de22648e9.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: approval-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-tdd-real/attachments/approval-request-metadata-d46a589f09de705836f1e039c7060f6748c232da.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-tdd-real/error-context.md
+
+  6) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: teach ──────────────
+
+    Error: [{"id":"01a20ff7-a2d1-7d02-b51e-38e69ad02eef","status":"inProgress","startedAtMs":1795564217000}]
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      110 |     const workspace = await electronApp.evaluate(() => globalThis.__evoworkE2E.workspace);
+      111 |     const outputs = readdirSync(workspace).filter(
+    > 112 |       (name) => !name.startsWith('.') && !['index.html', 'price.mjs', 'worker.mjs'].includes(name),
+          |     ^
+      113 |     );
+      114 |     await save(info, 'delivered-files', outputs);
+      115 |     for (const name of outputs)
+        at finish (/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:112:5)
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:287:20
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-teach-real/attachments/upstream-request-metadata-a82a797836426fc7def4aa0c470bdf412ccf51cf.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-skill-teach-real/error-context.md
+
+  7) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: kuka-mcp ───────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      212 |       await startTaskInWorkspace(
+      213 |         page,
+    > 214 |         electronApp,
+          |         ^
+      215 |         `测试刚安装的 ${item.interface.displayName} 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例，不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。`,
+      216 |       );
+      217 |       const result = await finish(page, electronApp, info, item);
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:214:9
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-connector-kuka-mcp-real/attachments/upstream-request-metadata-123d798b952cad5c26369c9cd3fb3a058867e9e5.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: approval-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-connector-kuka-mcp-real/attachments/approval-request-metadata-d1ff3d6f635ac7c9d269de156bfd7bc6e5dbd959.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-connector-kuka-mcp-real/error-context.md
+
+  8) [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: mergerinfo ─────
+
+    Error: {"id":"mergerinfo","name":"海外出售线索","kind":"hub","transport":"http","trusted":true,"status":"failed","category":"custom","toolPolicy":{},"url":"https://www.mergerinfo.com/api/mcp","tools":[],"toolCount":0,"authStatus":"unknown","failureSummary":"MCP startup failed: handshaking with MCP server failed: Send message error Transport [codex_rmcp_client::event_notification_transport::EventNotificationTransport<rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<codex_rmcp_client::http_client_adapter::StreamableHttpClientAdapter>>>] error: Client error: HTTP request failed: http/request failed: error sending request for url (https://www.mergerinfo.com/api/mcp), when send initialize request: Send message error Transport [codex_rmcp_client::event_notification_transport::EventNotificationTransport<rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<codex_rmcp_client::http_client_adapter::StreamableHttpClientAdapter>>>] error: Client error: HTTP request failed: http/request failed: error sending request for url (https://www.mergerinfo.com/api/mcp), when send initialize request"}
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "connected"
+    Received: "failed"
+
+      197 |     '把给定元数据转成一条APA参考文献：作者 Ada Lovelace，年份1843，标题 Notes，期刊 Scientific Memoirs，卷3，页666-731。不要把此夹具当作核验过的文献，不联网。',
+      198 |   'cn-stats':
+    > 199 |     '按技能真实查询一个中国全国年度GDP公开指标，报告年份、单位和来源；若端点失败请报告失败，不用内部知识补造数字。只做只读查询，不安装依赖。',
+          |                                                           ^
+      200 |   'web-perf':
+      201 |     '对本机 index.html 做最小性能检查，读取技能引用的一份资料核对，指出具体文件中的性能问题，不启动浏览器或安装依赖。',
+      202 |   'workers-best-practices':
+        at /Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:199:59
+
+    attachment #2: upstream-request-metadata (application/x-ndjson) ────────────────────────────────
+    docs/verification/assets/2026-11-25-hub/full/hub-current.real-connector-mergerinfo-real/attachments/upstream-request-metadata-65a5d5640a6801c9cfa9d3dd29a5a29598875103.jsonl
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs/verification/assets/2026-11-25-hub/full/hub-current.real-connector-mergerinfo-real/error-context.md
+
+  8 failed
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: content-eval ────────
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: improve-codebase-architecture 
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: open-kimi-ppt ───────
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: prototype ───────────
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: tdd ─────────────────
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › skill: teach ───────────────
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: kuka-mcp ────────
+    [real] › apps/desktop/test/e2e/ui/hub-current.real.spec.mjs:183:3 › connector: mergerinfo ──────
+  30 passed (40.3m)

@@ -1,0 +1,66 @@
+[1125/122228.967780:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+
+$ node /Users/jarod.ai/develop/evowork/evowork/scripts/build-computer-use.mjs
+warning: /Users/jarod.ai/Library/org.swift.swiftpm/configuration is not accessible or not writable, disabling user-level cache features.
+warning: /Users/jarod.ai/Library/org.swift.swiftpm/security is not accessible or not writable, disabling user-level cache features.
+warning: /Users/jarod.ai/Library/Caches/org.swift.swiftpm is not accessible or not writable, disabling user-level cache features.
+error: 'computer-use-macos': Invalid manifest (compiled with: ["/Library/Developer/CommandLineTools/usr/bin/swiftc", "-vfsoverlay", "/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/TemporaryDirectory.5ugxj5/vfs.yaml", "-L", "/Library/Developer/CommandLineTools/usr/lib/swift/pm/ManifestAPI", "-lPackageDescription", "-Xlinker", "-rpath", "-Xlinker", "/Library/Developer/CommandLineTools/usr/lib/swift/pm/ManifestAPI", "-target", "arm64-apple-macosx14.0", "-I", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks", "-L", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks", "-plugin-path", "/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing", "-sdk", "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk", "-swift-version", "5", "-I", "/Library/Developer/CommandLineTools/usr/lib/swift/pm/ManifestAPI", "-sdk", "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk", "-package-description-version", "5.9.0", "/Users/jarod.ai/develop/evowork/evowork/apps/computer-use-macos/Package.swift", "-o", "/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/TemporaryDirectory.qGfmfI/computer-use-macos-manifest"])
+<unknown>:0: error: unable to open output file '/Users/jarod.ai/.cache/clang/ModuleCache/3OPO25XTCCROM/SwiftShims-1SR0UO7JYFTZJ.pcm': 'Operation not permitted'
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/lib/swift/Swift.swiftmodule/arm64e-apple-macos.swiftinterface:5:8: error: could not build Objective-C module 'SwiftShims'
+    3 | // swift-module-flags: -target arm64e-apple-macosx27.2 -target-variant arm64e-apple-ios27.2-macabi -enable-objc-interop -enable-library-evolution -module-link-name swiftCore -parse-stdlib -language-mode 5 -O -library-level api -enforce-exclusivity=unchecked -target-min-inlining-version min -enable-experimental-concise-pound-file -disable-objc-attr-requires-foundation-module -enable-experimental-feature SuppressedAssociatedTypesWithDefaults -enable-experimental-feature NonescapableTypes -enable-experimental-feature LifetimeDependence -enable-experimental-feature InoutLifetimeDependence -enable-experimental-feature LifetimeDependenceMutableAccessors -enable-experimental-feature MemberImportVisibility -enable-experimental-feature TypedThrows -enable-experimental-feature Macros -enable-experimental-feature FreestandingMacros -enable-experimental-feature BitwiseCopyable -enable-experimental-feature Extern -enable-experimental-feature AllowUnsafeAttribute -enable-experimental-feature ValueGenerics -enable-experimental-feature Lifetimes -enable-experimental-feature Reparenting -enable-experimental-feature AddressableParameters -enable-experimental-feature AddressableTypes -enable-experimental-feature BorrowAndMutateAccessors -enable-experimental-feature BorrowInout -user-module-version 6.4.2.1.9 -module-name Swift
+    4 | // swift-module-flags-ignorable: -enable-lexical-lifetimes=false -strict-memory-safety -formal-cxx-interoperability-mode=off -interface-compiler-version 6.4.2
+    5 | import SwiftShims
+      |        `- error: could not build Objective-C module 'SwiftShims'
+    6 | @inlinable public func min<T>(_ x: T, _ y: T) -> T where T : Swift::Comparable {
+    7 |    
+
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/lib/swift/Swift.swiftmodule/arm64e-apple-macos.swiftinterface:1:1: error: failed to build module 'Swift' for importation due to the errors above; the textual interface may be broken by project issues or a compiler bug
+    1 | // swift-interface-format-version: 1.0
+      | `- error: failed to build module 'Swift' for importation due to the errors above; the textual interface may be broken by project issues or a compiler bug
+    2 | // swift-compiler-version: Apple Swift version 6.4.2 effective-5.10 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)
+    3 | // swift-module-flags: -target arm64e-apple-macosx27.2 -target-variant arm64e-apple-ios27.2-macabi -enable-objc-interop -enable-library-evolution -module-link-name swiftCore -parse-stdlib -language-mode 5 -O -library-level api -enforce-exclusivity=unchecked -target-min-inlining-version min -enable-experimental-concise-pound-file -disable-objc-attr-requires-foundation-module -enable-experimental-feature SuppressedAssociatedTypesWithDefaults -enable-experimental-feature NonescapableTypes -enable-experimental-feature LifetimeDependence -enable-experimental-feature InoutLifetimeDependence -enable-experimental-feature LifetimeDependenceMutableAccessors -enable-experimental-feature MemberImportVisibility -enable-experimental-feature TypedThrows -enable-experimental-feature Macros -enable-experimental-feature FreestandingMacros -enable-experimental-feature BitwiseCopyable -enable-experimental-feature Extern -enable-experimental-feature AllowUnsafeAttribute -enable-experimental-feature ValueGenerics -enable-experimental-feature Lifetimes -enable-experimental-feature Reparenting -enable-experimental-feature AddressableParameters -enable-experimental-feature AddressableTypes -enable-experimental-feature BorrowAndMutateAccessors -enable-experimental-feature BorrowInout -user-module-version 6.4.2.1.9 -module-name Swift
+node:internal/errors:986
+  const err = new Error(message);
+              ^
+
+Error: Command failed: swift build -c release --product EvoWorkComputerUse --package-path /Users/jarod.ai/develop/evowork/evowork/apps/computer-use-macos
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:943:11)
+    at execFileSync (node:child_process:979:15)
+    at file:///Users/jarod.ai/develop/evowork/evowork/scripts/build-computer-use.mjs:11:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  status: 1,
+  signal: null,
+  output: [ null, null, null ],
+  pid: 62154,
+  stdout: null,
+  stderr: null
+}
+
+Node.js v24.22.3
+node:internal/errors:986
+  const err = new Error(message);
+              ^
+
+Error: Command failed: node /Users/jarod.ai/develop/evowork/evowork/scripts/build-computer-use.mjs
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:956:11)
+    at execFileSync (node:child_process:992:15)
+    at run (file:///Users/jarod.ai/develop/evowork/evowork/scripts/build.mjs:41:3)
+    at file:///Users/jarod.ai/develop/evowork/evowork/scripts/build.mjs:44:36
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:116:5) {
+  status: 1,
+  signal: null,
+  output: [ null, null, null ],
+  pid: 62150,
+  stdout: null,
+  stderr: null
+}
+
+Node.js v24.20.0

@@ -10,7 +10,7 @@
  * 区别只是 `show` 这一个参数 —— 启动链路两边一模一样，这正是拆出这个文件的目的。
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -217,6 +217,13 @@ export async function bootApp({
         ...options,
         env: { ...process.env, HOME: home, ...hostEnv },
         ...spawnSeam,
+        ...(process.env.EVOWORK_UI_HUB_FIXTURE_KEYFILE
+          ? {
+              hubTrustedKeys: JSON.parse(
+                readFileSync(process.env.EVOWORK_UI_HUB_FIXTURE_KEYFILE, 'utf8'),
+              ),
+            }
+          : {}),
         ...(process.env.EVOWORK_UI_EXTERNAL_SKILL_ROOT === '1'
           ? { additionalSkillRoots: [join(home, '.agents', 'skills')] }
           : {}),

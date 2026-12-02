@@ -1,0 +1,113 @@
+
+Running 36 tests using 1 worker
+
+(node:89995) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `Electron --trace-warnings ...` to show where the warning was created)
+installed skill audit-support
+sent skill audit-support
+  ✓   1 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: audit-support (1.1m)
+installed skill close-management
+sent skill close-management
+  ✓   2 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: close-management (1.1m)
+installed skill competitive-analysis
+sent skill competitive-analysis
+  ✓   3 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: competitive-analysis (1.6m)
+installed skill feature-spec
+sent skill feature-spec
+  ✓   4 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: feature-spec (3.2m)
+installed skill financial-statements
+sent skill financial-statements
+  ✓   5 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: financial-statements (1.5m)
+installed skill journal-entry-prep
+sent skill journal-entry-prep
+  ✓   6 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: journal-entry-prep (1.9m)
+installed skill metrics-tracking
+sent skill metrics-tracking
+  ✓   7 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: metrics-tracking (1.1m)
+installed skill reconciliation
+sent skill reconciliation
+  ✓   8 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: reconciliation (2.4m)
+installed skill roadmap-management
+sent skill roadmap-management
+  ✓   9 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: roadmap-management (2.7m)
+installed skill stakeholder-comms
+sent skill stakeholder-comms
+  ✓  10 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: stakeholder-comms (1.2m)
+installed skill user-research-synthesis
+sent skill user-research-synthesis
+  ✓  11 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: user-research-synthesis (2.0m)
+installed skill variance-analysis
+sent skill variance-analysis
+  ✓  12 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › skill: variance-analysis (2.3m)
+installed expert ai-engineer
+sent expert ai-engineer
+  ✓  13 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: ai-engineer (40.6s)
+installed expert backend-architect
+sent expert backend-architect
+  ✓  14 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: backend-architect (40.1s)
+installed expert bilibili-content-strategist
+sent expert bilibili-content-strategist
+  ✓  15 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: bilibili-content-strategist (23.3s)
+installed expert brand-guardian
+sent expert brand-guardian
+  ✓  16 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: brand-guardian (48.9s)
+installed expert compliance-auditor
+sent expert compliance-auditor
+  ✓  17 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: compliance-auditor (50.5s)
+installed expert content-creator
+sent expert content-creator
+  ✓  18 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: content-creator (22.8s)
+installed expert discovery-coach
+sent expert discovery-coach
+  ✓  19 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: discovery-coach (21.3s)
+installed expert douyin-strategist
+sent expert douyin-strategist
+  ✓  20 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: douyin-strategist (32.0s)
+installed expert executive-summary-generator
+sent expert executive-summary-generator
+  ✓  21 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: executive-summary-generator (35.6s)
+installed expert frontend-developer
+sent expert frontend-developer
+  ✓  22 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: frontend-developer (35.0s)
+installed expert growth-hacker
+sent expert growth-hacker
+  ✓  23 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: growth-hacker (44.3s)
+installed expert outbound-strategist
+sent expert outbound-strategist
+  ✓  24 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: outbound-strategist (35.6s)
+installed expert proposal-strategist
+sent expert proposal-strategist
+  ✓  25 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: proposal-strategist (1.1m)
+installed expert short-video-editing-coach
+sent expert short-video-editing-coach
+  ✓  26 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: short-video-editing-coach (51.0s)
+installed expert social-media-strategist
+sent expert social-media-strategist
+  ✓  27 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: social-media-strategist (1.0m)
+installed expert software-architect
+sent expert software-architect
+  ✓  28 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: software-architect (45.3s)
+installed expert supply-chain-strategist
+sent expert supply-chain-strategist
+  ✓  29 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: supply-chain-strategist (15.1s)
+installed expert trend-researcher
+sent expert trend-researcher
+  ✓  30 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: trend-researcher (1.1m)
+installed expert ui-designer
+sent expert ui-designer
+  ✓  31 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: ui-designer (32.0s)
+installed expert zhihu-strategist
+sent expert zhihu-strategist
+  ✓  32 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › expert: zhihu-strategist (43.8s)
+installed connector efunds
+  ✓  33 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › connector: efunds (21.2s)
+installed connector oneaix-sea-rate-connector
+  ✓  34 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › connector: oneaix-sea-rate-connector (44.9s)
+installed connector xq-fund-data
+  ✓  35 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › connector: xq-fund-data (14.4s)
+installed connector youzan-content-search
+  ✓  36 [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs:393:3 › connector: youzan-content-search (19.5s)
+
+  Slow test file: [real] › apps/desktop/test/e2e/ui/hub-added.real.spec.mjs (37.2m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  36 passed (37.2m)

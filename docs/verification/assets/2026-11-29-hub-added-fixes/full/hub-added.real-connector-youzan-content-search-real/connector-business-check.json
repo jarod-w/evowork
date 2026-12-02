@@ -1,0 +1,21 @@
+{
+  "requestedTools": [
+    "search_youzan_content"
+  ],
+  "actualTools": [
+    "search_youzan_content"
+  ],
+  "successfulCalls": 1,
+  "sourceUrls": [
+    "https://www.youzan.com/cms/article/4249.html?utm_source=mcp_search",
+    "https://www.youzan.com/cms/article/3504.html?utm_source=mcp_search",
+    "https://www.youzan.com/cms/article/4300.html?utm_source=mcp_search",
+    "https://www.youzan.com/cms/article/13984.html?utm_source=mcp_search",
+    "https://www.youzan.com/cms/article/4291.html?utm_source=mcp_search",
+    "https://www.youzan.com/cms/article/1449.html?utm_source=mcp_search",
+    "https://www.youzan.com/cms/article/4495.html?utm_source=mcp_search",
+    "https://www.youzan.com/cms/article/4251.html?utm_source=mcp_search"
+  ],
+  "resultTitles": [],
+  "hasResultContent": true
+}

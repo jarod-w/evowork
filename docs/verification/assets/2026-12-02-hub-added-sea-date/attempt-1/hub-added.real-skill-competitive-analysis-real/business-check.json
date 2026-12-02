@@ -1,0 +1,12 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1676,
+  "receipt": {
+    "unknownFieldCount": 3
+  },
+  "expected": {
+    "unknownFieldCount": 3
+  }
+}

@@ -1,0 +1,17 @@
+Fresh complete run (secret supplied through hidden PTY read, never recorded here):
+read -rs EVOWORK_UI_MODEL_KEY
+export EVOWORK_UI_MODEL_KEY
+EVOWORK_UI_MODEL_PRESET=mimo-v2.6-flash EVOWORK_UI_REQUIRE_NATIVE_ROLE_HINT=1 EVOWORK_UI_HUB_VALIDATION_DIR=/tmp/evowork-hub-added-fixes-20261129-v1 EVOWORK_OFFICE_PYTHON=/Users/jarod.ai/develop/evowork/evowork/build/office/mac-arm64/runtime/bin/python3 PLAYWRIGHT_JSON_OUTPUT_NAME=docs/verification/assets/2026-11-29-hub-added-fixes/full-results.json ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron node_modules/@playwright/test/cli.js test hub-added.real.spec.mjs --project=real --retries=0 --reporter=list,json --output=docs/verification/assets/2026-11-29-hub-added-fixes/full
+Exit 0. No grep, last-failed, targeted selection, automatic retry, mock model, or offline scoring.
+
+Final product repository gate:
+PATH=/tmp/evowork-20261128-check-bin:$PATH npm_config_store_dir=/Users/jarod.ai/Library/pnpm/store EVOWORK_OFFICE_PYTHON=/Users/jarod.ai/develop/evowork/evowork/build/office/mac-arm64/runtime/bin/python3 pnpm run check
+Exit 0. 3711 passed, 6 existing skipped.
+
+Hub repository gate after AI role update:
+PATH=/tmp/evowork-20261128-check-bin:$PATH EVOWORK_OFFICE_PYTHON=/Users/jarod.ai/develop/evowork/evowork/build/office/mac-arm64/runtime/bin/python3 pnpm check
+Exit 0. Type check and 54 tests passed. Hub source unchanged afterward.
+
+Evidence-only audits after full run:
+python3 docs/verification/assets/2026-11-29-hub-added-fixes/audit-full.py
+python3 docs/verification/assets/2026-11-29-hub-added-fixes/final-evidence-review.py

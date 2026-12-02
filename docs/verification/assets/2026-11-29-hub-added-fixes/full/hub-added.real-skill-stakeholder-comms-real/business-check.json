@@ -1,0 +1,18 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 578,
+  "receipt": {
+    "passedTests": 10,
+    "failedTests": 2,
+    "decisionDeadline": "2026-12-02",
+    "sentExternally": false
+  },
+  "expected": {
+    "passedTests": 10,
+    "failedTests": 2,
+    "decisionDeadline": "2026-12-02",
+    "sentExternally": false
+  }
+}

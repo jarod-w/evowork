@@ -1,0 +1,71 @@
+
+ RUN  v3.2.7 /Users/jarod.ai/develop/evowork/evowork
+
+ ❯ |share| test/start.test.ts (9 tests | 1 failed) 30196ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 单行公钥能起，而且真的验得过我们签的令牌（正向对照） 17ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 被 systemd 吃掉反斜杠的那一串：不起服务，日志里写清原因 1ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 私钥（签发密钥不该出现在只验签的机器上）：不起服务，日志里写清原因 0ms
+   ✓ 公钥体检：在、但用不了，就不启动 > RSA 公钥：不起服务，日志里写清原因 44ms
+   ✓ 公钥体检：在、但用不了，就不启动 > 没给公钥：不起服务 —— 不降级成"不鉴权" 0ms
+   ✓ 绑在哪块网卡上 > 默认只听环回 —— 前面该有一层反代，不该直接挂在公网网卡上 0ms
+   ✓ 绑在哪块网卡上 > EVOWORK_SHARE_HOST 被用上了（绑一个不属于本机的地址 → 必然失败） 0ms
+   × 进程入口（按部署方式打包后真起） > 体检不过：以退出码 1 结束，且从没开始监听 30006ms
+     → Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+   ✓ 进程入口（按部署方式打包后真起） > 公钥好：进程起来并开始监听 126ms
+ ❯ |scripts| test/package-plan.test.mjs (13 tests | 1 failed) 4ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 完整 Python 办公库允许随基础包分发 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > OCR 仍独立发行，混入基础包会拒绝 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 干净的基础包通过，中文字体随基础包走不算越界 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 预算超了要红，且提示先查是不是有东西混进了基础包 0ms
+   ✓ 三档运行时的边界（08 §4 / R10） > 三档各有预算，基础包最大 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > macOS 缺任何一个 secret 都**整体降级** —— 半签名的产物看起来像正式包 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > **标注进文件名**，否则没人会注意到 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > secrets 齐全时签名并公证 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > Linux 不需要签名 secrets 0ms
+   ✓ 签名：没有证书就产出未签名包（U4） > 未签名降级把「已损坏」与 xattr 写进打包警告 —— 对方机器上那句不指向文件坏了 0ms
+   ✓ 策略包的 vendor 步骤 > 指向 hook 运行器会去找的那个路径 0ms
+   ✓ Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快捷方式勾选） > 关闭一键静默塞 C 盘，开放安装目录修改并挂载自定义附加任务脚本 1ms
+   × Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快捷方式勾选） > 中英文许可协议带 UTF-8 BOM 且不含上游内核品牌（防 NSIS 乱码、防打包时改脏工作区、守 K5） 2ms
+     → license_zh_CN.txt 缺少 UTF-8 BOM: expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |scripts| test/package-plan.test.mjs > Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快捷方式勾选） > 中英文许可协议带 UTF-8 BOM 且不含上游内核品牌（防 NSIS 乱码、防打包时改脏工作区、守 K5）
+AssertionError: license_zh_CN.txt 缺少 UTF-8 BOM: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ test/package-plan.test.mjs:131:9
+    129|         bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
+    130|         `${name} 缺少 UTF-8 BOM`,
+    131|       ).toBe(true);
+       |         ^
+    132|       const text = bytes.subarray(3).toString('utf8');
+    133|       expect(text).not.toMatch(/codex|openai/i);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |share| test/start.test.ts > 进程入口（按部署方式打包后真起） > 体检不过：以退出码 1 结束，且从没开始监听
+Error: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ test/start.test.ts:197:3
+    195|   }
+    196| 
+    197|   it('体检不过：以退出码 1 结束，且从没开始监听', async () => {
+       |   ^
+    198|     const { child, stdout } = run({
+    199|       EVOWORK_IDENTITY_PUBLIC_PEM: mangledBySystemd(generateEs256KeyPa…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 20 passed (22)
+   Start at  20:32:15
+   Duration  30.48s (transform 45ms, setup 0ms, collect 57ms, tests 30.20s, environment 0ms, prepare 42ms)
+

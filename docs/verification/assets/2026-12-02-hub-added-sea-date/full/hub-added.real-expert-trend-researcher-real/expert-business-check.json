@@ -1,0 +1,9 @@
+{
+  "expectedRoleNames": [
+    "趋势研究员",
+    "Product Trend Researcher Agent"
+  ],
+  "requiredEvidence": "E3",
+  "roleNamePresent": true,
+  "relevantTermsPresent": true
+}

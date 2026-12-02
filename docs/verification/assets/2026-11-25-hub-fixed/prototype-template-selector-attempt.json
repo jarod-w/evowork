@@ -1,0 +1,12 @@
+{
+  "ok": false,
+  "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByRole('status')\nExpected substring: \"不可执行\"\nError: strict mode violation: getByRole('status') resolved to 2 elements:\n    1) <output id=\"state\" aria-live=\"polite\">可预约</output> aka getByText('可预约', { exact: true })\n    2) <p id=\"notice\" role=\"status\">此动作不可执行，状态未改变。</p> aka getByText('此动作不可执行，状态未改变。')\n\nCall log:\n  - Expect \"toContainText\" getByRole('status') with timeout 5000ms\n  - waiting for getByRole('status')\n",
+  "checks": [
+    "initial / invalid free action disabled",
+    "book → cancel / terminal actions disabled",
+    "reset",
+    "guided valid transitions"
+  ],
+  "errors": [],
+  "network": []
+}

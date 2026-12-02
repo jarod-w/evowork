@@ -1,0 +1,27 @@
+...2026-12-03 07:49:00,304 - academic_citation_skill - INFO - AcademicCitationManager initialized
+2026-12-03 07:49:00,304 - academic_citation_skill - INFO - Database saved: /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/tmp2q_umkvv/.citation-data/reference_database.json
+2026-12-03 07:49:00,304 - academic_citation_skill - INFO - Reference added: ref_13f83349
+2026-12-03 07:49:00,305 - academic_citation_skill - INFO - AcademicCitationManager initialized
+2026-12-03 07:49:00,305 - academic_citation_skill - INFO - Database saved: /var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/tmp2q_umkvv/relative-library/reference_database.json
+2026-12-03 07:49:00,305 - academic_citation_skill - INFO - Reference added: ref_259a850a
+.........E........
+======================================================================
+ERROR: test_simple_deck_is_editable_and_has_no_network (__main__.PptTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/evowork-hub-commit-20261203/evowork-hub/pipeline/test/content-workflows_test.py", line 176, in test_simple_deck_is_editable_and_has_no_network
+    ppt=module('simple_ppt_workflow',ROOT/'open-kimi-ppt'/'scripts'/'create_deck.py')
+  File "/private/tmp/evowork-hub-commit-20261203/evowork-hub/pipeline/test/content-workflows_test.py", line 17, in module
+    value=importlib.util.module_from_spec(spec);sys.modules[name]=value;spec.loader.exec_module(value);return value
+  File "<frozen importlib._bootstrap_external>", line 850, in exec_module
+  File "<frozen importlib._bootstrap>", line 228, in _call_with_frames_removed
+  File "/private/tmp/evowork-hub-commit-20261203/evowork-hub/content/skills/open-kimi-ppt/scripts/create_deck.py", line 9, in <module>
+    require_office(("pptx", "PIL"))
+  File "/private/tmp/evowork-hub-commit-20261203/evowork-hub/content/skills/open-kimi-ppt/scripts/runtime.py", line 39, in require_office
+    raise ExportError("OFFICE_RUNTIME_REQUIRED：请在 EvoWork 设置中安装或修复办公组件，再重新执行。")
+runtime.ExportError: OFFICE_RUNTIME_REQUIRED：请在 EvoWork 设置中安装或修复办公组件，再重新执行。
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.097s
+
+FAILED (errors=1)

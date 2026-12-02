@@ -1,0 +1,8 @@
+{
+  "changedBetweenFullAndFollowup": [
+    "evowork/apps/desktop/test/e2e/ui/hub-fixed.real.spec.mjs",
+    "evowork-hub/content/skills/teach/MODIFICATIONS.md",
+    "evowork-hub/content/skills/teach/SKILL.md",
+    "evowork-hub/content/skills/teach/hub.json"
+  ]
+}

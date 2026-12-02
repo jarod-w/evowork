@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "results": [
+    "initial: 可预约; cancel disabled",
+    "book: 已预约; book disabled",
+    "cancel: 已取消; terminal actions disabled",
+    "reset: 可预约",
+    "illegal walkthrough tab selected",
+    "480px: no horizontal overflow"
+  ],
+  "pageErrors": [],
+  "networkAttempts": []
+}

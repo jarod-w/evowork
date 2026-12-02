@@ -1,0 +1,61 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1330,
+  "receipt": {
+    "source": "input.json",
+    "asOf": "2026-11-30",
+    "currency": "CNY",
+    "unit": "元",
+    "adjustedBank": 10000,
+    "adjustedBook": 10050,
+    "difference": -50,
+    "differenceFormula": "adjustedBank-adjustedBook",
+    "reconcilingItems": [
+      {
+        "id": "D1",
+        "category": "timing-difference",
+        "description": "在途存款",
+        "amount": 500,
+        "adjust": "bank +",
+        "status": "identified"
+      },
+      {
+        "id": "C1",
+        "category": "timing-difference",
+        "description": "未兑现支票",
+        "amount": 700,
+        "adjust": "bank -",
+        "status": "identified"
+      },
+      {
+        "id": "F1",
+        "category": "adjustment-required",
+        "description": "总账未记银行手续费",
+        "amount": 50,
+        "adjust": "book -",
+        "status": "identified-pending-review"
+      },
+      {
+        "id": null,
+        "category": "requires-investigation",
+        "description": "未解释差额",
+        "amount": -50,
+        "adjust": "unresolved",
+        "status": "unknown"
+      }
+    ],
+    "unknowns": [
+      "未解释差额的来源ID、发生日期、账龄、责任人和根因未知",
+      "D1、C1、F1的原始日期未知，无法计算账龄",
+      "补充银行回单、手续费通知和总账凭证尚未提供"
+    ],
+    "note": "基于input.json的复核草稿；未实际记账，不代表已过账、审计签字或批准。"
+  },
+  "expected": {
+    "adjustedBank": 10000,
+    "adjustedBook": 10050,
+    "difference": -50
+  }
+}

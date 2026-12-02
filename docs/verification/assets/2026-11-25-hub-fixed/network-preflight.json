@@ -1,0 +1,210 @@
+{
+  "dns": [
+    {
+      "host": "www.mergerinfo.com",
+      "local": [
+        {
+          "address": "123.6.191.12",
+          "family": 4
+        },
+        {
+          "address": "119.167.229.212",
+          "family": 4
+        }
+      ],
+      "public": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [
+          {
+            "name": "www.mergerinfo.com.",
+            "type": 1
+          }
+        ],
+        "Answer": [
+          {
+            "name": "www.mergerinfo.com.",
+            "type": 5,
+            "TTL": 600,
+            "data": "www.mergerinfo.com.cdn.dnsv1.com."
+          },
+          {
+            "name": "www.mergerinfo.com.cdn.dnsv1.com.",
+            "type": 5,
+            "TTL": 600,
+            "data": "mf8n8066.slt.sched.tdnsv8.com."
+          },
+          {
+            "name": "mf8n8066.slt.sched.tdnsv8.com.",
+            "type": 1,
+            "TTL": 60,
+            "data": "1.56.98.184"
+          },
+          {
+            "name": "mf8n8066.slt.sched.tdnsv8.com.",
+            "type": 1,
+            "TTL": 60,
+            "data": "211.91.65.227"
+          },
+          {
+            "name": "mf8n8066.slt.sched.tdnsv8.com.",
+            "type": 1,
+            "TTL": 60,
+            "data": "221.204.15.51"
+          },
+          {
+            "name": "mf8n8066.slt.sched.tdnsv8.com.",
+            "type": 1,
+            "TTL": 60,
+            "data": "211.93.211.158"
+          },
+          {
+            "name": "mf8n8066.slt.sched.tdnsv8.com.",
+            "type": 1,
+            "TTL": 60,
+            "data": "218.61.116.105"
+          },
+          {
+            "name": "mf8n8066.slt.sched.tdnsv8.com.",
+            "type": 1,
+            "TTL": 60,
+            "data": "219.155.150.177"
+          },
+          {
+            "name": "mf8n8066.slt.sched.tdnsv8.com.",
+            "type": 1,
+            "TTL": 60,
+            "data": "58.20.197.187"
+          }
+        ],
+        "Comment": "Response from 157.148.54.118."
+      }
+    },
+    {
+      "host": "mergerinfo.com",
+      "local": [
+        {
+          "address": "118.89.86.175",
+          "family": 4
+        }
+      ],
+      "public": {
+        "Status": 0,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [
+          {
+            "name": "mergerinfo.com.",
+            "type": 1
+          }
+        ],
+        "Answer": [
+          {
+            "name": "mergerinfo.com.",
+            "type": 1,
+            "TTL": 600,
+            "data": "118.89.86.175"
+          }
+        ],
+        "Comment": "Response from 1.12.0.4."
+      }
+    },
+    {
+      "host": "mcp.mergerinfo.com",
+      "localError": "ENOTFOUND",
+      "public": {
+        "Status": 3,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [
+          {
+            "name": "mcp.mergerinfo.com.",
+            "type": 1
+          }
+        ],
+        "Authority": [
+          {
+            "name": "mergerinfo.com.",
+            "type": 6,
+            "TTL": 180,
+            "data": "cerdar.dnspod.net. freednsadmin.dnspod.com. 1781601003 3600 180 1209600 180"
+          }
+        ],
+        "Comment": "Response from 1.12.0.4."
+      }
+    },
+    {
+      "host": "api.mergerinfo.com",
+      "localError": "ENOTFOUND",
+      "public": {
+        "Status": 3,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "AD": false,
+        "CD": false,
+        "Question": [
+          {
+            "name": "api.mergerinfo.com.",
+            "type": 1
+          }
+        ],
+        "Authority": [
+          {
+            "name": "mergerinfo.com.",
+            "type": 6,
+            "TTL": 180,
+            "data": "cerdar.dnspod.net. freednsadmin.dnspod.com. 1781601003 3600 180 1209600 180"
+          }
+        ],
+        "Comment": "Response from 1.12.0.1."
+      }
+    }
+  ],
+  "endpoints": [
+    {
+      "url": "https://www.mergerinfo.com/api/mcp",
+      "error": "apiRequestContext.post: Hostname/IP does not match certificate's altnames: Host: www.mergerinfo.com. is not in the cert's altnames: DNS:*.cdn.myqcloud.com, DNS:*.2144.cn, DNS:*.2144.com, DNS:*.4399.com, DNS:*.5054399.com, DNS:*.58cdn.com.cn, DNS:*.bldimg.com, "
+    },
+    {
+      "url": "https://mergerinfo.com/api/mcp",
+      "error": "apiRequestContext.post: socket hang up\n"
+    },
+    {
+      "url": "https://mcp.mergerinfo.com/mcp",
+      "error": "apiRequestContext.post: getaddrinfo ENOTFOUND mcp.mergerinfo.com\n"
+    },
+    {
+      "url": "https://api.mergerinfo.com/mcp",
+      "error": "apiRequestContext.post: getaddrinfo ENOTFOUND api.mergerinfo.com\n"
+    }
+  ],
+  "stats": {
+    "status": 200,
+    "sample": {
+      "i_showname": "国内生产总值 (亿元) ",
+      "_name": "国内生产总值",
+      "ek": "db8e5a86c08246e79b1b11251927e740",
+      "dead_line_value": null,
+      "dp": "1",
+      "type": "indicator",
+      "i_annotation": null,
+      "ds_order": 2,
+      "du": "7dae305350e74cf793520af55bceffa4",
+      "catalogid": "f7fd25aaad184414875632cf2327da60",
+      "i_mark": null,
+      "_id": "7dc6a2ee6c614960b7059991e0cc4d96",
+      "num_accuracy_value": "1"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "config/modes/craft.md": {
+    "sharedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "executedSha256": "e9373f5878ac9bed8b545b627deb485b1940ac5c226da798dceb6a30196998e3",
+    "matches": true
+  },
+  "config/modes/shipped.json": {
+    "sharedSha256": "c015b61d2ce3ce9f4055217704358379476afa2791aba7c69ad44b71ff162817",
+    "executedSha256": "c015b61d2ce3ce9f4055217704358379476afa2791aba7c69ad44b71ff162817",
+    "matches": true
+  },
+  "apps/desktop/test/e2e/ui/hub-added-cases.mjs": {
+    "sharedSha256": "98637bee8468fc7a6b3603c6488e20c9686b3de1612010d5514cfff49907050c",
+    "executedSha256": "98637bee8468fc7a6b3603c6488e20c9686b3de1612010d5514cfff49907050c",
+    "matches": true
+  },
+  "apps/desktop/test/e2e/ui/hub-added.real.spec.mjs": {
+    "sharedSha256": "7b56a06de2d2d1cd6b757869a01eb96efbfb5d78220e572e243b32662d3efd7d",
+    "executedSha256": "7b56a06de2d2d1cd6b757869a01eb96efbfb5d78220e572e243b32662d3efd7d",
+    "matches": true
+  }
+}

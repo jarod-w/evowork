@@ -1,0 +1,13 @@
+{
+  "question": "const a = createCounter(); a(); a(); 之后，a 的值是多少？",
+  "configuredAnswer": "2",
+  "observed": {
+    "functionVariableType": "function",
+    "callResults": [
+      1,
+      2
+    ]
+  },
+  "finding": "题干 a 的值与 a() 的返回值指代混用，应明确询问第二次调用的返回值。",
+  "interactionQaQuizIndex": 1
+}

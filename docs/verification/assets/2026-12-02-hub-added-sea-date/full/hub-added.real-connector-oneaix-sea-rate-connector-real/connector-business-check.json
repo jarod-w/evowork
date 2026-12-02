@@ -1,0 +1,14 @@
+{
+  "requestedTools": [
+    "cvt_port_to_code",
+    "fetch_sea_rate"
+  ],
+  "actualTools": [
+    "cvt_port_to_code",
+    "fetch_sea_rate"
+  ],
+  "successfulCalls": 2,
+  "shanghaiCodeFound": true,
+  "rateRecords": 164,
+  "usableRateRecords": 164
+}

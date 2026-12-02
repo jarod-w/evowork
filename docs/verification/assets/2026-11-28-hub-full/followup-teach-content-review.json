@@ -1,0 +1,35 @@
+{
+  "exampleOutput": [
+    "1",
+    "2",
+    "3"
+  ],
+  "reviewedQuestions": [
+    {
+      "question": "执行 counter() 时，连续两次调用依次返回什么？",
+      "target": "新建计数器的调用返回值",
+      "initialState": 0,
+      "actual": [
+        1,
+        2
+      ],
+      "independentlyChosenAnswer": "1、2"
+    },
+    {
+      "question": "a 和 b 分别调用 createCounter() 后，为什么 b 不受 a 调用影响？",
+      "target": "两个新建计数器的独立闭包状态",
+      "actual": {
+        "a": [
+          1,
+          2
+        ],
+        "b": [
+          1,
+          2
+        ]
+      },
+      "independentlyChosenAnswer": "因为 createCounter 每次调用都会创建新的 value"
+    }
+  ],
+  "finding": "题目已询问调用返回值与独立状态，不再把函数绑定当成数值答案。"
+}

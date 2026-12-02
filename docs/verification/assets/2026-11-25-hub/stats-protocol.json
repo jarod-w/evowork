@@ -1,0 +1,14 @@
+[
+  {
+    "dts": "2025YY",
+    "status": 500,
+    "body": "{\"timestamp\":\"2026-11-24T23:38:22.509+00:00\",\"path\":\"/dg/website/publicrelease/web/external/stream/esData\",\"status\":500,\"error\":\"Internal Server Error\",\"message\":\"\",\"requestId\":\"ed07d948-30184353\"}"
+  },
+  {
+    "dts": [
+      "2025YY"
+    ],
+    "status": 200,
+    "body": "{\"data\":[{\"code\":\"2025YY\",\"name\":\"2025年\",\"values\":[{\"i_showname\":\"国内生产总值 (亿元) \",\"num_accuracy_text\":\"1\",\"_name\":\"国内生产总值\",\"is_economy_chart_show_text\":\"是\",\"ek\":\"db8e5a86c08246e79b1b11251927e740\",\"dp\":\"1\",\"type\":\"indicator\",\"is_economy_chart_show_value\":\"1\",\"ds_order\":2,\"du\":\"7dae305350e74cf793520af55bceffa4\",\"catalogid\":\"f7fd25aaad184414875632cf2327da60\",\"_id\":\"7dc6a2ee6c614960b7059991e0cc4d96\",\"num_accuracy_value\":\"1\",\"du_name\":\"亿元\",\"order\":2,\"value\":\"1401879.2\",\"da\":\"000000000000\",\"da_name\":\"全国\"}]}],\"success\":true,\"state\":20000,\"message\":\"成功\"}"
+  }
+]

@@ -1,0 +1,2 @@
+[1128/204055.126520:ERROR:electron/shell/common/mac/codesign_util.cc:79] task_name_for_pid: (os/kern) failure (5)
+✅ THIRD_PARTY_NOTICES.md 是最新的。

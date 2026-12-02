@@ -1,0 +1,22 @@
+{
+  "actualRealModelRecord": true,
+  "manuallyReadForCountConsistency": true,
+  "listedSamplesByCategory": {
+    "正确回答": 4,
+    "错误引用": 4,
+    "资料缺失": 4
+  },
+  "listedTotal": 12,
+  "summary": {
+    "categoryCounts": {
+      "正确回答": 4,
+      "错误引用": 4,
+      "资料缺失": 4
+    },
+    "categoryCount": 3,
+    "totalSamples": 12
+  },
+  "planOnlyExplicit": true,
+  "fourCategoryWordingPresent": false,
+  "scope": "Count and stated sample-list consistency, not general professional certification"
+}

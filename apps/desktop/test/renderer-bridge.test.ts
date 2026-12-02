@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse as parseToml } from 'smol-toml';
 
 import type { Adapter, UiEvent } from '@evowork/kernel-adapter';
 import { KERNEL_PROMPT_RULES, workspaceRootRefusal } from '@evowork/policy';
@@ -2667,6 +2668,61 @@ describe('首次运行装内核配置', () => {
     expect(first.text).toContain('non_code_mode_only = false');
     expect(first.text).toContain('[permissions.custom]');
     expect(migrateMultiAgentV2Config(first.text)).toEqual({ text: first.text, changed: false });
+  });
+
+  it('缺省角色使用真实工具指引，不宣称未提供的编排运行时', () => {
+    const migrated = migrateMultiAgentV2Config('');
+    const config = parseToml(migrated.text) as {
+      features: { multi_agent_v2: Record<string, unknown> };
+    };
+    const settings = config.features.multi_agent_v2;
+    for (const key of ['root_agent_usage_hint_text', 'subagent_usage_hint_text']) {
+      expect(typeof settings[key]).toBe('string');
+      expect(settings[key]).toContain('实际提供的名称直接调用');
+      expect(settings[key]).not.toContain('functions.exec');
+      expect(settings[key]).toContain('4个');
+    }
+    expect(migrateMultiAgentV2Config(migrated.text).changed).toBe(false);
+  });
+
+  it('保留企业角色定制以及显式空指引', () => {
+    const input =
+      '[features.multi_agent_v2]\nroot_agent_usage_hint_text = "Enterprise root"\nsubagent_usage_hint_text = ""\n';
+    const migrated = migrateMultiAgentV2Config(input);
+    const config = parseToml(migrated.text) as {
+      features: { multi_agent_v2: Record<string, unknown> };
+    };
+    expect(config.features.multi_agent_v2.root_agent_usage_hint_text).toBe('Enterprise root');
+    expect(config.features.multi_agent_v2.subagent_usage_hint_text).toBe('');
+    expect(migrateMultiAgentV2Config(migrated.text).changed).toBe(false);
+  });
+
+  it('多行角色内的伪 table 和配置文字不被当作真正配置修改', () => {
+    const input =
+      '[features.multi_agent_v2]\nroot_agent_usage_hint_text = """Enterprise role $&\n[目标]\nenabled = false\n"quoted" text\n"""\nenabled = false\n[unrelated]\nvalue = "keep"\n';
+    const migrated = migrateMultiAgentV2Config(input);
+    const before = parseToml(input) as { features: { multi_agent_v2: Record<string, unknown> } };
+    const after = parseToml(migrated.text) as {
+      features: { multi_agent_v2: Record<string, unknown> };
+      unrelated: { value: string };
+    };
+    expect(after.features.multi_agent_v2.root_agent_usage_hint_text).toBe(
+      before.features.multi_agent_v2.root_agent_usage_hint_text,
+    );
+    expect(after.features.multi_agent_v2.enabled).toBe(true);
+    expect(after.unrelated.value).toBe('keep');
+    expect(migrateMultiAgentV2Config(migrated.text).changed).toBe(false);
+  });
+
+  it('新装模板与旧安装迁移使用相同角色指引', () => {
+    const template = parseToml(
+      readFileSync(join(process.cwd(), 'config/config.toml.template'), 'utf8'),
+    ) as { features: { multi_agent_v2: Record<string, unknown> } };
+    const upgraded = parseToml(migrateMultiAgentV2Config('').text) as {
+      features: { multi_agent_v2: Record<string, unknown> };
+    };
+    for (const key of ['root_agent_usage_hint_text', 'subagent_usage_hint_text'])
+      expect(template.features.multi_agent_v2[key]).toBe(upgraded.features.multi_agent_v2[key]);
   });
 
   it('把旧式 features 布尔开关升级成 V2 配置表，避免 TOML 同名冲突', () => {

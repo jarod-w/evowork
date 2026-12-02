@@ -1,0 +1,18 @@
+
+ RUN  v3.2.7 /Users/jarod.ai/develop/evowork/evowork
+
+ ✓ |policy| test/computer-use-requirements.test.ts (8 tests) 1ms
+ ✓ |policy| test/computer-use-action.test.ts (16 tests) 2ms
+ ✓ |policy| test/memory-note-receipt.test.ts (3 tests) 2ms
+ ✓ |policy| test/computer-use.test.ts (10 tests) 2ms
+ ✓ |policy| test/hooks.test.ts (40 tests) 9ms
+ ✓ |policy| test/policy.test.ts (55 tests) 11ms
+ ✓ |desktop| test/upgrade-compat.test.ts (101 tests) 144ms
+ ✓ |desktop| test/kernel-policy-install.test.ts (8 tests | 2 skipped) 575ms
+   ✓ 策略 hook 装进内核目录的 hooks.json > 路径里有空格和单引号也能被 shell 原样拿到（内核用 $SHELL -lc 跑它）  569ms
+
+ Test Files  8 passed (8)
+      Tests  239 passed | 2 skipped (241)
+   Start at  12:22:27
+   Duration  1.39s (transform 476ms, setup 76ms, collect 1.12s, tests 746ms, environment 238ms, prepare 199ms)
+

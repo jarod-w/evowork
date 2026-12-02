@@ -1,0 +1,211 @@
+{
+  "config": {
+    "argv": [
+      "/Users/jarod.ai/develop/evowork/evowork/node_modules/.pnpm/electron@44.2.0/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+      "/Users/jarod.ai/develop/evowork/evowork/node_modules/@playwright/test/cli.js",
+      "test",
+      "hub-fixed.real.spec.mjs",
+      "--project=real",
+      "--grep",
+      "skill: (tdd|teach)$",
+      "--retries=0",
+      "--reporter=list,json",
+      "--output=docs/verification/assets/2026-11-28-hub-full/followup"
+    ],
+    "configFile": "/Users/jarod.ai/develop/evowork/evowork/playwright.config.mjs",
+    "rootDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui/global-setup.mjs",
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-28-hub-full/followup",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "fake",
+        "name": "fake",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [
+          "**/*.real.spec.mjs"
+        ],
+        "testMatch": [
+          "**/*.spec.mjs"
+        ],
+        "timeout": 180000
+      },
+      {
+        "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-28-hub-full/followup",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "real",
+        "name": "real",
+        "testDir": "/Users/jarod.ai/develop/evowork/evowork/apps/desktop/test/e2e/ui",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.real.spec.mjs"
+        ],
+        "timeout": 300000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "hub-fixed.real.spec.mjs",
+      "file": "hub-fixed.real.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "skill: tdd",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 93650,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed skill tdd\n"
+                    },
+                    {
+                      "text": "selected tdd\n"
+                    },
+                    {
+                      "text": "sent skill tdd\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-28T13:29:07.273Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-28-hub-full/followup/hub-fixed.real-skill-tdd-real/attachments/upstream-request-metadata-933bd0c3ad65516cc837fce945dac0baa061bc29.jsonl"
+                    },
+                    {
+                      "name": "approval-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-28-hub-full/followup/hub-fixed.real-skill-tdd-real/attachments/approval-request-metadata-645d3c22682b605b303393190660fd93fa09599e.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4f564b1c2638d4e4b8a6-df622fb625645ff4fcf3",
+          "file": "hub-fixed.real.spec.mjs",
+          "line": 268,
+          "column": 3
+        },
+        {
+          "title": "skill: teach",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 450000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "real",
+              "projectName": "real",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 143321,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [
+                    {
+                      "text": "installed skill teach\n"
+                    },
+                    {
+                      "text": "selected teach\n"
+                    },
+                    {
+                      "text": "sent skill teach\n"
+                    }
+                  ],
+                  "retry": 0,
+                  "startTime": "2026-11-28T13:30:40.933Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "upstream-request-metadata",
+                      "contentType": "application/x-ndjson",
+                      "path": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-11-28-hub-full/followup/hub-fixed.real-skill-teach-real/attachments/upstream-request-metadata-4e201423c1be5abafcf6b53d794f927164032470.jsonl"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4f564b1c2638d4e4b8a6-311ff0527ba3398eb45c",
+          "file": "hub-fixed.real.spec.mjs",
+          "line": 268,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-28T13:29:07.091Z",
+    "duration": 237172.178,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

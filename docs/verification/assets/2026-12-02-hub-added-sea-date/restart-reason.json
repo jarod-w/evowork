@@ -1,0 +1,15 @@
+{
+  "exitCode": 130,
+  "reason": "Journal sourceIds prompt allowed record id or evidence, without specifying one identifier per entry; output included both valid identifiers for each of two entries. Amounts1000/1000, debitTotal2000 and creditTotal2000 correct; input unchanged and native delivery completed. Clarify per-entry cardinality rather than accept duplicate mapping. Restart all36 from first item; no score splicing.",
+  "stats": {
+    "startTime": "2026-12-02T13:14:06.793Z",
+    "duration": 755582.998,
+    "expected": 5,
+    "skipped": 30,
+    "unexpected": 1,
+    "flaky": 0
+  },
+  "rawReport": "attempt-1-results.json",
+  "derivedAttachmentPathReport": "attempt-1-results-relocated.json",
+  "derivedChange": "Only full/ attachment paths relocated to attempt-1/; raw report preserved"
+}

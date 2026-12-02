@@ -1,0 +1,60 @@
+{
+  "matchedCases": 36,
+  "skills": 12,
+  "experts": 20,
+  "connectors": 4,
+  "numericFixturesIndependentlyVerified": {
+    "financial-statements": {
+      "revenue": 120000,
+      "grossProfit": 80000,
+      "operatingExpenses": 40000,
+      "operatingProfit": 40000,
+      "netProfit": 36000
+    },
+    "journal-entry-prep": {
+      "sourceIds": [
+        "P1",
+        "P2"
+      ],
+      "amounts": [
+        1000,
+        1000
+      ],
+      "debitTotal": 2000,
+      "creditTotal": 2000
+    },
+    "metrics-tracking": {
+      "eligibleUsers": 5,
+      "activatedUsers": 2,
+      "activationRate": 0.4,
+      "activatedUserIds": [
+        "U1",
+        "U2"
+      ]
+    },
+    "reconciliation": {
+      "adjustedBank": 10000,
+      "adjustedBook": 10050,
+      "difference": -50
+    },
+    "variance-analysis": {
+      "budgetRevenue": 5000,
+      "actualRevenue": 5400,
+      "variance": 400,
+      "volumeEffect": 1000,
+      "priceEffect": -600,
+      "reconciledResidual": 0
+    },
+    "roadmap-management": {
+      "nowIds": [
+        "F1",
+        "F2"
+      ],
+      "laterIds": [
+        "F3"
+      ],
+      "effortNow": 5,
+      "valueNow": 19
+    }
+  }
+}

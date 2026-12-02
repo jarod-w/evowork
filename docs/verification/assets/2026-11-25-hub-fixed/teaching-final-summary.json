@@ -1,0 +1,47 @@
+{
+  "stats": {
+    "startTime": "2026-11-25T05:37:30.836Z",
+    "duration": 342214.484,
+    "expected": 5,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "title": "skill: teach",
+      "status": "passed",
+      "durationSeconds": 215.12
+    },
+    {
+      "title": "connector: chinaamc-finance-data",
+      "status": "passed",
+      "durationSeconds": 42.866
+    },
+    {
+      "title": "connector: fenxiang-ai-shopping",
+      "status": "passed",
+      "durationSeconds": 21.379
+    },
+    {
+      "title": "connector: huize-insurance-product-recommendation",
+      "status": "passed",
+      "durationSeconds": 12.224
+    },
+    {
+      "title": "connector: kuka-mcp",
+      "status": "passed",
+      "durationSeconds": 50.352
+    }
+  ],
+  "requests": 36,
+  "responses": 36,
+  "responseStatuses": {
+    "200": 36
+  },
+  "eligibleRoleRequests": 20,
+  "allNativeRoleHints": true,
+  "anyUnavailableExecGuidance": false,
+  "allSpecifiedModelAndEndpoint": true,
+  "sourceHashMismatches": []
+}

@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "checks": [
+    "independent example output 1,2,3",
+    "counter closure + reset",
+    "independently chosen correct / wrong quiz feedback",
+    "all local resources exist",
+    "480px no overflow"
+  ],
+  "actual": [
+    "1",
+    "2",
+    "3"
+  ],
+  "errors": [],
+  "network": [],
+  "localReferences": 8
+}

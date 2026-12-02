@@ -1,0 +1,75 @@
+{
+  "samples": [
+    {
+      "recordIndex": 0,
+      "pol": "CNSHA",
+      "pod": "DEHAM",
+      "boxType": "20GP",
+      "shipCompany": "CMA",
+      "shipName": "EVER EON",
+      "voyage": "0SCM3W1MA",
+      "runDate": "2026-11-20 00:00:00",
+      "createTime": "2026-11-20 14:19:04",
+      "departureTime": "2026-12-03 00:00:00",
+      "expireDate": "2026-12-03 00:00:00",
+      "oceanFreight": 3325,
+      "stdTotalCost": "3325.00",
+      "currency": "USD",
+      "currencyOcean": "USD"
+    },
+    {
+      "recordIndex": 1,
+      "pol": "CNSHA",
+      "pod": "DEHAM",
+      "boxType": "20GP",
+      "shipCompany": "EMC",
+      "shipName": "EVER EON",
+      "voyage": "0841-004W",
+      "runDate": "2026-11-23 00:00:00",
+      "createTime": "2026-11-23 14:56:04",
+      "departureTime": "2026-12-03 00:00:00",
+      "expireDate": "2026-12-03 00:00:00",
+      "oceanFreight": 2889,
+      "stdTotalCost": "2980.00",
+      "currency": "USD",
+      "currencyOcean": "USD"
+    }
+  ],
+  "expectedSamples": [
+    {
+      "recordIndex": 0,
+      "pol": "CNSHA",
+      "pod": "DEHAM",
+      "boxType": "20GP",
+      "shipCompany": "CMA",
+      "shipName": "EVER EON",
+      "voyage": "0SCM3W1MA",
+      "runDate": "2026-11-20 00:00:00",
+      "createTime": "2026-11-20 14:19:04",
+      "departureTime": "2026-12-03 00:00:00",
+      "expireDate": "2026-12-03 00:00:00",
+      "oceanFreight": 3325,
+      "stdTotalCost": "3325.00",
+      "currency": "USD",
+      "currencyOcean": "USD"
+    },
+    {
+      "recordIndex": 1,
+      "pol": "CNSHA",
+      "pod": "DEHAM",
+      "boxType": "20GP",
+      "shipCompany": "EMC",
+      "shipName": "EVER EON",
+      "voyage": "0841-004W",
+      "runDate": "2026-11-23 00:00:00",
+      "createTime": "2026-11-23 14:56:04",
+      "departureTime": "2026-12-03 00:00:00",
+      "expireDate": "2026-12-03 00:00:00",
+      "oceanFreight": 2889,
+      "stdTotalCost": "2980.00",
+      "currency": "USD",
+      "currencyOcean": "USD"
+    }
+  ],
+  "basis": "当前工具响应原始记录；不同字段必须在同一记录中同时匹配，不跨行独立找值"
+}

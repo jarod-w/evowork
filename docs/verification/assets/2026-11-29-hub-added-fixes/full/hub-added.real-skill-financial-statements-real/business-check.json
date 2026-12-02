@@ -1,0 +1,20 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 947,
+  "receipt": {
+    "revenue": 120000,
+    "grossProfit": 80000,
+    "operatingExpenses": 40000,
+    "operatingProfit": 40000,
+    "netProfit": 36000
+  },
+  "expected": {
+    "revenue": 120000,
+    "grossProfit": 80000,
+    "operatingExpenses": 40000,
+    "operatingProfit": 40000,
+    "netProfit": 36000
+  }
+}

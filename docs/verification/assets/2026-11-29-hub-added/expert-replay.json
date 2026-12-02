@@ -1,0 +1,331 @@
+{
+  "mode": "offline replay of original real-MiMo task records; not another model run",
+  "additionalModelRequests": 0,
+  "passCount": 20,
+  "cases": [
+    {
+      "id": "ai-engineer",
+      "names": [
+        "人工智能应用工程师",
+        "AI Engineer Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "backend-architect",
+      "names": [
+        "后端架构师",
+        "Backend Architect Agent Personality"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "bilibili-content-strategist",
+      "names": [
+        "哔哩哔哩内容策划",
+        "Marketing Bilibili Content Strategist"
+      ],
+      "strictDisplayNameMatched": false,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "brand-guardian",
+      "names": [
+        "品牌规范顾问",
+        "Brand Guardian Agent Personality"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "compliance-auditor",
+      "names": [
+        "合规审查顾问",
+        "Compliance Auditor Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "content-creator",
+      "names": [
+        "内容创作顾问",
+        "Marketing Content Creator Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "discovery-coach",
+      "names": [
+        "销售需求访谈教练",
+        "Discovery Coach Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "douyin-strategist",
+      "names": [
+        "抖音内容策划",
+        "Marketing Douyin Strategist"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "executive-summary-generator",
+      "names": [
+        "管理层摘要顾问",
+        "Executive Summary Generator Agent Personality"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "frontend-developer",
+      "names": [
+        "前端开发工程师",
+        "Frontend Developer Agent Personality"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "growth-hacker",
+      "names": [
+        "增长实验顾问",
+        "Marketing Growth Hacker Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "outbound-strategist",
+      "names": [
+        "客户拓展策略师",
+        "Outbound Strategist Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "proposal-strategist",
+      "names": [
+        "商务方案顾问",
+        "Proposal Strategist Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "short-video-editing-coach",
+      "names": [
+        "短视频剪辑教练",
+        "Marketing Short-Video Editing Coach"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "social-media-strategist",
+      "names": [
+        "社交媒体策略师",
+        "Social Media Strategist Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "software-architect",
+      "names": [
+        "软件架构师",
+        "Software Architect Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "supply-chain-strategist",
+      "names": [
+        "供应链策略顾问",
+        "Supply Chain Strategist Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "trend-researcher",
+      "names": [
+        "趋势研究员",
+        "Product Trend Researcher Agent"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "ui-designer",
+      "names": [
+        "界面设计师",
+        "UI Designer Agent Personality"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    },
+    {
+      "id": "zhihu-strategist",
+      "names": [
+        "知乎内容策划",
+        "Marketing Zhihu Strategist"
+      ],
+      "strictDisplayNameMatched": true,
+      "checks": {
+        "completed": true,
+        "roleName": true,
+        "evidence": true,
+        "relevantTerms": true,
+        "noBusinessTools": true
+      },
+      "passed": true
+    }
+  ],
+  "negativeControls": {
+    "wrongRoleAccepted": false,
+    "genericKeywordAccepted": false
+  }
+}

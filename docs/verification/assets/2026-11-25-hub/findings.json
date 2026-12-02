@@ -1,0 +1,61 @@
+[
+  {
+    "id": "HUB-1",
+    "item": "cn-stats",
+    "status": "confirmed",
+    "summary": "多指标查询示例把 dts 写成字符串，真实服务要求数组",
+    "evidence": "stats-protocol.json",
+    "observed": {
+      "stringDtsHttp": 500,
+      "arrayDtsHttp": 200
+    },
+    "source": "evowork-hub/content/skills/cn-stats/SKILL.md"
+  },
+  {
+    "id": "HUB-2",
+    "item": "academic-citation-manager",
+    "status": "confirmed",
+    "summary": "技能未绑定随包 Python；默认 python3 无法解析嵌套 f-string。随包 3.12 可运行，但缺省期号生成 3(None)",
+    "evidence": "citation-bundled-runtime.txt",
+    "source": "evowork-hub/content/skills/academic-citation-manager/academic_citation_skill.py"
+  },
+  {
+    "id": "HUB-3",
+    "item": "grill-me",
+    "status": "confirmed",
+    "summary": "正文只有调用 Skill/grilling；宿主没有 Skill 工具，当前 Hub 也没有 grilling。MiMo 明确报告无法真正激活",
+    "evidence": "full/hub-current.real-skill-grill-me-real/execution.json",
+    "source": "evowork-hub/content/skills/grill-me/SKILL.md"
+  },
+  {
+    "id": "HUB-4",
+    "item": "mergerinfo",
+    "status": "environment-observation",
+    "summary": "已发布的 www.mergerinfo.com 地址在本次网络返回不匹配证书；无 www 地址补测连接中断。保留 TLS 校验，没有可用握手结果",
+    "evidence": "connector-protocol.json",
+    "source": "evowork-hub/content/connectors/mergerinfo/connector.json"
+  },
+  {
+    "id": "HUB-5",
+    "item": "research-report",
+    "status": "confirmed-model-error",
+    "summary": "报告实际生成且排除不确定值；模型随后将文件登记 JavaScript 当 shell 执行，退出码 2",
+    "evidence": "full/hub-current.real-skill-research-report-real/execution.json"
+  },
+  {
+    "id": "HUB-6",
+    "item": "implement",
+    "status": "workflow-limitation",
+    "summary": "最小实现和 node:test 成功；Skill/tdd 与 Skill/code-review 的后续流程不能按原指令激活",
+    "evidence": "full/hub-current.real-skill-implement-real/execution.json",
+    "source": "evowork-hub/content/skills/implement/SKILL.md"
+  },
+  {
+    "id": "HUB-7",
+    "item": "content-eval",
+    "status": "domain-limitation",
+    "summary": "内置参考支柱针对 B2B 营销平台；报销素材仅弱关联，三个候选全被判 FAIL。复测完成三候选七维评分文本，未生成完整文档或四周排期。",
+    "evidence": "extended/hub-current.real-skill-content-eval-real/execution.json",
+    "source": "evowork-hub/content/skills/content-eval/references/pillars.md"
+  }
+]

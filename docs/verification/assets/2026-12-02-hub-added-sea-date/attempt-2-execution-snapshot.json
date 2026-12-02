@@ -1,0 +1,9 @@
+{
+  "root": "/tmp/evowork-sea-date-20261202-snapshot/evowork",
+  "originalRoot": "/Users/jarod.ai/develop/evowork/evowork",
+  "sourceFilesCopied": 1148,
+  "sourceCopyMismatches": [],
+  "dependencies": "existing node_modules linked; shipped kernel and desktop/gateway outputs copied, not linked",
+  "outputDir": "/Users/jarod.ai/develop/evowork/evowork/docs/verification/assets/2026-12-02-hub-added-sea-date/full",
+  "otherWorkspaceChangesPreserved": true
+}

@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "checks": [
+    "initial / invalid free action disabled",
+    "book → cancel / terminal actions disabled",
+    "reset",
+    "guided valid transitions",
+    "guided invalid action leaves state unchanged",
+    "no persistence",
+    "480px no overflow"
+  ],
+  "errors": [],
+  "network": []
+}

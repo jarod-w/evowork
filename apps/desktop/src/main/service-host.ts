@@ -1,4 +1,5 @@
 import { desktopConversationAudit } from './conversation-audit.js';
+import type { TrustedHubKey } from '@evowork/hub-protocol';
 import { disposeSkillReviews } from './catalog-host.js';
 import { migrateSkillMirrors } from './skill-storage.js';
 import { AgentWorkspaceRunner } from '@evowork/kernel-adapter';
@@ -540,6 +541,18 @@ function setRootKey(text: string, key: string, value: string): string {
   return kept.join('\n');
 }
 
+// 原生可配置角色指引，避免默认协作提示宣称存在未提供的编排工具。
+const MULTI_AGENT_V2_ROLE_HINTS = [
+  [
+    'root_agent_usage_hint_text',
+    '<evowork_multi_agent_root>\n你负责当前主任务的协调、验证与用户交付。遵循当前多代理模式、用户授权和任务范围决定是否委派；子代理结果仍需核对。协作工具按当前工具目录中实际提供的名称直接调用；终端仅执行本机程序。各代理共享同一个工作目录和文件系统，修改立即互相可见，保留其他代理的改动。活动代理预算为4个（包含主代理）。等待协作结果时避免高频轮询，并保持必要的用户进度更新。完整历史派生继承父代理的模型与推理强度；只有用户或当前有效指令明确指定覆盖时才设置这些参数，并使用 fork_turns="none"。\n</evowork_multi_agent_root>',
+  ],
+  [
+    'subagent_usage_hint_text',
+    '<evowork_multi_agent_subagent>\n你负责父代理明确分配的子任务，围绕收到的目标和范围工作，完成后向父代理回报结果、证据和未解决项。遵循当前多代理模式与用户授权，不自行扩大范围。协作工具按当前工具目录中实际提供的名称直接调用；终端仅执行本机程序。各代理共享同一个工作目录和文件系统，修改立即互相可见，保留其他代理的改动。活动代理预算为4个（包含主代理）。等待协作结果时避免高频轮询，并保持必要的用户进度更新。完整历史派生继承父代理的模型与推理强度；只有用户或当前有效指令明确指定覆盖时才设置这些参数，并使用 fork_turns="none"。\n</evowork_multi_agent_subagent>',
+  ],
+] as const;
+
 const MULTI_AGENT_V2_SETTINGS = [
   ['enabled', 'true'],
   ['max_concurrent_threads_per_session', '4'],
@@ -662,9 +675,61 @@ export function migrateDefaultPermissions(text: string): { text: string; changed
  * `features.multi_agent_v2`，保留企业网关、权限、hooks 与所有无关注释；旧版
  * `[features] multi_agent_v2 = false` 必须先移除，否则 TOML 里同名值与子表冲突。
  */
+/** Mask multiline values while locating TOML tables; restore their original bytes afterwards. */
+function protectMultilineToml(text: string): { text: string; restore: (value: string) => string } {
+  const values: { marker: string; value: string }[] = [];
+  let offset = 0;
+  let copied = 0;
+  let masked = '';
+  while (offset < text.length) {
+    const quote = text[offset];
+    if (quote === '#') {
+      const next = text.indexOf('\n', offset);
+      offset = next < 0 ? text.length : next + 1;
+      continue;
+    }
+    if (quote !== '"' && quote !== "'") {
+      offset += 1;
+      continue;
+    }
+    const multiline = text.startsWith(quote.repeat(3), offset);
+    const delimiter = multiline ? quote.repeat(3) : quote;
+    let end = offset + delimiter.length;
+    let closed = false;
+    while (end < text.length) {
+      if (quote === '"' && text[end] === '\\') {
+        end += 2;
+        continue;
+      }
+      if (text.startsWith(delimiter, end)) {
+        end += delimiter.length;
+        if (multiline) for (let extra = 0; extra < 2 && text[end] === quote; extra += 1) end += 1;
+        closed = true;
+        break;
+      }
+      end += 1;
+    }
+    if (multiline && closed) {
+      let marker = `__evowork_multiline_${values.length}__`;
+      while (text.includes(marker)) marker += '_';
+      values.push({ marker: JSON.stringify(marker), value: text.slice(offset, end) });
+      masked += text.slice(copied, offset) + JSON.stringify(marker);
+      copied = end;
+    }
+    offset = end;
+  }
+  masked += text.slice(copied);
+  return {
+    text: masked,
+    restore: (value) =>
+      values.reduce((result, item) => result.replace(item.marker, () => item.value), value),
+  };
+}
+
 export function migrateMultiAgentV2Config(text: string): { text: string; changed: boolean } {
   const hadTrailingNewline = text.endsWith('\n');
-  const lines = text.split(/\r?\n/);
+  const protectedText = protectMultilineToml(text);
+  const lines = protectedText.text.split(/\r?\n/);
   if (hadTrailingNewline) lines.pop();
 
   let currentSection = '';
@@ -710,6 +775,8 @@ export function migrateMultiAgentV2Config(text: string): { text: string; changed
     if (withoutLegacy.length > 0) withoutLegacy.push('');
     withoutLegacy.push('[features.multi_agent_v2]');
     for (const [key, value] of MULTI_AGENT_V2_SETTINGS) withoutLegacy.push(`${key} = ${value}`);
+    for (const [key, value] of MULTI_AGENT_V2_ROLE_HINTS)
+      withoutLegacy.push(`${key} = ${JSON.stringify(value)}`);
   } else {
     let sectionEnd = withoutLegacy.length;
     for (let index = sectionStart + 1; index < withoutLegacy.length; index += 1) {
@@ -733,7 +800,24 @@ export function migrateMultiAgentV2Config(text: string): { text: string; changed
     }
   }
 
-  const migrated = `${withoutLegacy.join('\n')}\n`;
+  // 角色文本只补缺省，显式定制（包括空字符串）保留。
+  if (sectionStart >= 0) {
+    let end = withoutLegacy.findIndex(
+      (line, index) => index > sectionStart && /^\s*\[[^\]]+\]/.test(line),
+    );
+    if (end < 0) end = withoutLegacy.length;
+    for (const [key, value] of MULTI_AGENT_V2_ROLE_HINTS) {
+      if (
+        !withoutLegacy
+          .slice(sectionStart + 1, end)
+          .some((line) => new RegExp(`^\\s*${key}\\s*=`).test(line))
+      ) {
+        withoutLegacy.splice(end++, 0, `${key} = ${JSON.stringify(value)}`);
+      }
+    }
+  }
+
+  const migrated = protectedText.restore(`${withoutLegacy.join('\n')}\n`);
   return { text: migrated, changed: migrated !== text };
 }
 
@@ -923,6 +1007,8 @@ export interface ServiceHostOptions {
    */
   readonly gatewayEntryPath?: string | undefined;
   readonly appVersion: string;
+  /** 内部宿主测试端口；正式入口不从环境、用户配置或 IPC 接受公钥。 */
+  readonly hubTrustedKeys?: readonly TrustedHubKey[];
   readonly logger?: Logger;
   /** 把 UI 事件推给渲染进程（Electron 里是 `webContents.send`） */
   readonly emitToRenderer: (channel: string, payload: unknown) => void;
@@ -2447,14 +2533,14 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
    * 公钥钉死在 hub-config.ts —— H2 之前公钥是空的，Hub 如实显示「还没有接入」、一个请求都不发。
    */
   // 4.7 ③：有离线包就只读离线包（不出网），否则走在线的官方源
-  const hubOffline = offlineHubSource(process.env);
+  const hubOffline = offlineHubSource(process.env, options.hubTrustedKeys);
   const hubPorts: HubHostPorts = {
     catalog: catalogPorts,
     client: createNodeHubPorts({
       cacheRoot: join(options.paths.home, 'hub', hubOffline ? 'offline-cache' : 'cache'),
       ...(hubOffline ? { fetch: createBundleFetch(hubOffline.dir) } : {}),
     }),
-    source: hubOffline?.source ?? officialHubSource(process.env),
+    source: hubOffline?.source ?? officialHubSource(process.env, options.hubTrustedKeys),
     ...(hubOffline
       ? {
           offline: {

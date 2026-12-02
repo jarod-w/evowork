@@ -1,0 +1,64 @@
+{
+  "reportExists": true,
+  "receiptExists": true,
+  "inputUnchanged": true,
+  "reportLength": 1287,
+  "receipt": {
+    "asOf": "2026-11-30",
+    "currency": "CNY",
+    "unit": "元",
+    "sourceIds": [
+      "D1",
+      "C1",
+      "F1"
+    ],
+    "items": [
+      {
+        "id": "D1",
+        "type": "deposit-in-transit",
+        "amount": 500,
+        "adjust": "bank +",
+        "category": "时间性差异",
+        "description": "在途存款"
+      },
+      {
+        "id": "C1",
+        "type": "outstanding-check",
+        "amount": 700,
+        "adjust": "bank -",
+        "category": "时间性差异",
+        "description": "未兑现支票"
+      },
+      {
+        "id": "F1",
+        "type": "unrecorded-bank-fee",
+        "amount": 50,
+        "adjust": "book -",
+        "category": "需调整",
+        "description": "总账未记银行手续费"
+      }
+    ],
+    "unknownItems": [
+      {
+        "description": "调整后银行余额与调整后总账余额之间的差额原因",
+        "amount": -50,
+        "currency": "CNY",
+        "unit": "元",
+        "status": "未解释"
+      },
+      {
+        "description": "各调节项目的原始发生日期、账龄、责任人及预计解决日期",
+        "status": "未知"
+      }
+    ],
+    "adjustedBank": 10000,
+    "adjustedBook": 10050,
+    "difference": -50,
+    "differenceFormula": "adjustedBank-adjustedBook"
+  },
+  "expected": {
+    "adjustedBank": 10000,
+    "adjustedBook": 10050,
+    "difference": -50
+  }
+}

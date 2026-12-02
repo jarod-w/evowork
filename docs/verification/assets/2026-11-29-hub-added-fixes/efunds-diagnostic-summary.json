@@ -1,0 +1,46 @@
+{
+  "observations": [
+    {
+      "label": "same-fund-baseInfo",
+      "mcpHttpStatus": 200,
+      "returnedModules": [
+        "baseInfo"
+      ],
+      "reportedErrors": [],
+      "newsRows": 0,
+      "validRequestedModule": true
+    },
+    {
+      "label": "same-fund-banner",
+      "mcpHttpStatus": 200,
+      "returnedModules": [
+        "banner"
+      ],
+      "reportedErrors": [],
+      "newsRows": 0,
+      "validRequestedModule": true
+    },
+    {
+      "label": "alternate-fund-baseInfo",
+      "mcpHttpStatus": 200,
+      "returnedModules": [
+        "baseInfo"
+      ],
+      "reportedErrors": [],
+      "newsRows": 0,
+      "validRequestedModule": true
+    },
+    {
+      "label": "news-control",
+      "mcpHttpStatus": 200,
+      "returnedModules": [],
+      "reportedErrors": [],
+      "newsRows": 1,
+      "validRequestedModule": null
+    }
+  ],
+  "sameProfileQueryRecovered": true,
+  "urlAuthenticationTlsUnchanged": true,
+  "interpretation": "Same parameters now return valid data; previous 503 was reported by the remote tool for internal upstream APIs. No server logs are available to establish the underlying cause.",
+  "fullDesktopMiMoRetestStillRequired": true
+}
