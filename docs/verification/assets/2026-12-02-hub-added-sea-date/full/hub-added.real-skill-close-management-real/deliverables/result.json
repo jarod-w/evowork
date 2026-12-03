@@ -1,0 +1,10 @@
+{
+  "readyIds": [
+    "C2"
+  ],
+  "blockedIds": [
+    "C1",
+    "C3",
+    "C4"
+  ]
+}

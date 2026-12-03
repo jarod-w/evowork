@@ -1,0 +1,17 @@
+{
+  "id": "oneaix-sea-rate-connector",
+  "name": "海运运价查询",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "connected",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://agentic-api.excapp.com/public-api/v1/mcps/sea_rate/mcp",
+  "tools": [
+    "cvt_port_to_code",
+    "fetch_sea_rate"
+  ],
+  "toolCount": 2,
+  "authStatus": "unknown"
+}

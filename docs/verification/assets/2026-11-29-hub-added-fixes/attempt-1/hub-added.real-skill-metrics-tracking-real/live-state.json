@@ -1,0 +1,238 @@
+{
+  "task": {
+    "id": "01a2264e-5b13-7d83-806f-fa6b41283f57",
+    "title": "/metrics-tracking 这是隔离项目…",
+    "status": "running",
+    "timeLabel": "1 分钟前",
+    "updatedAt": 1795938999000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-7dad6978-223e-4823-9073-432b39f96f3a"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2264e-5b51-79c2-afd5-22e311338fc3",
+        "clientId": "400ac3b2-ba5c-457a-87fc-54388ba5bd79",
+        "content": [
+          {
+            "type": "text",
+            "text": "/metrics-tracking 这是隔离项目中的合成功能测试。读取当前目录 input.json，按技能完成以下小任务：定义并计算七日激活率，说明分母、去重、窗口边界及测试账户排除，提出诊断指标和复盘节奏。result.json 字段 eligibleUsers、activatedUsers、activationRate（0 到 1）、activatedUserIds（数组）。\n将可阅读的主报告保存为当前目录 result.md，另保存合法 JSON 到 result.json，使用上述字段名。保留来源 ID、期间/单位及未知项，不能改写 input.json，不把示例当真实数据。只读写当前项目，不联网、不读取凭据/完整环境、不实际记账、不发消息、不提交 Git、不写外部系统、不创建子任务。不需要采访，已有信息足够先完成草稿。直接使用当前公布的原生文件登记和打开工具交付 result.md；result.json 作为本地配套保留。完成本次最小交付后结束。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "metrics-tracking",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/.evowork/skills/metrics-tracking/SKILL.md"
+          }
+        ],
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jpkk6l7gvpd_0",
+        "summary": [
+          "We need need inspect files. Need obey no subtask. We should use plan? Task multi-step but small. Could simply read. Need commentary preamble. Also skill path outside cwd given explicitly, okay read already embedded. We need current dir input.json. Use pwd rg files maybe cat. Need not network. Need likely create result.md and json with apply_patch only? Developer says use apply_patch to edit files, but platform says Windows no apply_patch; environment bash likely maybe tool? There is no direct apply_patch tool, but shell command apply_patch maybe? Earlier says use apply_patch tool but only exec available. System says current shell maybe. We can inspect. Need perhaps use plan since multi-step. We'll do concise plan maybe4 steps."
+        ],
+        "content": [],
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1jpkk6l7gvpd_1",
+        "text": "我会先读取 `input.json` 核对真实数据与来源，再按口径计算并生成两份结果文件，最后登记并打开 `result.md`。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jpqp62d80yd_0",
+        "summary": [
+          "We need need obey no plan? User explicitly says no subtasks, but update_plan unavailable. Need inspect file. Must use skill? Given skill content. We need use shell cat. Need maybe AGENTS? They say current directory input. We should inspect files maybe pwd ls and cat. No plan. Commentary before tool."
+        ],
+        "content": [],
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1jpqp62d80yd_1",
+        "text": "我先读取 `input.json`，核对期间、来源 ID、单位和测试账户字段，再按技能口径计算。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_6ec54922ad594104b1110c1d",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'input.json' -g '\"'!result.md'\"' -g '\"'!result.json'\"' && printf '\\\\n--- input.json ---\\\\n' && cat input.json\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace",
+        "processId": "81766",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "pwd && rg --files -g 'AGENTS.md' -g 'input.json' -g '!result.md' -g '!result.json' && printf '\\n--- input.json ---\\n' && cat input.json"
+          }
+        ],
+        "aggregatedOutput": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace\ninput.json\n\n--- input.json ---\n{\n  \"cohort\": \"2026-11-01\",\n  \"window\": \"[signup, signup+7*24h)，UTC；eligible=false 为测试账户，排除。按用户去重。\",\n  \"users\": [\n    {\n      \"id\": \"U1\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-02T00:00:00Z\",\n        \"2026-11-03T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U2\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-06T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U3\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-10T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U4\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": []\n    },\n    {\n      \"id\": \"U5\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-08T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U6\",\n      \"eligible\": false,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-02T00:00:00Z\"\n      ]\n    }\n  ]\n}\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "output": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace\ninput.json\n\n--- input.json ---\n{\n  \"cohort\": \"2026-11-01\",\n  \"window\": \"[signup, signup+7*24h)，UTC；eligible=false 为测试账户，排除。按用户去重。\",\n  \"users\": [\n    {\n      \"id\": \"U1\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-02T00:00:00Z\",\n        \"2026-11-03T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U2\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-06T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U3\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-10T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U4\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": []\n    },\n    {\n      \"id\": \"U5\",\n      \"eligible\": true,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-08T00:00:00Z\"\n      ]\n    },\n    {\n      \"id\": \"U6\",\n      \"eligible\": false,\n      \"signup\": \"2026-11-01T00:00:00Z\",\n      \"coreActions\": [\n        \"2026-11-02T00:00:00Z\"\n      ]\n    }\n  ]\n}\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jpw4ublwuso_0",
+        "summary": [
+          "Need calculate carefully. Eligible U1-U5 =5. Window signup+7d = Nov 8 00Z exclusive. U1 actions Nov2 Nov3 yes. U2 Nov6 yes. U3 Nov10 no. U4 none. U5 Nov8 exactly boundary excluded. Thus activated U1 U2 =>2/5=.4. activated IDs U1 U2. Need report definition, denominator, dedup, boundaries, test accounts, diagnostics, review cadence, sources IDs, period/unit unknowns, not treat examples real data. We need create result.md and result.json. Need use apply_patch. Since developer says apply_patch tool but only exec_command; can run apply_patch command via shell? Instruction says use apply_patch tool (never...). Tool absent. In environment says Windows? Actually bash on mac. We can use shell apply_patch likely available. Developer also says don't use python scripts larger chunks. Could use apply_patch command. Need maybe no AGENTS found (rg only input). We can create files with apply_patch. Need compute via script maybe to ensure values, not mental? The rule says every number in deliverables must be calculated by script or formulas. We should run a script reading input and compute JSON result maybe to stdout; then use output. Could use jq? Check jq maybe. Could use node? But do not write external. Use jq command to calculate. We can maybe write small python -c but instruction says don't use python scripts to output larger chunks; calculation okay. Need exact. Could use jq to calculate and maybe capture output. Let's see jq likely. Use node? Let's use `jq` with a filter maybe complex. Or use `python3 -c` calculation. It's okay not larger chunks. We need maybe validate ISO. Could write a shell jq. Let's check jq."
+        ],
+        "content": [],
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1jpw4ublwuso_1",
+        "text": "已确认输入包含明确 cohort、UTC 半开窗口、资格标记与用户级行动记录；接下来按这些真实字段计算，不套用技能示例。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_2b47101cd00b4b148ca9dcd6",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"jq -c '\n  [.users[] | select(.eligible == true)] as \"'$eligible\n  | [$eligible[] | {id, signup: (.signup|fromdateiso8601), actions: [.coreActions[]|fromdateiso8601]}]\n  | map(. + {end: (.signup + 604800)})\n  | map(. + {activated: ([.actions[] | select(. >= .signup and . < .end)] | length > 0)})\n  | {eligibleUsers: length, activatedUsers: (map(select(.activated)) | length), activatedUserIds: (map(select(.activated) | .id))}\n  | . + {activationRate: (.activatedUsers / .eligibleUsers)}\n'\"' input.json\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace",
+        "processId": "17045",
+        "source": "unifiedExecStartup",
+        "status": "failed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "jq -c '\n  [.users[] | select(.eligible == true)] as $eligible\n  | [$eligible[] | {id, signup: (.signup|fromdateiso8601), actions: [.coreActions[]|fromdateiso8601]}]\n  | map(. + {end: (.signup + 604800)})\n  | map(. + {activated: ([.actions[] | select(. >= .signup and . < .end)] | length > 0)})\n  | {eligibleUsers: length, activatedUsers: (map(select(.activated)) | length), activatedUserIds: (map(select(.activated) | .id))}\n  | . + {activationRate: (.activatedUsers / .eligibleUsers)}\n' input.json"
+          }
+        ],
+        "aggregatedOutput": "jq: error (at input.json:53): Cannot index number with string \"signup\"\n",
+        "exitCode": 5,
+        "durationMs": 0,
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "output": "jq: error (at input.json:53): Cannot index number with string \"signup\"\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jq94v9hh69g_0",
+        "summary": [
+          "jq error due scope inside select .signup refers number? Need fix. We must be honest? It failed, not output to user, can correct. Need calculate robustly. Use jq with variable `$u`. Could run."
+        ],
+        "content": [],
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1jq94v9hh69g_1",
+        "text": "计算命令的字段作用域写错了，我已定位问题；现在用用户级变量重算并校验边界。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_e2ed219bccc84ef898eb7a9a",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"jq -c '\n  [.users[] | select(.eligible == true)\n    | . as \"'$u\n    | ($u.signup | fromdateiso8601) as $start\n    | {id: $u.id, start: $start, end: ($start + 604800),\n       activated: ([$u.coreActions[] | fromdateiso8601 | select(. >= $start and . < ($start + 604800))] | length > 0)}\n  ] as $rows\n  | {eligibleUsers: ($rows | length),\n     activatedUsers: ([$rows[] | select(.activated)] | length),\n     activatedUserIds: [$rows[] | select(.activated) | .id]}\n  | . + {activationRate: (.activatedUsers / .eligibleUsers)}\n'\"' input.json\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace",
+        "processId": "32259",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "jq -c '\n  [.users[] | select(.eligible == true)\n    | . as $u\n    | ($u.signup | fromdateiso8601) as $start\n    | {id: $u.id, start: $start, end: ($start + 604800),\n       activated: ([$u.coreActions[] | fromdateiso8601 | select(. >= $start and . < ($start + 604800))] | length > 0)}\n  ] as $rows\n  | {eligibleUsers: ($rows | length),\n     activatedUsers: ([$rows[] | select(.activated)] | length),\n     activatedUserIds: [$rows[] | select(.activated) | .id]}\n  | . + {activationRate: (.activatedUsers / .eligibleUsers)}\n' input.json"
+          }
+        ],
+        "aggregatedOutput": "{\"eligibleUsers\":5,\"activatedUsers\":2,\"activatedUserIds\":[\"U1\",\"U2\"],\"activationRate\":0.4}\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "output": "{\"eligibleUsers\":5,\"activatedUsers\":2,\"activatedUserIds\":[\"U1\",\"U2\"],\"activationRate\":0.4}\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jqeypvzprcc_0",
+        "summary": [
+          "Need create files. Need perhaps detailed report in Chinese. Include source ID: input.json perhaps \"source ID: input.json\" or \"source record IDs: U1...\". User asks 保留来源 ID、期间/单位及未知项. We should explicitly section. Could include period: cohort 2026-11-01, window each user's signup to +7*24h UTC. Unit: unique eligible users / rate proportion. Source ID: input.json, user IDs U1-U6. Unknown: activation action definition not explicitly provided beyond `coreActions`; maybe we assume any coreAction counts as activation. Need label as assumption. Also whether multiple coreActions dedup yes user once. Eligible false test account U6 excluded. U3 action after window not activated. U5 exactly at end excluded due half-open. U4 no actions. Denominator only eligible users in cohort. Cohort maybe all signups same date. Need diagnosis metrics: time to activation median/P90; activation funnel maybe eligible signup -> first core action; dropoff by day; action quality (repeat action rate perhaps), cohort trend; segment breakdown; data quality metrics missing/invalid timestamps, boundary events, excluded test count; retention correlation maybe activated vs D7/D30. Review cadence: daily monitoring? weekly15-30, monthly deeper, quarterly. User asked propose diagnostic metrics and review rhythm. Could mention threshold? We shouldn't invent numeric thresholds. No actual target given. Unknowns: activation event definition and retention validation, timezone? UTC explicit. Cohort signup window? input only cohort date, all at 00. Could state reporting period is cohort and individual7-day observation. Unit: users and ratio0-1. No historical baseline/target. Need maybe formula and table.\n\nNeed write via apply_patch. We have shell command maybe apply_patch. Need not use Python. Let's create two files. Since existing maybe not exist. Use apply_patch."
+        ],
+        "content": [],
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      },
+      {
+        "type": "fileChange",
+        "id": "call_4994c58f0d834b0fa9227263",
+        "changes": [
+          {
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace/result.json",
+            "kind": {
+              "type": "add"
+            },
+            "diff": "{\n  \"eligibleUsers\": 5,\n  \"activatedUsers\": 2,\n  \"activationRate\": 0.4,\n  \"activatedUserIds\": [\n    \"U1\",\n    \"U2\"\n  ]\n}\n",
+            "added": 0,
+            "removed": 0
+          },
+          {
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xVVlEU/workspace/result.md",
+            "kind": {
+              "type": "add"
+            },
+            "diff": "# 七日激活率小报告\n\n## 结论\n\n- 七日激活率：**0.4（40%）**\n- 合格分母：5 名合格用户\n- 已激活：2 名用户\n- 已激活用户 ID：`U1`、`U2`\n\n计算式为 `2 ÷ 5 = 0.4`。\n\n## 指标定义与计算口径\n\n**七日激活率**指某注册队列中，在每位用户注册后的七日观察窗口内至少完成一次核心行动的合格用户，占该队列全部合格用户的比例。\n\n### 分母\n\n- 分母为 `eligible=true` 的合格用户数，即本输入中的 5 人。\n- `eligible=false` 的测试账户不进入分子或分母；因此 `U6` 被排除。\n- 分母按用户去重；同一用户无论有多少条核心行动记录，只计一次。\n\n### 分子\n\n- 分子为合格用户中，至少有一条 `coreActions` 时间戳落在本人七日窗口内的用户数，即 `U1`、`U2`，共 2 人。\n- 同一用户在窗口内有多次行动仍只计一次；行动次数不直接进入本指标。\n\n### 窗口边界\n\n- 窗口为 `[signup, signup + 7×24h)`，起始时刻包含，结束时刻不包含。\n- 时间统一使用 UTC。\n- `U3` 的行动发生在 2026-11-10T00:00:00Z，晚于其窗口结束时刻 2026-11-08T00:00:00Z，因此不计入。\n- `U5` 的行动恰好发生在 2026-11-08T00:00:00Z；因右端点为开区间，不计入。\n- `U4` 在窗口内没有核心行动，因此不计入分子。\n\n### 计算结果\n\n| 项目 | 数值 |\n|---|---:|\n| 合格用户数 | 5 |\n| 七日内激活用户数 | 2 |\n| 七日激活率 | 0.4 |\n\n## 逐用户核对\n\n| 用户 ID | 是否合格 | 注册时间（UTC） | 核心行动时间（UTC） | 窗口内是否激活 | 说明 |\n|---|---|---|---|---|---|\n| U1 | 是 | 2026-11-01T00:00:00Z | 2026-11-02T00:00:00Z；2026-11-03T00:00:00Z | 是 | 两次行动均在窗口内，只计 1 名激活用户 |\n| U2 | 是 | 2026-11-01T00:00:00Z | 2026-11-06T00:00:00Z | 是 | 行动在窗口内 |\n| U3 | 是 | 2026-11-01T00:00:00Z | 2026-11-10T00:00:00Z | 否 | 晚于窗口右端点 |\n| U4 | 是 | 2026-11-01T00:00:00Z | 无 | 否 | 窗口内无核心行动 |\n| U5 | 是 | 2026-11-01T00:00:00Z | 2026-11-08T00:00:00Z | 否 | 恰好命中开区间右端点，不计入 |\n| U6 | 否 | 2026-11-01T00:00:00Z | 2026-11-02T00:00:00Z | 不适用 | 测试账户，分母和分子均排除 |\n\n## 诊断指标\n\n1. **逐日窗口内激活率**：按注册后的第 0 至第 7 天分别观察首次核心行动人数，定位流失发生在哪一天。\n2. **首次激活时长**：中位数、P90 及“第 1 天内激活”占比，区分快速形成价值与长期延迟激活。\n3. **核心行动漏斗**：合格注册 → 进入关键页面或流程 → 提交首次核心行动，逐级统计人数和转化率。\n4. **行动质量**：首次行动后 24 小时、7 日内再次完成核心行动的用户比例，避免只追求一次性动作。\n5. **分群差异**：按渠道、设备、地域、用户角色或套餐拆分激活率；当前输入未提供这些字段。\n6. **激活与留存关联**：比较已激活与未激活用户的 D7、D30 留存，验证“核心行动”是否真正预测长期价值。\n7. **数据质量**：缺失或非法时间戳率、测试账户数、窗口边界事件数、窗口后行动数及重复用户 ID 数。\n\n指标看板应同时显示人数、比例、前期对比和样本量；当前只有一批数据，尚无历史基线或目标值，不应把单批结果解释为趋势。\n\n## 复盘节奏\n\n- **每日监控（有稳定流量后）**：查看激活人数、当日异常、数据质量告警和边界事件；只处理明显异常，不做口径结论。\n- **每周复盘（15–30 分钟）**：查看七日激活率、逐日首次行动分布、漏斗最大流失点、实验结果及异常；需要时分配调查项。\n- **每月复盘（30–60 分钟）**：比较连续注册队列，检查渠道/设备/角色分群、激活与留存关系、行动质量，并确定 1–3 个优先改进项。\n- **每季度复盘（60–90 分钟）**：评估季度目标、长期趋势与留存结果，校准激活定义、目标和下一季度重点。\n\n本报告只在数据达到完整七日观察窗口后计算批次结果；过早观察会造成右删失。七日激活率适合作为激活健康指标，不宜单独作为北极星指标，建议与能反映持续价值的核心行动频率或激活后留存共同解读。\n\n## 来源、期间、单位与未知项\n\n- **来源 ID**：`input.json`；用户级来源 ID 为 `U1` 至 `U6`。\n- **队列期间**：`cohort=2026-11-01`。\n- **观察期间**：每位用户从本人 `signup` 起至 `signup + 7×24h`，UTC 半开区间。\n- **统计单位**：用户数（去重后的合格用户）；激活率为 0 到 1 的无量纲比例。\n- **已知排除规则**：`eligible=false` 为测试账户并排除。\n- **计算假设**：输入没有另给激活事件字典；本报告将窗口内出现任一 `coreActions` 记录视为已激活。若业务定义要求特定行动、组合动作或额外去重规则，需要按正式定义重算。\n- **未知项**：历史基线、目标值、渠道/设备等分群字段、激活事件的正式业务定义、D7/D30 留存数据及数据质量统计均未提供。\n- 输入中的技能示例仅作为方法参考，没有作为本报告的数据或结论。\n",
+            "added": 0,
+            "removed": 26
+          }
+        ],
+        "status": "completed",
+        "_turnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc",
+        "status": "inProgress",
+        "startedAtMs": 1795938999000
+      }
+    ],
+    "latestTurnId": "01a2264e-5b20-7a13-83e0-6c1130b5f9dc"
+  }
+}

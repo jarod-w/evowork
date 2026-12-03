@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第一步：让函数记住变量</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main class="page">
+    <p class="eyebrow">JavaScript 闭包 · 第 1 步</p>
+    <h1>让函数记住一个变量</h1>
+    <p class="lede">你已经会函数和变量。现在只做一件事：让一个函数把另一个函数连同它需要的变量一起交付出来。</p>
+    <div class="meta">
+      <span class="pill">约 8 分钟</span>
+      <span class="pill">目标：完成最小计数器</span>
+      <span class="pill">前置：函数、变量</span>
+    </div>
+
+    <section class="win">
+      <p class="label">本步可验收成果</p>
+      <p>运行同一段代码两次，依次得到 <code>1</code> 和 <code>2</code>，并且每次调用都重新读取同一个 <code>count</code>。</p>
+    </section>
+
+    <h2>先看最小实现</h2>
+    <pre><code>function createCounter() {
+  let count = 0;
+
+  return function () {
+    count = count + 1;
+    return count;
+  };
+}
+
+const next = createCounter();
+
+next(); // 1
+next(); // 2</code></pre>
+
+    <div class="concept-grid">
+      <article class="concept">
+        <strong>1 · 外层函数</strong>
+        <p><code>createCounter()</code> 创建变量 <code>count</code>，并返回内层函数。</p>
+      </article>
+      <article class="concept">
+        <strong>2 · 内层函数</strong>
+        <p>它没有自己的 <code>count</code>，因此会继续查找外层作用域中的那个变量。</p>
+      </article>
+      <article class="concept">
+        <strong>3 · 闭包</strong>
+        <p><code>next</code> 被调用时，仍能访问创建它时所在的环境，这就是本课的闭包。</p>
+      </article>
+    </div>
+
+    <section class="task">
+      <p class="label">动手一次</p>
+      <ol>
+        <li>在本地新建 <code>counter.js</code>，抄入上面的最小实现。</li>
+        <li>把两次 <code>next()</code> 的返回值分别放进 <code>console.log</code>。</li>
+        <li>再调用一次，确认输出是 <code>3</code>。</li>
+      </ol>
+    </section>
+
+    <section class="quiz" data-quiz data-answer="b">
+      <form>
+        <fieldset>
+          <legend>内层函数调用时，为什么仍知道 <code>count</code>？</legend>
+          <label><input type="radio" name="answer" value="a"> 只保存函数的代码</label>
+          <label><input type="radio" name="answer" value="b"> 保存变量位置引用</label>
+          <label><input type="radio" name="answer" value="c"> 每次重新创建变量</label>
+        </fieldset>
+        <p class="feedback" aria-live="polite"></p>
+        <button type="submit">检查理解</button>
+      </form>
+    </section>
+
+    <section class="caution">
+      <p class="label">先别混淆</p>
+      <p>两个计数器应各自记住自己的 <code>count</code>。若再次调用 <code>createCounter()</code>，会创建另一套独立状态。</p>
+    </section>
+
+    <nav class="nav" aria-label="相关材料">
+      <a href="../reference/counter-closure-cheatsheet.html">查看闭包计数器速查</a>
+      <a href="../MISSION.md">查看学习使命</a>
+      <a href="../RESOURCES.md">查看资源清单</a>
+    </nav>
+
+    <p class="source">
+      主要来源：<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Closures">MDN：Closures</a>。
+      本环境没有浏览器搜索或网页读取工具，链接未在线复核；见 <a href="../RESOURCES.md">资源清单的缺口说明</a>。
+    </p>
+
+    <footer>有哪一步不清楚？直接把你的疑问、代码或输出发给你的教学智能体。</footer>
+  </main>
+  <script src="../assets/quiz.js"></script>
+</body>
+</html>

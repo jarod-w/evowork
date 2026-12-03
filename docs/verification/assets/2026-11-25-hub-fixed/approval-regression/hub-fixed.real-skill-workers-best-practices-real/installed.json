@@ -1,0 +1,79 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "api.cloudflare.com",
+        "api.example.com",
+        "developers.cloudflare.com",
+        "github.com",
+        "my-other-worker.example.com",
+        "oxc.rs"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "workers-best-practices",
+    "interface": {
+      "category": "工程",
+      "description": "编写和检查 Cloudflare Workers 时对照的运行时配置和平台接口说明。",
+      "displayName": "Workers 实践"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "5108325ecceabc899c761e07aa617b09c02445ee",
+      "modified": true,
+      "spdx": "Apache-2.0",
+      "upstream": "https://github.com/cloudflare/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/workers-best-practices/1.0.0-evowork.2.tar.gz",
+      "sha256": "0942f900aeba8ce2ebde66a080d7eb940023881e1d60d8a238e87d647570af41",
+      "size": 16477
+    },
+    "promptVisible": true,
+    "publishedAt": 1795577242,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795584048,
+    "issuedAt": 1795577242,
+    "expiresAt": 1796182042,
+    "caption": "离线内容，更新于 2026-11-25 11:27"
+  },
+  "record": {
+    "id": "workers-best-practices",
+    "name": "Workers 实践",
+    "description": "Cloudflare Workers best practices for production applications. Use when writing, reviewing, or configuring Workers.",
+    "category": "工程",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-zHsDzJ/.evowork/skills/workers-best-practices/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "SKILL.md 声明了有限网络访问。",
+      "references/configuration.md 声明了有限网络访问。",
+      "references/platform-apis.md 声明了有限网络访问。",
+      "references/runtime-patterns.md 声明了有限网络访问。",
+      "references/skill-feedback.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

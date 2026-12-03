@@ -1,0 +1,69 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "tdd",
+    "interface": {
+      "category": "工程",
+      "description": "先写会失败的测试，再写刚好让测试通过的实现，并保留回归检查。",
+      "displayName": "测试先行"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/mattpocock/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/tdd/1.0.0-evowork.2.tar.gz",
+      "sha256": "e6933c479e5c1ca57218f9e9ad2590b7fad9e1a526d575f7f17d36fb4dbeffc3",
+      "size": 4777
+    },
+    "promptVisible": true,
+    "publishedAt": 1795501761,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "manual-only",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795564063,
+    "issuedAt": 1795501761,
+    "expiresAt": 1796106561,
+    "caption": "登录或在设置中开启后，可以获取 EvoWork 精选内容"
+  },
+  "record": {
+    "id": "tdd",
+    "name": "测试先行",
+    "description": "Test-driven development. Use when the user wants to build features or fix bugs test-first, mentions \"red-green-refactor\", or wants integration tests.",
+    "category": "工程",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-4LsVhB/.evowork/skills/tdd/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

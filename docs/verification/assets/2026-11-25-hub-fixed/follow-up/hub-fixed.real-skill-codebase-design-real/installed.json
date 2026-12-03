@@ -1,0 +1,69 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "codebase-design",
+    "interface": {
+      "category": "工程",
+      "description": "用同一套说法设计模块的接口、接缝和可测试性。",
+      "displayName": "模块设计"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/mattpocock/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/codebase-design/1.0.0-evowork.3.tar.gz",
+      "sha256": "8f4e047150cbe2c7a4310f9915ff0b3cf34bf1eb95c2a183ffb333a628dd9445",
+      "size": 6874
+    },
+    "promptVisible": true,
+    "publishedAt": 1795572593,
+    "version": "1.0.0-evowork.3"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795572662,
+    "issuedAt": 1795572593,
+    "expiresAt": 1796177393,
+    "caption": "离线内容，更新于 2026-11-25 10:09"
+  },
+  "record": {
+    "id": "codebase-design",
+    "name": "模块设计",
+    "description": "Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.",
+    "category": "工程",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-MqyzPw/.evowork/skills/codebase-design/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

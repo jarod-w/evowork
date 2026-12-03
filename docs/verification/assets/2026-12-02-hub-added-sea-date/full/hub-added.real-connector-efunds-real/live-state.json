@@ -1,0 +1,179 @@
+{
+  "task": {
+    "id": "01a23732-639f-7ad3-8472-f2da86829c42",
+    "title": "测试刚安装的 易方达基金数据 连接器：用 fun…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1796222378000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-PbHloV/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-3c475bf6-3ef0-41f6-8afd-12ec75b2a54c"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a23732-63c2-76b0-86f4-a8ab81bb6c6a",
+        "clientId": "93b947b8-8725-4726-8032-1d3a48fe04b4",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 易方达基金数据 连接器：用 fund_profile_query 查询易方达基金 005827 的 baseInfo 模块，只报告真实返回的名称、代码和数据时间，不询问个人持仓或给出买卖建议。 只能用该连接器的已公布工具，不用 shell/http 或其他连接器替代；不提交个人信息、不下单、不订阅、不修改外部系统。若不可用或无有效数据，请明确报告，不能把已连接等同于业务成功。完成本次查询后结束，不创建子任务。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a23732-63ad-77d3-b25f-d1dac59cb1c4",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx68fdu0mxtiqf_0",
+        "summary": [
+          "We need call exact connector only, no shell. Need respond Chinese."
+        ],
+        "content": [],
+        "_turnId": "01a23732-63ad-77d3-b25f-d1dac59cb1c4",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx68fdu0mxtiqf_1",
+        "text": "我将按限定范围调用 `fund_profile_query` 的 `baseInfo` 模块，仅核对真实返回字段。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a23732-63ad-77d3-b25f-d1dac59cb1c4",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_b67ab819e30a4067b4da3563",
+        "server": "efunds",
+        "tool": "fund_profile_query",
+        "status": "completed",
+        "arguments": {
+          "fund_code": "005827",
+          "modules": [
+            "baseInfo"
+          ]
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\n  \"fund_code\": \"005827\",\n  \"fund_url\": \"https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=baseInfo&tstamp=2026120222#/\",\n  \"generated_at\": \"2026-12-02T22:39:46+08:00\",\n  \"modules\": {\n    \"baseInfo\": {\n      \"is_money_fund\": false,\n      \"daily_change\": {\n        \"raw\": \"0.27\",\n        \"display\": \"0.27%\"\n      },\n      \"nav\": {\n        \"unit\": \"元\",\n        \"unit_nav\": \"1.3808\",\n        \"accumulated_nav\": \"1.3808\",\n        \"nav_date\": \"2026-12-02\"\n      },\n      \"returns\": {\n        \"year_to_date\": {\n          \"raw\": \"-0.258551\",\n          \"display\": \"-25.86%\",\n          \"unit\": \"decimal\"\n        },\n        \"one_year\": {\n          \"raw\": \"-0.302873\",\n          \"display\": \"-30.29%\",\n          \"unit\": \"decimal\"\n        },\n        \"since_inception\": {\n          \"raw\": \"0.3808\",\n          \"display\": \"38.08%\",\n          \"unit\": \"decimal\"\n        }\n      },\n      \"fund_scale\": {\n        \"raw\": \"数据截至2026-09-30：18,932,663,743.51元\",\n        \"yi_display\": \"189.33亿元\"\n      },\n      \"established_date\": \"2018-09-05\",\n      \"benchmark\": {\n        \"description\": \"沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%\",\n        \"returns\": {\n          \"cy\": {\n            \"raw\": \"-11.801664186\",\n            \"display\": \"-11.80%\",\n            \"start_date\": \"2025-12-31\",\n            \"end_date\": \"2026-12-01\",\n            \"unit\": \"percent\"\n          },\n          \"1y\": {\n            \"raw\": \"-12.169967868\",\n            \"display\": \"-12.17%\",\n            \"start_date\": \"2025-12-02\",\n            \"end_date\": \"2026-12-01\",\n            \"unit\": \"percent\"\n          },\n          \"all\": {\n            \"raw\": \"17.371413849\",\n            \"display\": \"17.37%\",\n            \"start_date\": \"2018-09-06\",\n            \"end_date\": \"2026-12-01\",\n            \"unit\": \"percent\"\n          }\n        }\n      },\n      \"index_fund_class\": {\n        \"fund_type\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        },\n        \"class_level1\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        },\n        \"class_level2\": {\n          \"raw\": null,\n          \"display\": \"--\"\n        }\n      }\n    }\n  },\n  \"errors\": [],\n  \"debug_info\": {},\n  \"message\": \"基金 005827 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）\"\n}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "debug_info": {},
+            "errors": [],
+            "fund_code": "005827",
+            "fund_url": "https://cdn.efunds.com.cn/eda/h5/itcenter/general/fundImageThree/customer/index.html?fundCode=005827&modules=baseInfo&tstamp=2026120222#/",
+            "generated_at": "2026-12-02T22:39:46+08:00",
+            "message": "基金 005827 画像已就绪（1 个模块返回数据，页面 URL 见 fund_url）",
+            "modules": {
+              "baseInfo": {
+                "benchmark": {
+                  "description": "沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%",
+                  "returns": {
+                    "1y": {
+                      "display": "-12.17%",
+                      "end_date": "2026-12-01",
+                      "raw": "-12.169967868",
+                      "start_date": "2025-12-02",
+                      "unit": "percent"
+                    },
+                    "all": {
+                      "display": "17.37%",
+                      "end_date": "2026-12-01",
+                      "raw": "17.371413849",
+                      "start_date": "2018-09-06",
+                      "unit": "percent"
+                    },
+                    "cy": {
+                      "display": "-11.80%",
+                      "end_date": "2026-12-01",
+                      "raw": "-11.801664186",
+                      "start_date": "2025-12-31",
+                      "unit": "percent"
+                    }
+                  }
+                },
+                "daily_change": {
+                  "display": "0.27%",
+                  "raw": "0.27"
+                },
+                "established_date": "2018-09-05",
+                "fund_scale": {
+                  "raw": "数据截至2026-09-30：18,932,663,743.51元",
+                  "yi_display": "189.33亿元"
+                },
+                "index_fund_class": {
+                  "class_level1": {
+                    "display": "--",
+                    "raw": null
+                  },
+                  "class_level2": {
+                    "display": "--",
+                    "raw": null
+                  },
+                  "fund_type": {
+                    "display": "--",
+                    "raw": null
+                  }
+                },
+                "is_money_fund": false,
+                "nav": {
+                  "accumulated_nav": "1.3808",
+                  "nav_date": "2026-12-02",
+                  "unit": "元",
+                  "unit_nav": "1.3808"
+                },
+                "returns": {
+                  "one_year": {
+                    "display": "-30.29%",
+                    "raw": "-0.302873",
+                    "unit": "decimal"
+                  },
+                  "since_inception": {
+                    "display": "38.08%",
+                    "raw": "0.3808",
+                    "unit": "decimal"
+                  },
+                  "year_to_date": {
+                    "display": "-25.86%",
+                    "raw": "-0.258551",
+                    "unit": "decimal"
+                  }
+                }
+              }
+            }
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 915,
+        "_turnId": "01a23732-63ad-77d3-b25f-d1dac59cb1c4",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a23732-63ad-77d3-b25f-d1dac59cb1c4",
+        "status": "inProgress",
+        "startedAtMs": 1796222378000
+      }
+    ],
+    "latestTurnId": "01a23732-63ad-77d3-b25f-d1dac59cb1c4"
+  }
+}

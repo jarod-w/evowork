@@ -1,0 +1,55 @@
+topic: SQLite与CSV存储小型订单数据的比较
+detail_levels:
+  - 极简
+  - 简要
+  - 详细
+fields:
+  - category: 基本适配
+    name: 数据规模与结构
+    description: 订单量级、字段数量、是否包含订单明细及后续扩展需求。
+    detail_level: 简要
+  - category: 基本适配
+    name: 使用与维护成本
+    description: 创建、读写、备份、查看、迁移和排错所需工具与认知成本。
+    detail_level: 简要
+  - category: 数据能力
+    name: 模式与类型约束
+    description: 字段类型、非空、唯一性、主外键、默认值和结构变更能力。
+    detail_level: 详细
+  - category: 数据能力
+    name: 查询与汇总能力
+    description: 过滤、排序、关联、聚合、分页及复杂订单分析的实现难度。
+    detail_level: 详细
+  - category: 操作可靠性
+    name: 事务与一致性
+    description: 批量写入失败、部分更新、崩溃恢复及关系一致性的保障方式。
+    detail_level: 详细
+  - category: 操作可靠性
+    name: 并发与文件冲突
+    description: 多进程或多用户读写、追加冲突、锁和版本管理风险。
+    detail_level: 简要
+  - category: 兼容与交换
+    name: 工具兼容与可移植性
+    description: 电子表格、脚本、BI工具和其他系统导入导出的便利程度。
+    detail_level: 简要
+  - category: 兼容与交换
+    name: 互操作与迁移
+    description: SQLite与CSV之间导入导出、模式丢失、类型转换和往返一致性。
+    detail_level: 简要
+  - category: 性能与容量
+    name: 小型数据集性能
+    description: 常见创建、追加、点查、聚合和全表扫描操作的时间与资源开销。
+    detail_level: 极简
+  - category: 决策结论
+    name: 适用场景与风险
+    description: 各方案适合与不适合的场景，以及需要保留的主要限制和风险。
+    detail_level: 简要
+uncertain:
+  - name: 性能数字
+    reason: 未进行本机基准测试，也未联网核对版本与环境差异。
+  - name: SQLite并发边界
+    reason: 具体锁机制与并发行为需结合运行版本和调用方式核验。
+  - name: CSV标准与方言
+    reason: 分隔符、引号、换行、编码和缺失值约定需按目标工具确认。
+  - name: 数据规模阈值
+    reason: “小型订单数据”的具体记录数、字段量和增长率尚未给定。

@@ -1,0 +1,12 @@
+{
+  "sourceIds": [
+    "P1",
+    "P2"
+  ],
+  "amounts": [
+    1000,
+    1000
+  ],
+  "debitTotal": 2000,
+  "creditTotal": 2000
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>闭包计数器速查</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main class="page">
+    <p class="eyebrow">Reference · Quick Sheet</p>
+    <h1>闭包计数器速查</h1>
+    <p class="lede">把“变量在哪里”“函数何时执行”“谁记得它”压缩成一页。</p>
+
+    <h2>最小模式</h2>
+    <pre><code>function createCounter() {
+  let count = 0;
+  return function () {
+    count += 1;
+    return count;
+  };
+}
+
+const next = createCounter();</code></pre>
+
+    <h2>三步读法</h2>
+    <ol>
+      <li><strong>创建：</strong>调用 <code>createCounter()</code>，建立局部变量 <code>count</code>。</li>
+      <li><strong>返回：</strong>返回的函数引用了这个 <code>count</code>，形成闭包。</li>
+      <li><strong>更新：</strong><code>next()</code> 每次读取并更新同一个 <code>count</code>。</li>
+    </ol>
+
+    <h2>调用轨迹</h2>
+    <pre><code>next(); // 1：0 + 1
+next(); // 2：1 + 1
+next(); // 3：2 + 1</code></pre>
+
+    <div class="caution">
+      <p class="label">独立状态</p>
+      <p><code>const other = createCounter();</code> 会创建新的 <code>count</code>，不会与 <code>next</code> 共享进度。</p>
+    </div>
+
+    <nav class="nav" aria-label="相关材料">
+      <a href="../lessons/0001-closure-counter-first-step.html">返回第 1 课</a>
+      <a href="../RESOURCES.md">查看资源清单</a>
+    </nav>
+
+    <p class="source">参考：<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Closures">MDN：Closures</a>（本次隔离环境未在线复核）。</p>
+    <footer>需要继续练习时，把你的代码输出发给教学智能体。</footer>
+  </main>
+</body>
+</html>

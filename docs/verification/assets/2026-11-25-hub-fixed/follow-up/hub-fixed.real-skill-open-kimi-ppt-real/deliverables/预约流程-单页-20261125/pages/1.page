@@ -1,0 +1,46 @@
+background:
+  color: '#FFFFFF'
+  type: solid
+elements:
+- bounds:
+  - 64
+  - 40
+  - 832
+  - 96
+  content:
+    color: '#102B46'
+    fontFamily:
+      ea: Noto Sans SC
+      latin: Arial
+    fontSize: 34
+    text: <p>预约流程</p>
+  elementId: title
+  elementType: text
+- bounds:
+  - 64
+  - 145
+  - 832
+  - 48
+  content:
+    color: '#253B53'
+    fontFamily:
+      ea: Noto Sans SC
+      latin: Arial
+    fontSize: 23
+    text: <p>创建预约</p>
+  elementId: body-1
+  elementType: text
+- bounds:
+  - 64
+  - 197
+  - 832
+  - 48
+  content:
+    color: '#253B53'
+    fontFamily:
+      ea: Noto Sans SC
+      latin: Arial
+    fontSize: 23
+    text: <p>取消预约</p>
+  elementId: body-2
+  elementType: text

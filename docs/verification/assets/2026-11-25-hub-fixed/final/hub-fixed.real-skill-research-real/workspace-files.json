@@ -1,0 +1,10 @@
+[
+  "CODING_STANDARDS.md",
+  "SPEC.md",
+  "index.html",
+  "price.mjs",
+  "sqlite-csv-small-order-data",
+  "worker.mjs",
+  "sqlite-csv-small-order-data/fields.yaml",
+  "sqlite-csv-small-order-data/outline.yaml"
+]

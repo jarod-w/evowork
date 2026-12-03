@@ -1,0 +1,177 @@
+{
+  "item": "chinaamc-finance-data",
+  "task": {
+    "id": "01a22255-2423-7701-aab0-a991a768bb4b",
+    "title": "测试刚安装的 华夏基金指数 连接器。请只使用这个…",
+    "status": "completed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795872334000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-3t31fW/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-2e1ab6de-7fb2-482c-9c84-d0ece28e178c"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a22255-2449-77c1-b680-482705ec12b1",
+        "clientId": "cb758754-bf75-4d18-8fe8-7f6e49103356",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 华夏基金指数 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a22255-2432-72d2-839d-8141ec028300",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0g0q4vppkvyc_0",
+        "summary": [
+          "We need need test connector, only one read-only query tool. Must not use other connectors. We can call one tool. Which one? batch_find_latest_quote likely read-only public sample, choose one public index code e.g. 000300.SH. Need only one tool call. Do that."
+        ],
+        "content": [],
+        "_turnId": "01a22255-2432-72d2-839d-8141ec028300",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0g0q4vppkvyc_1",
+        "text": "我会只调用「华夏基金指数」连接器的一个只读行情查询工具，用公开指数代码做样例，不访问其他连接器。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a22255-2432-72d2-839d-8141ec028300",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_9b3b74eb0392471b96b012ee",
+        "server": "chinaamc-finance-data",
+        "tool": "batch_find_latest_quote",
+        "status": "completed",
+        "arguments": {
+          "security_codes": [
+            "000300.SH"
+          ]
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"code\":\"200\",\"msg\":\"成功.\",\"data\":[{\"securityCode\":\"000300.SH\",\"securityName\":\"沪深300指数\",\"securityType\":\"01\",\"securityAbbreviation\":\"沪深300\",\"tradeDate\":\"2026-11-27 15:31:56\",\"priceDate\":null,\"netValueDate\":null,\"price\":4063.06,\"changePercent\":4.1663,\"scale\":65257923000000.0,\"amount\":614337440000.0,\"volume\":25676382000.0,\"premiumRate\":null,\"netInflowLatest\":38550000000,\"netInflowTwentyDays\":null,\"turnoverRate\":0.7642,\"volumeRatio\":1.346,\"priceBookRatio\":0.0,\"priceEarningsRatioTTM\":null,\"netValue\":0,\"weeklyPerformance\":2.74,\"monthlyPerformance\":0.33,\"quarterlyPerformance\":-12.25,\"halfYearPerformance\":-17.22,\"ytdPerformance\":-12.24,\"yearlyPerformance\":-10.02,\"threeYearPerformance\":15.69,\"fiveYearPerformance\":-16.4,\"tenYearPerformance\":15.39,\"inceptionPerformance\":304.91,\"historicalAnnualizedReturn\":15.983,\"valuation\":\"偏高\",\"recommedNum\":2,\"pe\":\"13.643\",\"pePercent\":\"77.06\",\"pb\":\"1.3554\",\"pbPercent\":\"41.99\",\"valuePercent\":77.06,\"roe\":\"9.3973\",\"rankingTradeTime\":\"2026-09-30 00:00:00\",\"valuationTime\":\"2026-11-27\",\"low\":3883.8,\"high\":4067.01,\"open\":3909.08,\"change\":162.51,\"preClose\":3900.55,\"initQuote\":false,\"openStatus\":\"-1\",\"hxProductFlag\":\"4\",\"fundCompany\":null,\"trackIndexCode\":null,\"trackIndexName\":null}]}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "code": "200",
+            "data": [
+              {
+                "amount": 614337440000,
+                "change": 162.51,
+                "changePercent": 4.1663,
+                "fiveYearPerformance": -16.4,
+                "fundCompany": null,
+                "halfYearPerformance": -17.22,
+                "high": 4067.01,
+                "historicalAnnualizedReturn": 15.983,
+                "hxProductFlag": "4",
+                "inceptionPerformance": 304.91,
+                "initQuote": false,
+                "low": 3883.8,
+                "monthlyPerformance": 0.33,
+                "netInflowLatest": 38550000000,
+                "netInflowTwentyDays": null,
+                "netValue": 0,
+                "netValueDate": null,
+                "open": 3909.08,
+                "openStatus": "-1",
+                "pb": "1.3554",
+                "pbPercent": "41.99",
+                "pe": "13.643",
+                "pePercent": "77.06",
+                "preClose": 3900.55,
+                "premiumRate": null,
+                "price": 4063.06,
+                "priceBookRatio": 0,
+                "priceDate": null,
+                "priceEarningsRatioTTM": null,
+                "quarterlyPerformance": -12.25,
+                "rankingTradeTime": "2026-09-30 00:00:00",
+                "recommedNum": 2,
+                "roe": "9.3973",
+                "scale": 65257923000000,
+                "securityAbbreviation": "沪深300",
+                "securityCode": "000300.SH",
+                "securityName": "沪深300指数",
+                "securityType": "01",
+                "tenYearPerformance": 15.39,
+                "threeYearPerformance": 15.69,
+                "trackIndexCode": null,
+                "trackIndexName": null,
+                "tradeDate": "2026-11-27 15:31:56",
+                "turnoverRate": 0.7642,
+                "valuation": "偏高",
+                "valuationTime": "2026-11-27",
+                "valuePercent": 77.06,
+                "volume": 25676382000,
+                "volumeRatio": 1.346,
+                "weeklyPerformance": 2.74,
+                "yearlyPerformance": -10.02,
+                "ytdPerformance": -12.24
+              }
+            ],
+            "msg": "成功."
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 70,
+        "_turnId": "01a22255-2432-72d2-839d-8141ec028300",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0g0v2i0plajc_0",
+        "summary": [
+          "Need final concise. Note tool unavailable? It was available. Only one call. Mention public sample, date maybe as returned. No cite necessary because tool not web search. Maybe \"查询成功\". Avoid claiming real-time? tradeDate 2026-11-27. Current 11-28. Say latest returned. Could mention no other connector/shell/http/personal info/order."
+        ],
+        "content": [],
+        "_turnId": "01a22255-2432-72d2-839d-8141ec028300",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0g0v2i0plajc_1",
+        "text": "连接器测试成功，只调用了1个只读查询工具 `batch_find_latest_quote`。\n\n- 公开样例：沪深300指数（`000300.SH`）\n- 接口状态：`code=200`，成功\n- 返回行情时间：`2026-11-27 15:31:56`\n- 最新点位：`4063.06`\n- 未使用 Shell、HTTP、其他连接器，未提交个人信息或下单。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a22255-2432-72d2-839d-8141ec028300",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a22255-2432-72d2-839d-8141ec028300",
+        "status": "completed",
+        "startedAtMs": 1795872334000,
+        "completedAtMs": 1795872346000,
+        "durationMs": 12008
+      }
+    ],
+    "latestTurnId": "01a22255-2432-72d2-839d-8141ec028300"
+  }
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>预约状态原型</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#193044;font:17px/1.65 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:24px 16px}section,header{padding:22px;background:white;border:1px solid #c8d5df;border-radius:12px;margin-bottom:18px;overflow-wrap:anywhere}h1{line-height:1.3}button{font:inherit;padding:10px 16px;border:1px solid #32658a;background:#e6f2fc;border-radius:7px;cursor:pointer;margin:5px}button:disabled{opacity:.45;cursor:not-allowed}button[aria-selected=true]{background:#173c59;color:white}output{display:block;font-size:1.7em;font-weight:700}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f7;padding:12px}nav{display:flex;flex-wrap:wrap}#notice{min-height:1.7em}li{margin-bottom:6px}@media(max-width:500px){main{padding:12px 8px}section,header{padding:15px}button{padding:8px 12px}}
+</style><main><header><p>可丢弃原型 · 仅内存状态</p><h1 id="title"></h1><p id="question"></p><p id="assumption"></p></header>
+<section><h2>操作与演练</h2><nav role="tablist" aria-label="演练方式" id="tabs"></nav><p id="scenario"></p><ol id="steps"></ol><button id="next">下一步</button><button id="reset">重置样例</button></section>
+<section><h2>当前状态</h2><output id="state" aria-label="当前状态" aria-live="polite"></output><div id="actions"></div><p id="notice" role="status" aria-label="操作结果"></p><h3>完整相关状态</h3><pre id="debug"></pre></section>
+<section><h2>本次模型</h2><ul id="transitions"></ul><p>请用正常与非法动作检验这个想法；本页不是生产实现，未连接数据库。</p></section></main>
+<script type="application/json" id="machine">{"title": "预约状态原型", "question": "这个三态流程是否符合预期？", "assumption": "样例只包含给定转移；重置不代表真实业务操作。", "initial": "available", "states": [{"id": "available", "label": "可预约"}, {"id": "booked", "label": "已预约"}, {"id": "cancelled", "label": "已取消"}], "actions": [{"id": "book", "label": "预约", "from": ["available"], "to": "booked"}, {"id": "cancel", "label": "取消预约", "from": ["booked"], "to": "cancelled"}], "walkthroughs": [{"id": "normal", "label": "正常预约与取消", "actions": ["book", "cancel"]}, {"id": "invalid", "label": "先取消未预约", "actions": ["cancel"]}]}</script><script>
+const machine=JSON.parse(document.getElementById('machine').textContent);
+// Pure transition module: no DOM or persistence.
+function transition(model,current,id){const action=model.actions.find(a=>a.id===id);if(!action||!action.from.includes(current))return{state:current,accepted:false};return{state:action.to,accepted:true};}
+const label=id=>machine.states.find(s=>s.id===id).label;
+let current=machine.initial,events=[],scenario=null,step=0;
+const $=id=>document.getElementById(id);
+$('title').textContent=machine.title;$('question').textContent=machine.question||'';$('assumption').textContent=machine.assumption||'';
+function render(){
+ $('state').textContent=label(current);
+ for(const button of $('actions').children){const action=machine.actions.find(a=>a.id===button.dataset.action);button.disabled=!action.from.includes(current);}
+ $('debug').textContent=JSON.stringify({state:current,label:label(current),availableActions:machine.actions.filter(a=>a.from.includes(current)).map(a=>a.id),history:events},null,2);
+ $('next').hidden=!scenario;$('next').disabled=!!scenario&&step>=scenario.actions.length;
+ for(const tab of $('tabs').children)tab.setAttribute('aria-selected',String(tab.dataset.scenario===(scenario?scenario.id:'free')));
+ for(let i=0;i<$('steps').children.length;i++)$('steps').children[i].textContent=(i<step?'已执行：':'待执行：')+machine.actions.find(a=>a.id===scenario.actions[i]).label;
+}
+function act(id){const before=current,result=transition(machine,current,id);current=result.state;events.push({action:id,before,after:current,accepted:result.accepted});$('notice').textContent=result.accepted?'动作完成：'+label(current):'此动作不可执行，状态未改变。';render();}
+function reset(){current=machine.initial;events=[];step=0;$('notice').textContent='已重置样例。';render();}
+function choose(value){scenario=value;step=0;$('steps').replaceChildren();$('scenario').textContent=value?value.label:'自由操作：按钮只在动作有效时可用。';if(value)for(const id of value.actions){const li=document.createElement('li');li.textContent=machine.actions.find(a=>a.id===id).label;$('steps').append(li);}reset();}
+for(const action of machine.actions){const button=document.createElement('button');button.textContent=action.label;button.dataset.action=action.id;button.onclick=()=>act(action.id);$('actions').append(button);const row=document.createElement('li');row.textContent=action.from.map(label).join(' / ')+' → '+action.label+' → '+label(action.to);$('transitions').append(row);}
+for(const value of [null,...machine.walkthroughs]){const button=document.createElement('button');button.setAttribute('role','tab');button.dataset.scenario=value?value.id:'free';button.textContent=value?value.label:'自由操作';button.onclick=()=>choose(value);$('tabs').append(button);}
+$('next').onclick=()=>{if(scenario&&step<scenario.actions.length){const id=scenario.actions[step++];act(id);}};$('reset').onclick=reset;choose(null);
+</script></html>

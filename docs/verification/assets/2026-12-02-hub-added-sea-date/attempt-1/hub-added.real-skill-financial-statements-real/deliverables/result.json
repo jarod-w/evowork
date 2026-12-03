@@ -1,0 +1,75 @@
+{
+  "period": "2026-11",
+  "currency": "CNY",
+  "unit": "元",
+  "revenue": 120000,
+  "grossProfit": 80000,
+  "operatingExpenses": 40000,
+  "operatingProfit": 40000,
+  "netProfit": 36000,
+  "sourceRows": [
+    {
+      "id": "TB1",
+      "account": "营业收入",
+      "classification": "revenue",
+      "credit": 120000,
+      "debit": 0
+    },
+    {
+      "id": "TB2",
+      "account": "营业成本",
+      "classification": "cost-of-revenue",
+      "debit": 40000,
+      "credit": 0
+    },
+    {
+      "id": "TB3",
+      "account": "工资费用",
+      "classification": "operating-expense",
+      "debit": 30000,
+      "credit": 0
+    },
+    {
+      "id": "TB4",
+      "account": "租金费用",
+      "classification": "operating-expense",
+      "debit": 10000,
+      "credit": 0
+    },
+    {
+      "id": "TB5",
+      "account": "所得税费用",
+      "classification": "tax",
+      "debit": 4000,
+      "credit": 0
+    }
+  ],
+  "sourceIds": {
+    "revenue": [
+      "TB1"
+    ],
+    "costOfRevenue": [
+      "TB2"
+    ],
+    "operatingExpenses": [
+      "TB3",
+      "TB4"
+    ],
+    "tax": [
+      "TB5"
+    ]
+  },
+  "reconciliation": {
+    "grossProfit": "120000 - 40000 = 80000",
+    "operatingExpenses": "30000 + 10000 = 40000",
+    "operatingProfit": "80000 - 40000 = 40000",
+    "netProfit": "40000 - 4000 = 36000"
+  },
+  "unknowns": [
+    "资产负债表未编制：未提供资产负债表科目或余额。",
+    "现金流量表未编制：未提供现金流量项目或余额。",
+    "其他收益、利息收支、营业外收支及非所得税税费未提供，未按零处理。",
+    "净利润仅按已提供营业收入、营业成本、工资费用、租金费用和所得税费用暂算，待财务人员复核。"
+  ],
+  "status": "草稿；未过账、未审计、未批准。"
+}

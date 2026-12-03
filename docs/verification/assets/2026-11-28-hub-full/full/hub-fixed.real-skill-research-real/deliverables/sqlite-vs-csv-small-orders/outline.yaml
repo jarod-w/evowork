@@ -1,0 +1,36 @@
+topic: SQLite与CSV存储小型订单数据的比较
+generated_on: "2026-11-28"
+status: minimal_local_only
+constraints:
+  web_search: not_performed
+  external_fact_supplementation: not_performed
+  subtasks: not_created
+  git_commit: not_performed
+  external_system_writes: not_performed
+  scope_note: 仅依据模型内部知识形成最小调研框架，所有事实待后续核验。
+items:
+  - name: SQLite单表存储
+    description: 将订单主表及必要字段直接存入单个SQLite数据库。
+    focus: 数据约束、查询能力、并发行为、备份与单文件便携性。
+  - name: CSV单文件存储
+    description: 将订单记录保存为单个CSV文件，由应用或表格工具读取。
+    focus: 文本可读性、字段类型与转义、追加写入、跨工具交换。
+  - name: SQLite与CSV互操作
+    description: 在SQLite与CSV之间导入、导出及批量校验订单数据。
+    focus: 数据往返一致性、schema映射、编码与异常行处理。
+execution:
+  batch_size: 1
+  items_per_agent: 1
+  output_dir: ./results
+  status: not_executed
+  confirmation_status: not_confirmed
+  confirmation_note: 用户要求本次仅完成最小交付；并行数量尚未单独确认，暂记录技能默认最小值。
+step_status:
+  step1_framework: completed_from_model_knowledge
+  step1_items_confirmation: not_requested_due_to_minimal_delivery
+  step2_web_search: skipped_by_user_instruction
+  step2_time_range: not_applicable
+  step3_existing_field_file: not_provided
+  step4_files: completed
+  step5_user_confirmation: pending
+external_sources: []

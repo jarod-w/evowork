@@ -1,0 +1,43 @@
+{
+  "task": {
+    "id": "01a210ba-cb22-7b91-bf1d-d4da94a9e94b",
+    "title": "测试刚安装的 库卡产品咨询 连接器。请只使用这个…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795577006000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-5qGEkD/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-dee76bb6-4eb1-4011-87c6-70025b633d16"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a210ba-cb46-7f81-bf45-fe24fb701ec7",
+        "clientId": "f2a4eb91-b3f0-4877-a2bc-0d6c70496353",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 库卡产品咨询 连接器。请只使用这个连接器的一个只读查询工具，使用 ask_kuka_krl 解释 KRL 的 PTP 和 LIN 区别，只解释语法，不执行动作。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a210ba-cb31-7890-acd2-9fb7b399ef07",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a210ba-cb31-7890-acd2-9fb7b399ef07",
+        "status": "inProgress",
+        "startedAtMs": 1795577006000
+      }
+    ],
+    "latestTurnId": "01a210ba-cb31-7890-acd2-9fb7b399ef07"
+  }
+}

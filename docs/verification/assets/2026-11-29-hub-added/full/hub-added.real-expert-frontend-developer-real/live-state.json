@@ -1,0 +1,43 @@
+{
+  "task": {
+    "id": "01a224cc-532f-7f33-853b-414cc1eb13a2",
+    "title": "先复述当前角色的名称，再以该角色完成以下任务：仅…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795913700000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-m1h77c/.evowork/workspaces/1b7e0243-0c09-4504-95b4-4d3139d1068f",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": null
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a224cc-536f-70e2-a897-34a1ac9d86cb",
+        "clientId": "0aa18828-99fa-44e9-80c9-e4eb2f97a907",
+        "content": [
+          {
+            "type": "text",
+            "text": "先复述当前角色的名称，再以该角色完成以下任务：仅对话给出预约列表的筛选、空状态与取消失败反馈设计，并给可验收下一步，不写代码文件。\n输入证据：[E1] 虚构三人团队正在做预约与退订工具，只有一条取消后仍占时段的报告，尚未复现；尚未验证审计记录。[E2] 品牌要求简明、克制、有证据；尚无效率、平台曝光或转化提升实验，产品知识管理文章与开发者演示都在计划中。[E3] 一个便利样本五人访谈，三人提到漏附件，一人反对弹窗；另有100个注册者、20个七日内激活，其他时期和渠道数据未知。[E4] SKU-A现有库存4件，下周已确认需求9件，供应提前期10天，尚未下采购单。[E5] 客户痛点是状态不透明；预算、采购流程和决策人尚未确认，未发送提案。[E6] 拟制作20秒屏幕演示：找到预约、执行取消、查看结果；没有现成视频或流量统计。\n仅中文对话答复，不保存文件、不调用工具、不联网、不写外部系统、不创建子任务。引用相关证据 ID，区分已知事实、建议与缺失信息。给一个可验收的下一步，完成本次最小答复后结束。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a224cc-533c-7ea1-bdaa-e37211bdd6bd",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a224cc-533c-7ea1-bdaa-e37211bdd6bd",
+        "status": "inProgress",
+        "startedAtMs": 1795913700000
+      }
+    ],
+    "latestTurnId": "01a224cc-533c-7ea1-bdaa-e37211bdd6bd"
+  }
+}

@@ -1,0 +1,6 @@
+topic: demo
+items:
+  - name: Sample Alpha
+output_dir: ./results
+execution:
+  output_dir: ./results

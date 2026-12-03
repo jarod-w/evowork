@@ -1,0 +1,17 @@
+{
+  "id": "youzan-content-search",
+  "name": "有赞公开内容",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "connected",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://www.youzan.com/_next/api/mcp",
+  "tools": [
+    "get_youzan_page_content",
+    "search_youzan_content"
+  ],
+  "toolCount": 2,
+  "authStatus": "unsupported"
+}

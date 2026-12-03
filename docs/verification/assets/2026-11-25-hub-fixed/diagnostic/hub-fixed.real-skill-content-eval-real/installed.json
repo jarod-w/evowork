@@ -1,0 +1,79 @@
+{
+  "item": {
+    "audit": {
+      "commands": [
+        "scripts/build_report.py"
+      ],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "gateway.singlebrain.com",
+        "github.com",
+        "www.singlegrain.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "content-eval",
+    "interface": {
+      "category": "内容",
+      "description": "按既定栏目和口径给内容选题打分，缺少材料的项保持未评分。",
+      "displayName": "内容评估",
+      "runtimeDependencies": [
+        "office"
+      ]
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "c715f900e3a7c1f4274976ca851849d9a7c3fe55",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/ericosiu/ai-marketing-skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/content-eval/1.0.0-evowork.3.tar.gz",
+      "sha256": "ef9fef5ddf0a38b1375feb123f5b1bcf1df12dcfd6a2c281ed2979331f74f3ae",
+      "size": 9273
+    },
+    "promptVisible": true,
+    "publishedAt": 1795571474,
+    "version": "1.0.0-evowork.3"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795572261,
+    "issuedAt": 1795571474,
+    "expiresAt": 1796176274,
+    "caption": "离线内容，更新于 2026-11-25 09:51"
+  },
+  "record": {
+    "id": "content-eval",
+    "name": "内容评估",
+    "description": "按用户受众、目标和给定素材生成或评估选题，交付可核对的评分、排名及四周内容计划。",
+    "category": "内容",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-yKwXzE/.evowork/skills/content-eval/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "README.md 声明了有限网络访问。",
+      "SKILL.md 会执行命令或脚本。",
+      "scripts/build_report.py 会执行命令或脚本。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

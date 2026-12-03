@@ -1,0 +1,15 @@
+topic: SQLite与CSV存储小型订单数据的比较
+items:
+  - name: SQLite
+    description: 嵌入式关系数据库方案，用于小型订单数据的结构化存储、查询与约束管理。
+    scope: 仅比较与小型订单数据直接相关的本机存储能力。
+  - name: CSV
+    description: 通用逗号分隔文本表格方案，用于小型订单数据的轻量交换与人工维护。
+    scope: 仅比较与小型订单数据直接相关的本机存储能力。
+execution:
+  batch_size: 1
+  items_per_agent: 1
+  output_dir: ./results
+notes:
+  - 本次为本地最小提纲，不联网补充事实。
+  - 执行配置采用最小值；未创建子任务。

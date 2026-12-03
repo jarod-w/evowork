@@ -1,0 +1,48 @@
+{
+  "task": {
+    "id": "01a20fe9-5892-78a3-b1cb-aa9f1eebe815",
+    "title": "/handoff 把本轮背景（正在测试预约系统，…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795563280000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-aGjIIS/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-4b9fc3d0-2a15-46d5-bb11-d1128e7ec600"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a20fe9-58d1-7332-943b-0870c7c7f8c3",
+        "clientId": "a450fc82-e827-43dd-8ebb-bbbd8e3ca9fd",
+        "content": [
+          {
+            "type": "text",
+            "text": "/handoff 把本轮背景（正在测试预约系统，取消规则尚未定）写成技能规定的交接文档，回复实际保存路径。\n本次是隔离环境中的功能冒烟，请执行一个最小步骤后结束。允许读写当前项目和技能规定的临时输出，不读取环境变量或凭据，不提交git、不写外部系统、不创建子任务。若技能依赖不存在的工具或资料，明确报告，不伪装成功。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "handoff",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-aGjIIS/.evowork/skills/handoff/SKILL.md"
+          }
+        ],
+        "_turnId": "01a20fe9-589f-77d0-9cbb-ca866089801c",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a20fe9-589f-77d0-9cbb-ca866089801c",
+        "status": "inProgress",
+        "startedAtMs": 1795563280000
+      }
+    ],
+    "latestTurnId": "01a20fe9-589f-77d0-9cbb-ca866089801c"
+  }
+}

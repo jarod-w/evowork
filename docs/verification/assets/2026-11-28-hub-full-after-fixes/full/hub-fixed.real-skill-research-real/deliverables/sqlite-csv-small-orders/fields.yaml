@@ -1,0 +1,51 @@
+topic: SQLite与CSV存储小型订单数据的比较
+detail_levels:
+  - 极简
+  - 简要
+  - 详细
+categories:
+  - name: 基本信息
+    fields:
+      - name: storage_model
+        description: 数据以文件、表、页或记录等何种形态保存。
+        detail_level: 简要
+      - name: schema_definition
+        description: 字段类型、必填、唯一性和关联约束如何表达。
+        detail_level: 简要
+  - name: 操作与查询
+    fields:
+      - name: read_write_pattern
+        description: 小批量订单的创建、追加、更新和删除通常如何完成。
+        detail_level: 简要
+      - name: query_capability
+        description: 过滤、排序、聚合、关联和参数化查询的表达能力。
+        detail_level: 详细
+      - name: update_delete_safety
+        description: 批量修改时避免部分写入、误覆盖和重复记录的机制。
+        detail_level: 简要
+  - name: 运维与风险
+    fields:
+      - name: concurrency_behavior
+        description: 多进程或多用户同时读写时的冲突与锁定表现。
+        detail_level: 简要
+      - name: integrity_recovery
+        description: 校验、事务、备份、恢复及损坏后的处理方式。
+        detail_level: 详细
+      - name: portability_tooling
+        description: 文件迁移、人工查看、版本控制和常用工具支持情况。
+        detail_level: 简要
+      - name: storage_growth
+        description: 订单量增长时文件大小、索引和碎片的变化趋势。
+        detail_level: 简要
+  - name: 适用性判断
+    fields:
+      - name: small_order_fit
+        description: 对小型订单场景在易用性、性能和维护成本上的适配度。
+        detail_level: 详细
+      - name: key_tradeoffs
+        description: 选择任一方案时需要接受的主要限制和替代方案。
+        detail_level: 详细
+uncertain:
+  - benchmark_results
+  - version_specific_behavior
+  - actual_storage_overhead

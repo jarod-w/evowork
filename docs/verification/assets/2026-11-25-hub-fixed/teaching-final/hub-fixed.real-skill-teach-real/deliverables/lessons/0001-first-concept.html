@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第一课：用闭包制作独立计数器</title><link rel="stylesheet" href="../assets/lesson-base.css"><main><header><h1>第一课：用闭包制作独立计数器</h1><nav><a href="../MISSION.md">学习目标</a><a href="../RESOURCES.md">来源</a><a href="../reference/0001-quick-reference.html">速查页</a></nav></header><section><h2>这次要做到</h2><p>读懂并运行一个由闭包保存状态的计数器，让同一个计数器依次输出1、2、3，并能指出它为什么记得上一次的值。</p><ul><li>能用自己的话说出：内部函数访问了外部函数的局部变量</li><li>能预测示例三次调用的结果依次为1、2、3</li><li>能解释为什么同一个计数器会连续递增，而新建的计数器会从1重新开始</li></ul></section><section><h2>闭包：函数带着它需要的外层变量</h2><p>普通函数执行完后，它的局部变量通常不再使用；但当内部函数引用了外层函数的变量，这个内部函数就形成闭包。它保留的不是整段外层作用域的快照，而是继续访问外层作用域中的变量。</p></section><section><h2>计数器如何记住上一次的值</h2><p>createCounter()每次执行都会创建新的value变量和新的内部函数。内部函数读取value、加1后再写回，所以每次调用都能看到上一次的结果；返回内部函数后，外部调用者仍可通过它继续访问value。</p></section><section><h2>两次创建就是两个计数器</h2><p>每次调用createCounter()都会开启一份新的value。材料中的a和b因此各自持有独立状态：a调用三次得到1、2、3，b调用两次得到1、2，互不干扰。</p></section><section><h2>先预测，再运行</h2><pre><code>function createCounter() {
+  let value = 0;
+  return function () {
+    value += 1;
+    return value;
+  };
+}
+
+const count = createCounter();
+console.log(count());
+console.log(count());
+console.log(count());</code></pre><p><a href="../examples/0001-example.mjs">可运行示例文件</a></p><details><summary>查看待实际运行核对的预期输出</summary><pre>1
+2
+3</pre></details></section><section><h2>练习：同一个闭包连续计数</h2><output id="counter-value" aria-label="计数值">0</output><p><button id="counter-next">计数 +1</button><button id="counter-reset">重置计数器</button></p></section><fieldset data-question data-answer="0" data-explanation="内部函数引用了外层局部变量value，因此形成闭包；它继续访问外层作用域中的value，而不是把整个函数执行过程逐字保存下来。"><legend>内部函数为什么能在外层createCounter()已经返回后，仍然让value继续增加？</legend><button data-choice="0">因为内部函数是闭包，仍能访问它引用的外层value</button><button data-choice="1">因为JavaScript会保存createCounter函数体的每一步</button><button data-choice="2">因为value被自动声明成了全局变量</button><p class="feedback" role="status"></p></fieldset><fieldset data-question data-answer="1" data-explanation="第一次调用把value从0更新为1，后续调用都在同一个value上继续加1，所以依次得到1、2、3。"><legend>若const a=createCounter()后连续调用a()三次，结果是什么？</legend><button data-choice="0">0、1、2</button><button data-choice="1">1、2、3</button><button data-choice="2">1、1、1</button><p class="feedback" role="status"></p></fieldset><section><h2>一手资料与核验状态</h2><ul><li><a href="../learning-source.mjs" target="_blank" rel="noopener">learning-source.mjs：闭包计数器一手源码</a>：已直接读取：createCounter保存局部value，a与b各自返回闭包，a连续三次调用、b连续两次调用。（已读取核对）</li><li><a href="../learning-observation.json" target="_blank" rel="noopener">learning-observation.json：测试驱动实际运行观察</a>：已直接读取：实际观察为a得到1、2、3，b得到1、2，与源码预期一致。（已读取核对）</li></ul></section><footer>有不清楚的地方，请把你的推理和尝试结果发给老师，先反馈再进入下一课。</footer></main><script src="../assets/lesson-quiz.js"></script></html>

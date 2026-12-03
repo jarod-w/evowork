@@ -1,0 +1,43 @@
+{
+  "task": {
+    "id": "01a21139-d7a8-7a60-82aa-b136836fd760",
+    "title": "测试刚安装的 保险产品检索 连接器。请只使用这个…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795585333000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-ECrV8n/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-cc83e9ae-5565-417a-a062-cc8e82f6ee57"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a21139-d7ce-7140-b210-de01bae7ff0a",
+        "clientId": "76dcefab-48d1-493f-a2d7-f578bab2693f",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 保险产品检索 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a21139-d7b8-7122-9f8f-a7040f024ff6",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a21139-d7b8-7122-9f8f-a7040f024ff6",
+        "status": "inProgress",
+        "startedAtMs": 1795585333000
+      }
+    ],
+    "latestTurnId": "01a21139-d7b8-7122-9f8f-a7040f024ff6"
+  }
+}

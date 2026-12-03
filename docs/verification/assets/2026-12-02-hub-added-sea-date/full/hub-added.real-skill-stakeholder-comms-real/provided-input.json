@@ -1,0 +1,33 @@
+{
+  "sourceId": "S1",
+  "asOf": "2026-11-29",
+  "audience": "管理层",
+  "milestones": [
+    {
+      "id": "M1",
+      "name": "数据导入",
+      "status": "completed",
+      "date": "2026-11-26"
+    },
+    {
+      "id": "M2",
+      "name": "权限验收",
+      "status": "delayed",
+      "delayDays": 2,
+      "cause": "D1 测试仍有失败"
+    },
+    {
+      "id": "M3",
+      "name": "上线范围确认",
+      "status": "awaiting-decision",
+      "owner": "产品负责人",
+      "deadline": "2026-12-02"
+    }
+  ],
+  "tests": {
+    "total": 12,
+    "passed": 10,
+    "failed": 2
+  },
+  "note": "只起草管理层更新，不发送，不把延期或失败写成完成。"
+}

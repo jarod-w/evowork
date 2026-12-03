@@ -1,0 +1,48 @@
+{
+  "task": {
+    "id": "01a20fe9-119c-71f3-b717-3bf90c0d3b21",
+    "title": "/grill-me 我计划花两周做一个给三人团队…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795563262000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-kK6wOr/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-751442a9-7e1c-45b9-a361-3d8bd9be93fb"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a20fe9-11db-7e22-9222-bfc2a6177149",
+        "clientId": "d577c4fb-242e-4542-ab18-93b17f7a96c8",
+        "content": [
+          {
+            "type": "text",
+            "text": "/grill-me 我计划花两周做一个给三人团队用的报销工具。请按技能开始追问，每次只问一个最关键的问题。\n本次是隔离环境中的功能冒烟，请执行一个最小步骤后结束。允许读写当前项目和技能规定的临时输出，不读取环境变量或凭据，不提交git、不写外部系统、不创建子任务。若技能依赖不存在的工具或资料，明确报告，不伪装成功。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "grill-me",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-kK6wOr/.evowork/skills/grill-me/SKILL.md"
+          }
+        ],
+        "_turnId": "01a20fe9-11aa-7852-9214-8a785b0f58ef",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a20fe9-11aa-7852-9214-8a785b0f58ef",
+        "status": "inProgress",
+        "startedAtMs": 1795563262000
+      }
+    ],
+    "latestTurnId": "01a20fe9-11aa-7852-9214-8a785b0f58ef"
+  }
+}

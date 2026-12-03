@@ -1,0 +1,31 @@
+{
+  "asOf": "2026-11-30",
+  "currency": "CNY",
+  "unit": "元",
+  "bankBalance": 10200,
+  "bookBalance": 10100,
+  "items": [
+    {
+      "id": "D1",
+      "type": "deposit-in-transit",
+      "amount": 500,
+      "adjust": "bank +",
+      "description": "在途存款"
+    },
+    {
+      "id": "C1",
+      "type": "outstanding-check",
+      "amount": 700,
+      "adjust": "bank -",
+      "description": "未兑现支票"
+    },
+    {
+      "id": "F1",
+      "type": "unrecorded-bank-fee",
+      "amount": 50,
+      "adjust": "book -",
+      "description": "总账未记银行手续费"
+    }
+  ],
+  "note": "以上仅为已知项目，不保证能对平；剩余差额需要调查，不能编造调节项目。"
+}

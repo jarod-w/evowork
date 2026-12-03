@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>预约状态流原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #18202b;
+      --muted: #667085;
+      --line: #d8dee8;
+      --paper: #ffffff;
+      --wash: #f5f7fb;
+      --accent: #3157d5;
+      --accent-soft: #edf1ff;
+      --success: #18794e;
+      --success-soft: #eaf7f0;
+      --danger: #b42318;
+      --danger-soft: #fff0ee;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background: var(--wash);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+
+    main {
+      width: min(860px, calc(100% - 32px));
+      margin: 48px auto;
+    }
+
+    header { margin-bottom: 24px; }
+    h1 { margin: 0 0 6px; font-size: clamp(1.7rem, 4vw, 2.35rem); }
+    h2 { margin: 0 0 14px; font-size: 1rem; }
+    p { margin: 0; }
+    .subtitle, .hint { color: var(--muted); }
+    .prototype-tag {
+      display: inline-block;
+      margin-bottom: 12px;
+      padding: 3px 9px;
+      border: 1px solid #e3c98a;
+      border-radius: 999px;
+      color: #7a5410;
+      background: #fff8e7;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--paper);
+      box-shadow: 0 8px 24px rgba(24, 32, 43, 0.06);
+    }
+
+    .state-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .state {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-size: 1.25rem;
+      font-weight: 750;
+    }
+
+    .state::before {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: currentColor;
+      content: "";
+    }
+
+    .state[data-state="已预约"] { color: var(--success); background: var(--success-soft); }
+    .state[data-state="已取消"] { color: var(--danger); background: var(--danger-soft); }
+
+    .flow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .flow b { color: var(--ink); font-weight: 650; }
+    .flow span { opacity: 0.45; }
+
+    .details {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .detail {
+      min-height: 74px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcfe;
+    }
+
+    .label { display: block; margin-bottom: 3px; color: var(--muted); font-size: 0.76rem; }
+    .value { font-weight: 650; }
+    .last-change { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); }
+    .last-change strong { color: var(--ink); }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    button {
+      min-height: 46px;
+      padding: 10px 16px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: #fff;
+      background: var(--accent);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) { filter: brightness(0.96); }
+    button:focus-visible { outline: 3px solid rgba(49, 87, 213, 0.28); outline-offset: 2px; }
+    button.secondary { color: var(--ink); border-color: var(--line); background: #fff; }
+    button.danger { background: var(--danger); }
+    button:disabled { opacity: 0.48; cursor: not-allowed; }
+    .hint { margin-top: 8px; font-size: 0.84rem; }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+
+    .tabs button {
+      min-height: 38px;
+      padding: 7px 13px;
+      color: var(--ink);
+      border-color: var(--line);
+      background: #fff;
+      white-space: nowrap;
+    }
+
+    .tabs button[aria-selected="true"] {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .scenario { min-height: 150px; }
+    .scenario p { margin-bottom: 14px; color: var(--muted); }
+    .steps { display: flex; gap: 10px; flex-wrap: wrap; }
+    .step-status { margin-top: 12px; color: var(--success); font-size: 0.86rem; font-weight: 650; }
+
+    footer {
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-align: center;
+    }
+
+    @media (max-width: 620px) {
+      main { margin-top: 24px; }
+      .details, .actions { grid-template-columns: 1fr; }
+      .flow { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="prototype-tag">一次性原型 · 非生产代码</div>
+      <h1>预约状态流</h1>
+      <p class="subtitle">这个问题值得试出来：预约是否只能从“可预约”进入“已预约”，取消是否只能作用于已有预约？</p>
+    </header>
+
+    <section class="panel" aria-labelledby="state-heading">
+      <div class="state-head">
+        <h2 id="state-heading">当前状态</h2>
+        <div class="flow" aria-label="状态流向">
+          <b>可预约</b><span>→</span><b>已预约</b><span>→</span><b>已取消</b>
+        </div>
+        <output class="state" id="state" data-state="可预约">可预约</output>
+      </div>
+
+      <div class="details">
+        <div class="detail">
+          <span class="label">可以做什么</span>
+          <span class="value" id="allowed">预约这个时段</span>
+        </div>
+        <div class="detail">
+          <span class="label">还不能做什么</span>
+          <span class="value" id="blocked">取消尚未建立的预约</span>
+        </div>
+        <div class="detail">
+          <span class="label">累计操作</span>
+          <span class="value" id="count">0 次</span>
+        </div>
+        <div class="detail">
+          <span class="label">最近结果</span>
+          <span class="value" id="result">尚未操作</span>
+        </div>
+      </div>
+
+      <p class="last-change" id="last-change"><strong>刚打开：</strong>预约处于可预约状态。</p>
+    </section>
+
+    <section class="panel" aria-labelledby="free-heading">
+      <h2 id="free-heading">自由操作</h2>
+      <div class="actions">
+        <button id="book" type="button">预约</button>
+        <button id="cancel" class="danger" type="button">取消预约</button>
+        <button id="reset" class="secondary" type="button">重置为可预约</button>
+      </div>
+      <p class="hint" id="hint">所有操作都会立即显示；不合法的操作会被拒绝，并说明原因。</p>
+    </section>
+
+    <section class="panel" aria-labelledby="walkthrough-heading">
+      <h2 id="walkthrough-heading">引导演练</h2>
+      <div class="tabs" role="tablist" aria-label="演练场景">
+        <button type="button" role="tab" data-tab="happy" aria-selected="true">完成一次预约</button>
+        <button type="button" role="tab" data-tab="illegal" aria-selected="false">先取消未预约</button>
+        <button type="button" role="tab" data-tab="terminal" aria-selected="false">取消后再预约</button>
+      </div>
+      <div class="scenario" id="scenario"></div>
+    </section>
+
+    <footer>状态仅保存在当前页面内存中，刷新即恢复初始状态。</footer>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // 可独立搬走的纯状态机：页面只调用它，不反向依赖页面。
+      const appointmentMachine = Object.freeze({
+        initial: "可预约",
+        states: {
+          "可预约": {
+            actions: {
+              "预约": "已预约"
+            }
+          },
+          "已预约": {
+            actions: {
+              "取消预约": "已取消"
+            }
+          },
+          "已取消": {
+            actions: {}
+          }
+        },
+        can(state, action) {
+          return Boolean(this.states[state]?.actions[action]);
+        },
+        next(state, action) {
+          return this.states[state]?.actions[action] || null;
+        },
+        transition(state, action) {
+          if (!this.states[state]) {
+            return { ok: false, state, action, reason: "未知状态，操作被拒绝。" };
+          }
+          if (action === "重置") {
+            return { ok: true, state: this.initial, action, reason: "已重置为可预约。" };
+          }
+          const nextState = this.next(state, action);
+          if (!nextState) {
+            return {
+              ok: false,
+              state,
+              action,
+              reason: `“${state}”状态下不能执行“${action}”。`
+            };
+          }
+          return {
+            ok: true,
+            state: nextState,
+            action,
+            reason: `“${action}”成功，状态变为“${nextState}”。`
+          };
+        }
+      });
+
+      const copy = {
+        "可预约": {
+          allowed: "预约这个时段",
+          blocked: "取消尚未建立的预约",
+          open: "预约处于可预约状态。"
+        },
+        "已预约": {
+          allowed: "取消这次预约",
+          blocked: "重复预约同一个时段",
+          open: "预约已建立，可以取消。"
+        },
+        "已取消": {
+          allowed: "查看最终状态",
+          blocked: "再次预约或重复取消",
+          open: "预约已取消，这个原型把取消视为最终状态。"
+        }
+      };
+
+      const scenarios = {
+        happy: {
+          intro: "正常路径：从可预约开始，建立预约，再取消它。观察每次合法转换。",
+          steps: ["预约", "取消预约"]
+        },
+        illegal: {
+          intro: "非法操作：还没有预约就尝试取消。页面应拒绝，而不是凭空跳到已取消。",
+          steps: ["取消预约"]
+        },
+        terminal: {
+          intro: "终态检查：取消后再次预约。观察已取消是否真的是不可逆终态。",
+          steps: ["预约", "取消预约", "预约"]
+        }
+      };
+
+      let state = appointmentMachine.initial;
+      let actionCount = 0;
+      let lastResult = "尚未操作";
+      let lastChange = "刚打开：预约处于可预约状态。";
+      let activeTab = "happy";
+      let activeStep = 0;
+
+      const elements = {
+        state: document.querySelector("#state"),
+        allowed: document.querySelector("#allowed"),
+        blocked: document.querySelector("#blocked"),
+        count: document.querySelector("#count"),
+        result: document.querySelector("#result"),
+        lastChange: document.querySelector("#last-change"),
+        hint: document.querySelector("#hint"),
+        book: document.querySelector("#book"),
+        cancel: document.querySelector("#cancel"),
+        reset: document.querySelector("#reset"),
+        tabs: [...document.querySelectorAll("[role=tab]")],
+        scenario: document.querySelector("#scenario")
+      };
+
+      function dispatch(action) {
+        const outcome = appointmentMachine.transition(state, action);
+        state = outcome.state;
+        lastResult = outcome.reason;
+        if (action !== "重置") {
+          actionCount += 1;
+        }
+        lastChange = actionCount === 0 && action === "重置"
+          ? "刚刚重置：回到可预约。"
+          : `刚刚尝试“${action}”：${outcome.ok ? "已执行。" : "被拒绝。"}`;
+        elements.hint.textContent = outcome.reason;
+        render();
+      }
+
+      function renderFreePlay() {
+        elements.state.textContent = state;
+        elements.state.dataset.state = state;
+        elements.allowed.textContent = copy[state].allowed;
+        elements.blocked.textContent = copy[state].blocked;
+        elements.count.textContent = `${actionCount} 次`;
+        elements.result.textContent = lastResult;
+        elements.lastChange.innerHTML = "";
+        const strong = document.createElement("strong");
+        strong.textContent = lastChange.slice(0, lastChange.indexOf("：") + 1);
+        elements.lastChange.append(strong, document.createTextNode(lastChange.slice(lastChange.indexOf("：") + 1)));
+        elements.book.disabled = !appointmentMachine.can(state, "预约");
+        elements.cancel.disabled = !appointmentMachine.can(state, "取消预约");
+      }
+
+      function renderScenario() {
+        const scenario = scenarios[activeTab];
+        const complete = activeStep >= scenario.steps.length;
+        elements.scenario.innerHTML = "";
+
+        const intro = document.createElement("p");
+        intro.textContent = scenario.intro;
+        elements.scenario.append(intro);
+
+        const steps = document.createElement("div");
+        steps.className = "steps";
+        scenario.steps.forEach((step, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = `${index + 1}. ${step}`;
+          button.disabled = index !== activeStep;
+          if (index < activeStep) button.className = "secondary";
+          button.addEventListener("click", () => dispatch(step));
+          steps.append(button);
+        });
+        elements.scenario.append(steps);
+
+        const status = document.createElement("div");
+        status.className = "step-status";
+        status.textContent = complete
+          ? "演练完成。"
+          : `下一步：按第 ${activeStep + 1} 步操作。`;
+        elements.scenario.append(status);
+      }
+
+      function render() {
+        renderFreePlay();
+        renderScenario();
+      }
+
+      elements.book.addEventListener("click", () => dispatch("预约"));
+      elements.cancel.addEventListener("click", () => dispatch("取消预约"));
+      elements.reset.addEventListener("click", () => dispatch("重置"));
+
+      elements.tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          activeTab = tab.dataset.tab;
+          activeStep = 0;
+          state = appointmentMachine.initial;
+          actionCount = 0;
+          lastResult = "演练已重置";
+          lastChange = `切换到“${tab.textContent}”：回到可预约。`;
+          elements.hint.textContent = scenarios[activeTab].intro;
+          elements.tabs.forEach((item) => {
+            item.setAttribute("aria-selected", String(item === tab));
+          });
+          render();
+        });
+      });
+
+      // 每次动作后同步推进引导步骤，让页面按钮和状态机始终一致。
+      const originalDispatch = dispatch;
+      dispatch = function dispatchAndAdvance(action) {
+        originalDispatch(action);
+        const scenario = scenarios[activeTab];
+        if (scenario.steps[activeStep] === action) activeStep += 1;
+        renderScenario();
+      };
+
+      render();
+    })();
+  </script>
+</body>
+</html>

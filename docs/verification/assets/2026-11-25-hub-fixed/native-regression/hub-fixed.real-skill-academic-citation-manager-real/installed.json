@@ -1,0 +1,87 @@
+{
+  "item": {
+    "audit": {
+      "commands": [
+        "academic_citation_skill.py",
+        "batch_import.py",
+        "scripts/format_reference.py"
+      ],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "api.crossref.org",
+        "doi.org",
+        "github.com",
+        "openlibrary.org"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "academic-citation-manager",
+    "interface": {
+      "category": "研究",
+      "description": "按 GB/T 7714 等格式整理参考文献，并用公开接口核对 DOI 和 ISBN。",
+      "displayName": "文献引用",
+      "runtimeDependencies": [
+        "office"
+      ]
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "372286ce1acae58bc0c6cd4270282ff07ef95ea7",
+      "modified": true,
+      "spdx": "Apache-2.0",
+      "upstream": "https://github.com/YouStudyeveryday/academic-citation-manager"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/academic-citation-manager/1.0.0-evowork.3.tar.gz",
+      "sha256": "2cbedfcfa6fef8512cd6411e5c4071db44bcc77b92edf217e1a56fe1094a7b46",
+      "size": 33885
+    },
+    "promptVisible": true,
+    "publishedAt": 1795577242,
+    "version": "1.0.0-evowork.3"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795579497,
+    "issuedAt": 1795577242,
+    "expiresAt": 1796182042,
+    "caption": "离线内容，更新于 2026-11-25 11:27"
+  },
+  "record": {
+    "id": "academic-citation-manager",
+    "name": "文献引用",
+    "description": "将给定或已核验的文献元数据整理成参考文献，并按需查询 DOI、ISBN 和检查引用。",
+    "category": "研究",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-gnLX8o/.evowork/skills/academic-citation-manager/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "SKILL.md 会执行命令或脚本。",
+      "academic_citation_skill.py 会执行命令或脚本。",
+      "academic_citation_skill.py 声明了有限网络访问。",
+      "batch_import.py 会执行命令或脚本。",
+      "batch_import.py 声明了有限网络访问。",
+      "crossref_config.json 声明了有限网络访问。",
+      "references/advanced-usage.md 会执行命令或脚本。",
+      "scripts/format_reference.py 会执行命令或脚本。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

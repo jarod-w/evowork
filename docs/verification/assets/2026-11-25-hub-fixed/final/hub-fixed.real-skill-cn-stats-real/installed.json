@@ -1,0 +1,81 @@
+{
+  "item": {
+    "audit": {
+      "commands": [
+        "scripts/query_stats.py"
+      ],
+      "hooks": false,
+      "level": "p2",
+      "network": [
+        "data.stats.gov.cn",
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "cn-stats",
+    "interface": {
+      "category": "数据",
+      "description": "查询国家统计局公开的经济、价格、人口和房价数据。",
+      "displayName": "国家统计局数据",
+      "runtimeDependencies": [
+        "office"
+      ]
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "47edd621dff44253677d2ed14c223393ca020407",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/aahl/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/cn-stats/1.0.0-evowork.3.tar.gz",
+      "sha256": "ab696a5bd1fe14c1a1e7a6cd5329aa3cd18b5afa7897f2cbc7149e351ff23da1",
+      "size": 6175
+    },
+    "promptVisible": true,
+    "publishedAt": 1795572940,
+    "version": "1.0.0-evowork.3"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795573169,
+    "issuedAt": 1795572940,
+    "expiresAt": 1796177740,
+    "caption": "离线内容，更新于 2026-11-25 10:15"
+  },
+  "record": {
+    "id": "cn-stats",
+    "name": "国家统计局数据",
+    "description": "查询中国国家统计局公开经济和人口指标，返回实际年份、数值、单位和来源。",
+    "category": "数据",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-J4WKbp/.evowork/skills/cn-stats/SKILL.md",
+    "riskLevel": "p2",
+    "riskLabel": "高风险",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "SKILL.md 会执行命令或脚本。",
+      "references/api.md 会执行命令或脚本。",
+      "references/api.md 声明了有限网络访问。",
+      "scripts/query_stats.py 提到了工作空间外的敏感路径。",
+      "scripts/query_stats.py 会执行命令或脚本。"
+    ],
+    "worstCase": "它可以读到工作空间之外的目录（例如密钥或系统配置）。",
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

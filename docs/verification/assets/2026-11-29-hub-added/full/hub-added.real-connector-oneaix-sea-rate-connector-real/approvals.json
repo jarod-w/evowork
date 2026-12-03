@@ -1,0 +1,4 @@
+[
+  "需要你确认\n将运行连接器「oneaix-sea-rate-connector」的工具「港口名称转换为港口五字码」\n\n将港口名称转换为港口五字码\n\nport_name：上海\n允许这一次\n本次任务内都允许\n拒绝\n结束这个动作",
+  "需要你确认\n将运行连接器「oneaix-sea-rate-connector」的工具「查询海运费」\n\n根据起始港口和目的港口获取海运费\n\nbox_types：[\"20GP\"]\npod：DEHAM\npol：CNSHA\nrealtime：false\n允许这一次\n本次任务内都允许\n拒绝\n结束这个动作"
+]

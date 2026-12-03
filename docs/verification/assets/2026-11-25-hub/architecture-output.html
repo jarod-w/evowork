@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review — price.mjs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 5 5; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .thin-module { min-height: 76px; }
+      .deep-module { min-height: 190px; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+      <header class="border-b border-slate-300 pb-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="text-xs uppercase tracking-widest text-slate-500">Architecture review</p>
+            <h1 class="mt-1 font-serif text-3xl font-semibold">workspace / price.mjs</h1>
+          </div>
+          <time class="text-sm text-slate-500" datetime="2026-11-25">2026-11-25</time>
+        </div>
+        <div class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600">
+          <span><span class="mr-2 inline-block h-3 w-5 border border-slate-500 bg-white align-middle"></span>module</span>
+          <span><span class="mr-2 inline-block h-0 w-5 border-t-2 border-dashed border-slate-500 align-middle"></span>seam</span>
+          <span><span class="mr-2 inline-block h-0 w-5 border-t-2 border-red-600 align-middle"></span>leakage</span>
+          <span><span class="mr-2 inline-block h-3 w-5 border-2 border-slate-900 bg-slate-900 align-middle"></span>deep module</span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+        <article id="pricing-calculation" class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p class="text-xs uppercase tracking-widest text-slate-500">Candidate 01</p>
+              <h2 class="mt-1 font-serif text-2xl font-semibold">深化 pricing calculation module</h2>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <span class="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">Speculative</span>
+              <span class="rounded-full border border-slate-300 px-3 py-1 text-xs text-slate-600">in-process</span>
+            </div>
+          </div>
+
+          <div class="mt-5 grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
+            <div class="space-y-5">
+              <div>
+                <h3 class="text-xs uppercase tracking-widest text-slate-500">Files</h3>
+                <p class="mt-2 font-mono text-sm">price.mjs</p>
+              </div>
+              <div>
+                <h3 class="text-xs uppercase tracking-widest text-slate-500">Problem</h3>
+                <p class="mt-2 text-sm leading-6">当前 interface 与 implementation 几乎同形，空值、数值和金额口径只存在于隐含假设里，depth 很浅。</p>
+              </div>
+              <div>
+                <h3 class="text-xs uppercase tracking-widest text-slate-500">Solution</h3>
+                <p class="mt-2 text-sm leading-6">保留一个 pricing interface，把输入语义与计算规则收进同一个深 module；不先新增 seam。</p>
+              </div>
+              <div>
+                <h3 class="text-xs uppercase tracking-widest text-slate-500">Wins</h3>
+                <ul class="mt-2 space-y-1 text-sm text-slate-700">
+                  <li>locality：金额规则集中</li>
+                  <li>leverage：一个 interface，多调用点</li>
+                  <li>测试直接覆盖 interface</li>
+                  <li>interface 缩小，implementation 吸收规则</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+                <p class="text-xs uppercase tracking-widest text-slate-500">Before · shallow</p>
+                <div class="mt-3 flex h-64 flex-col items-stretch justify-center gap-3">
+                  <div class="thin-module rounded border border-slate-400 bg-white p-3">
+                    <p class="text-xs uppercase tracking-wider text-slate-500">interface</p>
+                    <p class="mt-1 font-mono text-sm">total(rows)</p>
+                  </div>
+                  <div class="text-center text-slate-400">↓</div>
+                  <div class="thin-module rounded border-2 border-slate-500 bg-white p-3">
+                    <p class="text-xs uppercase tracking-wider text-slate-500">implementation</p>
+                    <p class="mt-1 font-mono text-xs">reduce(price × quantity)</p>
+                    <p class="mt-2 text-xs text-amber-700">隐含输入假设未被 interface 表达</p>
+                  </div>
+                  <svg class="absolute" width="0" height="0" aria-hidden="true">
+                    <line class="leak" x1="0" y1="0" x2="1" y2="1" />
+                  </svg>
+                </div>
+              </div>
+
+              <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+                <p class="text-xs uppercase tracking-widest text-slate-500">After · deep</p>
+                <div class="mt-3 flex h-64 flex-col justify-center">
+                  <div class="deep rounded-lg border-2 border-slate-900 p-4 text-white">
+                    <div class="rounded border border-slate-400 bg-white p-3 text-slate-900">
+                      <p class="text-xs uppercase tracking-wider text-slate-500">interface</p>
+                      <p class="mt-1 font-mono text-sm">total(rows)</p>
+                    </div>
+                    <svg class="my-2 w-full" height="24" viewBox="0 0 240 24" role="img" aria-label="seam">
+                      <line class="seam" x1="8" y1="12" x2="232" y2="12" stroke="#94a3b8" stroke-width="2" />
+                    </svg>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                      <div class="rounded bg-slate-700/80 p-2">输入语义</div>
+                      <div class="rounded bg-slate-700/80 p-2">金额规则</div>
+                      <div class="rounded bg-slate-700/80 p-2">计算实现</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Deletion test：现在删除 <code class="font-mono">total</code> 只会把一行算术移给调用点，并不会集中复杂度；因此先不值得立即加深。
+          </div>
+        </article>
+      </section>
+
+      <section class="rounded-lg border border-slate-200 bg-white p-5">
+        <h2 class="font-serif text-lg font-semibold">Exploration limits</h2>
+        <ul class="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+          <li>未发现 <code class="font-mono">GLOSSARY.md</code> 或 <code class="font-mono">docs/adr/</code>。</li>
+          <li>未发现 <code class="font-mono">price.mjs</code> 的调用方或测试。</li>
+          <li><code class="font-mono">codebase-design</code>、<code class="font-mono">grill-me</code>、<code class="font-mono">domain-modeling</code> 技能工具未提供。</li>
+          <li>本次未读取环境变量或凭据，未创建子任务。</li>
+        </ul>
+      </section>
+
+      <section id="top-recommendation" class="deep rounded-xl p-7 text-white">
+        <p class="text-xs uppercase tracking-widest text-slate-300">Top recommendation</p>
+        <h2 class="mt-2 font-serif text-2xl font-semibold">暂不深化；先找第二个调用点</h2>
+        <p class="mt-3 max-w-3xl text-sm leading-6 text-slate-200">出现第二个调用点或第二种 adapter 后，再用真实 seam 判断 depth；目前深化只会移动复杂度，不会形成 leverage。</p>
+        <a href="#pricing-calculation" class="mt-4 inline-block text-sm font-semibold text-emerald-300 hover:text-emerald-200">查看候选 →</a>
+      </section>
+    </main>
+  </body>
+</html>

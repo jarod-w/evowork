@@ -1,0 +1,16 @@
+{
+  "id": "huize-insurance-product-recommendation",
+  "name": "保险产品检索",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "connected",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://hzc-prosearch.hzins.com/product-recommendation/mcp",
+  "tools": [
+    "recommend_company_products"
+  ],
+  "toolCount": 1,
+  "authStatus": "unsupported"
+}

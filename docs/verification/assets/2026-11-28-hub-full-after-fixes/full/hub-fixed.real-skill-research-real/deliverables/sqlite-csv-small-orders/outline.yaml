@@ -1,0 +1,20 @@
+topic: SQLite与CSV存储小型订单数据的比较
+source_policy:
+  mode: internal_knowledge_only
+  web_search: false
+  note: 本次仅生成最小调研提纲，不联网补充或验证外部事实。
+items:
+  - id: sqlite
+    name: SQLite
+    rationale: 作为嵌入式关系型数据库候选，对比结构化查询、约束、更新与并发行为。
+  - id: csv
+    name: CSV
+    rationale: 作为纯文本表格文件候选，对比读写、编辑、工具兼容与数据交换成本。
+fields_file: fields.yaml
+execution:
+  batch_size: 0
+  items_per_agent: 2
+  output_dir: ./results
+  constraints:
+    - 本次不创建子任务。
+    - 本次不联网补充事实。

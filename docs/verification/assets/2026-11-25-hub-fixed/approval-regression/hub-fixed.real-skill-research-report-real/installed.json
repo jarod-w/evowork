@@ -1,0 +1,112 @@
+{
+  "item": {
+    "audit": {
+      "commands": [
+        "scripts/generate_report.py",
+        "scripts/vendor/yaml/__init__.py",
+        "scripts/vendor/yaml/composer.py",
+        "scripts/vendor/yaml/constructor.py",
+        "scripts/vendor/yaml/cyaml.py",
+        "scripts/vendor/yaml/dumper.py",
+        "scripts/vendor/yaml/emitter.py",
+        "scripts/vendor/yaml/error.py",
+        "scripts/vendor/yaml/events.py",
+        "scripts/vendor/yaml/loader.py",
+        "scripts/vendor/yaml/nodes.py",
+        "scripts/vendor/yaml/parser.py",
+        "scripts/vendor/yaml/reader.py",
+        "scripts/vendor/yaml/representer.py",
+        "scripts/vendor/yaml/resolver.py",
+        "scripts/vendor/yaml/scanner.py",
+        "scripts/vendor/yaml/serializer.py",
+        "scripts/vendor/yaml/tokens.py"
+      ],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com",
+        "pyyaml.org"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "research-report",
+    "interface": {
+      "category": "研究",
+      "description": "把已经收集的调研记录整理成报告，不确定的字段留空并标明。",
+      "displayName": "调研报告",
+      "runtimeDependencies": [
+        "office"
+      ]
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "6ce38f60e3f8b22502c29873f96503a4e0c5addb",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/Weizhena/Deep-Research-skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/research-report/1.0.0-evowork.2.tar.gz",
+      "sha256": "5dd087c0eb3d886e3fb3cf9ff16d1a707eb29185ca469665070c2695ce3e262c",
+      "size": 44153
+    },
+    "promptVisible": false,
+    "publishedAt": 1795577242,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795582642,
+    "issuedAt": 1795577242,
+    "expiresAt": 1796182042,
+    "caption": "离线内容，更新于 2026-11-25 11:27"
+  },
+  "record": {
+    "id": "research-report",
+    "name": "调研报告",
+    "description": "将已有 JSON 调研记录和字段定义汇总为可追溯 Markdown 报告，覆盖已知字段并排除不确定值。",
+    "category": "研究",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-PEo5sc/.evowork/skills/research-report/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "SKILL.md 会执行命令或脚本。",
+      "scripts/generate_report.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/__init__.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/composer.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/constructor.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/cyaml.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/dumper.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/emitter.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/error.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/events.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/loader.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/nodes.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/parser.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/parser.py 声明了有限网络访问。",
+      "scripts/vendor/yaml/reader.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/representer.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/resolver.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/scanner.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/serializer.py 会执行命令或脚本。",
+      "scripts/vendor/yaml/tokens.py 会执行命令或脚本。"
+    ],
+    "allowImplicitInvocation": false,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

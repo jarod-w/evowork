@@ -1,0 +1,41 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "www.mergerinfo.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "connector": {
+      "transport": "http"
+    },
+    "defaultEnabled": true,
+    "id": "mergerinfo",
+    "interface": {
+      "category": "数据",
+      "description": "查询公开更新的海外待售标的。",
+      "displayName": "海外出售线索"
+    },
+    "kind": "connector",
+    "license": {
+      "modified": false,
+      "spdx": "MIT",
+      "upstream": "https://www.mergerinfo.com/api/mcp"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/connector/mergerinfo/1.0.0.tar.gz",
+      "sha256": "189e009fc254ff532e5607ec54c298bdb962394176c917f4deff14d895302982",
+      "size": 1614
+    },
+    "promptVisible": false,
+    "publishedAt": 1795572940,
+    "version": "1.0.0"
+  },
+  "state": "excluded-from-discovery",
+  "reason": "服务端 TLS 证书与域名不匹配，暂停此版本；等待服务方恢复可信 MCP 入口后重新核验。",
+  "businessStatus": "upstream-unavailable"
+}

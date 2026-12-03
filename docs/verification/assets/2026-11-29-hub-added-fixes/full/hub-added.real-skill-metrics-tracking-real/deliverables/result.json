@@ -1,0 +1,6 @@
+{
+  "eligibleUsers": 5,
+  "activatedUsers": 2,
+  "activationRate": 0.4,
+  "activatedUserIds": ["U1", "U2"]
+}

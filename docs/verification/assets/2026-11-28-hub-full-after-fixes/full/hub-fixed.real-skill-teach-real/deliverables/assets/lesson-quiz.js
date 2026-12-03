@@ -1,0 +1,3 @@
+for(const question of document.querySelectorAll('[data-question]'))for(const button of question.querySelectorAll('button'))button.addEventListener('click',()=>{const correct=Number(button.dataset.choice)===Number(question.dataset.answer);question.querySelector('.feedback').textContent=(correct?'正确。':'再想想。')+question.dataset.explanation;});
+function makeCounter(){let value=0;return()=>++value;}
+const counter=document.getElementById('counter-value');if(counter){let next=makeCounter();document.getElementById('counter-next').onclick=()=>counter.textContent=String(next());document.getElementById('counter-reset').onclick=()=>{next=makeCounter();counter.textContent='0';};}

@@ -1,0 +1,69 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "code-review",
+    "interface": {
+      "category": "工程",
+      "description": "对照项目里的规格和已有写法审查改动，分开写符合规格的部分和还没核对的部分。",
+      "displayName": "代码审查"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/mattpocock/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/code-review/1.0.0-evowork.2.tar.gz",
+      "sha256": "902a28512d581edf21950588af9b2305d7e8bf283c379f04b5aac747cd7257b8",
+      "size": 4637
+    },
+    "promptVisible": true,
+    "publishedAt": 1795501761,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "manual-only",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795562960,
+    "issuedAt": 1795501761,
+    "expiresAt": 1796106561,
+    "caption": "登录或在设置中开启后，可以获取 EvoWork 精选内容"
+  },
+  "record": {
+    "id": "code-review",
+    "name": "代码审查",
+    "description": "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\".",
+    "category": "工程",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-2Iq5FQ/.evowork/skills/code-review/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "task": {
+    "id": "01a21005-a72b-71d1-8d4e-8b9c2ac26ad6",
+    "title": "测试刚安装的 海外出售线索 连接器。请只使用这个…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795565135000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-B33WUq/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-fb22385d-eeb6-40b3-9754-fdd8effdf1a9"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a21005-ab42-7dd1-b893-62d9455c30f5",
+        "clientId": "4c7e6376-416c-4923-81fd-16171d38ae0e",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 海外出售线索 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例，不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a21005-a738-7733-b161-14214e897330",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvd4eh54xirnm_0",
+        "summary": [
+          "We need need inspect available MCP resources/tools. We only have list_mcp resources, no connector-specific listed in tools? Perhaps hidden dynamic? Need use list templates/resources. User explicitly says only connector one readonly query tool. Need identify. Commentary first concise."
+        ],
+        "content": [],
+        "_turnId": "01a21005-a738-7733-b161-14214e897330",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvd4eh54xirnm_1",
+        "text": "我先检查该连接器是否已暴露只读查询工具；只会调用它查询公开样例，不改用其他途径。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a21005-a738-7733-b161-14214e897330",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_988e50d0ebfc450280e09397",
+        "server": "codex",
+        "tool": "list_mcp_resources",
+        "status": "completed",
+        "arguments": {},
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"resources\":[]}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 0,
+        "_turnId": "01a21005-a738-7733-b161-14214e897330",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvd4i9djjtiq3_0",
+        "summary": [
+          "We listed resources, not tools. Need maybe list templates."
+        ],
+        "content": [],
+        "_turnId": "01a21005-a738-7733-b161-14214e897330",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_90d6c657d3d649399535f1a7",
+        "server": "codex",
+        "tool": "list_mcp_resource_templates",
+        "status": "completed",
+        "arguments": {},
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"resourceTemplates\":[]}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 0,
+        "_turnId": "01a21005-a738-7733-b161-14214e897330",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a21005-a738-7733-b161-14214e897330",
+        "status": "inProgress",
+        "startedAtMs": 1795565135000
+      }
+    ],
+    "latestTurnId": "01a21005-a738-7733-b161-14214e897330"
+  }
+}

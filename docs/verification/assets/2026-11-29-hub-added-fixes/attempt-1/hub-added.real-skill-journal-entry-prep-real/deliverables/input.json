@@ -1,0 +1,26 @@
+{
+  "period": "2026-11",
+  "currency": "CNY",
+  "unit": "元",
+  "policy": "按合同月份平均摊销，两个合同都完整覆盖本月；只处理本月，不补税额。",
+  "prepaid": [
+    {
+      "id": "P1",
+      "item": "年度保险",
+      "total": 12000,
+      "months": 12,
+      "start": "2026-01-01",
+      "evidence": "P1-invoice",
+      "reviewerApproved": false
+    },
+    {
+      "id": "P2",
+      "item": "半年软件订阅",
+      "total": 6000,
+      "months": 6,
+      "start": "2026-07-01",
+      "evidence": "P2-contract",
+      "reviewerApproved": false
+    }
+  ]
+}

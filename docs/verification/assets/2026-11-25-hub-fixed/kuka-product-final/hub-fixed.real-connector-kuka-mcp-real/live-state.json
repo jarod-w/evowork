@@ -1,0 +1,43 @@
+{
+  "task": {
+    "id": "01a2113c-be7e-7433-8760-c095857ce158",
+    "title": "测试刚安装的 库卡产品咨询 连接器。请只使用这个…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795585523000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-Hc3ZUj/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-d6edc072-1792-4e1a-828f-72de3b8c3038"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2113c-be9e-7d20-9f86-8781a404038f",
+        "clientId": "f42002b6-73c2-419e-994b-5fabcba11e6b",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 库卡产品咨询 连接器。请只使用这个连接器的一个只读查询工具，使用 ask_kuka_question 查询：请提供一个公开产品样例：库卡工业机器人 KR AGILUS 的主要产品定位和典型应用场景是什么？不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a2113c-be8b-7813-a8ba-d32c06a24f41",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2113c-be8b-7813-a8ba-d32c06a24f41",
+        "status": "inProgress",
+        "startedAtMs": 1795585523000
+      }
+    ],
+    "latestTurnId": "01a2113c-be8b-7813-a8ba-d32c06a24f41"
+  }
+}

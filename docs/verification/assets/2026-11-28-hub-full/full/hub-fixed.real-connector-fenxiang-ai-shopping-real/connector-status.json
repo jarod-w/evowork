@@ -1,0 +1,23 @@
+{
+  "id": "fenxiang-ai-shopping",
+  "name": "商品对比",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "connected",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://api.fenxianglife.com/njia/mcp",
+  "tools": [
+    "batch_analyze",
+    "buy_advice",
+    "compare_by_name",
+    "compare_price",
+    "goods_search",
+    "history_price",
+    "recommend_goods",
+    "saving_plan"
+  ],
+  "toolCount": 8,
+  "authStatus": "unknown"
+}

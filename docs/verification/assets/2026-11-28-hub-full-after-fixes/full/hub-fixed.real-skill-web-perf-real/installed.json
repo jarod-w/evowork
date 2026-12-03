@@ -1,0 +1,73 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "developer.chrome.com",
+        "github.com",
+        "web.dev"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "web-perf",
+    "interface": {
+      "category": "工程",
+      "description": "根据已有测量结果检查页面加载和交互性能，不把未测量的项写成已优化。",
+      "displayName": "网页性能"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "5108325ecceabc899c761e07aa617b09c02445ee",
+      "modified": true,
+      "spdx": "Apache-2.0",
+      "upstream": "https://github.com/cloudflare/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/web-perf/1.0.0-evowork.2.tar.gz",
+      "sha256": "7e38e80135e0a1d034c2e5a0fc7eb26ee76f3fb00fde8c4977439948b475f25e",
+      "size": 9595
+    },
+    "promptVisible": true,
+    "publishedAt": 1795872504,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795875713,
+    "issuedAt": 1795872504,
+    "expiresAt": 1796477304,
+    "caption": "离线内容，更新于 2026-11-28 21:28"
+  },
+  "record": {
+    "id": "web-perf",
+    "name": "网页性能",
+    "description": "Audit, diagnose, or optimize website loading and interaction performance, Core Web Vitals, and Lighthouse performance scores.",
+    "category": "工程",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-Zhr18g/.evowork/skills/web-perf/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "SKILL.md 声明了有限网络访问。",
+      "references/skill-feedback.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

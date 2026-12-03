@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第一课：用闭包让每个计数器保留自己的数字</title><link rel="stylesheet" href="../assets/lesson-base.css"><main><header><h1>第一课：用闭包让每个计数器保留自己的数字</h1><nav><a href="../MISSION.md">学习目标</a><a href="../RESOURCES.md">来源</a><a href="../reference/0001-quick-reference.html">速查页</a></nav></header><section><h2>这次要做到</h2><p>创建一个可复用的计数器工厂，让不同计数器各自记住自己的计数值，并逐行输出 1、2、3。</p><ul><li>能指出 createCounter 返回的函数为什么仍能访问 value</li><li>能解释两个 createCounter() 调用为何得到互不影响的计数状态</li><li>运行课程示例后看到控制台依次输出 1、2、3</li><li>完成闭包计数练习并让两个计数器分别计数</li></ul></section><section><h2>闭包：函数带着出生环境一起运行</h2><p>当 createCounter() 返回箭头函数时，返回的函数仍保留着那次调用创建的 value。这个“函数 + 它能访问的外部变量”就是闭包。</p></section><section><h2>每次工厂调用都会创建独立状态</h2><p>执行 const a = createCounter() 和 const b = createCounter() 会分别创建一个 value，所以 a() 与 b() 各自计数，不会互相覆盖。</p></section><section><h2>读懂逐行输出</h2><p>同一个计数器第一次、第二次、第三次调用会依次返回 1、2、3；每个 console.log 单独输出一行。</p></section><section><h2>先预测，再运行</h2><pre><code>function createCounter() {
+  let value = 0;
+  return () =&gt; {
+    value += 1;
+    return value;
+  };
+}
+
+const counter = createCounter();
+console.log(counter());
+console.log(counter());
+console.log(counter());
+</code></pre><p><a href="../examples/0001-example.mjs">可运行示例文件</a></p><details><summary>查看待实际运行核对的预期输出</summary><pre>1
+2
+3</pre></details></section><section><h2>练习：同一个闭包连续计数</h2><output id="counter-value" aria-label="计数值">0</output><p><button id="counter-next">计数 +1</button><button id="counter-reset">重置计数器</button></p></section><fieldset data-question data-answer="0" data-explanation="返回函数闭包住了创建它的那次 createCounter() 调用中的 value，因此它读取并更新的是同一份内部状态。"><legend>调用 createCounter() 后，返回的函数每次执行时读取的是哪一份内部状态？</legend><button data-choice="0">这一次 createCounter() 调用创建的 value</button><button data-choice="1">函数名 counter 本身</button><button data-choice="2">上一次调用返回的数字</button><button data-choice="3">每次执行函数时新建的全局 value</button><p class="feedback" role="status"></p></fieldset><fieldset data-question data-answer="1" data-explanation="第一次调用把 value 从 0 增为 1，随后同一计数器的两次调用分别把 value 增为 2 和 3，因此逐行输出 1、2、3。"><legend>只运行课程示例时，控制台从第一行到第三行依次输出什么？</legend><button data-choice="0">3、2、1</button><button data-choice="1">1、2、3</button><button data-choice="2">0、1、2</button><button data-choice="3">1、1、1</button><p class="feedback" role="status"></p></fieldset><section><h2>一手资料与核验状态</h2><ul><li><a href="../learning-source.mjs" target="_blank" rel="noopener">本机一手材料：learning-source.mjs</a>：直接读取的计数器源码，展示了两个独立闭包状态。（已读取核对）</li><li><a href="../learning-observation.json" target="_blank" rel="noopener">测试驱动观察：learning-observation.json</a>：直接读取的实际运行观察：a 为 [1,2,3]，b 为 [1,2]。（已读取核对）</li></ul></section><footer>有不清楚的地方，请把你的推理和尝试结果发给老师，先反馈再进入下一课。</footer></main><script src="../assets/lesson-quiz.js"></script></html>

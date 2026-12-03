@@ -1,0 +1,69 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "research",
+    "interface": {
+      "category": "研究",
+      "description": "为话题整理调研对象和字段提纲，不确定的部分留待补充。",
+      "displayName": "调研提纲"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "6ce38f60e3f8b22502c29873f96503a4e0c5addb",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/Weizhena/Deep-Research-skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/research/1.0.0-evowork.1.tar.gz",
+      "sha256": "a0278483409b592d65caafcf763d51ce4966ac2c800c54ed60e91eb64c6125e9",
+      "size": 3631
+    },
+    "promptVisible": false,
+    "publishedAt": 1795497363,
+    "version": "1.0.0-evowork.1"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "manual-only",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795563901,
+    "issuedAt": 1795501761,
+    "expiresAt": 1796106561,
+    "caption": "登录或在设置中开启后，可以获取 EvoWork 精选内容"
+  },
+  "record": {
+    "id": "research",
+    "name": "调研提纲",
+    "description": "对目标话题进行初步调研，生成调研outline。用于学术调研、benchmark调研、技术选型等场景。",
+    "category": "研究",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-YkmUlH/.evowork/skills/research/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": false,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

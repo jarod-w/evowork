@@ -1,0 +1,33 @@
+{
+  "id": "efunds",
+  "name": "易方达基金数据",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "connected",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://sc.efunds.com.cn/api/csai-mcp-service/mcp/",
+  "tools": [
+    "fund_metric_screen",
+    "fund_profile_query",
+    "get_wx_article_detail",
+    "industry_chain_get_index_info",
+    "industry_chain_get_news_content",
+    "industry_chain_get_node_definition",
+    "industry_chain_get_node_etf",
+    "industry_chain_get_node_index",
+    "industry_chain_get_node_stock",
+    "industry_chain_get_stock_detail",
+    "industry_chain_query_etf_trade",
+    "industry_chain_query_node",
+    "industry_chain_query_node_article",
+    "industry_chain_query_stock_fund",
+    "industry_chain_query_stock_trade",
+    "industry_chain_query_temperature_by_index",
+    "search_market_news",
+    "search_wx_articles"
+  ],
+  "toolCount": 18,
+  "authStatus": "unknown"
+}

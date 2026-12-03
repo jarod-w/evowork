@@ -1,0 +1,15 @@
+{
+  "period": "2026-11",
+  "currency": "CNY",
+  "unit": "元",
+  "sourceId": "V1",
+  "budget": {
+    "quantity": 100,
+    "price": 50
+  },
+  "actual": {
+    "quantity": 120,
+    "price": 45
+  },
+  "method": "数量效应=(实际量-预算量)*预算价；价格效应=(实际价-预算价)*实际量；不另加组合项。原因未提供，需标为待验证。"
+}

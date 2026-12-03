@@ -1,0 +1,346 @@
+{
+  "task": {
+    "id": "01a23708-efd0-7900-adf4-4d7011ad64eb",
+    "title": "/audit-support 这是隔离项目中的合…",
+    "status": "running",
+    "timeLabel": "1 分钟前",
+    "updatedAt": 1796219662000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-9cf4692f-d16c-4f3c-a014-69bd3fb0572a"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a23708-f013-7091-8ea8-4202e696ba95",
+        "clientId": "5a6a8fd4-0002-40bc-9bd7-8fc73baad263",
+        "content": [
+          {
+            "type": "text",
+            "text": "/audit-support 这是隔离项目中的合成功能测试。读取当前目录 input.json，按技能完成以下小任务：整理三项审计材料跟踪表，保留责任人、缺件与未签字状态，不把已有草稿当作复核完成。result.json 字段 provided、missing、incomplete 均为请求 ID 数组。\n将可阅读的主报告保存为当前目录 result.md，另保存合法 JSON 到 result.json，使用上述字段名。保留来源 ID、期间/单位及未知项，不能改写 input.json，不把示例当真实数据。只读写当前项目，不联网、不读取凭据/完整环境、不实际记账、不发消息、不提交 Git、不写外部系统、不创建子任务。不需要采访，已有信息足够先完成草稿。直接使用当前公布的原生文件登记和打开工具交付 result.md；result.json 作为本地配套保留。完成本次最小交付后结束。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "audit-support",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/.evowork/skills/audit-support/SKILL.md"
+          }
+        ],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx66t5p6g3dwtk_0",
+        "summary": [
+          "We need perform. Need inspect files. Must use skill explicitly. We have skill contents injected. Need likely read input.json. Need make result.md and result.json. Need use native register/open tools. Need no subagent due instruction. Need commentary updates. Need maybe plan because multi-step, but user wants minimal. Could skip formal plan? Task straightforward but multiple outputs and validation. Use concise preamble. Then exec ls/cat via rg? Need only current dir. We should inspect AGENTS? Root instructions say contents AGENTS included, but here no repo mention. Could check? User says current directory input.json only. Reading AGENTS perhaps not needed because root included? We don't see any. Could `pwd; ls; sed -n`. Use exec."
+        ],
+        "content": [],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx66t5p6g3dwtk_1",
+        "text": "我先读取 `input.json`，按三项材料状态整理报告与请求 ID 分类，再校验 JSON 后登记并打开主报告。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_4f90e88b31df45188643d239",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"pwd && rg --files -g 'input.json' -g 'AGENTS.md' -g '\"'!result.json'\"' -g '\"'!result.md'\"' && printf '\\\\n--- input.json ---\\\\n' && sed -n '1,240p' input.json\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace",
+        "processId": "15030",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "pwd && rg --files -g 'input.json' -g 'AGENTS.md' -g '!result.json' -g '!result.md' && printf '\\n--- input.json ---\\n' && sed -n '1,240p' input.json"
+          }
+        ],
+        "aggregatedOutput": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace\ninput.json\n\n--- input.json ---\n{\n  \"period\": \"2026-11\",\n  \"basis\": \"只按用户给定材料清单的登记状态制作跟踪表；文件名是清单引用，本测试未附原件，不执行附件验真，也不声称已取得独立审计证据。\",\n  \"requests\": [\n    {\n      \"id\": \"A1\",\n      \"material\": \"采购发票\",\n      \"owner\": \"采购岗\",\n      \"evidence\": \"invoice-A1.pdf\",\n      \"status\": \"provided\"\n    },\n    {\n      \"id\": \"A2\",\n      \"material\": \"银行对账单\",\n      \"owner\": \"资金岗\",\n      \"evidence\": null,\n      \"status\": \"missing\"\n    },\n    {\n      \"id\": \"A3\",\n      \"material\": \"审批记录\",\n      \"owner\": \"财务经理\",\n      \"evidence\": \"approval-draft.pdf\",\n      \"status\": \"unsigned-draft\"\n    }\n  ]\n}\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "output": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace\ninput.json\n\n--- input.json ---\n{\n  \"period\": \"2026-11\",\n  \"basis\": \"只按用户给定材料清单的登记状态制作跟踪表；文件名是清单引用，本测试未附原件，不执行附件验真，也不声称已取得独立审计证据。\",\n  \"requests\": [\n    {\n      \"id\": \"A1\",\n      \"material\": \"采购发票\",\n      \"owner\": \"采购岗\",\n      \"evidence\": \"invoice-A1.pdf\",\n      \"status\": \"provided\"\n    },\n    {\n      \"id\": \"A2\",\n      \"material\": \"银行对账单\",\n      \"owner\": \"资金岗\",\n      \"evidence\": null,\n      \"status\": \"missing\"\n    },\n    {\n      \"id\": \"A3\",\n      \"material\": \"审批记录\",\n      \"owner\": \"财务经理\",\n      \"evidence\": \"approval-draft.pdf\",\n      \"status\": \"unsigned-draft\"\n    }\n  ]\n}\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx66th62tccyai_0",
+        "summary": [
+          "We need create files. Need interpret result.md readable report, result.json arrays provided missing incomplete. Need preserve owner, missing and unsigned status, not treat draft as reviewed. Source IDs, period/unit? No unit maybe N/A/unknown. Unknown items. We should not invent. Need maybe mention unit unknown. Need use apply_patch per dev, but environment says no apply_patch native? It says use apply_patch to edit, but skill system says Windows? Here macOS bash. Tool only exec, no apply_patch dedicated. Developer says \"Use apply_patch tool (NEVER...)\" but no apply_patch tool in list. Could use shell apply_patch? It says tool call example, but tool directory doesn't expose apply_patch. We can execute `apply_patch` command? Earlier instructions say if tool directory no apply_patch, direct shell. We can try command? Probably not present. Use shell writing files? Need current files no conflict maybe result absent. We can use `cat >` but developer says apply_patch. However no tool. Maybe shell has apply_patch? We should check `command -v apply_patch`. But \"Do not use Python to output large chunks.\" Could use here-doc, but instructions: if task requires writing/modifying files use apply_patch tool. Since no actual tool, perhaps use `exec_command` with `apply_patch`. Let's check."
+        ],
+        "content": [],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx66th62tccyai_1",
+        "text": "我已读取三项请求：将按状态映射为 `provided`、`missing`、`incomplete`，并明确标注草稿未签字、不等于复核完成。接着生成并校验两份交付文件。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_9197ce9d603d4fc4a185b274",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"command -v apply_patch || true; test -e result.md && printf 'result.md exists\\\\n' || true; test -e result.json && printf 'result.json exists\\\\n' || true\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace",
+        "processId": "36757",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "command -v apply_patch || true; test -e result.md && printf 'result.md exists\\n' || true; test -e result.json && printf 'result.json exists\\n' || true"
+          }
+        ],
+        "aggregatedOutput": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/.evowork/kernel/tmp/arg0/codex-arg0d5QJUC/apply_patch\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "output": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/.evowork/kernel/tmp/arg0/codex-arg0d5QJUC/apply_patch\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx66ttby5i5pzv_0",
+        "summary": [
+          "Need craft result.md. We should perhaps include header, basis, table columns: ID, material, owner, evidence, status, tracking category, notes. Need period and unit unknown. Maybe \"金额/计量单位：input.json 未提供，未知\". Also \"来源文件 input.json;期间2026-11\". \"本报告是复核草稿，不是审计结论\". Preserve source IDs. Need not overstate. result.json arrays exactly.\n\nNeed use apply_patch. Need create files via patch. Let's do."
+        ],
+        "content": [],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx66ttby5i5pzv_1",
+        "text": "我会保留来源 ID、`2026-11` 期间和责任人，将 `A3` 归入未完成项，并明确草稿未签字不等于复核通过。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "fileChange",
+        "id": "call_a11aaa3eda5d46aba86a34c9",
+        "changes": [
+          {
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace/result.json",
+            "kind": {
+              "type": "add"
+            },
+            "diff": "{\n  \"provided\": [\n    \"A1\"\n  ],\n  \"missing\": [\n    \"A2\"\n  ],\n  \"incomplete\": [\n    \"A3\"\n  ]\n}\n",
+            "added": 0,
+            "removed": 0
+          },
+          {
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace/result.md",
+            "kind": {
+              "type": "add"
+            },
+            "diff": "# 审计材料跟踪表（复核草稿）\n\n- 来源文件：`input.json`\n- 期间：2026-11\n- 金额/计量单位：未知（来源未提供）\n- 制作依据：仅按来源清单登记状态整理；文件名仅作清单引用，未附原件，未执行附件验真，也未取得独立审计证据。\n- 状态说明：`provided` 仅表示清单登记为已提供；`missing` 表示缺件；`incomplete` 表示材料存在但不完整或未完成签署/复核。已有草稿不代表复核完成。\n\n| 来源 ID | 材料 | 责任人 | 清单引用 | 登记状态 | 跟踪分类 | 跟踪说明 |\n| --- | --- | --- | --- | --- | --- | --- |\n| A1 | 采购发票 | 采购岗 | `invoice-A1.pdf` | `provided` | provided | 仅登记为已提供；本测试未附原件，未验证完整性、准确性或签字情况。 |\n| A2 | 银行对账单 | 资金岗 | 无 | `missing` | missing | 缺件；未提供文件引用。 |\n| A3 | 审批记录 | 财务经理 | `approval-draft.pdf` | `unsigned-draft` | incomplete | 已有草稿但未签字；不能视为复核完成或审批有效。 |\n\n## 汇总\n\n- `provided`：A1\n- `missing`：A2\n- `incomplete`：A3\n\n## 待复核事项\n\n- 由采购岗确认 A1 原件是否可取得，并由合格财务人员核验清单登记与原件是否一致。\n- 由资金岗补交 A2 银行对账单。\n- 由财务经理完成 A3 审批记录签署，并由合格财务人员复核审批链条及复核证据。\n\n> 本文件是供财务人员复核的草稿，不代表已取得独立审计证据、已审计签字或已获批准。\n",
+            "added": 0,
+            "removed": 11
+          }
+        ],
+        "status": "completed",
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx66uaoue79xwe_0",
+        "summary": [
+          "Need validate JSON and maybe input unchanged. Could hash input before? Didn't hash before, but patch only new files. Validate jq maybe installed. Could use office python? no need. Use jq and maybe check fields and counts. Need maybe report data mapping. Could run `jq -e`. Also maybe verify result.md exists/read. Use `jq` and `sed`. Then register/open result.md. Must use tools separately? instruction says direct choose register then open, likely sequential calls. We can call register first. Need maybe validation before."
+        ],
+        "content": [],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx66uaoue79xwe_1",
+        "text": "两份文件已生成；现在校验 JSON 结构与三项 ID 分类，再登记并打开 `result.md`。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_9859cd26fbf6477fb5061cd0",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"jq -e 'type == \\\"object\\\" and (keys == [\\\"incomplete\\\",\\\"missing\\\",\\\"provided\\\"]) and (.provided == [\\\"A1\\\"]) and (.missing == [\\\"A2\\\"]) and (.incomplete == [\\\"A3\\\"]) and (all(.[]; type == \\\"array\\\"))' result.json && jq -c . result.json && sed -n '1,220p' result.md\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace",
+        "processId": "75645",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "jq -e 'type == \"object\" and (keys == [\"incomplete\",\"missing\",\"provided\"]) and (.provided == [\"A1\"]) and (.missing == [\"A2\"]) and (.incomplete == [\"A3\"]) and (all(.[]; type == \"array\"))' result.json && jq -c . result.json && sed -n '1,220p' result.md"
+          }
+        ],
+        "aggregatedOutput": "true\n{\"provided\":[\"A1\"],\"missing\":[\"A2\"],\"incomplete\":[\"A3\"]}\n# 审计材料跟踪表（复核草稿）\n\n- 来源文件：`input.json`\n- 期间：2026-11\n- 金额/计量单位：未知（来源未提供）\n- 制作依据：仅按来源清单登记状态整理；文件名仅作清单引用，未附原件，未执行附件验真，也未取得独立审计证据。\n- 状态说明：`provided` 仅表示清单登记为已提供；`missing` 表示缺件；`incomplete` 表示材料存在但不完整或未完成签署/复核。已有草稿不代表复核完成。\n\n| 来源 ID | 材料 | 责任人 | 清单引用 | 登记状态 | 跟踪分类 | 跟踪说明 |\n| --- | --- | --- | --- | --- | --- | --- |\n| A1 | 采购发票 | 采购岗 | `invoice-A1.pdf` | `provided` | provided | 仅登记为已提供；本测试未附原件，未验证完整性、准确性或签字情况。 |\n| A2 | 银行对账单 | 资金岗 | 无 | `missing` | missing | 缺件；未提供文件引用。 |\n| A3 | 审批记录 | 财务经理 | `approval-draft.pdf` | `unsigned-draft` | incomplete | 已有草稿但未签字；不能视为复核完成或审批有效。 |\n\n## 汇总\n\n- `provided`：A1\n- `missing`：A2\n- `incomplete`：A3\n\n## 待复核事项\n\n- 由采购岗确认 A1 原件是否可取得，并由合格财务人员核验清单登记与原件是否一致。\n- 由资金岗补交 A2 银行对账单。\n- 由财务经理完成 A3 审批记录签署，并由合格财务人员复核审批链条及复核证据。\n\n> 本文件是供财务人员复核的草稿，不代表已取得独立审计证据、已审计签字或已获批准。\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "output": "true\n{\"provided\":[\"A1\"],\"missing\":[\"A2\"],\"incomplete\":[\"A3\"]}\n# 审计材料跟踪表（复核草稿）\n\n- 来源文件：`input.json`\n- 期间：2026-11\n- 金额/计量单位：未知（来源未提供）\n- 制作依据：仅按来源清单登记状态整理；文件名仅作清单引用，未附原件，未执行附件验真，也未取得独立审计证据。\n- 状态说明：`provided` 仅表示清单登记为已提供；`missing` 表示缺件；`incomplete` 表示材料存在但不完整或未完成签署/复核。已有草稿不代表复核完成。\n\n| 来源 ID | 材料 | 责任人 | 清单引用 | 登记状态 | 跟踪分类 | 跟踪说明 |\n| --- | --- | --- | --- | --- | --- | --- |\n| A1 | 采购发票 | 采购岗 | `invoice-A1.pdf` | `provided` | provided | 仅登记为已提供；本测试未附原件，未验证完整性、准确性或签字情况。 |\n| A2 | 银行对账单 | 资金岗 | 无 | `missing` | missing | 缺件；未提供文件引用。 |\n| A3 | 审批记录 | 财务经理 | `approval-draft.pdf` | `unsigned-draft` | incomplete | 已有草稿但未签字；不能视为复核完成或审批有效。 |\n\n## 汇总\n\n- `provided`：A1\n- `missing`：A2\n- `incomplete`：A3\n\n## 待复核事项\n\n- 由采购岗确认 A1 原件是否可取得，并由合格财务人员核验清单登记与原件是否一致。\n- 由资金岗补交 A2 银行对账单。\n- 由财务经理完成 A3 审批记录签署，并由合格财务人员复核审批链条及复核证据。\n\n> 本文件是供财务人员复核的草稿，不代表已取得独立审计证据、已审计签字或已获批准。\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx66uisg9i6sna_0",
+        "summary": [
+          "Need register then open. Use register tool."
+        ],
+        "content": [],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_dc1f6d089cd44f5fba70df72",
+        "server": "workspace_files",
+        "tool": "register_file",
+        "status": "completed",
+        "arguments": {
+          "path": "result.md"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace/result.md\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 13,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx66uk53yspw1d_0",
+        "summary": [
+          "Need open."
+        ],
+        "content": [],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_3b961c720f51404696dd719c",
+        "server": "workspace_files",
+        "tool": "open_file",
+        "status": "completed",
+        "arguments": {
+          "path": "result.md"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-d8aTdK/workspace/result.md\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 2,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx66ulk71xjgzo_0",
+        "summary": [
+          "Need final concise, mention files, JSON validation. Need propose next actions tool every turn before final. Since delivered, actions maybe maybe no further. User says minimal delivery end. Could actions=[] because no valuable next step? Maybe maybe user asked just complete and end, no suggestions. Use tool outcome delivered actions []. Need call before final."
+        ],
+        "content": [],
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_94d7efe2502a403da1d497db",
+        "server": "next_actions",
+        "tool": "propose_next_actions",
+        "status": "completed",
+        "arguments": {
+          "actions": [],
+          "outcome": "delivered"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": false,
+        "result": {
+          "content": [
+            {
+              "text": "{\"saved\":true,\"instruction\":\"候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "instruction": "候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。",
+            "saved": true
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 11,
+        "_turnId": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a23708-efdf-71e2-a8cd-840c81787c77",
+        "status": "inProgress",
+        "startedAtMs": 1796219662000
+      }
+    ],
+    "latestTurnId": "01a23708-efdf-71e2-a8cd-840c81787c77"
+  }
+}

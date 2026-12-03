@@ -1,0 +1,385 @@
+{
+  "task": {
+    "id": "01a2112d-45c5-7dc3-b741-67613dda912f",
+    "title": "测试刚安装的 保险产品检索 连接器。请只使用这个…",
+    "status": "completed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795584509000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-yVKej4/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-8f0656cb-397b-4a77-bd7a-24372978fbaa"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2112d-45e7-70c2-a1bf-c4e65ad8dd3d",
+        "clientId": "a0f5de08-b1a2-4741-8df4-6274ddb98323",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 保险产品检索 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a2112d-45d4-77f0-b894-6455aef769bc",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvonmjwocxhbo_0",
+        "summary": [
+          "We need need use connector exactly one readonly query tool, public sample. Tool available recommend. Need call once only. Need formulate no personal info. Then report. Could call directly, no need plan."
+        ],
+        "content": [],
+        "_turnId": "01a2112d-45d4-77f0-b894-6455aef769bc",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvonmjwocxhbo_1",
+        "text": "我会只调用「保险产品检索」连接器的只读查询工具一次，使用不含个人信息的公开样例问题。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2112d-45d4-77f0-b894-6455aef769bc",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_27bb3958aa67440db9540aed",
+        "server": "huize-insurance-product-recommendation",
+        "tool": "recommend_company_products",
+        "status": "completed",
+        "arguments": {
+          "question": "请提供公开样例：检索一款适合成年人的住院医疗险，并简要说明产品特点与推荐依据。"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": true,
+        "result": {
+          "content": [
+            {
+              "text": "{\n  \"request_id\": \"workbuddy-mcp-2\",\n  \"run_id\": \"01M88JTP3BZVMART5GRM4MBCES\",\n  \"result_count\": 8,\n  \"rag_result\": [\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 医路相伴高端医疗险\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \\n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。\",\n            \"is_multimodal\": false,\n            \"score\": 0.8497093915939331\n          }\n        ],\n        \"score\": 0.8497093915939331,\n        \"segment_id\": \"01a1d3c8-9fe2-7f04-be62-805251715b5b\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 医路相伴高端医疗险\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \\n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 重疾\\n险种小类: 少儿\\n产品名称: 达尔文宝贝计划15号\\n保司: 信美相互\\n主推定位: 核心主推\\n适合人群: 少儿专属产品\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、新增重疾后中高端医疗金：重疾后0门槛享终身高端医疗，住院+门诊几乎全覆盖，无医院限制0免赔100%赔付，完美填补重疾确诊后的医疗保障空白；\\n2、恶性肿瘤-重度持续定义再优化：不要求“首次病变部位”，近乎带癌生存“无限赔”\\n3、新增保费补偿金：确诊首次重疾/中症，一次性给付已交保费，实现“真”免单；\\n4、核心亮点延续：先天性疾病导致的重疾可赔，未满足部分重疾定义的时间要求身故也能赔；\\n5、加量不加价，在保障责任全面升级的前提下，价格更具市场优势。\",\n            \"is_multimodal\": false,\n            \"score\": 0.8472175002098083\n          }\n        ],\n        \"score\": 0.8472175002098083,\n        \"segment_id\": \"01a1d3c8-9fd6-764a-85d0-1c5f84c8220f\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 重疾\\n险种小类: 少儿\\n产品名称: 达尔文宝贝计划15号\\n保司: 信美相互\\n主推定位: 核心主推\\n适合人群: 少儿专属产品\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、新增重疾后中高端医疗金：重疾后0门槛享终身高端医疗，住院+门诊几乎全覆盖，无医院限制0免赔100%赔付，完美填补重疾确诊后的医疗保障空白；\\n2、恶性肿瘤-重度持续定义再优化：不要求“首次病变部位”，近乎带癌生存“无限赔”\\n3、新增保费补偿金：确诊首次重疾/中症，一次性给付已交保费，实现“真”免单；\\n4、核心亮点延续：先天性疾病导致的重疾可赔，未满足部分重疾定义的时间要求身故也能赔；\\n5、加量不加价，在保障责任全面升级的前提下，价格更具市场优势。\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 长相安5号\\n保司: 人保财险\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平\",\n            \"is_multimodal\": false,\n            \"score\": 0.8464466333389282\n          }\n        ],\n        \"score\": 0.8464466333389282,\n        \"segment_id\": \"01a1d3c8-9fe0-78f7-9227-8c82c5d15024\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 长相安5号\\n保司: 人保财险\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 意外\\n险种小类: 成人\\n产品名称: 小蜜蜂6号\\n保司: 太平洋产险\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、极致性价比：136元起投，标配即顶配，全计划同一报销门槛，同一增值服务，保障项目基本覆盖\\n2、服务更贴心：全计划提供医无忧、家无忧服务，投保即享，涵盖门诊陪诊、住院护工、家政等服务\\n3、报销门槛低：全计划意外医疗报销不限社保范围、0免赔，且经社保报销后100%报销，获赔率高\\n4、保障覆盖广：猝死、医疗津贴、骨折医疗责任、交通意外、救护车以及三者责任等统统覆盖，全面且足额\",\n            \"is_multimodal\": false,\n            \"score\": 0.8421396017074585\n          }\n        ],\n        \"score\": 0.8421396017074585,\n        \"segment_id\": \"01a1d3c8-9fe4-7586-a408-a552d9a67f90\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 意外\\n险种小类: 成人\\n产品名称: 小蜜蜂6号\\n保司: 太平洋产险\\n主推定位: 核心主推\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、极致性价比：136元起投，标配即顶配，全计划同一报销门槛，同一增值服务，保障项目基本覆盖\\n2、服务更贴心：全计划提供医无忧、家无忧服务，投保即享，涵盖门诊陪诊、住院护工、家政等服务\\n3、报销门槛低：全计划意外医疗报销不限社保范围、0免赔，且经社保报销后100%报销，获赔率高\\n4、保障覆盖广：猝死、医疗津贴、骨折医疗责任、交通意外、救护车以及三者责任等统统覆盖，全面且足额\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b11a8-1cbb-71c2-abc9-27371ffe67f8\",\n        \"dataset_name\": \"核心推荐表\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkv2h33letsd5a9g0\",\n        \"document_name\": \"2026年11月产品货架-核心.xlsx\",\n        \"document_obs_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 储蓄\\n险种小类: 护理\\n产品名称: 光辉岁月护理保险（长青3.0版）\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 中老年专属产品\\n缴费年限: 趸、3、5、6\\n健告要求: 简易\\n销售渠道\\n（线上/线下）: 线下\\n出单方式: 经代桶\\n 出单地区: 广东、深圳、上海、四川、北京、江苏\\n推荐理由: 1、高龄客群友好：最高支持85周岁投保，10年IRR2%-6.56%，70岁投保远期IRR可达6%+；\\n2、新增失能保障：达到赔付条件，即可享受上门服务/支付赔款，趸交100万假设，如果失能后不要服务，换算成支付现金赔款，每年的小时是100万/1000=1000小时，折合rmb是1000小时*120=12万；\\n\\n3、增值服务全面：单张保单30万起即送两天一晚旅居等；\",\n            \"is_multimodal\": false,\n            \"score\": 0.8412173986434937\n          }\n        ],\n        \"score\": 0.8412173986434937,\n        \"segment_id\": \"01a1d3c8-9fd0-788b-ae47-fe2eb27d79d1\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 储蓄\\n险种小类: 护理\\n产品名称: 光辉岁月护理保险（长青3.0版）\\n保司: 复星联合\\n主推定位: 核心主推\\n适合人群: 中老年专属产品\\n缴费年限: 趸、3、5、6\\n健告要求: 简易\\n销售渠道\\n（线上/线下）: 线下\\n出单方式: 经代桶\\n 出单地区: 广东、深圳、上海、四川、北京、江苏\\n推荐理由: 1、高龄客群友好：最高支持85周岁投保，10年IRR2%-6.56%，70岁投保远期IRR可达6%+；\\n2、新增失能保障：达到赔付条件，即可享受上门服务/支付赔款，趸交100万假设，如果失能后不要服务，换算成支付现金赔款，每年的小时是100万/1000=1000小时，折合rmb是1000小时*120=12万；\\n\\n3、增值服务全面：单张保单30万起即送两天一晚旅居等；\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b117f-59a1-79b1-a469-bad94a4b351c\",\n        \"dataset_name\": \"推荐库\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkrih33l77caofvr0\",\n        \"document_name\": \"2026年11月产品货架-处理.xlsx\",\n        \"document_obs_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 平安人生中高端医疗险\\n保司: 平安产险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务\",\n            \"is_multimodal\": false,\n            \"score\": 0.8536899089813232\n          }\n        ],\n        \"score\": 0.8536899089813232,\n        \"segment_id\": \"01a1d3c8-6f8b-7b7f-a4f2-e228bf4179e7\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 中高端医疗\\n产品名称: 平安人生中高端医疗险\\n保司: 平安产险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b117f-59a1-79b1-a469-bad94a4b351c\",\n        \"dataset_name\": \"推荐库\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkrih33l77caofvr0\",\n        \"document_name\": \"2026年11月产品货架-处理.xlsx\",\n        \"document_obs_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 重疾险\\n险种小类: 成人重疾险\\n产品名称: 哪吒2号重大疾病保险（互联网）\\n保司: 海保人寿\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1.价格有优势：基础责任保费处于成人重疾险的价格地板位。\\n2.特定重疾理赔条件更宽松：5种特定重疾放宽理赔条件，即使未达到约定时间，也视同重疾赔偿。\\n3.癌症多次津贴保障好：首次保额高、癌症持续的定义宽松。\\n4.医疗范围更广：医院范围拓展100家优质民营医院。\\n5.核保相对宽松：小三阳肝功异常、双侧肾结石，8mm以下肺结节有机会标体。\",\n            \"is_multimodal\": false,\n            \"score\": 0.8505039215087891\n          }\n        ],\n        \"score\": 0.8505039215087891,\n        \"segment_id\": \"01a1d3c8-6fde-7691-9ee5-71542ccd5cc5\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 重疾险\\n险种小类: 成人重疾险\\n产品名称: 哪吒2号重大疾病保险（互联网）\\n保司: 海保人寿\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: -\\n健告要求: 常规\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1.价格有优势：基础责任保费处于成人重疾险的价格地板位。\\n2.特定重疾理赔条件更宽松：5种特定重疾放宽理赔条件，即使未达到约定时间，也视同重疾赔偿。\\n3.癌症多次津贴保障好：首次保额高、癌症持续的定义宽松。\\n4.医疗范围更广：医院范围拓展100家优质民营医院。\\n5.核保相对宽松：小三阳肝功异常、双侧肾结石，8mm以下肺结节有机会标体。\"\n    },\n    {\n      \"metadata\": {\n        \"dataset_id\": \"019b117f-59a1-79b1-a469-bad94a4b351c\",\n        \"dataset_name\": \"推荐库\",\n        \"document_file_type\": 1,\n        \"document_id\": \"dbrbkrih33l77caofvr0\",\n        \"document_name\": \"2026年11月产品货架-处理.xlsx\",\n        \"document_obs_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"document_type\": 0,\n        \"document_url\": \"upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7\",\n        \"indexes\": [\n          {\n            \"content\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 众民保·百万医疗险2025\\n保司: 众安保险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、非标很友好：无健康告知，合同约定内的一般既往症可报销\\n2、市场高声量：市场免健告大热IP，新品上线加量不加价\\n3、保障大升级：拓展院外药保障，质子重离子医院拓展至9家，可选家庭共享免赔额\\n4、增值服务优：可享住院垫付、门诊陪诊、住院护工等\",\n            \"is_multimodal\": false,\n            \"score\": 0.8501192331314087\n          }\n        ],\n        \"score\": 0.8501192331314087,\n        \"segment_id\": \"01a1d3c8-6f73-728f-9c13-a4698e5528d4\",\n        \"video_audio_info\": {\n          \"asr_details\": [],\n          \"asr_file_url\": \"\",\n          \"duration\": 0,\n          \"end_time\": 0,\n          \"first_last_frame_urls\": [],\n          \"frame_urls\": [],\n          \"raw_file_url\": \"\",\n          \"speakers\": [],\n          \"start_time\": 0\n        }\n      },\n      \"output\": \"险种大类: 医疗险\\n险种小类: 百万医疗\\n产品名称: 众民保·百万医疗险2025\\n保司: 众安保险\\n主推定位: 常规\\n适合人群: 全年龄段\\n缴费年限: ——\\n健告要求: 无健告\\n销售渠道\\n（线上/线下）: 线上\\n出单方式: 互联网\\n 出单地区: 全国\\n推荐理由: 1、非标很友好：无健康告知，合同约定内的一般既往症可报销\\n2、市场高声量：市场免健告大热IP，新品上线加量不加价\\n3、保障大升级：拓展院外药保障，质子重离子医院拓展至9家，可选家庭共享免赔额\\n4、增值服务优：可享住院垫付、门诊陪诊、住院护工等\"\n    }\n  ]\n}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "rag_result": [
+              {
+                "metadata": {
+                  "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                  "dataset_name": "核心推荐表",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkv2h33letsd5a9g0",
+                  "document_name": "2026年11月产品货架-核心.xlsx",
+                  "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "document_type": 0,
+                  "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 医路相伴高端医疗险\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。",
+                      "is_multimodal": false,
+                      "score": 0.8497093915939331
+                    }
+                  ],
+                  "score": 0.8497093915939331,
+                  "segment_id": "01a1d3c8-9fe2-7f04-be62-805251715b5b",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 医路相伴高端医疗险\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、一次投保，终身保障，无需每年再续，无惧理赔拒保或停售风险，保费均衡固定；\n2、最高千万保额，就医范围广，住院责任可保至85周岁，12种特疾更是保终身；\n3、核保尺度宽松，部分既往症也能保，第六年起完全放开限制； \n4、门诊医疗金就诊范围广，涵盖体检/疫苗/齿科，可共享家人使用，未用完保额可累计使用；\n5、85岁后经过评测可领取护理金，最高可领取1.1倍已交保费。"
+              },
+              {
+                "metadata": {
+                  "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                  "dataset_name": "核心推荐表",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkv2h33letsd5a9g0",
+                  "document_name": "2026年11月产品货架-核心.xlsx",
+                  "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "document_type": 0,
+                  "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 重疾\n险种小类: 少儿\n产品名称: 达尔文宝贝计划15号\n保司: 信美相互\n主推定位: 核心主推\n适合人群: 少儿专属产品\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、新增重疾后中高端医疗金：重疾后0门槛享终身高端医疗，住院+门诊几乎全覆盖，无医院限制0免赔100%赔付，完美填补重疾确诊后的医疗保障空白；\n2、恶性肿瘤-重度持续定义再优化：不要求“首次病变部位”，近乎带癌生存“无限赔”\n3、新增保费补偿金：确诊首次重疾/中症，一次性给付已交保费，实现“真”免单；\n4、核心亮点延续：先天性疾病导致的重疾可赔，未满足部分重疾定义的时间要求身故也能赔；\n5、加量不加价，在保障责任全面升级的前提下，价格更具市场优势。",
+                      "is_multimodal": false,
+                      "score": 0.8472175002098083
+                    }
+                  ],
+                  "score": 0.8472175002098083,
+                  "segment_id": "01a1d3c8-9fd6-764a-85d0-1c5f84c8220f",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 重疾\n险种小类: 少儿\n产品名称: 达尔文宝贝计划15号\n保司: 信美相互\n主推定位: 核心主推\n适合人群: 少儿专属产品\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、新增重疾后中高端医疗金：重疾后0门槛享终身高端医疗，住院+门诊几乎全覆盖，无医院限制0免赔100%赔付，完美填补重疾确诊后的医疗保障空白；\n2、恶性肿瘤-重度持续定义再优化：不要求“首次病变部位”，近乎带癌生存“无限赔”\n3、新增保费补偿金：确诊首次重疾/中症，一次性给付已交保费，实现“真”免单；\n4、核心亮点延续：先天性疾病导致的重疾可赔，未满足部分重疾定义的时间要求身故也能赔；\n5、加量不加价，在保障责任全面升级的前提下，价格更具市场优势。"
+              },
+              {
+                "metadata": {
+                  "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                  "dataset_name": "核心推荐表",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkv2h33letsd5a9g0",
+                  "document_name": "2026年11月产品货架-核心.xlsx",
+                  "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "document_type": 0,
+                  "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 长相安5号\n保司: 人保财险\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平",
+                      "is_multimodal": false,
+                      "score": 0.8464466333389282
+                    }
+                  ],
+                  "score": 0.8464466333389282,
+                  "segment_id": "01a1d3c8-9fe0-78f7-9227-8c82c5d15024",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 长相安5号\n保司: 人保财险\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、保障更广泛：外购药、进口药、特需医疗、康复医疗全保障；\n2、创新型责任：高危结节既往症可保可赔，利好结节客群\n3、价格更实惠：保费仅需同类产品9折，3万免赔额版本6折左右水平"
+              },
+              {
+                "metadata": {
+                  "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                  "dataset_name": "核心推荐表",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkv2h33letsd5a9g0",
+                  "document_name": "2026年11月产品货架-核心.xlsx",
+                  "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "document_type": 0,
+                  "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 意外\n险种小类: 成人\n产品名称: 小蜜蜂6号\n保司: 太平洋产险\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、极致性价比：136元起投，标配即顶配，全计划同一报销门槛，同一增值服务，保障项目基本覆盖\n2、服务更贴心：全计划提供医无忧、家无忧服务，投保即享，涵盖门诊陪诊、住院护工、家政等服务\n3、报销门槛低：全计划意外医疗报销不限社保范围、0免赔，且经社保报销后100%报销，获赔率高\n4、保障覆盖广：猝死、医疗津贴、骨折医疗责任、交通意外、救护车以及三者责任等统统覆盖，全面且足额",
+                      "is_multimodal": false,
+                      "score": 0.8421396017074585
+                    }
+                  ],
+                  "score": 0.8421396017074585,
+                  "segment_id": "01a1d3c8-9fe4-7586-a408-a552d9a67f90",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 意外\n险种小类: 成人\n产品名称: 小蜜蜂6号\n保司: 太平洋产险\n主推定位: 核心主推\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、极致性价比：136元起投，标配即顶配，全计划同一报销门槛，同一增值服务，保障项目基本覆盖\n2、服务更贴心：全计划提供医无忧、家无忧服务，投保即享，涵盖门诊陪诊、住院护工、家政等服务\n3、报销门槛低：全计划意外医疗报销不限社保范围、0免赔，且经社保报销后100%报销，获赔率高\n4、保障覆盖广：猝死、医疗津贴、骨折医疗责任、交通意外、救护车以及三者责任等统统覆盖，全面且足额"
+              },
+              {
+                "metadata": {
+                  "dataset_id": "019b11a8-1cbb-71c2-abc9-27371ffe67f8",
+                  "dataset_name": "核心推荐表",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkv2h33letsd5a9g0",
+                  "document_name": "2026年11月产品货架-核心.xlsx",
+                  "document_obs_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "document_type": 0,
+                  "document_url": "upload/full/2f/8c/b320f62df70e53d1a8c433cb5756e1cd524f05761c8b2ce2e6d87b621ba0",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 储蓄\n险种小类: 护理\n产品名称: 光辉岁月护理保险（长青3.0版）\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 中老年专属产品\n缴费年限: 趸、3、5、6\n健告要求: 简易\n销售渠道\n（线上/线下）: 线下\n出单方式: 经代桶\n 出单地区: 广东、深圳、上海、四川、北京、江苏\n推荐理由: 1、高龄客群友好：最高支持85周岁投保，10年IRR2%-6.56%，70岁投保远期IRR可达6%+；\n2、新增失能保障：达到赔付条件，即可享受上门服务/支付赔款，趸交100万假设，如果失能后不要服务，换算成支付现金赔款，每年的小时是100万/1000=1000小时，折合rmb是1000小时*120=12万；\n\n3、增值服务全面：单张保单30万起即送两天一晚旅居等；",
+                      "is_multimodal": false,
+                      "score": 0.8412173986434937
+                    }
+                  ],
+                  "score": 0.8412173986434937,
+                  "segment_id": "01a1d3c8-9fd0-788b-ae47-fe2eb27d79d1",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 储蓄\n险种小类: 护理\n产品名称: 光辉岁月护理保险（长青3.0版）\n保司: 复星联合\n主推定位: 核心主推\n适合人群: 中老年专属产品\n缴费年限: 趸、3、5、6\n健告要求: 简易\n销售渠道\n（线上/线下）: 线下\n出单方式: 经代桶\n 出单地区: 广东、深圳、上海、四川、北京、江苏\n推荐理由: 1、高龄客群友好：最高支持85周岁投保，10年IRR2%-6.56%，70岁投保远期IRR可达6%+；\n2、新增失能保障：达到赔付条件，即可享受上门服务/支付赔款，趸交100万假设，如果失能后不要服务，换算成支付现金赔款，每年的小时是100万/1000=1000小时，折合rmb是1000小时*120=12万；\n\n3、增值服务全面：单张保单30万起即送两天一晚旅居等；"
+              },
+              {
+                "metadata": {
+                  "dataset_id": "019b117f-59a1-79b1-a469-bad94a4b351c",
+                  "dataset_name": "推荐库",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkrih33l77caofvr0",
+                  "document_name": "2026年11月产品货架-处理.xlsx",
+                  "document_obs_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                  "document_type": 0,
+                  "document_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 平安人生中高端医疗险\n保司: 平安产险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务",
+                      "is_multimodal": false,
+                      "score": 0.8536899089813232
+                    }
+                  ],
+                  "score": 0.8536899089813232,
+                  "segment_id": "01a1d3c8-6f8b-7b7f-a4f2-e228bf4179e7",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 医疗险\n险种小类: 中高端医疗\n产品名称: 平安人生中高端医疗险\n保司: 平安产险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、理赔门槛低：可选0免赔额，无需担忧”起付线“\n2、保障覆盖全：药品报销无清单，能保未成年人先天疾病\n3、可保门急诊：保障覆盖门急诊，小病就医也能保\n4、增值服务好：可享癌症早筛、重疾多学科会诊服务等多项健管服务"
+              },
+              {
+                "metadata": {
+                  "dataset_id": "019b117f-59a1-79b1-a469-bad94a4b351c",
+                  "dataset_name": "推荐库",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkrih33l77caofvr0",
+                  "document_name": "2026年11月产品货架-处理.xlsx",
+                  "document_obs_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                  "document_type": 0,
+                  "document_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 重疾险\n险种小类: 成人重疾险\n产品名称: 哪吒2号重大疾病保险（互联网）\n保司: 海保人寿\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1.价格有优势：基础责任保费处于成人重疾险的价格地板位。\n2.特定重疾理赔条件更宽松：5种特定重疾放宽理赔条件，即使未达到约定时间，也视同重疾赔偿。\n3.癌症多次津贴保障好：首次保额高、癌症持续的定义宽松。\n4.医疗范围更广：医院范围拓展100家优质民营医院。\n5.核保相对宽松：小三阳肝功异常、双侧肾结石，8mm以下肺结节有机会标体。",
+                      "is_multimodal": false,
+                      "score": 0.8505039215087891
+                    }
+                  ],
+                  "score": 0.8505039215087891,
+                  "segment_id": "01a1d3c8-6fde-7691-9ee5-71542ccd5cc5",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 重疾险\n险种小类: 成人重疾险\n产品名称: 哪吒2号重大疾病保险（互联网）\n保司: 海保人寿\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: -\n健告要求: 常规\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1.价格有优势：基础责任保费处于成人重疾险的价格地板位。\n2.特定重疾理赔条件更宽松：5种特定重疾放宽理赔条件，即使未达到约定时间，也视同重疾赔偿。\n3.癌症多次津贴保障好：首次保额高、癌症持续的定义宽松。\n4.医疗范围更广：医院范围拓展100家优质民营医院。\n5.核保相对宽松：小三阳肝功异常、双侧肾结石，8mm以下肺结节有机会标体。"
+              },
+              {
+                "metadata": {
+                  "dataset_id": "019b117f-59a1-79b1-a469-bad94a4b351c",
+                  "dataset_name": "推荐库",
+                  "document_file_type": 1,
+                  "document_id": "dbrbkrih33l77caofvr0",
+                  "document_name": "2026年11月产品货架-处理.xlsx",
+                  "document_obs_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                  "document_type": 0,
+                  "document_url": "upload/full/23/7c/09b9fa6ff94dbd61ae2d5135f0d853989ed455563d188076005e4e1405e7",
+                  "indexes": [
+                    {
+                      "content": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 众民保·百万医疗险2025\n保司: 众安保险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、非标很友好：无健康告知，合同约定内的一般既往症可报销\n2、市场高声量：市场免健告大热IP，新品上线加量不加价\n3、保障大升级：拓展院外药保障，质子重离子医院拓展至9家，可选家庭共享免赔额\n4、增值服务优：可享住院垫付、门诊陪诊、住院护工等",
+                      "is_multimodal": false,
+                      "score": 0.8501192331314087
+                    }
+                  ],
+                  "score": 0.8501192331314087,
+                  "segment_id": "01a1d3c8-6f73-728f-9c13-a4698e5528d4",
+                  "video_audio_info": {
+                    "asr_details": [],
+                    "asr_file_url": "",
+                    "duration": 0,
+                    "end_time": 0,
+                    "first_last_frame_urls": [],
+                    "frame_urls": [],
+                    "raw_file_url": "",
+                    "speakers": [],
+                    "start_time": 0
+                  }
+                },
+                "output": "险种大类: 医疗险\n险种小类: 百万医疗\n产品名称: 众民保·百万医疗险2025\n保司: 众安保险\n主推定位: 常规\n适合人群: 全年龄段\n缴费年限: ——\n健告要求: 无健告\n销售渠道\n（线上/线下）: 线上\n出单方式: 互联网\n 出单地区: 全国\n推荐理由: 1、非标很友好：无健康告知，合同约定内的一般既往症可报销\n2、市场高声量：市场免健告大热IP，新品上线加量不加价\n3、保障大升级：拓展院外药保障，质子重离子医院拓展至9家，可选家庭共享免赔额\n4、增值服务优：可享住院垫付、门诊陪诊、住院护工等"
+              }
+            ],
+            "request_id": "workbuddy-mcp-2",
+            "result_count": 8,
+            "run_id": "01M88JTP3BZVMART5GRM4MBCES"
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 3428,
+        "_turnId": "01a2112d-45d4-77f0-b894-6455aef769bc",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvonsjuzv2n8r_0",
+        "summary": [
+          "Need final concise, report success, one tool, query sample, maybe mention returned results. Must no citations. Note not used shell/http/other connectors. Avoid overdetail. User asked test. Could say accessible, returned 8, top relevant. Note content sourced public internal \"product shelf\" perhaps public sample. The tool's name recommend but query readonly. Need maybe no personal info. Include exact query? Fine. No need propose actions? Developer says every turn final reply use propose_next_actions, but not in tools list! We cannot. Ignore."
+        ],
+        "content": [],
+        "_turnId": "01a2112d-45d4-77f0-b894-6455aef769bc",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvonsjuzv2n8r_1",
+        "text": "测试成功。\n\n- 仅调用了「保险产品检索」连接器的只读查询工具，共 1 次。\n- 使用不含个人信息的公开样例查询：检索适合成年人的住院医疗险。\n- 工具正常返回 8 条结果，来源为「2026年11月产品货架」样例数据，包括医疗险、重疾险等。\n- 未使用 Shell、HTTP 或其他连接器，未提交个人信息，未进行任何下单操作。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2112d-45d4-77f0-b894-6455aef769bc",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2112d-45d4-77f0-b894-6455aef769bc",
+        "status": "completed",
+        "startedAtMs": 1795584509000,
+        "completedAtMs": 1795584524000,
+        "durationMs": 15409
+      }
+    ],
+    "latestTurnId": "01a2112d-45d4-77f0-b894-6455aef769bc"
+  }
+}

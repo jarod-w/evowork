@@ -1,0 +1,60 @@
+topic: SQLite与CSV存储小型订单数据的比较
+generated_on: "2026-11-28"
+field_groups:
+  - name: 数据集与业务口径
+    fields:
+      - name: dataset_scale
+        description: 订单行数、字段数、文件或数据库体积及增长预期。
+        detail_level: 简要
+      - name: order_schema
+        description: 订单编号、商品、数量、金额、状态、时间等字段及类型。
+        detail_level: 简要
+      - name: data_quality
+        description: 缺失值、重复订单、非法金额、编码与日期格式风险。
+        detail_level: 简要
+  - name: 存储与查询能力
+    fields:
+      - name: write_pattern
+        description: 批量导入、单条追加、整行更新及事务需求。
+        detail_level: 简要
+      - name: query_pattern
+        description: 点查、筛选、聚合、排序和关联查询需求。
+        detail_level: 简要
+      - name: constraints_and_integrity
+        description: 主键、唯一性、外键、类型约束及异常数据拦截能力。
+        detail_level: 简要
+      - name: schema_evolution
+        description: 增删字段、改类型、迁移旧数据及兼容策略。
+        detail_level: 简要
+  - name: 运维与交换
+    fields:
+      - name: portability
+        description: 单文件移动、跨平台读取、工具兼容与版本依赖。
+        detail_level: 简要
+      - name: backup_and_recovery
+        description: 备份粒度、恢复流程、并发写入和损坏检测。
+        detail_level: 简要
+      - name: interoperability
+        description: SQLite与CSV之间的导入导出、往返一致性和错误定位。
+        detail_level: 简要
+  - name: 成本与风险
+    fields:
+      - name: operating_cost
+        description: 实现复杂度、依赖数量、维护成本与学习成本。
+        detail_level: 极简
+      - name: failure_modes
+        description: 类型漂移、转义错误、锁冲突、文件损坏和数据丢失风险。
+        detail_level: 简要
+      - name: recommendation_condition
+        description: 根据数据量、查询复杂度、并发和交换需求给出适用条件。
+        detail_level: 详细
+uncertain:
+  - dataset_scale
+  - actual_order_schema
+  - expected_concurrency
+  - required_query_workloads
+  - target_tools_and_platforms
+  - acceptable_recovery_time
+notes:
+  - 所有字段均为待验证调研口径，不代表已核实事实。
+  - 后续如补充用户已有字段文件，应合并到本文件并保留来源说明。

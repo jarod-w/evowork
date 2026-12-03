@@ -1,0 +1,69 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "prototype",
+    "interface": {
+      "category": "工程",
+      "description": "写一份用完即弃的原型，核对状态逻辑或界面是否成立。",
+      "displayName": "原型验证"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/mattpocock/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/prototype/1.0.0-evowork.2.tar.gz",
+      "sha256": "941acb4f1afd7137f02eb055698436b20f6fbd5775a83e8faa60ffe69b16510c",
+      "size": 8726
+    },
+    "promptVisible": false,
+    "publishedAt": 1795572940,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795574483,
+    "issuedAt": 1795572940,
+    "expiresAt": 1796177740,
+    "caption": "离线内容，更新于 2026-11-25 10:15"
+  },
+  "record": {
+    "id": "prototype",
+    "name": "原型验证",
+    "description": "Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like.",
+    "category": "工程",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-e1efxN/.evowork/skills/prototype/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": false,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

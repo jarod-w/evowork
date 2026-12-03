@@ -1,0 +1,27 @@
+{
+  "asOf": "2026-11-29",
+  "products": [
+    {
+      "sourceId": "A1",
+      "name": "Alpha",
+      "csvExport": true,
+      "sso": false,
+      "monthlyCnyPerSeat": 20
+    },
+    {
+      "sourceId": "B1",
+      "name": "Beta",
+      "csvExport": null,
+      "sso": true,
+      "monthlyCnyPerSeat": 80
+    },
+    {
+      "sourceId": "G1",
+      "name": "Gamma",
+      "csvExport": true,
+      "sso": null,
+      "monthlyCnyPerSeat": null
+    }
+  ],
+  "note": "三个产品都是虚构资料；null 表示资料未知，不等于不支持或免费。"
+}

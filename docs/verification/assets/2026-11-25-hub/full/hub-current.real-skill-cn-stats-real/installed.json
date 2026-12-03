@@ -1,0 +1,72 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "data.stats.gov.cn",
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "cn-stats",
+    "interface": {
+      "category": "数据",
+      "description": "查询国家统计局公开的经济、价格、人口和房价数据。",
+      "displayName": "国家统计局数据"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "47edd621dff44253677d2ed14c223393ca020407",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/aahl/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/cn-stats/1.0.0-evowork.2.tar.gz",
+      "sha256": "3869cc7bd611d326f0669bd79d1b1f4b7ca595e2a47109dd7261dcc24ecf3b7e",
+      "size": 2878
+    },
+    "promptVisible": true,
+    "publishedAt": 1795501761,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "manual-only",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795562848,
+    "issuedAt": 1795501761,
+    "expiresAt": 1796106561,
+    "caption": "登录或在设置中开启后，可以获取 EvoWork 精选内容"
+  },
+  "record": {
+    "id": "cn-stats",
+    "name": "国家统计局数据",
+    "description": "中国国家统计局公开数据查询技能，当用户想查询经济、CPI、GDP、人口、房价指数等数据时触发。",
+    "category": "数据",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-VynRSZ/.evowork/skills/cn-stats/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "SKILL.md 会执行命令或脚本。",
+      "SKILL.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

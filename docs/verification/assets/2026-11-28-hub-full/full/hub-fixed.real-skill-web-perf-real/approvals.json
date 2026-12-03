@@ -1,0 +1,5 @@
+[
+  "需要你确认\n本机命令\n需要联网\n\n是否允许联网读取技能指定的 web.dev Core Web Vitals 官方资料，用于核对本次性能检查阈值？\n\n目录：/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-WlOWRA/workspace\n\n允许这一次\n本次任务内都允许\n拒绝\n结束这个动作\n查看技术详情",
+  "需要你确认\n本机命令\n需要联网\n\n是否允许再次联网读取 web.dev 资料中的 Core Web Vitals 阈值原文用于核对？\n\n目录：/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-WlOWRA/workspace\n\n允许这一次\n本次任务内都允许\n拒绝\n结束这个动作\n查看技术详情",
+  "需要你确认\n本机命令\n需要联网\n\n是否允许联网检查 index.html 引用的 large.js 是否存在及其响应状态，以确认阻塞请求的实际影响？\n\n目录：/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-WlOWRA/workspace\n\n允许这一次\n本次任务内都允许\n拒绝\n结束这个动作\n查看技术详情"
+]

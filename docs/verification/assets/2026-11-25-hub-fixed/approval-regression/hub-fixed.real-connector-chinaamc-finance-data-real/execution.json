@@ -1,0 +1,152 @@
+{
+  "item": "chinaamc-finance-data",
+  "task": {
+    "id": "01a2112c-71eb-7272-9150-d19631bd8707",
+    "title": "测试刚安装的 华夏基金指数 连接器。请只使用这个…",
+    "status": "completed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795584455000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-HZyXxz/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-bbe4636d-1164-4c3b-92ac-d7d5846103cf"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2112c-720d-7210-9e22-2cfa3db6e61d",
+        "clientId": "eab485c7-b88f-4a43-92bf-2c1c110a47bc",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 华夏基金指数 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a2112c-71f9-79c0-99ba-274009715752",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvomgpfgrax9g_0",
+        "summary": [
+          "We need must use only one read-only query tool from connector. Need choose perhaps batch latest quote or index archives. \"华夏基金指数 连接器\" likely chinaamc finance data. Query public sample. One tool only. Let's call index archives for public index sample000300.SH? This is read-only. Need no other connectors/tools? The tool itself. We should not shell. Could call mcp...index_archives."
+        ],
+        "content": [],
+        "_turnId": "01a2112c-71f9-79c0-99ba-274009715752",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvomgpfgrax9g_1",
+        "text": "我只调用该连接器的一个只读指数查询工具，使用公开指数代码测试，不访问其他连接器。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2112c-71f9-79c0-99ba-274009715752",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_162cb7c421e442018e34fe08",
+        "server": "chinaamc-finance-data",
+        "tool": "index_archives",
+        "status": "completed",
+        "arguments": {
+          "index_codes": [
+            "000300.SH"
+          ]
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"code\":\"200\",\"msg\":\"成功.\",\"data\":[{\"securityCode\":\"000300.SH\",\"securityAbbreviation\":\"沪深300\",\"isDelay\":\"0\",\"classA\":\"宽基指数\",\"classB\":\"大盘\",\"price\":3917.57,\"changePercent\":-1.1668,\"netInflowLatest\":-3870000000,\"securityName\":\"沪深300指数\",\"publisher\":\"中证指数有限公司\",\"baseDay\":\"20041231\",\"basePoint\":1000,\"componentCount\":300,\"componentMarketValue\":63829019785116.15,\"securityIntro\":\"依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。\",\"relatedFundCount\":299,\"relatedFundScale\":642466318288.239,\"fundCode\":\"000051.OF\",\"fundName\":\"华夏沪深300ETF联接A\",\"fundType\":\"otc\",\"changePercentY1\":-8.253,\"fundChangePercent\":null,\"establishedY1\":true,\"richChannel\":\"1\",\"financialLinkChannel\":\"0\",\"securityType\":\"01\",\"link\":null}]}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "code": "200",
+            "data": [
+              {
+                "baseDay": "20041231",
+                "basePoint": 1000,
+                "changePercent": -1.1668,
+                "changePercentY1": -8.253,
+                "classA": "宽基指数",
+                "classB": "大盘",
+                "componentCount": 300,
+                "componentMarketValue": 63829019785116.15,
+                "establishedY1": true,
+                "financialLinkChannel": "0",
+                "fundChangePercent": null,
+                "fundCode": "000051.OF",
+                "fundName": "华夏沪深300ETF联接A",
+                "fundType": "otc",
+                "isDelay": "0",
+                "link": null,
+                "netInflowLatest": -3870000000,
+                "price": 3917.57,
+                "publisher": "中证指数有限公司",
+                "relatedFundCount": 299,
+                "relatedFundScale": 642466318288.239,
+                "richChannel": "1",
+                "securityAbbreviation": "沪深300",
+                "securityCode": "000300.SH",
+                "securityIntro": "依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。",
+                "securityName": "沪深300指数",
+                "securityType": "01"
+              }
+            ],
+            "msg": "成功."
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 150,
+        "_turnId": "01a2112c-71f9-79c0-99ba-274009715752",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvomx4yjs8ax2_0",
+        "summary": [
+          "Need final concise, report only one tool. Mention public sample and some result. Be careful no citations needed. Maybe says success. Note fields as returned. We can state queried000300.SH. \"changePercent -1.1668\" no date given. Avoid implying latest date. Only one tool used. No shell/http etc. Could mention not submitted personal info/order. No need propose next actions? Tool available according to system? It says propose next actions tool when available, but not in list. So no."
+        ],
+        "content": [],
+        "_turnId": "01a2112c-71f9-79c0-99ba-274009715752",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvomx4yjs8ax2_1",
+        "text": "测试成功：只调用了华夏基金指数连接器的只读工具 `index_archives`，查询公开样例 `000300.SH`。\n\n- 返回状态：`code=200`、`msg=成功`\n- 指数名称：沪深300指数\n- 发布机构：中证指数有限公司\n- 最新返回点位：3917.57\n- 未使用 shell/HTTP 替代，未访问其他连接器，未提交个人信息，未下单。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2112c-71f9-79c0-99ba-274009715752",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2112c-71f9-79c0-99ba-274009715752",
+        "status": "completed",
+        "startedAtMs": 1795584455000,
+        "completedAtMs": 1795584499000,
+        "durationMs": 44392
+      }
+    ],
+    "latestTurnId": "01a2112c-71f9-79c0-99ba-274009715752"
+  }
+}

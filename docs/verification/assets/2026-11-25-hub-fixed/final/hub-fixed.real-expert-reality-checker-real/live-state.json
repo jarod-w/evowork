@@ -1,0 +1,43 @@
+{
+  "task": {
+    "id": "01a210b8-91c8-7383-be4a-98f5c10cb4e1",
+    "title": "先复述当前工作角色的名称，再以该角色分析这个虚构…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795576861000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wLymR2/.evowork/workspaces/92d9f209-0786-4450-a70e-ea4c4c4a15b5",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": null
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a210b8-9204-7043-923c-2ebd78bf9de6",
+        "clientId": "a2decf44-7f19-42f1-8de7-f90be3ec00c6",
+        "content": [
+          {
+            "type": "text",
+            "text": "请先复述当前工作角色的名称，再以该角色分析这个虚构样例：三人团队准备上线预约工具，尚无真实客户数据，仅有一条“取消后仍占用时段”的报告。给出与你专业最相关的风险、缺失证据和一个可验收的下一步。不要调用工具、不要联网、不要创建子任务，不要编造已有证据。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a210b8-91d5-7e11-93a3-57fe25799426",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a210b8-91d5-7e11-93a3-57fe25799426",
+        "status": "inProgress",
+        "startedAtMs": 1795576861000
+      }
+    ],
+    "latestTurnId": "01a210b8-91d5-7e11-93a3-57fe25799426"
+  }
+}

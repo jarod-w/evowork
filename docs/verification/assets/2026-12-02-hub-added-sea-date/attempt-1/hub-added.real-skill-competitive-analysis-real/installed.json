@@ -1,0 +1,69 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "competitive-analysis",
+    "interface": {
+      "category": "研究",
+      "description": "比较竞品能力、定位与用户选择原因，标注信息来源、时间和待核实项。",
+      "displayName": "竞品对照分析"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "e5ee2e42fa57a880168f5035e812dd9c78bcb62d",
+      "modified": true,
+      "spdx": "Apache-2.0",
+      "upstream": "https://github.com/infometa/workbuddyskills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/competitive-analysis/1.0.0-evowork.1.tar.gz",
+      "sha256": "e3d5dc3401f8c0799421ed48e420e0e22eee1e54f22a5c4901d02df240fa8033",
+      "size": 9666
+    },
+    "promptVisible": false,
+    "publishedAt": 1796217137,
+    "version": "1.0.0-evowork.1"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1796217386,
+    "issuedAt": 1796217137,
+    "expiresAt": 1796821937,
+    "caption": "离线内容，更新于 2026-12-02 21:12"
+  },
+  "record": {
+    "id": "competitive-analysis",
+    "name": "竞品对照分析",
+    "description": "比较竞品能力、定位与用户选择原因，标注信息来源、时间和待核实项。",
+    "category": "研究",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-Tkl4kL/.evowork/skills/competitive-analysis/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": false,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

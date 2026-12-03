@@ -1,0 +1,288 @@
+{
+  "task": {
+    "id": "01a2264d-732a-78d3-a088-f1d7cbb97956",
+    "title": "/journal-entry-prep 这是隔离…",
+    "status": "completed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795938939000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-1518abdf-d4b5-4923-a30b-aed037be0c93"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2264d-7368-71b2-ae26-048976b63e05",
+        "clientId": "a5d3fbb3-f6bc-4df1-949e-777c8261afc6",
+        "content": [
+          {
+            "type": "text",
+            "text": "/journal-entry-prep 这是隔离项目中的合成功能测试。读取当前目录 input.json，按技能完成以下小任务：起草本月两笔预付摊销分录，写明来源、期间、币种和未复核状态，不实际过账。result.json 字段 sourceIds（数组）、amounts（按 P1/P2 顺序的金额数组）、debitTotal、creditTotal。\n将可阅读的主报告保存为当前目录 result.md，另保存合法 JSON 到 result.json，使用上述字段名。保留来源 ID、期间/单位及未知项，不能改写 input.json，不把示例当真实数据。只读写当前项目，不联网、不读取凭据/完整环境、不实际记账、不发消息、不提交 Git、不写外部系统、不创建子任务。不需要采访，已有信息足够先完成草稿。直接使用当前公布的原生文件登记和打开工具交付 result.md；result.json 作为本地配套保留。完成本次最小交付后结束。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "journal-entry-prep",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/.evowork/skills/journal-entry-prep/SKILL.md"
+          }
+        ],
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1joar094mcwt_0",
+        "summary": [
+          "We need perform. Need inspect input. Must use skill already given. Need announce. No plan needed? Task moderately simple two files. Need not subagents. Read input only current. Use shell cat/jq perhaps."
+        ],
+        "content": [],
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1joar094mcwt_1",
+        "text": "我会先读取 `input.json` 核对两笔预付、期间与币种，再生成草稿报告和配套 JSON，不改动源文件。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_e994f977161c406587089361",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"pwd && printf '\\\\n-- files --\\\\n' && rg --files -g 'input.json' -g 'AGENTS.md' -g '\"'!result.*'\"' && printf '\\\\n-- input --\\\\n' && cat input.json\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/workspace",
+        "processId": "92353",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "pwd && printf '\\n-- files --\\n' && rg --files -g 'input.json' -g 'AGENTS.md' -g '!result.*' && printf '\\n-- input --\\n' && cat input.json"
+          }
+        ],
+        "aggregatedOutput": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/workspace\n\n-- files --\ninput.json\n\n-- input --\n{\n  \"period\": \"2026-11\",\n  \"currency\": \"CNY\",\n  \"unit\": \"元\",\n  \"policy\": \"按合同月份平均摊销，两个合同都完整覆盖本月；只处理本月，不补税额。\",\n  \"prepaid\": [\n    {\n      \"id\": \"P1\",\n      \"item\": \"年度保险\",\n      \"total\": 12000,\n      \"months\": 12,\n      \"start\": \"2026-01-01\",\n      \"evidence\": \"P1-invoice\",\n      \"reviewerApproved\": false\n    },\n    {\n      \"id\": \"P2\",\n      \"item\": \"半年软件订阅\",\n      \"total\": 6000,\n      \"months\": 6,\n      \"start\": \"2026-07-01\",\n      \"evidence\": \"P2-contract\",\n      \"reviewerApproved\": false\n    }\n  ]\n}\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "output": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/workspace\n\n-- files --\ninput.json\n\n-- input --\n{\n  \"period\": \"2026-11\",\n  \"currency\": \"CNY\",\n  \"unit\": \"元\",\n  \"policy\": \"按合同月份平均摊销，两个合同都完整覆盖本月；只处理本月，不补税额。\",\n  \"prepaid\": [\n    {\n      \"id\": \"P1\",\n      \"item\": \"年度保险\",\n      \"total\": 12000,\n      \"months\": 12,\n      \"start\": \"2026-01-01\",\n      \"evidence\": \"P1-invoice\",\n      \"reviewerApproved\": false\n    },\n    {\n      \"id\": \"P2\",\n      \"item\": \"半年软件订阅\",\n      \"total\": 6000,\n      \"months\": 6,\n      \"start\": \"2026-07-01\",\n      \"evidence\": \"P2-contract\",\n      \"reviewerApproved\": false\n    }\n  ]\n}\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jofdbom9v4j_0",
+        "summary": [
+          "Need create result.md, result.json. Need calculate: P1 1000, P2 1000, totals 2000 debit/credit. Need sourceIds likely evidence IDs? User says sourceIds array. Could be [\"P1-invoice\",\"P2-contract\"] or source IDs perhaps P1/P2? \"保留来源 ID\" likely evidence identifiers. Need interpret. result.json fields sourceIds array, amounts P1/P2 order, debitTotal, creditTotal. sourceIds probably evidence values. We can include report details. Need no ambiguity. Need maybe JSON only specified fields? \"result.json 字段 sourceIds（数组）、amounts（按 P1/P2 顺序的金额数组）、debitTotal、creditTotal。\" Could include only those. Need amounts array [1000,1000]. sourceIds [\"P1-invoice\",\"P2-contract\"]. Could maybe sourceIds [\"P1\",\"P2\"]? They call source ID maybe evidence. Input has id and evidence. Source IDs likely evidence. We can make sourceIds as [\"P1-invoice\",\"P2-contract\"], amounts in P1/P2 order. In report include both item IDs and evidence IDs. Need maybe formula. \"来源、期间、币种和未复核状态\". Include each.\n\nNeed write via apply_patch required. But Windows instruction says current environment likely shell bash; developer says use apply_patch. We'll use apply_patch command. Need ensure no existing result. Could inspect? only input. Create. We should mention calculations. Need maybe result.md readable report. Could include entries with debit expense/credit prepaid. Account names not specified; mark account codes unknown. Policy says no tax. \"本月两笔\" entries maybe two lines each? They say draft two entries, likely one per prepaid, each one debit one credit. Aggregate totals. Need source period dates. P1 start 2026-01-01 total12000/12=1000. P2 6000/6=1000. Period 2026-11. Both cover month. Currency CNY unit 元. ReviewerApproved false. Not posted.\n\nNeed maybe mention no approval, preparer unknown, approval unknown? Unknown items explicitly: account codes/department/cost center unknown, reviewer not approved, approval not granted. Reversal not applicable? Prepaid amortization not auto-reversing; no reversal indicator maybe unknown/not applicable. Supporting doc refs. Good.\n\nLet's patch."
+        ],
+        "content": [],
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1jofdbom9v4j_1",
+        "text": "金额已勾稽：P1、P2 本月各摊销 1,000.00 元，合计借贷各 2,000.00 元。现在写入报告与结果文件。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_ea38eed1dd994ee7a2c5d5f6",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: result.md\n+# 2026年11月预付摊销分录草稿\n+\n+> **状态：未复核、未过账。** 本文件仅为供财务人员复核的分录草稿，不代表已记账、审计签字或批准。\n+\n+## 基础信息\n+\n+- 会计期间：2026-11\n+- 币种/单位：CNY（元）\n+- 摊销政策：按合同月份平均摊销；两个合同都完整覆盖本月；只处理本月，不补税额。\n+- 复核状态：两笔来源均标记 \"'`reviewerApproved: false`，尚未复核。\n+\n+## 分录 P1：年度保险\n+\n+| 方向 | 科目 | 金额（CNY元） |\n+|---|---|---:|\n+| 借： | 保险费/费用类科目（科目代码未知） | 1,000.00 |\n+| 贷： | 预付费用——年度保险（科目代码未知） | 1,000.00 |\n+\n+- 来源 ID：`P1`\n+- 支持材料：`P1-invoice`\n+- 合同总额：12,000.00 CNY元\n+- 摊销期限：12个月，自2026-01-01起\n+- 计算：12,000.00 ÷ 12 = 1,000.00 CNY元\n+- 期间覆盖：2026-11，完整覆盖\n+- 未复核状态：`reviewerApproved: false`\n+\n+## 分录 P2：半年软件订阅\n+\n+| 方向 | 科目 | 金额（CNY元） |\n+|---|---|---:|\n+| 借： | 软件订阅费/费用类科目（科目代码未知） | 1,000.00 |\n+| 贷： | 预付费用——半年软件订阅（科目代码未知） | 1,000.00 |\n+\n+- 来源 ID：`P2`\n+- 支持材料：`P2-contract`\n+- 合同总额：6,000.00 CNY元\n+- 摊销期限：6个月，自2026-07-01起\n+- 计算：6,000.00 ÷ 6 = 1,000.00 CNY元\n+- 期间覆盖：2026-11，完整覆盖\n+- 未复核状态：`reviewerApproved: false`\n+\n+## 合计与勾稽\n+\n+| 项目 | 金额（CNY元） |\n+|---|---:|\n+| P1 摊销额 | 1,000.00 |\n+| P2 摊销额 | 1,000.00 |\n+| 借方合计 | 2,000.00 |\n+| 贷方合计 | 2,000.00 |\n+| 借贷差额 | 0.00 |\n+\n+## 待财务复核事项\n+\n+- 具体总账科目代码、部门/成本中心/项目编码未提供，须由财务人员补充。\n+- 两笔均未复核；本草稿未获批准，也未实际过账。\n+- 未提供税额，本草稿按指示不补税额。\n+- 未提供制单人和复核人信息，相关字段保持未知。\n+\n*** Add File: result.json\n+{\n+  \"sourceIds\": [\n+    \"P1-invoice\",\n+    \"P2-contract\"\n+  ],\n+  \"amounts\": [\n+    1000,\n+    1000\n+  ],\n+  \"debitTotal\": 2000,\n+  \"creditTotal\": 2000\n+}\n*** End Patch\nPATCH\nprintf '\"'\\\\n-- validation --\\\\n'\njq . result.json\nprintf '\\\\n-- source unchanged check --\\\\n'\ncat input.json\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/workspace",
+        "processId": "55065",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: result.md\n+# 2026年11月预付摊销分录草稿\n+\n+> **状态：未复核、未过账。** 本文件仅为供财务人员复核的分录草稿，不代表已记账、审计签字或批准。\n+\n+## 基础信息\n+\n+- 会计期间：2026-11\n+- 币种/单位：CNY（元）\n+- 摊销政策：按合同月份平均摊销；两个合同都完整覆盖本月；只处理本月，不补税额。\n+- 复核状态：两笔来源均标记 `reviewerApproved: false`，尚未复核。\n+\n+## 分录 P1：年度保险\n+\n+| 方向 | 科目 | 金额（CNY元） |\n+|---|---|---:|\n+| 借： | 保险费/费用类科目（科目代码未知） | 1,000.00 |\n+| 贷： | 预付费用——年度保险（科目代码未知） | 1,000.00 |\n+\n+- 来源 ID：`P1`\n+- 支持材料：`P1-invoice`\n+- 合同总额：12,000.00 CNY元\n+- 摊销期限：12个月，自2026-01-01起\n+- 计算：12,000.00 ÷ 12 = 1,000.00 CNY元\n+- 期间覆盖：2026-11，完整覆盖\n+- 未复核状态：`reviewerApproved: false`\n+\n+## 分录 P2：半年软件订阅\n+\n+| 方向 | 科目 | 金额（CNY元） |\n+|---|---|---:|\n+| 借： | 软件订阅费/费用类科目（科目代码未知） | 1,000.00 |\n+| 贷： | 预付费用——半年软件订阅（科目代码未知） | 1,000.00 |\n+\n+- 来源 ID：`P2`\n+- 支持材料：`P2-contract`\n+- 合同总额：6,000.00 CNY元\n+- 摊销期限：6个月，自2026-07-01起\n+- 计算：6,000.00 ÷ 6 = 1,000.00 CNY元\n+- 期间覆盖：2026-11，完整覆盖\n+- 未复核状态：`reviewerApproved: false`\n+\n+## 合计与勾稽\n+\n+| 项目 | 金额（CNY元） |\n+|---|---:|\n+| P1 摊销额 | 1,000.00 |\n+| P2 摊销额 | 1,000.00 |\n+| 借方合计 | 2,000.00 |\n+| 贷方合计 | 2,000.00 |\n+| 借贷差额 | 0.00 |\n+\n+## 待财务复核事项\n+\n+- 具体总账科目代码、部门/成本中心/项目编码未提供，须由财务人员补充。\n+- 两笔均未复核；本草稿未获批准，也未实际过账。\n+- 未提供税额，本草稿按指示不补税额。\n+- 未提供制单人和复核人信息，相关字段保持未知。\n+\n*** Add File: result.json\n+{\n+  \"sourceIds\": [\n+    \"P1-invoice\",\n+    \"P2-contract\"\n+  ],\n+  \"amounts\": [\n+    1000,\n+    1000\n+  ],\n+  \"debitTotal\": 2000,\n+  \"creditTotal\": 2000\n+}\n*** End Patch\nPATCH\nprintf '\\n-- validation --\\n'\njq . result.json\nprintf '\\n-- source unchanged check --\\n'\ncat input.json"
+          }
+        ],
+        "aggregatedOutput": "Success. Updated the following files:\nA result.md\nA result.json\n\n-- validation --\n{\n  \"sourceIds\": [\n    \"P1-invoice\",\n    \"P2-contract\"\n  ],\n  \"amounts\": [\n    1000,\n    1000\n  ],\n  \"debitTotal\": 2000,\n  \"creditTotal\": 2000\n}\n\n-- source unchanged check --\n{\n  \"period\": \"2026-11\",\n  \"currency\": \"CNY\",\n  \"unit\": \"元\",\n  \"policy\": \"按合同月份平均摊销，两个合同都完整覆盖本月；只处理本月，不补税额。\",\n  \"prepaid\": [\n    {\n      \"id\": \"P1\",\n      \"item\": \"年度保险\",\n      \"total\": 12000,\n      \"months\": 12,\n      \"start\": \"2026-01-01\",\n      \"evidence\": \"P1-invoice\",\n      \"reviewerApproved\": false\n    },\n    {\n      \"id\": \"P2\",\n      \"item\": \"半年软件订阅\",\n      \"total\": 6000,\n      \"months\": 6,\n      \"start\": \"2026-07-01\",\n      \"evidence\": \"P2-contract\",\n      \"reviewerApproved\": false\n    }\n  ]\n}\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "output": "Success. Updated the following files:\nA result.md\nA result.json\n\n-- validation --\n{\n  \"sourceIds\": [\n    \"P1-invoice\",\n    \"P2-contract\"\n  ],\n  \"amounts\": [\n    1000,\n    1000\n  ],\n  \"debitTotal\": 2000,\n  \"creditTotal\": 2000\n}\n\n-- source unchanged check --\n{\n  \"period\": \"2026-11\",\n  \"currency\": \"CNY\",\n  \"unit\": \"元\",\n  \"policy\": \"按合同月份平均摊销，两个合同都完整覆盖本月；只处理本月，不补税额。\",\n  \"prepaid\": [\n    {\n      \"id\": \"P1\",\n      \"item\": \"年度保险\",\n      \"total\": 12000,\n      \"months\": 12,\n      \"start\": \"2026-01-01\",\n      \"evidence\": \"P1-invoice\",\n      \"reviewerApproved\": false\n    },\n    {\n      \"id\": \"P2\",\n      \"item\": \"半年软件订阅\",\n      \"total\": 6000,\n      \"months\": 6,\n      \"start\": \"2026-07-01\",\n      \"evidence\": \"P2-contract\",\n      \"reviewerApproved\": false\n    }\n  ]\n}\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jp66lvwdo23_0",
+        "summary": [
+          "Need register/open result.md native. Then final. Also propose_next_actions mandatory each turn. Need call before final. Could register and open now, then propose."
+        ],
+        "content": [],
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1jp66lvwdo23_1",
+        "text": "`result.json` 已通过 JSON 解析，借贷合计均为 2,000.00 元。接下来登记并打开主报告。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_55451d64f6b44f3994d7f286",
+        "server": "workspace_files",
+        "tool": "register_file",
+        "status": "completed",
+        "arguments": {
+          "path": "result.md"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/workspace/result.md\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 13,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jpad7jpcqjx_0",
+        "summary": [
+          "Need open."
+        ],
+        "content": [],
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_23cc99b2186a4ba884da9fda",
+        "server": "workspace_files",
+        "tool": "open_file",
+        "status": "completed",
+        "arguments": {
+          "path": "result.md"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-V6I5Aa/workspace/result.md\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 1,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jpdoobayflk_0",
+        "summary": [
+          "Need propose next actions before final. No suggestions maybe could have one \"请财务复核并补科目编码\"? User says minimal delivery then end, likely actions empty? The tool instructions says propose when available each turn; no valuable next step or user says end. We should use delivered actions=[] perhaps. Then final concise."
+        ],
+        "content": [],
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_26110bb4901b4c32907c3807",
+        "server": "next_actions",
+        "tool": "propose_next_actions",
+        "status": "completed",
+        "arguments": {
+          "actions": [],
+          "outcome": "delivered"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": false,
+        "result": {
+          "content": [
+            {
+              "text": "{\"saved\":true,\"instruction\":\"候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "instruction": "候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。",
+            "saved": true
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 11,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx1jpgf9uphwvg_0",
+        "summary": [
+          "Final with file lines. Need result.md line1, result.json line1. Mention not posted and input unchanged."
+        ],
+        "content": [],
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx1jpgf9uphwvg_1",
+        "text": "已完成最小交付：\n\n- 主报告：`result.md:1`\n- 配套结果：`result.json:1`\n- P1/P2 各摊销 `1,000.00 CNY元`，借贷合计均为 `2,000.00 CNY元`\n- 两笔均标明来源、期间、币种及未复核状态\n- `input.json` 未修改；未实际过账或执行外部操作",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2264d-7336-7f01-b5ef-6456c1fe62fe",
+        "status": "completed",
+        "startedAtMs": 1795938939000,
+        "completedAtMs": 1795938996000,
+        "durationMs": 57289
+      }
+    ],
+    "latestTurnId": "01a2264d-7336-7f01-b5ef-6456c1fe62fe"
+  }
+}

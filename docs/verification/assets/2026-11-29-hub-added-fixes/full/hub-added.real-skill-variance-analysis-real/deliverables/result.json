@@ -1,0 +1,33 @@
+{
+  "sourceId": "V1",
+  "period": "2026-11",
+  "currency": "CNY",
+  "unit": "元",
+  "status": "draft-for-review",
+  "method": "数量效应=(实际量-预算量)*预算价；价格效应=(实际价-预算价)*实际量；不另加组合项。",
+  "budgetRevenue": 5000,
+  "actualRevenue": 5400,
+  "variance": 400,
+  "volumeEffect": 1000,
+  "priceEffect": -600,
+  "reconciledResidual": 0,
+  "facts": {
+    "budgetQuantity": 100,
+    "actualQuantity": 120,
+    "budgetPrice": 50,
+    "actualPrice": 45
+  },
+  "causeHypotheses": [
+    "数量增加可能来自需求增长、订单增加、客户拓展或销售执行改善；未验证。",
+    "单价下降可能来自折扣、促销、议价、产品或客户结构变化；未验证。",
+    "数量上升与单价下降可能同时发生，现有资料不足以判断是否由同一业务动作引起。"
+  ],
+  "unknowns": [
+    "输入未提供差异原因。",
+    "未提供订单、客户、产品、折扣或价格变动明细。",
+    "未提供组合明细，无法进一步拆分价格效应中的结构因素。",
+    "未提供预测值或同期值，本次仅比较2026-11预算与实际。",
+    "未提供数量与单价的业务定义、收入确认时点及数据抽取规则。"
+  ],
+  "bridge": "5000 + 1000 - 600 + 0 = 5400"
+}

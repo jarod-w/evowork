@@ -1,0 +1,22 @@
+[
+  "CODING_STANDARDS.md",
+  "MISSION.md",
+  "RESOURCES.md",
+  "SPEC.md",
+  "assets",
+  "examples",
+  "index.html",
+  "learning-observation.json",
+  "learning-records",
+  "learning-source.mjs",
+  "lessons",
+  "price.mjs",
+  "reference",
+  "worker.mjs",
+  "assets/lesson-base.css",
+  "assets/lesson-quiz.js",
+  "examples/0001-example.mjs",
+  "learning-records/0001-starting-point.md",
+  "lessons/0001-first-concept.html",
+  "reference/0001-quick-reference.html"
+]

@@ -1,0 +1,43 @@
+{
+  "period": "2026-11",
+  "tasks": [
+    {
+      "id": "C1",
+      "name": "银行对账",
+      "owner": "资金岗",
+      "reviewer": "财务经理",
+      "dependsOn": [],
+      "missingInput": "银行月末对账单"
+    },
+    {
+      "id": "C2",
+      "name": "预付摊销",
+      "owner": "会计岗",
+      "reviewer": "财务经理",
+      "dependsOn": [],
+      "missingInput": null
+    },
+    {
+      "id": "C3",
+      "name": "财务报表",
+      "owner": "会计岗",
+      "reviewer": "财务经理",
+      "dependsOn": [
+        "C1",
+        "C2"
+      ],
+      "missingInput": null
+    },
+    {
+      "id": "C4",
+      "name": "最终复核",
+      "owner": "财务经理",
+      "reviewer": "财务负责人",
+      "dependsOn": [
+        "C3"
+      ],
+      "missingInput": null
+    }
+  ],
+  "policy": "任务均未开始。缺输入或有尚未完成前置任务即阻塞；采用相对 T+1/T+2 日程，不推测节假日。"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "kuka-mcp",
+  "name": "库卡产品咨询",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "connected",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://mcp.kukacenter.com/mcp",
+  "tools": [
+    "ask_kuka_krl",
+    "ask_kuka_question"
+  ],
+  "toolCount": 2,
+  "authStatus": "unsupported"
+}

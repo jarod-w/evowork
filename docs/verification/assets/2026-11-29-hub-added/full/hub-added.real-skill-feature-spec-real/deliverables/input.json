@@ -1,0 +1,22 @@
+{
+  "product": "预约工具",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "未来且已预约的记录允许取消，成功后状态为 cancelled。"
+    },
+    {
+      "id": "R2",
+      "text": "已到场 checkedIn 的记录拒绝取消，保持原状态。"
+    },
+    {
+      "id": "R3",
+      "text": "成功取消后保存服务器审计时间；拒绝取消不新增取消审计记录。"
+    }
+  ],
+  "outOfScope": [
+    "批量取消",
+    "退款"
+  ],
+  "metricsBaseline": null
+}

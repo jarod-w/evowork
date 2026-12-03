@@ -1,0 +1,37 @@
+topic: SQLite与CSV存储小型订单数据的比较
+fields:
+  - category: 基本适配
+    name: workload_fit
+    description: 适合的小型订单数据规模、访问模式和使用场景。
+    detail_level: 极简
+  - category: 数据模型
+    name: schema_and_types
+    description: 字段定义、数据类型、必填约束及订单字段变更方式。
+    detail_level: 简要
+  - category: 操作能力
+    name: crud_and_query
+    description: 新增、修改、删除、筛选、排序和关联查询的实现方式。
+    detail_level: 简要
+  - category: 可靠性
+    name: integrity_and_transactions
+    description: 重复写入、部分更新、事务边界和数据一致性风险。
+    detail_level: 简要
+  - category: 性能与体积
+    name: small_order_benchmark
+    description: 小规模订单下的读写耗时、文件体积和资源占用比较口径。
+    detail_level: 详细
+  - category: 可移植性
+    name: interop_and_portability
+    description: 在表格软件、脚本、数据库工具间交换及备份迁移的便利性。
+    detail_level: 简要
+  - category: 决策
+    name: tradeoff_summary
+    description: 适用与不适用条件，以及选择SQLite或CSV的关键判断标准。
+    detail_level: 简要
+uncertain:
+  - name: benchmark_results
+    reason: 本次未运行基准测试，不预填性能结论。
+  - name: version_specific_behavior
+    reason: 本次未联网核对具体版本差异和官方资料。
+  - name: recommended_references
+    reason: 本次未检索，不编造来源链接。

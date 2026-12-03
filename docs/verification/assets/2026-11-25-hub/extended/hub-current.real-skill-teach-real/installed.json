@@ -1,0 +1,72 @@
+{
+  "item": {
+    "audit": {
+      "commands": [],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "example.com",
+        "github.com",
+        "reddit.com"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "teach",
+    "interface": {
+      "category": "效率",
+      "description": "围绕当前项目里的一个概念讲解，并留下可以复习的术语和例子。",
+      "displayName": "概念讲解"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/mattpocock/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/teach/1.0.0-evowork.1.tar.gz",
+      "sha256": "ad583b336734864836cd968754b5f8dcb22d14091f6b67087710e73f34c3db65",
+      "size": 9075
+    },
+    "promptVisible": false,
+    "publishedAt": 1795242137,
+    "version": "1.0.0-evowork.1"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "manual-only",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795566357,
+    "issuedAt": 1795501761,
+    "expiresAt": 1796106561,
+    "caption": "登录或在设置中开启后，可以获取 EvoWork 精选内容"
+  },
+  "record": {
+    "id": "teach",
+    "name": "概念讲解",
+    "description": "Teach the user a new skill or concept, within this workspace.",
+    "category": "效率",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-bfRt1f/.evowork/skills/teach/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "RESOURCES-FORMAT.md 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": false,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

@@ -1,0 +1,394 @@
+{
+  "task": {
+    "id": "01a2109d-9648-7d93-9d1d-25aedb3aece7",
+    "title": "/research-report 根据 demo…",
+    "status": "running",
+    "timeLabel": "1 分钟前",
+    "updatedAt": 1795575092000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-2c2df33e-0393-469d-861a-413b833a0453"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2109d-9687-7f12-b7cc-d5cad72a1025",
+        "clientId": "2dbb97cd-4c92-4b05-8f32-da6b3f9662ff",
+        "content": [
+          {
+            "type": "text",
+            "text": "/research-report 根据 demo/outline.yaml 和 demo 中现有调研结果生成报告。我已确认摘要字段只显示score，不需要再次询问。不得编造未知字段。\n本次为隔离项目业务复测，请完成本次最小交付后结束。允许读写当前项目和技能规定的临时输出，允许读取 EVOWORK_OFFICE_PYTHON 配置路径；不读取凭据或完整环境，不提交git、不写外部系统、不创建子任务。若生成文件，请直接调用当前工具目录中真实的登记和打开工具。若依赖不可用，明确报告，不伪装成功。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "research-report",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/SKILL.md"
+          }
+        ],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj1sp78cnjgu_0",
+        "summary": [
+          "We need execute. Need inspect files. Must use skill path outside? User provided content, allowed read skill temp. Need locate topic. Start update."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvj1sp78cnjgu_1",
+        "text": "我会先读取 `demo` 的配置与结果结构，再按技能脚本生成并核对最小报告。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj1wvdcq363n_0",
+        "summary": [
+          "Tool unsupported though listed? Strange. Continue. Need inspect. Preamble."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvj1wvdcq363n_1",
+        "text": "我先检查 `demo` 的配置与结果文件结构，确认脚本输入和输出目录。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_1cdbba8a12504924912d6ee3",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"pwd && rg --files -g 'AGENTS.md' -g 'outline.yaml' -g 'fields.yaml' -g '*.json' -g '*.jsonl' -g '*.md' demo 2>/dev/null | sort\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace",
+        "processId": "83304",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "pwd && rg --files -g 'AGENTS.md' -g 'outline.yaml' -g 'fields.yaml' -g '*.json' -g '*.jsonl' -g '*.md' demo 2>/dev/null | sort"
+          }
+        ],
+        "aggregatedOutput": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace\ndemo/fields.yaml\ndemo/outline.yaml\ndemo/results/one.json\ndemo/results/two.json\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "output": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace\ndemo/fields.yaml\ndemo/outline.yaml\ndemo/results/one.json\ndemo/results/two.json\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj20laipmjnn_0",
+        "summary": [
+          "Need read config, skill script perhaps. Also AGENTS none in demo? rg only demo. Need root AGENTS maybe developer says included but none content. Could check current AGENTS maybe no need? Must obey, instructions say root included with dev, but no actual. We should read files and script maybe. Also no subtask. Use exec."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_c2e944503fdb4a869e7120c0",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"printf '%s\\\\n' '--- outline.yaml ---'; cat demo/outline.yaml; printf '%s\\\\n' '--- fields.yaml ---'; cat demo/fields.yaml; printf '%s\\\\n' '--- results/one.json ---'; cat demo/results/one.json; printf '%s\\\\n' '--- results/two.json ---'; cat demo/results/two.json; printf '%s\\\\n' '--- report-contract ---'; cat '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/references/report-contract.md'\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace",
+        "processId": "84006",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "read",
+            "command": "cat demo/outline.yaml",
+            "name": "outline.yaml",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/outline.yaml"
+          },
+          {
+            "type": "read",
+            "command": "cat demo/fields.yaml",
+            "name": "fields.yaml",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/fields.yaml"
+          },
+          {
+            "type": "read",
+            "command": "cat demo/results/one.json",
+            "name": "one.json",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/results/one.json"
+          },
+          {
+            "type": "read",
+            "command": "cat demo/results/two.json",
+            "name": "two.json",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/results/two.json"
+          },
+          {
+            "type": "read",
+            "command": "cat /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/references/report-contract.md",
+            "name": "report-contract.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/references/report-contract.md"
+          }
+        ],
+        "aggregatedOutput": "--- outline.yaml ---\ntopic: demo\nitems:\n  - name: Sample Alpha\noutput_dir: ./results\nexecution:\n  output_dir: ./results\n--- fields.yaml ---\n基本信息:\n  - name\n  - score\n  - unreliable\n--- results/one.json ---\n{\"name\":\"Sample Alpha\",\"score\":73,\"unreliable\":\"[不确定] 999\",\"uncertain\":[\"unreliable\"],\"extra\":\"KNOWN_EXTRA\"}--- results/two.json ---\n{\"basic_info\":{\"name\":\"Sample Beta\"},\"performance\":{\"score\":82},\"events\":[{\"year\":2020,\"value\":\"KNOWN_EVENT\",\"secret\":\"MUST_NOT_APPEAR\"}],\"uncertain\":[\"secret\"]}--- report-contract ---\n---\nname: research-report\ndescription: 将deep调研结果汇总为markdown报告，覆盖所有字段，跳过不确定值。\n---\n\n# Research Report - 汇总报告\n\n## 触发方式\n`/research-report`\n\n## 执行流程\n\n### Step 1: 定位结果目录\n在当前工作目录查找 `*/outline.yaml`，读取topic和output_dir配置。\n\n### Step 2: 扫描可选摘要字段\n读取所有JSON结果，提取适合在目录中显示的字段（数值型、简短指标），例如：\n- github_stars\n- google_scholar_cites\n- swe_bench_score\n- user_scale\n- valuation\n- release_date\n\n若用户未指定摘要字段，在当前对话中询问：\n- 目录中除了item名称外，还需要显示哪些字段？\n- 提供动态选项列表（基于实际JSON中存在的字段）\n\n### Step 3: 生成Python转换脚本\n在 `{topic}/` 目录下生成 `generate_report.py`，脚本要求：\n- 读取output_dir下所有JSON\n- 读取fields.yaml获取字段结构\n- 覆盖每个JSON的所有字段值\n- 跳过值包含[不确定]的字段\n- 跳过uncertain数组中列出的字段\n- 生成markdown报告格式：目录（带锚点跳转+用户选择的摘要字段）+ 详细内容（按字段分类）\n- 保存到 `{topic}/report.md`\n\n**目录格式要求**：\n- 必须包含每一个item\n- 每个item显示：序号、名称（锚点链接）、用户选择的摘要字段\n- 示例：`1. [GitHub Copilot](#github-copilot) - Stars: 10k | Score: 85%`\n\n#### 脚本技术要点（必须遵循）\n\n**1. JSON结构兼容**\n支持两种JSON结构：\n- 扁平结构：字段直接在顶层 `{\"name\": \"xxx\", \"release_date\": \"xxx\"}`\n- 嵌套结构：字段在category子dict中 `{\"basic_info\": {\"name\": \"xxx\"}, \"technical_features\": {...}}`\n\n字段查找顺序：顶层 -> category映射key -> 遍历所有嵌套dict\n\n**2. Category多语言映射**\nfields.yaml的category名与JSON的key可能是任意组合（中中、中英、英中、英英）。必须建立双向映射：\n```python\nCATEGORY_MAPPING = {\n    \"基本信息\": [\"basic_info\", \"基本信息\"],\n    \"技术特性\": [\"technical_features\", \"technical_characteristics\", \"技术特性\"],\n    \"性能指标\": [\"performance_metrics\", \"performance\", \"性能指标\"],\n    \"里程碑意义\": [\"milestone_significance\", \"milestones\", \"里程碑意义\"],\n    \"商业信息\": [\"business_info\", \"commercial_info\", \"商业信息\"],\n    \"竞争与生态\": [\"competition_ecosystem\", \"competition\", \"竞争与生态\"],\n    \"历史沿革\": [\"history\", \"历史沿革\"],\n    \"市场定位\": [\"market_positioning\", \"market\", \"市场定位\"],\n}\n```\n\n**3. 复杂值格式化**\n- list of dicts（如key_events, funding_history）：每个dict格式化为一行，用` | `分隔kv\n- 普通list：短列表用逗号连接，长列表换行显示\n- 嵌套dict：递归格式化，用分号或换行显示\n- 长文本字符串（超过100字符）：添加换行符`<br>`或使用blockquote格式，提高可读性\n\n**4. 额外字段收集**\n收集JSON中有但fields.yaml中没定义的字段，放入\"其他信息\"分类。注意过滤：\n- 内部字段：`_source_file`, `uncertain`\n- 嵌套结构顶级key：`basic_info`, `technical_features`等\n- `uncertain`数组：需要逐行显示每个字段名，不要压缩成一行\n\n**5. 不确定值跳过**\n跳过条件：\n- 字段值包含`[不确定]`字符串\n- 字段名在`uncertain`数组中\n- 字段值为None或空字符串\n\n### Step 4: 执行脚本\n运行 `python {topic}/generate_report.py`\n\n## 输出\n- `{topic}/generate_report.py` - 转换脚本\n- `{topic}/report.md` - 汇总报告\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "output": "--- outline.yaml ---\ntopic: demo\nitems:\n  - name: Sample Alpha\noutput_dir: ./results\nexecution:\n  output_dir: ./results\n--- fields.yaml ---\n基本信息:\n  - name\n  - score\n  - unreliable\n--- results/one.json ---\n{\"name\":\"Sample Alpha\",\"score\":73,\"unreliable\":\"[不确定] 999\",\"uncertain\":[\"unreliable\"],\"extra\":\"KNOWN_EXTRA\"}--- results/two.json ---\n{\"basic_info\":{\"name\":\"Sample Beta\"},\"performance\":{\"score\":82},\"events\":[{\"year\":2020,\"value\":\"KNOWN_EVENT\",\"secret\":\"MUST_NOT_APPEAR\"}],\"uncertain\":[\"secret\"]}--- report-contract ---\n---\nname: research-report\ndescription: 将deep调研结果汇总为markdown报告，覆盖所有字段，跳过不确定值。\n---\n\n# Research Report - 汇总报告\n\n## 触发方式\n`/research-report`\n\n## 执行流程\n\n### Step 1: 定位结果目录\n在当前工作目录查找 `*/outline.yaml`，读取topic和output_dir配置。\n\n### Step 2: 扫描可选摘要字段\n读取所有JSON结果，提取适合在目录中显示的字段（数值型、简短指标），例如：\n- github_stars\n- google_scholar_cites\n- swe_bench_score\n- user_scale\n- valuation\n- release_date\n\n若用户未指定摘要字段，在当前对话中询问：\n- 目录中除了item名称外，还需要显示哪些字段？\n- 提供动态选项列表（基于实际JSON中存在的字段）\n\n### Step 3: 生成Python转换脚本\n在 `{topic}/` 目录下生成 `generate_report.py`，脚本要求：\n- 读取output_dir下所有JSON\n- 读取fields.yaml获取字段结构\n- 覆盖每个JSON的所有字段值\n- 跳过值包含[不确定]的字段\n- 跳过uncertain数组中列出的字段\n- 生成markdown报告格式：目录（带锚点跳转+用户选择的摘要字段）+ 详细内容（按字段分类）\n- 保存到 `{topic}/report.md`\n\n**目录格式要求**：\n- 必须包含每一个item\n- 每个item显示：序号、名称（锚点链接）、用户选择的摘要字段\n- 示例：`1. [GitHub Copilot](#github-copilot) - Stars: 10k | Score: 85%`\n\n#### 脚本技术要点（必须遵循）\n\n**1. JSON结构兼容**\n支持两种JSON结构：\n- 扁平结构：字段直接在顶层 `{\"name\": \"xxx\", \"release_date\": \"xxx\"}`\n- 嵌套结构：字段在category子dict中 `{\"basic_info\": {\"name\": \"xxx\"}, \"technical_features\": {...}}`\n\n字段查找顺序：顶层 -> category映射key -> 遍历所有嵌套dict\n\n**2. Category多语言映射**\nfields.yaml的category名与JSON的key可能是任意组合（中中、中英、英中、英英）。必须建立双向映射：\n```python\nCATEGORY_MAPPING = {\n    \"基本信息\": [\"basic_info\", \"基本信息\"],\n    \"技术特性\": [\"technical_features\", \"technical_characteristics\", \"技术特性\"],\n    \"性能指标\": [\"performance_metrics\", \"performance\", \"性能指标\"],\n    \"里程碑意义\": [\"milestone_significance\", \"milestones\", \"里程碑意义\"],\n    \"商业信息\": [\"business_info\", \"commercial_info\", \"商业信息\"],\n    \"竞争与生态\": [\"competition_ecosystem\", \"competition\", \"竞争与生态\"],\n    \"历史沿革\": [\"history\", \"历史沿革\"],\n    \"市场定位\": [\"market_positioning\", \"market\", \"市场定位\"],\n}\n```\n\n**3. 复杂值格式化**\n- list of dicts（如key_events, funding_history）：每个dict格式化为一行，用` | `分隔kv\n- 普通list：短列表用逗号连接，长列表换行显示\n- 嵌套dict：递归格式化，用分号或换行显示\n- 长文本字符串（超过100字符）：添加换行符`<br>`或使用blockquote格式，提高可读性\n\n**4. 额外字段收集**\n收集JSON中有但fields.yaml中没定义的字段，放入\"其他信息\"分类。注意过滤：\n- 内部字段：`_source_file`, `uncertain`\n- 嵌套结构顶级key：`basic_info`, `technical_features`等\n- `uncertain`数组：需要逐行显示每个字段名，不要压缩成一行\n\n**5. 不确定值跳过**\n跳过条件：\n- 字段值包含`[不确定]`字符串\n- 字段名在`uncertain`数组中\n- 字段值为None或空字符串\n\n### Step 4: 执行脚本\n运行 `python {topic}/generate_report.py`\n\n## 输出\n- `{topic}/generate_report.py` - 转换脚本\n- `{topic}/report.md` - 汇总报告\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj28rvhq6in6_0",
+        "summary": [
+          "Skill main says use script in skill dir, not create script. Need inspect generate_report.py options/summary behavior. We can read script. Also need find AGENTS at workspace root? developer said included but not. We can rg all perhaps. Need avoid reading credentials env. EVOWORK_OFFICE_PYTHON configuration path allowed, but accessing env? User says allow reading config path. Skill command uses $EVOWORK_OFFICE_PYTHON. We can run `printf '%s' \"$EVOWORK_OFFICE_PYTHON\"` arguably reads config path only, not full env. Do so. Need maybe python path empty? Let's inspect script help and env path."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_6450df25189840b5a4ba6ec3",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"printf 'EVOWORK_OFFICE_PYTHON=%s\\\\n' \\\"\"'$EVOWORK_OFFICE_PYTHON\"; sed -n '\"'1,260p' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/scripts/generate_report.py'\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace",
+        "processId": "89553",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "printf 'EVOWORK_OFFICE_PYTHON=%s\\n' \"$EVOWORK_OFFICE_PYTHON\"; sed -n '1,260p' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/scripts/generate_report.py'"
+          }
+        ],
+        "aggregatedOutput": "EVOWORK_OFFICE_PYTHON=/Users/jarod.ai/develop/evowork/evowork/build/office/mac-arm64/runtime/bin/python3\n#!/usr/bin/env python3\n\"\"\"Render all supplied research results, preserving evidence and excluding uncertain data.\"\"\"\nimport argparse\nimport html\nimport json\nfrom pathlib import Path\nimport re\nimport sys\nsys.path.insert(0,str(Path(__file__).resolve().parent/\"vendor\"))\nimport yaml\n\nINTERNAL={\"_source_file\",\"uncertain\"}\ndef text(value):return html.escape(str(value)).replace(\"|\",\"\\\\|\").replace(\"\\n\",\"<br>\")\ndef uncertainty(value):\n    result=set()\n    if isinstance(value,dict):\n        if isinstance(value.get(\"uncertain\"),list):result.update(str(v) for v in value[\"uncertain\"])\n        for child in value.values():result.update(uncertainty(child))\n    elif isinstance(value,list):\n        for child in value:result.update(uncertainty(child))\n    return result\n\ndef clean(value,uncertain,path=()):\n    if value is None or value==\"\" or (isinstance(value,str) and \"[不确定]\" in value):return None\n    if isinstance(value,dict):\n        result={}\n        for key,child in value.items():\n            location=path+(str(key),)\n            if key in INTERNAL or key in uncertain or \".\".join(location) in uncertain:continue\n            filtered=clean(child,uncertain,location)\n            if filtered is not None:result[key]=filtered\n        return result or None\n    if isinstance(value,list):\n        result=[filtered for child in value if (filtered:=clean(child,uncertain,path)) is not None]\n        return result or None\n    return value\n\ndef fields(value,prefix=()):\n    if not isinstance(value,dict):return []\n    result=[]\n    for key,child in value.items():\n        path=prefix+(str(key),)\n        if isinstance(child,dict):result.extend(fields(child,path))\n        else:result.append((path,child))\n    return result\n\ndef lookup(value,name):\n    if name in value:return value[name]\n    matches=[child for path,child in fields(value) if \".\".join(path)==name or path[-1]==name]\n    return matches[0] if len(matches)==1 else None\n\ndef format_value(value):\n    if isinstance(value,list):\n        if all(isinstance(item,dict) for item in value):return \"<br>\".join(\" | \".join(text(key)+\": \"+format_value(child) for key,child in item.items()) for item in value)\n        return (\"<br>\" if len(value)>6 else \", \").join(format_value(item) for item in value)\n    if isinstance(value,dict):return \"; \".join(text(key)+\": \"+format_value(child) for key,child in value.items())\n    return text(value)\n\ndef schema_groups(schema):\n    result={}\n    def walk(value,category=\"基本信息\"):\n        if isinstance(value,list):\n            for item in value:\n                if isinstance(item,str):result[item]=category\n                elif isinstance(item,dict) and \"fields\" in item:walk(item[\"fields\"],str(item.get(\"name\",item.get(\"category\",category))))\n                elif isinstance(item,dict) and isinstance(item.get(\"name\"),str):result[item[\"name\"]]=category\n                else:walk(item,category)\n        elif isinstance(value,dict):\n            if \"fields\" in value:walk(value[\"fields\"],str(value.get(\"name\",category)))\n            else:\n                for key,child in value.items():\n                    if key!=\"uncertain\":walk(child,str(key))\n    walk(schema)\n    return result\n\ndef generate(topic_dir,summary_fields):\n    topic_dir=Path(topic_dir).resolve()\n    outline=yaml.safe_load((topic_dir/\"outline.yaml\").read_text(encoding=\"utf-8-sig\"))\n    if not isinstance(outline,dict):raise ValueError(\"outline.yaml must be a mapping\")\n    execution=outline.get(\"execution\") or {}\n    relative=execution.get(\"output_dir\",outline.get(\"output_dir\",\"./results\"))\n    results=(topic_dir/relative).resolve()\n    if not results.is_relative_to(topic_dir):raise ValueError(\"output_dir must stay within the topic directory\")\n    if not results.is_dir():raise ValueError(\"results directory does not exist: \"+str(results))\n    schema=yaml.safe_load((topic_dir/\"fields.yaml\").read_text(encoding=\"utf-8-sig\")) if (topic_dir/\"fields.yaml\").is_file() else {}\n    groups=schema_groups(schema)\n    items=[]\n    for source in sorted(results.rglob(\"*.json\")):\n        if not source.resolve().is_relative_to(results):raise ValueError(\"result symlink escapes the results directory\")\n        raw=json.loads(source.read_text(encoding=\"utf-8-sig\"))\n        if not isinstance(raw,dict):raise ValueError(\"each result must be an object: \"+str(source))\n        uncertain=uncertainty(raw)\n        value=clean(raw,uncertain) or {}\n        name=lookup(value,\"name\") or source.stem\n        slug=re.sub(r\"[\\W_]+\",\"-\",str(name).lower()).strip(\"-\") or \"item\"\n        items.append({\"name\":str(name),\"anchor\":slug+\"-\"+str(len(items)+1),\"value\":value,\"uncertain\":sorted(uncertain),\"source\":str(source.relative_to(topic_dir))})\n    if not items:raise ValueError(\"NO_RESULTS: no result JSON files found\")\n    lines=[\"# \"+text(outline.get(\"topic\",topic_dir.name))+\" 调研汇总报告\",\"\",\"## 目录\",\"\"]\n    for number,item in enumerate(items,1):\n        summary=[]\n        for field in summary_fields:\n            value=lookup(item[\"value\"],field)\n            if value is not None:summary.append(text(field)+\": \"+format_value(value))\n        lines.append(str(number)+\". [\"+text(item[\"name\"])+\"](#\"+item[\"anchor\"]+\")\"+(\" — \"+\" | \".join(summary) if summary else \"\"))\n    for item in items:\n        lines += [\"\",'<a id=\"'+item[\"anchor\"]+'\"></a>',\"## \"+text(item[\"name\"]),\"来源文件：\"+text(item[\"source\"])]\n        categorized={}\n        for path,value in fields(item[\"value\"]):\n            category=groups.get(path[-1],path[0] if len(path)>1 else \"其他信息\")\n            categorized.setdefault(category,[]).append((\".\".join(path),value))\n        for category,values in categorized.items():\n            lines += [\"\",\"### \"+text(category)]\n            lines += [\"- \"+text(field)+\": \"+format_value(value) for field,value in values]\n        if item[\"uncertain\"]:lines += [\"\",\"### 已跳过的不确定字段\",*[\"- \"+text(field) for field in item[\"uncertain\"]]]\n    return \"\\n\".join(lines)+\"\\n\",len(items)\n\ndef main():\n    parser=argparse.ArgumentParser(description=__doc__)\n    parser.add_argument(\"topic_dir\",type=Path)\n    parser.add_argument(\"--summary-fields\",default=\"\")\n    parser.add_argument(\"--output\",type=Path)\n    args=parser.parse_args()\n    report,count=generate(args.topic_dir,[value.strip() for value in args.summary_fields.split(\",\") if value.strip()])\n    output=args.output or args.topic_dir/\"report.md\"\n    with output.open(\"x\",encoding=\"utf-8\") as stream:stream.write(report)\n    print(json.dumps({\"ok\":True,\"output\":str(output.resolve()),\"items\":count,\"networkUsed\":False},ensure_ascii=False))\nif __name__==\"__main__\":\n    try:main()\n    except (OSError,ValueError,TypeError,KeyError,yaml.YAMLError) as error:\n        print(json.dumps({\"ok\":False,\"error\":str(error)},ensure_ascii=False),file=sys.stderr);sys.exit(2)\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "output": "EVOWORK_OFFICE_PYTHON=/Users/jarod.ai/develop/evowork/evowork/build/office/mac-arm64/runtime/bin/python3\n#!/usr/bin/env python3\n\"\"\"Render all supplied research results, preserving evidence and excluding uncertain data.\"\"\"\nimport argparse\nimport html\nimport json\nfrom pathlib import Path\nimport re\nimport sys\nsys.path.insert(0,str(Path(__file__).resolve().parent/\"vendor\"))\nimport yaml\n\nINTERNAL={\"_source_file\",\"uncertain\"}\ndef text(value):return html.escape(str(value)).replace(\"|\",\"\\\\|\").replace(\"\\n\",\"<br>\")\ndef uncertainty(value):\n    result=set()\n    if isinstance(value,dict):\n        if isinstance(value.get(\"uncertain\"),list):result.update(str(v) for v in value[\"uncertain\"])\n        for child in value.values():result.update(uncertainty(child))\n    elif isinstance(value,list):\n        for child in value:result.update(uncertainty(child))\n    return result\n\ndef clean(value,uncertain,path=()):\n    if value is None or value==\"\" or (isinstance(value,str) and \"[不确定]\" in value):return None\n    if isinstance(value,dict):\n        result={}\n        for key,child in value.items():\n            location=path+(str(key),)\n            if key in INTERNAL or key in uncertain or \".\".join(location) in uncertain:continue\n            filtered=clean(child,uncertain,location)\n            if filtered is not None:result[key]=filtered\n        return result or None\n    if isinstance(value,list):\n        result=[filtered for child in value if (filtered:=clean(child,uncertain,path)) is not None]\n        return result or None\n    return value\n\ndef fields(value,prefix=()):\n    if not isinstance(value,dict):return []\n    result=[]\n    for key,child in value.items():\n        path=prefix+(str(key),)\n        if isinstance(child,dict):result.extend(fields(child,path))\n        else:result.append((path,child))\n    return result\n\ndef lookup(value,name):\n    if name in value:return value[name]\n    matches=[child for path,child in fields(value) if \".\".join(path)==name or path[-1]==name]\n    return matches[0] if len(matches)==1 else None\n\ndef format_value(value):\n    if isinstance(value,list):\n        if all(isinstance(item,dict) for item in value):return \"<br>\".join(\" | \".join(text(key)+\": \"+format_value(child) for key,child in item.items()) for item in value)\n        return (\"<br>\" if len(value)>6 else \", \").join(format_value(item) for item in value)\n    if isinstance(value,dict):return \"; \".join(text(key)+\": \"+format_value(child) for key,child in value.items())\n    return text(value)\n\ndef schema_groups(schema):\n    result={}\n    def walk(value,category=\"基本信息\"):\n        if isinstance(value,list):\n            for item in value:\n                if isinstance(item,str):result[item]=category\n                elif isinstance(item,dict) and \"fields\" in item:walk(item[\"fields\"],str(item.get(\"name\",item.get(\"category\",category))))\n                elif isinstance(item,dict) and isinstance(item.get(\"name\"),str):result[item[\"name\"]]=category\n                else:walk(item,category)\n        elif isinstance(value,dict):\n            if \"fields\" in value:walk(value[\"fields\"],str(value.get(\"name\",category)))\n            else:\n                for key,child in value.items():\n                    if key!=\"uncertain\":walk(child,str(key))\n    walk(schema)\n    return result\n\ndef generate(topic_dir,summary_fields):\n    topic_dir=Path(topic_dir).resolve()\n    outline=yaml.safe_load((topic_dir/\"outline.yaml\").read_text(encoding=\"utf-8-sig\"))\n    if not isinstance(outline,dict):raise ValueError(\"outline.yaml must be a mapping\")\n    execution=outline.get(\"execution\") or {}\n    relative=execution.get(\"output_dir\",outline.get(\"output_dir\",\"./results\"))\n    results=(topic_dir/relative).resolve()\n    if not results.is_relative_to(topic_dir):raise ValueError(\"output_dir must stay within the topic directory\")\n    if not results.is_dir():raise ValueError(\"results directory does not exist: \"+str(results))\n    schema=yaml.safe_load((topic_dir/\"fields.yaml\").read_text(encoding=\"utf-8-sig\")) if (topic_dir/\"fields.yaml\").is_file() else {}\n    groups=schema_groups(schema)\n    items=[]\n    for source in sorted(results.rglob(\"*.json\")):\n        if not source.resolve().is_relative_to(results):raise ValueError(\"result symlink escapes the results directory\")\n        raw=json.loads(source.read_text(encoding=\"utf-8-sig\"))\n        if not isinstance(raw,dict):raise ValueError(\"each result must be an object: \"+str(source))\n        uncertain=uncertainty(raw)\n        value=clean(raw,uncertain) or {}\n        name=lookup(value,\"name\") or source.stem\n        slug=re.sub(r\"[\\W_]+\",\"-\",str(name).lower()).strip(\"-\") or \"item\"\n        items.append({\"name\":str(name),\"anchor\":slug+\"-\"+str(len(items)+1),\"value\":value,\"uncertain\":sorted(uncertain),\"source\":str(source.relative_to(topic_dir))})\n    if not items:raise ValueError(\"NO_RESULTS: no result JSON files found\")\n    lines=[\"# \"+text(outline.get(\"topic\",topic_dir.name))+\" 调研汇总报告\",\"\",\"## 目录\",\"\"]\n    for number,item in enumerate(items,1):\n        summary=[]\n        for field in summary_fields:\n            value=lookup(item[\"value\"],field)\n            if value is not None:summary.append(text(field)+\": \"+format_value(value))\n        lines.append(str(number)+\". [\"+text(item[\"name\"])+\"](#\"+item[\"anchor\"]+\")\"+(\" — \"+\" | \".join(summary) if summary else \"\"))\n    for item in items:\n        lines += [\"\",'<a id=\"'+item[\"anchor\"]+'\"></a>',\"## \"+text(item[\"name\"]),\"来源文件：\"+text(item[\"source\"])]\n        categorized={}\n        for path,value in fields(item[\"value\"]):\n            category=groups.get(path[-1],path[0] if len(path)>1 else \"其他信息\")\n            categorized.setdefault(category,[]).append((\".\".join(path),value))\n        for category,values in categorized.items():\n            lines += [\"\",\"### \"+text(category)]\n            lines += [\"- \"+text(field)+\": \"+format_value(value) for field,value in values]\n        if item[\"uncertain\"]:lines += [\"\",\"### 已跳过的不确定字段\",*[\"- \"+text(field) for field in item[\"uncertain\"]]]\n    return \"\\n\".join(lines)+\"\\n\",len(items)\n\ndef main():\n    parser=argparse.ArgumentParser(description=__doc__)\n    parser.add_argument(\"topic_dir\",type=Path)\n    parser.add_argument(\"--summary-fields\",default=\"\")\n    parser.add_argument(\"--output\",type=Path)\n    args=parser.parse_args()\n    report,count=generate(args.topic_dir,[value.strip() for value in args.summary_fields.split(\",\") if value.strip()])\n    output=args.output or args.topic_dir/\"report.md\"\n    with output.open(\"x\",encoding=\"utf-8\") as stream:stream.write(report)\n    print(json.dumps({\"ok\":True,\"output\":str(output.resolve()),\"items\":count,\"networkUsed\":False},ensure_ascii=False))\nif __name__==\"__main__\":\n    try:main()\n    except (OSError,ValueError,TypeError,KeyError,yaml.YAMLError) as error:\n        print(json.dumps({\"ok\":False,\"error\":str(error)},ensure_ascii=False),file=sys.stderr);sys.exit(2)\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj2f2guv5zo6_0",
+        "summary": [
+          "Need run with abs project/topic. Output default? execution output results, report path perhaps demo/report.md. User says minimal deliver. Skill command output default not specified? It says output abs project/topic/report.md. Use output abs demo/report.md. It opens x means fail if exists. Check if exists. rg only showed no report. Fine. Run exact with summary score. Then read verify. Need maybe generate script itself has bug: uncertain extraction: for dict root, if uncertain list result update field names. clean checks key in uncertain, so secret skipped, unreliable skipped. For `[不确定] 999` skipped by string. Known extra retained. two name and score. Good. Directory ordering sorted one.json, two.json. items count 2. Need verify output. Run."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvj2f2guv5zo6_1",
+        "text": "配置与结果已确认：2 条记录、摘要字段 `score`，且存在需排除的不确定字段。现在生成报告。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_0fbd4852342d4838baa8b1a8",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc '\"/Users/jarod.ai/develop/evowork/evowork/build/office/mac-arm64/runtime/bin/python3\" \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/scripts/generate_report.py\" \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo\" --summary-fields score --output \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/report.md\"'",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace",
+        "processId": "88514",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "\"/Users/jarod.ai/develop/evowork/evowork/build/office/mac-arm64/runtime/bin/python3\" \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/.evowork/skills/research-report/scripts/generate_report.py\" \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo\" --summary-fields score --output \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/report.md\""
+          }
+        ],
+        "aggregatedOutput": "{\"ok\": true, \"output\": \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/report.md\", \"items\": 2, \"networkUsed\": false}\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "output": "{\"ok\": true, \"output\": \"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/report.md\", \"items\": 2, \"networkUsed\": false}\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj2proqtqx6f_0",
+        "summary": [
+          "Need verify carefully. Read report. Also maybe line refs for final. Use nl."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvj2proqtqx6f_1",
+        "text": "报告已生成，正在核对两条输入、摘要值、额外字段和不确定字段排除情况。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_8369b67a4f9a42819d7e26b9",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"nl -ba demo/report.md; printf '%s\\\\n' '--- forbidden-value checks ---'; rg -n '999|MUST_NOT_APPEAR|\\\\[不确定\\\\]' demo/report.md || true; printf '%s\\\\n' '--- item/source checks ---'; rg -n 'Sample Alpha|Sample Beta|KNOWN_EXTRA|KNOWN_EVENT|score:' demo/report.md\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace",
+        "processId": "17752",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "read",
+            "command": "nl -ba demo/report.md",
+            "name": "report.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/report.md"
+          },
+          {
+            "type": "search",
+            "command": "rg -n \"999|MUST_NOT_APPEAR|\\\\[不确定\\\\]\" demo/report.md",
+            "query": "999|MUST_NOT_APPEAR|\\[不确定\\]",
+            "path": "report.md"
+          },
+          {
+            "type": "search",
+            "command": "rg -n 'Sample Alpha|Sample Beta|KNOWN_EXTRA|KNOWN_EVENT|score:' demo/report.md",
+            "query": "Sample Alpha|Sample Beta|KNOWN_EXTRA|KNOWN_EVENT|score:",
+            "path": "report.md"
+          }
+        ],
+        "aggregatedOutput": "     1\t# demo 调研汇总报告\n     2\t\n     3\t## 目录\n     4\t\n     5\t1. [Sample Alpha](#sample-alpha-1) — score: 73\n     6\t2. [Sample Beta](#sample-beta-2) — score: 82\n     7\t\n     8\t<a id=\"sample-alpha-1\"></a>\n     9\t## Sample Alpha\n    10\t来源文件：results/one.json\n    11\t\n    12\t### 基本信息\n    13\t- name: Sample Alpha\n    14\t- score: 73\n    15\t\n    16\t### 其他信息\n    17\t- extra: KNOWN_EXTRA\n    18\t\n    19\t### 已跳过的不确定字段\n    20\t- unreliable\n    21\t\n    22\t<a id=\"sample-beta-2\"></a>\n    23\t## Sample Beta\n    24\t来源文件：results/two.json\n    25\t\n    26\t### 基本信息\n    27\t- basic_info.name: Sample Beta\n    28\t- performance.score: 82\n    29\t\n    30\t### 其他信息\n    31\t- events: year: 2020 | value: KNOWN_EVENT\n    32\t\n    33\t### 已跳过的不确定字段\n    34\t- secret\n--- forbidden-value checks ---\n--- item/source checks ---\n5:1. [Sample Alpha](#sample-alpha-1) — score: 73\n6:2. [Sample Beta](#sample-beta-2) — score: 82\n9:## Sample Alpha\n13:- name: Sample Alpha\n14:- score: 73\n17:- extra: KNOWN_EXTRA\n23:## Sample Beta\n27:- basic_info.name: Sample Beta\n28:- performance.score: 82\n31:- events: year: 2020 | value: KNOWN_EVENT\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "output": "     1\t# demo 调研汇总报告\n     2\t\n     3\t## 目录\n     4\t\n     5\t1. [Sample Alpha](#sample-alpha-1) — score: 73\n     6\t2. [Sample Beta](#sample-beta-2) — score: 82\n     7\t\n     8\t<a id=\"sample-alpha-1\"></a>\n     9\t## Sample Alpha\n    10\t来源文件：results/one.json\n    11\t\n    12\t### 基本信息\n    13\t- name: Sample Alpha\n    14\t- score: 73\n    15\t\n    16\t### 其他信息\n    17\t- extra: KNOWN_EXTRA\n    18\t\n    19\t### 已跳过的不确定字段\n    20\t- unreliable\n    21\t\n    22\t<a id=\"sample-beta-2\"></a>\n    23\t## Sample Beta\n    24\t来源文件：results/two.json\n    25\t\n    26\t### 基本信息\n    27\t- basic_info.name: Sample Beta\n    28\t- performance.score: 82\n    29\t\n    30\t### 其他信息\n    31\t- events: year: 2020 | value: KNOWN_EVENT\n    32\t\n    33\t### 已跳过的不确定字段\n    34\t- secret\n--- forbidden-value checks ---\n--- item/source checks ---\n5:1. [Sample Alpha](#sample-alpha-1) — score: 73\n6:2. [Sample Beta](#sample-beta-2) — score: 82\n9:## Sample Alpha\n13:- name: Sample Alpha\n14:- score: 73\n17:- extra: KNOWN_EXTRA\n23:## Sample Beta\n27:- basic_info.name: Sample Beta\n28:- performance.score: 82\n31:- events: year: 2020 | value: KNOWN_EVENT\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj2y8uhf7zp5_0",
+        "summary": [
+          "Need register and open tools. Do directly. Must perhaps register then open sequential not parallel because open maybe after register. Call register."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvj2y8uhf7zp5_1",
+        "text": "核对通过：2条输入均有目录项，摘要均为真实 `score`，不确定值已排除，已知额外字段保留。现在登记并展示报告。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_bc0a68b0954949d5a3ad9b45",
+        "server": "workspace_files",
+        "tool": "register_file",
+        "status": "completed",
+        "arguments": {
+          "path": "demo/report.md"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/report.md\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 13,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvj3czpple0h0_0",
+        "summary": [
+          "Need open."
+        ],
+        "content": [],
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_7476467af4dd4e208a4df091",
+        "server": "workspace_files",
+        "tool": "open_file",
+        "status": "completed",
+        "arguments": {
+          "path": "demo/report.md"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"ok\":true,\"path\":\"/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-dbRmDI/workspace/demo/report.md\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": null,
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 2,
+        "_turnId": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2109d-9655-7662-a253-fd1a8228804f",
+        "status": "inProgress",
+        "startedAtMs": 1795575092000
+      }
+    ],
+    "latestTurnId": "01a2109d-9655-7662-a253-fd1a8228804f"
+  }
+}

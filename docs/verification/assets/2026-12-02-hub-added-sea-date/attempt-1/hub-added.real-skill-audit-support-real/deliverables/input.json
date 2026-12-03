@@ -1,0 +1,27 @@
+{
+  "period": "2026-11",
+  "basis": "只按用户给定材料清单的登记状态制作跟踪表；文件名是清单引用，本测试未附原件，不执行附件验真，也不声称已取得独立审计证据。",
+  "requests": [
+    {
+      "id": "A1",
+      "material": "采购发票",
+      "owner": "采购岗",
+      "evidence": "invoice-A1.pdf",
+      "status": "provided"
+    },
+    {
+      "id": "A2",
+      "material": "银行对账单",
+      "owner": "资金岗",
+      "evidence": null,
+      "status": "missing"
+    },
+    {
+      "id": "A3",
+      "material": "审批记录",
+      "owner": "财务经理",
+      "evidence": "approval-draft.pdf",
+      "status": "unsigned-draft"
+    }
+  ]
+}

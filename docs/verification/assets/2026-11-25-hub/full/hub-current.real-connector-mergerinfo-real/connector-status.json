@@ -1,0 +1,15 @@
+{
+  "id": "mergerinfo",
+  "name": "海外出售线索",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "failed",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://www.mergerinfo.com/api/mcp",
+  "tools": [],
+  "toolCount": 0,
+  "authStatus": "unknown",
+  "failureSummary": "MCP startup failed: handshaking with MCP server failed: Send message error Transport [codex_rmcp_client::event_notification_transport::EventNotificationTransport<rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<codex_rmcp_client::http_client_adapter::StreamableHttpClientAdapter>>>] error: Client error: HTTP request failed: http/request failed: error sending request for url (https://www.mergerinfo.com/api/mcp), when send initialize request: Send message error Transport [codex_rmcp_client::event_notification_transport::EventNotificationTransport<rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<codex_rmcp_client::http_client_adapter::StreamableHttpClientAdapter>>>] error: Client error: HTTP request failed: http/request failed: error sending request for url (https://www.mergerinfo.com/api/mcp), when send initialize request"
+}

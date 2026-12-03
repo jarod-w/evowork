@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第一课：用闭包做一个独立计数器</title><link rel="stylesheet" href="../assets/lesson-base.css"><main><header><h1>第一课：用闭包做一个独立计数器</h1><nav><a href="../MISSION.md">学习目标</a><a href="../RESOURCES.md">来源</a><a href="../reference/0001-quick-reference.html">速查页</a></nav></header><section><h2>这次要做到</h2><p>实现 createCounter，让每次调用返回的计数从 1 开始连续递增，并让不同计数器互不影响。</p><ul><li>能说出闭包保留了 createCounter 内部变量 value</li><li>能写出 createCounter 并返回一个访问 value 的函数</li><li>真实运行后连续得到 1、2、3</li><li>能说明两个计数器各自保留独立的 value</li></ul></section><section><h2>闭包：函数带走内部变量</h2><p>函数运行结束后，如果内部函数仍引用外层变量，这个变量就会被保留下来。createCounter 每次执行都创建自己的 value，返回的函数可以继续读取并修改它。</p></section><section><h2>计数器为什么能连续加一</h2><p>返回的函数每次执行都先执行 value += 1，再返回 value。由于函数保留了同一个 value，第一次得到 1，第二次得到 2，第三次得到 3。</p></section><section><h2>两个计数器为什么互不干扰</h2><p>a = createCounter() 与 b = createCounter() 各调用一次 createCounter，因此各自拥有独立的 value。一手观察中 a 的结果是 1、2、3，b 的结果是 1、2。</p></section><section><h2>先预测，再运行</h2><pre><code>function createCounter() {
+  let value = 0;
+  return function () {
+    value += 1;
+    return value;
+  };
+}
+
+const counter = createCounter();
+console.log(counter());
+console.log(counter());
+console.log(counter());
+</code></pre><p><a href="../examples/0001-example.mjs">可运行示例文件</a></p><details><summary>查看待实际运行核对的预期输出</summary><pre>1
+2
+3</pre></details></section><section><h2>练习：同一个闭包连续计数</h2><output id="counter-value" aria-label="计数值">0</output><p><button id="counter-next">计数 +1</button><button id="counter-reset">重置计数器</button></p></section><fieldset data-question data-answer="0" data-explanation="返回函数保留了同一个内部 value：第一次 value 变为 1 并返回 1，第二次变为 2 并返回 2。"><legend>执行 counter() 时，连续两次调用依次返回什么？</legend><button data-choice="0">1、2</button><button data-choice="1">2、3</button><button data-choice="2">每次都会从 0 重新开始</button><button data-choice="3">1、1</button><p class="feedback" role="status"></p></fieldset><fieldset data-question data-answer="1" data-explanation="每次调用 createCounter 都会创建一个新的内部 value；a 和 b 各自闭包引用的是不同变量。"><legend>a 和 b 分别调用 createCounter() 后，为什么 b 不受 a 调用影响？</legend><button data-choice="0">因为两个计数器共享同一个 value</button><button data-choice="1">因为 createCounter 每次调用都会创建新的 value</button><button data-choice="2">因为 counter() 只能被调用三次</button><button data-choice="3">因为变量 value 在全局作用域中</button><p class="feedback" role="status"></p></fieldset><section><h2>一手资料与核验状态</h2><ul><li><a href="../learning-source.mjs" target="_blank" rel="noopener">本机一手材料：learning-source.mjs</a>：直接读取的闭包计数器实现，含独立计数器 a、b。（已读取核对）</li><li><a href="../learning-observation.json" target="_blank" rel="noopener">测试驱动观察：learning-observation.json</a>：直接读取的实际运行观察：a 为 1、2、3，b 为 1、2。（已读取核对）</li></ul></section><footer>有不清楚的地方，请把你的推理和尝试结果发给老师，先反馈再进入下一课。</footer></main><script src="../assets/lesson-quiz.js"></script></html>

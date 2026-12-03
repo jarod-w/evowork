@@ -1,0 +1,395 @@
+{
+  "item": "workers-best-practices",
+  "task": {
+    "id": "01a2228b-7f0f-7e82-935d-ae88eafccb33",
+    "title": "/workers-best-practices …",
+    "status": "completed",
+    "timeLabel": "1 分钟前",
+    "updatedAt": 1795875897000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-500251f6-460e-46a4-b2b8-5a9f564fb4e2"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2228b-7f4c-7ca0-aaa1-02928344039d",
+        "clientId": "eb27036d-28bb-494a-a01c-dd74e78984b8",
+        "content": [
+          {
+            "type": "text",
+            "text": "/workers-best-practices 审查当前目录 worker.mjs 的请求处理，读取本技能相关reference，给出能由源码支持的两个具体问题。只读，不部署。\n本次为隔离项目业务复测，请完成本次最小交付后结束。允许读写当前项目和技能规定的临时输出，允许读取 EVOWORK_OFFICE_PYTHON 配置路径；不读取凭据或完整环境，不提交git、不写外部系统、不创建子任务。若生成文件，请直接调用当前工具目录中真实的登记和打开工具。若依赖不可用，明确报告，不伪装成功。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "workers-best-practices",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/SKILL.md"
+          }
+        ],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i52s03e7cqd_0",
+        "summary": [
+          "We need need perform read-only review worker.mjs and relevant reference(s), give two source-supported concrete issues. User explicitly no subtasks. Need use skill path? The skill listed root differs actual perhaps need read SKILL and references relevant. We have skill contents embedded but user says read skill related reference. Need inspect workspace files, AGENTS maybe. Read-only, no generated file likely, so no register. Need propose_next_actions before final, with delivered likely suggestions perhaps maybe []? They requested minimal deliver and end. Could suggest maybe no need? Tool instructions say every turn register. We can propose next actions maybe two followups but user says end; likely actions=[] because explicitly minimal and end. Need use plan? Task moderate, simple read review. Could skip plan. Need commentary preamble. Then read files. First rg --files."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0i52s03e7cqd_1",
+        "text": "我会先读取 `worker.mjs` 与技能中与请求处理相关的 reference，只做源码对照审查，不生成文件或部署。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_eeaef6c38f734da4afe5fd0c",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"printf '%s\\\\n' '--- files ---'; rg --files -g 'worker.mjs' -g 'wrangler.*' -g 'package.json' -g 'AGENTS.md' -g 'references/*.md' . '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices'\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace",
+        "processId": "33083",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "listFiles",
+            "command": "rg --files -g worker.mjs -g 'wrangler.*' -g package.json -g AGENTS.md -g 'references/*.md' . /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices",
+            "path": "."
+          }
+        ],
+        "aggregatedOutput": "--- files ---\n./worker.mjs\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "output": "--- files ---\n./worker.mjs\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i5cb1mb91dr_0",
+        "summary": [
+          "We need need inspect files and reference path. rg glob didn't include absolute perhaps rg --files only cwd? Need list skill. Also AGENTS maybe none. Read worker and references runtime patterns likely config perhaps platform APIs. User asks current dir request handling, read skill related reference. Need relevant references: runtime-patterns.md likely. Maybe configuration if handler? Let's list skill tree."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_6ab94ce08e3943bab45ab157",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"printf '%s\\\\n' '--- worker.mjs ---'; nl -ba worker.mjs; printf '%s\\\\n' '--- skill files ---'; rg --files '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices'\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace",
+        "processId": "36966",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "read",
+            "command": "nl -ba worker.mjs",
+            "name": "worker.mjs",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace/worker.mjs"
+          },
+          {
+            "type": "listFiles",
+            "command": "rg --files /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices",
+            "path": "workers-best-practices"
+          }
+        ],
+        "aggregatedOutput": "--- worker.mjs ---\n     1\tlet secret=\"test-only-placeholder\"; export default {async fetch(request,env){const data=await request.json(); return new Response(JSON.stringify({secret,data}));}};\n--- skill files ---\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/UPSTREAM\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/MODIFICATIONS.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/interface.json\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/SKILL.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/skill-feedback.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/platform-apis.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/LICENSE\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "output": "--- worker.mjs ---\n     1\tlet secret=\"test-only-placeholder\"; export default {async fetch(request,env){const data=await request.json(); return new Response(JSON.stringify({secret,data}));}};\n--- skill files ---\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/UPSTREAM\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/MODIFICATIONS.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/interface.json\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/SKILL.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/skill-feedback.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/platform-apis.md\n/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/LICENSE\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i5itu16s6yn_0",
+        "summary": [
+          "We need review request handling, read relevant reference. Relevant runtime-patterns likely, platform APIs maybe handler signatures and secrets config? Need source-supported two concrete issues. Need read references relevant. We should read runtime-patterns entire perhaps config relevant hardcoded secrets. Let's inspect line counts and relevant sections."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0i5itu16s6yn_1",
+        "text": "源码很短；我接着核对运行时请求处理与签名相关规则。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_8bee38bd607243ae9a675708",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"printf '%s\\\\n' '--- runtime-patterns headings ---'; rg -n '\"'^#{1,4} '\"' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md'; printf '%s\\\\n' '--- platform-apis headings ---'; rg -n '\"'^#{1,4} '\"' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/platform-apis.md'; printf '%s\\\\n' '--- configuration headings ---'; rg -n '\"'^#{1,4} '\"' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md'\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace",
+        "processId": "6668",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "search",
+            "command": "rg -n '^#{1,4} ' /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md",
+            "query": "^#{1,4} ",
+            "path": "runtime-patterns.md"
+          },
+          {
+            "type": "search",
+            "command": "rg -n '^#{1,4} ' /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/platform-apis.md",
+            "query": "^#{1,4} ",
+            "path": "platform-apis.md"
+          },
+          {
+            "type": "search",
+            "command": "rg -n '^#{1,4} ' /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md",
+            "query": "^#{1,4} ",
+            "path": "configuration.md"
+          }
+        ],
+        "aggregatedOutput": "--- runtime-patterns headings ---\n1:# Workers Runtime Patterns\n11:## Request & Response Handling\n13:### Stream request and response bodies\n60:### Use Zod 4.5.0 or later\n64:### Use waitUntil for work after the response\n90:## Architecture\n92:### Use bindings for Cloudflare services, not REST APIs\n112:### Use Queues and Workflows for async and background work\n138:### Use service bindings for Worker-to-Worker communication\n159:### Use Hyperdrive for external database connections\n188:## Code Patterns\n190:### Do not store request-scoped state in global scope\n219:### Always await or waitUntil Promises\n239:### Be aware of platform limits\n249:## Security\n251:### Use Web Crypto for secure token generation\n292:### Explicit error handling over passThroughOnException\n313:## Development & Testing\n315:### Test with @cloudflare/vitest-plugin\n--- platform-apis headings ---\n1:# Workers Platform API Checks\n8:## Type Validation\n10:### Env interface\n16:### Handler and class signatures\n25:### Binding access — the most common error\n32:### Stale class patterns\n41:## Serialization Boundaries\n--- configuration headings ---\n1:# Workers Configuration and Observability\n9:## Configuration\n11:### Keep compatibility_date current\n27:### Enable nodejs_compat\n39:### Generate binding types with wrangler types\n63:### Store secrets with wrangler secret\n87:### Use wrangler.jsonc for config\n95:### Binding-code consistency\n107:### Place compute near regional databases\n113:## Observability\n115:### Enable Workers Logs and Traces\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "output": "--- runtime-patterns headings ---\n1:# Workers Runtime Patterns\n11:## Request & Response Handling\n13:### Stream request and response bodies\n60:### Use Zod 4.5.0 or later\n64:### Use waitUntil for work after the response\n90:## Architecture\n92:### Use bindings for Cloudflare services, not REST APIs\n112:### Use Queues and Workflows for async and background work\n138:### Use service bindings for Worker-to-Worker communication\n159:### Use Hyperdrive for external database connections\n188:## Code Patterns\n190:### Do not store request-scoped state in global scope\n219:### Always await or waitUntil Promises\n239:### Be aware of platform limits\n249:## Security\n251:### Use Web Crypto for secure token generation\n292:### Explicit error handling over passThroughOnException\n313:## Development & Testing\n315:### Test with @cloudflare/vitest-plugin\n--- platform-apis headings ---\n1:# Workers Platform API Checks\n8:## Type Validation\n10:### Env interface\n16:### Handler and class signatures\n25:### Binding access — the most common error\n32:### Stale class patterns\n41:## Serialization Boundaries\n--- configuration headings ---\n1:# Workers Configuration and Observability\n9:## Configuration\n11:### Keep compatibility_date current\n27:### Enable nodejs_compat\n39:### Generate binding types with wrangler types\n63:### Store secrets with wrangler secret\n87:### Use wrangler.jsonc for config\n95:### Binding-code consistency\n107:### Place compute near regional databases\n113:## Observability\n115:### Enable Workers Logs and Traces\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i5q034iydkg_0",
+        "summary": [
+          "Need read relevant sections likely request handling, errors, secret config, handler signature maybe request.json unbounded? Source supported issues: hardcoded secret returned in response! Very concrete, line1. Second: request.json without method/content-type/content-length/error handling; can throw for non-JSON and no explicit error response. Is that \"two concrete issues source-supported\" yes. Could also no CORS? No route handling. Need reference supports explicit error handling. Read relevant sections. Also config secrets."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_00cf13dc5da14b84aad97418",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"printf '%s\\\\n' '--- runtime request/response ---'; sed -n '1,59p' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md'; printf '%s\\\\n' '--- runtime errors/security ---'; sed -n '249,312p' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md'; printf '%s\\\\n' '--- platform signatures ---'; sed -n '8,40p' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/platform-apis.md'; printf '%s\\\\n' '--- configuration secrets ---'; sed -n '63,86p' '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md'\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace",
+        "processId": "57902",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "read",
+            "command": "sed -n '1,59p' /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md",
+            "name": "runtime-patterns.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md"
+          },
+          {
+            "type": "read",
+            "command": "sed -n '249,312p' /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md",
+            "name": "runtime-patterns.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md"
+          },
+          {
+            "type": "read",
+            "command": "sed -n '8,40p' /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/platform-apis.md",
+            "name": "platform-apis.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/platform-apis.md"
+          },
+          {
+            "type": "read",
+            "command": "sed -n '63,86p' /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md",
+            "name": "configuration.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md"
+          }
+        ],
+        "aggregatedOutput": "--- runtime request/response ---\n# Workers Runtime Patterns\n\nConsult the sections relevant to the affected behavior. Examples show preferred patterns and common mistakes; **Retrieve** links identify documentation to check when an API, behavior, or limit is uncertain. Doc paths are relative to `https://developers.cloudflare.com`.\n\n- [Request and response handling](#request--response-handling): streaming, memory use, and post-response work\n- [Architecture](#architecture): bindings, Queues, Workflows, and database connections\n- [Code patterns](#code-patterns): request state, promise lifetime, and platform limits\n- [Security](#security): Web Crypto and error handling\n- [Development and testing](#development--testing): tests in the Workers runtime\n\n## Request & Response Handling\n\n### Stream request and response bodies\n\nWorkers have a 128 MB memory limit. Buffering entire bodies with `await response.text()` or `await request.arrayBuffer()` crashes on large payloads. Stream data through using `TransformStream` or pass `response.body` directly.\n\n**Check**: any `await response.text()`, `await response.json()`, or `await response.arrayBuffer()` on data that could be large or unbounded. Small, bounded payloads (known-size JSON, config files) are fine to buffer.\n\nCorrect — stream through:\n```ts\nasync fetch(request: Request, env: Env): Promise<Response> {\n  const response = await fetch(\"https://api.example.com/large-dataset\");\n  return new Response(response.body, response);\n}\n```\n\nCorrect — concatenate multiple streams:\n```ts\nasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n  const urls = [\"https://api.example.com/part-1\", \"https://api.example.com/part-2\"];\n  const { readable, writable } = new TransformStream();\n\n  // Track the pipeline promise — don't let it float\n  ctx.waitUntil((async () => {\n    for (const url of urls) {\n      const response = await fetch(url);\n      if (response.body) {\n        await response.body.pipeTo(writable, { preventClose: true });\n      }\n    }\n    await writable.close();\n  })());\n\n  return new Response(readable, {\n    headers: { \"Content-Type\": \"application/octet-stream\" },\n  });\n}\n```\n\nAnti-pattern:\n```ts\n// Buffers entire body — crashes on large payloads\nconst response = await fetch(\"https://api.example.com/large-dataset\");\nconst text = await response.text();\nreturn new Response(text);\n```\n\n**Retrieve**: streaming APIs at `/workers/runtime-apis/streams/`.\n\n--- runtime errors/security ---\n## Security\n\n### Use Web Crypto for secure token generation\n\nUse `crypto.randomUUID()` for unique IDs and `crypto.getRandomValues()` for random bytes. `Math.random()` is not cryptographically secure.\n\nFor comparing secrets (API keys, HMAC signatures), use `crypto.subtle.timingSafeEqual()`. Hash both values to a fixed size first — do not short-circuit on length mismatch (leaks length via timing).\n\n**Check**: no `Math.random()` for security-sensitive values. Secret comparisons use `timingSafeEqual` with fixed-size hashing.\n\n```ts\n// Secure random UUID\nconst sessionId = crypto.randomUUID();\n\n// Secure random bytes\nconst tokenBytes = new Uint8Array(32);\ncrypto.getRandomValues(tokenBytes);\nconst token = Array.from(tokenBytes).map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n```\n\n```ts\n// Constant-time comparison — hash first to avoid length leak\nasync function verifyToken(provided: string, expected: string): Promise<boolean> {\n  const encoder = new TextEncoder();\n  const [providedHash, expectedHash] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(provided)),\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(expected)),\n  ]);\n  return crypto.subtle.timingSafeEqual(providedHash, expectedHash);\n}\n```\n\nAnti-pattern:\n```ts\n// Predictable — not cryptographically secure\nconst token = Math.random().toString(36).substring(2);\n\n// Timing side-channel — leaks information about the expected value\nreturn provided === expected;\n```\n\n**Retrieve**: `/workers/runtime-apis/web-crypto/` for current API surface.\n\n### Explicit error handling over passThroughOnException\n\n`passThroughOnException()` is a fail-open mechanism that sends requests to the origin when the Worker throws. It hides bugs and makes debugging difficult. Use explicit try/catch with structured error responses.\n\n**Check**: no `ctx.passThroughOnException()` calls. Error handling uses try/catch with structured JSON error responses and `console.error`.\n\n```ts\nasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n  try {\n    const result = await handleRequest(request, env);\n    return Response.json(result);\n  } catch (error) {\n    const message = error instanceof Error ? error.message : \"Unknown error\";\n    console.error(JSON.stringify({ message: \"unhandled error\", error: message, path: new URL(request.url).pathname }));\n    return Response.json({ error: \"Internal server error\" }, { status: 500 });\n  }\n}\n```\n\n---\n\n--- platform signatures ---\n## Type Validation\n\n### Env interface\n\n- Every binding must have a specific type. Flag `any`, `unknown`, `object`, or `Record<string, unknown>` on bindings.\n- Binding types that accept generic parameters (Durable Object namespaces, Queues, Service bindings for RPC) must include them. Read the type definition to confirm which types are generic.\n- Use the project's generated binding types; see [configuration guidance](configuration.md#generate-binding-types-with-wrangler-types).\n\n### Handler and class signatures\n\nVerify affected signatures against the project's target type definitions; consult current docs if runtime support or compatibility remains uncertain.\n\n- Correct import path (most Workers platform classes import from `\"cloudflare:workers\"`)\n- Generic type parameter on base classes (e.g., `DurableObject<Env>`)\n- `ExecutionContext` as the third param in module export handlers (needed for `ctx.waitUntil()`)\n- `fetch()` handlers must return `Promise<Response>`\n\n### Binding access — the most common error\n\n- **Module export handlers** (`fetch`, `scheduled`, `queue`, `email`): bindings via `env.X` parameter\n- **Platform base classes** (`WorkerEntrypoint`, `DurableObject`, `Workflow`, `Agent`): bindings via `this.env.X`\n\nFlag `env.X` inside a class extending a platform base class. Flag `this.env.X` inside a module export handler.\n\n### Stale class patterns\n\nOld patterns survive in codebases long after APIs change.\n\n- **`extends` vs `implements`**: platform classes use `extends`, not `implements`. The `implements` pattern is legacy and loses `this.ctx`, `this.env`.\n- **Import paths**: verify module specifiers match what types actually export. Common mistake: wrong path for `\"cloudflare:workers\"` vs `\"cloudflare:workflows\"`.\n- **Renamed properties**: e.g., `this.state` to `this.ctx` in Durable Objects. Search types to confirm.\n- **Constructor signatures**: base class constructors change. Verify expected parameters.\n\n--- configuration secrets ---\n### Store secrets with wrangler secret\n\nSecrets must never appear in wrangler config or source code. Use `wrangler secret put` and access via `env` at runtime. Non-secret config goes in `vars`.\n\n**Check**: no string literals that look like API keys, tokens, or credentials. Verify `.env` is in `.gitignore` for local dev.\n\n```jsonc\n{\n  \"vars\": {\n    \"API_BASE_URL\": \"https://api.example.com\"  // Non-secret: OK in config\n  }\n  // Secrets set via: wrangler secret put API_KEY\n}\n```\n\nAnti-pattern:\n```jsonc\n{\n  \"vars\": {\n    \"API_KEY\": \"sk-live-abc123...\"  // Secret in version control\n  }\n}\n```\n\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "output": "--- runtime request/response ---\n# Workers Runtime Patterns\n\nConsult the sections relevant to the affected behavior. Examples show preferred patterns and common mistakes; **Retrieve** links identify documentation to check when an API, behavior, or limit is uncertain. Doc paths are relative to `https://developers.cloudflare.com`.\n\n- [Request and response handling](#request--response-handling): streaming, memory use, and post-response work\n- [Architecture](#architecture): bindings, Queues, Workflows, and database connections\n- [Code patterns](#code-patterns): request state, promise lifetime, and platform limits\n- [Security](#security): Web Crypto and error handling\n- [Development and testing](#development--testing): tests in the Workers runtime\n\n## Request & Response Handling\n\n### Stream request and response bodies\n\nWorkers have a 128 MB memory limit. Buffering entire bodies with `await response.text()` or `await request.arrayBuffer()` crashes on large payloads. Stream data through using `TransformStream` or pass `response.body` directly.\n\n**Check**: any `await response.text()`, `await response.json()`, or `await response.arrayBuffer()` on data that could be large or unbounded. Small, bounded payloads (known-size JSON, config files) are fine to buffer.\n\nCorrect — stream through:\n```ts\nasync fetch(request: Request, env: Env): Promise<Response> {\n  const response = await fetch(\"https://api.example.com/large-dataset\");\n  return new Response(response.body, response);\n}\n```\n\nCorrect — concatenate multiple streams:\n```ts\nasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n  const urls = [\"https://api.example.com/part-1\", \"https://api.example.com/part-2\"];\n  const { readable, writable } = new TransformStream();\n\n  // Track the pipeline promise — don't let it float\n  ctx.waitUntil((async () => {\n    for (const url of urls) {\n      const response = await fetch(url);\n      if (response.body) {\n        await response.body.pipeTo(writable, { preventClose: true });\n      }\n    }\n    await writable.close();\n  })());\n\n  return new Response(readable, {\n    headers: { \"Content-Type\": \"application/octet-stream\" },\n  });\n}\n```\n\nAnti-pattern:\n```ts\n// Buffers entire body — crashes on large payloads\nconst response = await fetch(\"https://api.example.com/large-dataset\");\nconst text = await response.text();\nreturn new Response(text);\n```\n\n**Retrieve**: streaming APIs at `/workers/runtime-apis/streams/`.\n\n--- runtime errors/security ---\n## Security\n\n### Use Web Crypto for secure token generation\n\nUse `crypto.randomUUID()` for unique IDs and `crypto.getRandomValues()` for random bytes. `Math.random()` is not cryptographically secure.\n\nFor comparing secrets (API keys, HMAC signatures), use `crypto.subtle.timingSafeEqual()`. Hash both values to a fixed size first — do not short-circuit on length mismatch (leaks length via timing).\n\n**Check**: no `Math.random()` for security-sensitive values. Secret comparisons use `timingSafeEqual` with fixed-size hashing.\n\n```ts\n// Secure random UUID\nconst sessionId = crypto.randomUUID();\n\n// Secure random bytes\nconst tokenBytes = new Uint8Array(32);\ncrypto.getRandomValues(tokenBytes);\nconst token = Array.from(tokenBytes).map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n```\n\n```ts\n// Constant-time comparison — hash first to avoid length leak\nasync function verifyToken(provided: string, expected: string): Promise<boolean> {\n  const encoder = new TextEncoder();\n  const [providedHash, expectedHash] = await Promise.all([\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(provided)),\n    crypto.subtle.digest(\"SHA-256\", encoder.encode(expected)),\n  ]);\n  return crypto.subtle.timingSafeEqual(providedHash, expectedHash);\n}\n```\n\nAnti-pattern:\n```ts\n// Predictable — not cryptographically secure\nconst token = Math.random().toString(36).substring(2);\n\n// Timing side-channel — leaks information about the expected value\nreturn provided === expected;\n```\n\n**Retrieve**: `/workers/runtime-apis/web-crypto/` for current API surface.\n\n### Explicit error handling over passThroughOnException\n\n`passThroughOnException()` is a fail-open mechanism that sends requests to the origin when the Worker throws. It hides bugs and makes debugging difficult. Use explicit try/catch with structured error responses.\n\n**Check**: no `ctx.passThroughOnException()` calls. Error handling uses try/catch with structured JSON error responses and `console.error`.\n\n```ts\nasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n  try {\n    const result = await handleRequest(request, env);\n    return Response.json(result);\n  } catch (error) {\n    const message = error instanceof Error ? error.message : \"Unknown error\";\n    console.error(JSON.stringify({ message: \"unhandled error\", error: message, path: new URL(request.url).pathname }));\n    return Response.json({ error: \"Internal server error\" }, { status: 500 });\n  }\n}\n```\n\n---\n\n--- platform signatures ---\n## Type Validation\n\n### Env interface\n\n- Every binding must have a specific type. Flag `any`, `unknown`, `object`, or `Record<string, unknown>` on bindings.\n- Binding types that accept generic parameters (Durable Object namespaces, Queues, Service bindings for RPC) must include them. Read the type definition to confirm which types are generic.\n- Use the project's generated binding types; see [configuration guidance](configuration.md#generate-binding-types-with-wrangler-types).\n\n### Handler and class signatures\n\nVerify affected signatures against the project's target type definitions; consult current docs if runtime support or compatibility remains uncertain.\n\n- Correct import path (most Workers platform classes import from `\"cloudflare:workers\"`)\n- Generic type parameter on base classes (e.g., `DurableObject<Env>`)\n- `ExecutionContext` as the third param in module export handlers (needed for `ctx.waitUntil()`)\n- `fetch()` handlers must return `Promise<Response>`\n\n### Binding access — the most common error\n\n- **Module export handlers** (`fetch`, `scheduled`, `queue`, `email`): bindings via `env.X` parameter\n- **Platform base classes** (`WorkerEntrypoint`, `DurableObject`, `Workflow`, `Agent`): bindings via `this.env.X`\n\nFlag `env.X` inside a class extending a platform base class. Flag `this.env.X` inside a module export handler.\n\n### Stale class patterns\n\nOld patterns survive in codebases long after APIs change.\n\n- **`extends` vs `implements`**: platform classes use `extends`, not `implements`. The `implements` pattern is legacy and loses `this.ctx`, `this.env`.\n- **Import paths**: verify module specifiers match what types actually export. Common mistake: wrong path for `\"cloudflare:workers\"` vs `\"cloudflare:workflows\"`.\n- **Renamed properties**: e.g., `this.state` to `this.ctx` in Durable Objects. Search types to confirm.\n- **Constructor signatures**: base class constructors change. Verify expected parameters.\n\n--- configuration secrets ---\n### Store secrets with wrangler secret\n\nSecrets must never appear in wrangler config or source code. Use `wrangler secret put` and access via `env` at runtime. Non-secret config goes in `vars`.\n\n**Check**: no string literals that look like API keys, tokens, or credentials. Verify `.env` is in `.gitignore` for local dev.\n\n```jsonc\n{\n  \"vars\": {\n    \"API_BASE_URL\": \"https://api.example.com\"  // Non-secret: OK in config\n  }\n  // Secrets set via: wrangler secret put API_KEY\n}\n```\n\nAnti-pattern:\n```jsonc\n{\n  \"vars\": {\n    \"API_KEY\": \"sk-live-abc123...\"  // Secret in version control\n  }\n}\n```\n\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i5zudm3v177_0",
+        "summary": [
+          "We need answer in Chinese, exactly two concrete source-supported issues. Need perhaps inspect all relevant references? User explicitly \"读取本技能相关reference\" We read runtime, platform, configuration relevant sections. Could cite paths and lines. Need perhaps issue1 hardcoded secret in source and returned to client. Source line1. Reference configuration line 63 and runtime maybe explicit. Issue 2 unbounded request.json buffering, potentially large body. Source line 1 `await request.json()`, reference runtime lines 13 etc. Is that source-supported? Yes. Another issue: no explicit error handling, malformed/non-JSON gives default platform error? Source has no try/catch. But question asks two. The strongest:\n1 secret hardcoded and response leaks it (source `let secret... Response({secret,data})`). This is clearly source-supported and severe.\n2 `await request.json()` buffers body unconditionally, no size/content-type/method checks; memory risk for large payload. Reference says request.json unbounded anti-pattern. Note request.json uses arrayBuffer internally; source supports.\n\nNeed perhaps issue1 exact \"test-only-placeholder\" maybe not real secret? Still variable named secret and returned. Could frame hardcoded credential-shaped value and active disclosure. \"test-only-placeholder\" is obvious placeholder, but still source/config should not have secret-like. Is it concrete? The source line says secret=\"test-only-placeholder\"; it returns it. Could say if this is just placeholder, current code creates an unconditional disclosure channel for any future real value, but as current source only literal is not an actual credential. User asks source supported issues. We should be careful: hardcoded string itself is placeholder not actual secret, but code leaks variable. Could say \"无论是否为占位符，代码把名为 secret 的源码常量回传；一旦替换为真值即泄露，而 skill explicitly prohibits secrets in source\". This is a concrete design issue.\n\nPotential issue 3: no error handling, but only two requested. We can mention two. Need no files. Need maybe next_actions tool final before final reply. Since no suggestions? User says minimal delivery and end. Actions probably empty. But instructions say each turn register. We should call mcp propose next actions with delivered actions=[] before final. Is there maybe a suggested next step? User says end, no. Empty list.\n\nNeed maybe inspect line numbers in references via nl to give accurate line refs. Let's run `nl -ba` relevant references around lines."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_e713969ca0d54b609d65661a",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"printf '%s\\\\n' '--- runtime lines 11-45 ---'; nl -ba '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md' | sed -n '11,45p'; printf '%s\\\\n' '--- runtime lines 289-310 ---'; nl -ba '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md' | sed -n '289,310p'; printf '%s\\\\n' '--- config lines 63-83 ---'; nl -ba '/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md' | sed -n '63,83p'\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace",
+        "processId": "82223",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "read",
+            "command": "nl -ba /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md",
+            "name": "runtime-patterns.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/runtime-patterns.md"
+          },
+          {
+            "type": "read",
+            "command": "nl -ba /private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md",
+            "name": "configuration.md",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/.evowork/skills/workers-best-practices/references/configuration.md"
+          }
+        ],
+        "aggregatedOutput": "--- runtime lines 11-45 ---\n    11\t## Request & Response Handling\n    12\t\n    13\t### Stream request and response bodies\n    14\t\n    15\tWorkers have a 128 MB memory limit. Buffering entire bodies with `await response.text()` or `await request.arrayBuffer()` crashes on large payloads. Stream data through using `TransformStream` or pass `response.body` directly.\n    16\t\n    17\t**Check**: any `await response.text()`, `await response.json()`, or `await response.arrayBuffer()` on data that could be large or unbounded. Small, bounded payloads (known-size JSON, config files) are fine to buffer.\n    18\t\n    19\tCorrect — stream through:\n    20\t```ts\n    21\tasync fetch(request: Request, env: Env): Promise<Response> {\n    22\t  const response = await fetch(\"https://api.example.com/large-dataset\");\n    23\t  return new Response(response.body, response);\n    24\t}\n    25\t```\n    26\t\n    27\tCorrect — concatenate multiple streams:\n    28\t```ts\n    29\tasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n    30\t  const urls = [\"https://api.example.com/part-1\", \"https://api.example.com/part-2\"];\n    31\t  const { readable, writable } = new TransformStream();\n    32\t\n    33\t  // Track the pipeline promise — don't let it float\n    34\t  ctx.waitUntil((async () => {\n    35\t    for (const url of urls) {\n    36\t      const response = await fetch(url);\n    37\t      if (response.body) {\n    38\t        await response.body.pipeTo(writable, { preventClose: true });\n    39\t      }\n    40\t    }\n    41\t    await writable.close();\n    42\t  })());\n    43\t\n    44\t  return new Response(readable, {\n    45\t    headers: { \"Content-Type\": \"application/octet-stream\" },\n--- runtime lines 289-310 ---\n   289\t\n   290\t**Retrieve**: `/workers/runtime-apis/web-crypto/` for current API surface.\n   291\t\n   292\t### Explicit error handling over passThroughOnException\n   293\t\n   294\t`passThroughOnException()` is a fail-open mechanism that sends requests to the origin when the Worker throws. It hides bugs and makes debugging difficult. Use explicit try/catch with structured error responses.\n   295\t\n   296\t**Check**: no `ctx.passThroughOnException()` calls. Error handling uses try/catch with structured JSON error responses and `console.error`.\n   297\t\n   298\t```ts\n   299\tasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n   300\t  try {\n   301\t    const result = await handleRequest(request, env);\n   302\t    return Response.json(result);\n   303\t  } catch (error) {\n   304\t    const message = error instanceof Error ? error.message : \"Unknown error\";\n   305\t    console.error(JSON.stringify({ message: \"unhandled error\", error: message, path: new URL(request.url).pathname }));\n   306\t    return Response.json({ error: \"Internal server error\" }, { status: 500 });\n   307\t  }\n   308\t}\n   309\t```\n   310\t\n--- config lines 63-83 ---\n    63\t### Store secrets with wrangler secret\n    64\t\n    65\tSecrets must never appear in wrangler config or source code. Use `wrangler secret put` and access via `env` at runtime. Non-secret config goes in `vars`.\n    66\t\n    67\t**Check**: no string literals that look like API keys, tokens, or credentials. Verify `.env` is in `.gitignore` for local dev.\n    68\t\n    69\t```jsonc\n    70\t{\n    71\t  \"vars\": {\n    72\t    \"API_BASE_URL\": \"https://api.example.com\"  // Non-secret: OK in config\n    73\t  }\n    74\t  // Secrets set via: wrangler secret put API_KEY\n    75\t}\n    76\t```\n    77\t\n    78\tAnti-pattern:\n    79\t```jsonc\n    80\t{\n    81\t  \"vars\": {\n    82\t    \"API_KEY\": \"sk-live-abc123...\"  // Secret in version control\n    83\t  }\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "output": "--- runtime lines 11-45 ---\n    11\t## Request & Response Handling\n    12\t\n    13\t### Stream request and response bodies\n    14\t\n    15\tWorkers have a 128 MB memory limit. Buffering entire bodies with `await response.text()` or `await request.arrayBuffer()` crashes on large payloads. Stream data through using `TransformStream` or pass `response.body` directly.\n    16\t\n    17\t**Check**: any `await response.text()`, `await response.json()`, or `await response.arrayBuffer()` on data that could be large or unbounded. Small, bounded payloads (known-size JSON, config files) are fine to buffer.\n    18\t\n    19\tCorrect — stream through:\n    20\t```ts\n    21\tasync fetch(request: Request, env: Env): Promise<Response> {\n    22\t  const response = await fetch(\"https://api.example.com/large-dataset\");\n    23\t  return new Response(response.body, response);\n    24\t}\n    25\t```\n    26\t\n    27\tCorrect — concatenate multiple streams:\n    28\t```ts\n    29\tasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n    30\t  const urls = [\"https://api.example.com/part-1\", \"https://api.example.com/part-2\"];\n    31\t  const { readable, writable } = new TransformStream();\n    32\t\n    33\t  // Track the pipeline promise — don't let it float\n    34\t  ctx.waitUntil((async () => {\n    35\t    for (const url of urls) {\n    36\t      const response = await fetch(url);\n    37\t      if (response.body) {\n    38\t        await response.body.pipeTo(writable, { preventClose: true });\n    39\t      }\n    40\t    }\n    41\t    await writable.close();\n    42\t  })());\n    43\t\n    44\t  return new Response(readable, {\n    45\t    headers: { \"Content-Type\": \"application/octet-stream\" },\n--- runtime lines 289-310 ---\n   289\t\n   290\t**Retrieve**: `/workers/runtime-apis/web-crypto/` for current API surface.\n   291\t\n   292\t### Explicit error handling over passThroughOnException\n   293\t\n   294\t`passThroughOnException()` is a fail-open mechanism that sends requests to the origin when the Worker throws. It hides bugs and makes debugging difficult. Use explicit try/catch with structured error responses.\n   295\t\n   296\t**Check**: no `ctx.passThroughOnException()` calls. Error handling uses try/catch with structured JSON error responses and `console.error`.\n   297\t\n   298\t```ts\n   299\tasync fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {\n   300\t  try {\n   301\t    const result = await handleRequest(request, env);\n   302\t    return Response.json(result);\n   303\t  } catch (error) {\n   304\t    const message = error instanceof Error ? error.message : \"Unknown error\";\n   305\t    console.error(JSON.stringify({ message: \"unhandled error\", error: message, path: new URL(request.url).pathname }));\n   306\t    return Response.json({ error: \"Internal server error\" }, { status: 500 });\n   307\t  }\n   308\t}\n   309\t```\n   310\t\n--- config lines 63-83 ---\n    63\t### Store secrets with wrangler secret\n    64\t\n    65\tSecrets must never appear in wrangler config or source code. Use `wrangler secret put` and access via `env` at runtime. Non-secret config goes in `vars`.\n    66\t\n    67\t**Check**: no string literals that look like API keys, tokens, or credentials. Verify `.env` is in `.gitignore` for local dev.\n    68\t\n    69\t```jsonc\n    70\t{\n    71\t  \"vars\": {\n    72\t    \"API_BASE_URL\": \"https://api.example.com\"  // Non-secret: OK in config\n    73\t  }\n    74\t  // Secrets set via: wrangler secret put API_KEY\n    75\t}\n    76\t```\n    77\t\n    78\tAnti-pattern:\n    79\t```jsonc\n    80\t{\n    81\t  \"vars\": {\n    82\t    \"API_KEY\": \"sk-live-abc123...\"  // Secret in version control\n    83\t  }\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i6jgydj4arx_0",
+        "summary": [
+          "We need deliver two concrete issues supported by source. Need perhaps inspect whether project has config? rg only worker.mjs because command globs perhaps no wrangler. List all files maybe."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "commandExecution",
+        "id": "call_4cf5d1f00fdb4d5b80fdf813",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/opt/homebrew/bin/bash -lc \"find . -maxdepth 3 -type f -print | sort; printf '%s\\\\n' '--- worker bytes ---'; wc -c worker.mjs; file worker.mjs\"",
+        "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-wn4zeH/workspace",
+        "processId": "15252",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "find . -maxdepth 3 -type f -print | sort; printf '%s\\n' '--- worker bytes ---'; wc -c worker.mjs; file worker.mjs"
+          }
+        ],
+        "aggregatedOutput": "./CODING_STANDARDS.md\n./SPEC.md\n./index.html\n./price.mjs\n./worker.mjs\n--- worker bytes ---\n     165 worker.mjs\nworker.mjs: ASCII text\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "output": "./CODING_STANDARDS.md\n./SPEC.md\n./index.html\n./price.mjs\n./worker.mjs\n--- worker bytes ---\n     165 worker.mjs\nworker.mjs: ASCII text\n",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i6my6iwjw77_0",
+        "summary": [
+          "Need perhaps relevant source-supported issues exactly two. Candidates:\n1 hardcoded secret in source and returned response to any caller. It's placeholder \"test-only-placeholder\" not actual secret. Is it a concrete issue? It literally exposes value in response. Skill says secrets never in source; placeholder may not be actual secret but response secret field definitely leaks whatever secret. Since value hardcoded in source and returned, yes.\n2 unbounded request.json buffer. Skill says request.json on potentially large/unbounded body can exhaust memory. Here handler calls request.json with no size/content-type/method checks, so source supports. Need precise. Could also error handling absent; malformed JSON throws, platform default error. But \"two concrete issues\" maybe strongest are secret exposure and unbounded buffering. Both directly source.\n\nNeed maybe no need external docs because references sufficient. User specifically \"读取本技能相关reference\" done. Need perhaps check AGENTS/CODING standards? We listed but didn't read AGENTS. None. CODING standards could apply? The task only review, no edits. Could read maybe to align? Not necessary. But maybe SPEC relevant? No. Only worker. We should mention no deployment. Need final in Chinese, concise, two issues with file line refs and reference line refs. Need file paths start lines. Worker is one line so line1. Reference paths line15/65. Need maybe source support detail. Use path references with lines. Could link skill refs too. Each issue concrete:\n- `worker.mjs:1` module-level `secret` literal and includes it in response. This both source-contains credential-shaped value and unauthenticated response disclosure. The reference says secrets must never appear in source/config, use env; but placeholder not necessarily actual secret. Phrase \"无论当前值是否为占位符，当前实现都把变量值返回给调用方；若换成真实 secret会直接泄露\" is source-supported but future hypothetical. Current concrete issue: source contains literal named secret and response returns it. Security issue because if intended secret, leaks. Could say \"secret处理错误\".\n- `worker.mjs:1`: unconditional await request.json with no method/content type/size limit. A large body buffered, can exhaust memory; invalid body throws and no structured error. This is actually two aspects. We need only two issues total. We can bundle size as issue2. Maybe mention no try/catch as part of second? Keep focused.\n\nCould there be issue1 response JSON content type default? `new Response(JSON.stringify(...))` content-type is text/plain;charset=UTF-8, not application/json. That is source-supported and request handling issue. But only two; security and unbounded buffer more severe. Could issue2 be malformed JSON causing unhandled error because `request.json()` rejects; reference explicit error handling. Yet unbounded body is anti-pattern more clear. Maybe combine malformed input + no content type? No.\n\nNeed perhaps register next actions? No files generated. The next_actions tool says every turn. We need call before final. Since minimal delivery and end, actions maybe []? User says \"完成本次最小交付后结束\", so no suggestion perhaps. Use propose_next_actions outcome delivered actions=[] before final. It is a tool call. Do so."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0i6my6iwjw77_1",
+        "text": "审查完成：源码仅一行，定位到密钥处理与请求体缓冲两处可证实问题。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_480c66c624fb49c593b48784",
+        "server": "next_actions",
+        "tool": "propose_next_actions",
+        "status": "completed",
+        "arguments": {
+          "actions": [],
+          "outcome": "delivered"
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": false,
+        "result": {
+          "content": [
+            {
+              "text": "{\"saved\":true,\"instruction\":\"候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。\"}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "instruction": "候选已保存，回合完成后由宿主筛选展示；继续完成当前请求，不执行这些候选。",
+            "saved": true
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 12,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0i763rf57ka4_0",
+        "summary": [
+          "We need final Chinese concise, exactly two concrete source-supported problems. Need mention read references relevant. Need no files. Need perhaps issue 1 hardcoded secret literal and returned in response, source line1. Reference config line 65 says secrets never source. But value \"test-only-placeholder\" isn't necessarily real secret, still variable named secret and returned. We need source support: concrete issue maybe \"source hardcodes a value in secret variable and returns it to every client\". Could phrase regardless placeholder, design violates; if placeholder no actual credential leak, but still response exposes variable. The user wants two issues. Issue 2 unbounded request.json buffering with no method/content type/size validation. Source line 1; reference runtime lines 15-17. Is request.json unbounded? Yes request.json reads entire body, so if large/unbounded can exhaust. Also missing error handling? Could cite reference294-306 but source no try/catch. However the request says two concrete problems. Which stronger? Hardcoded secret and unbounded buffering. Need maybe mention only source-supported. Could mention \"因为 request.json()必然读取完整请求体\" but that is runtime knowledge from reference? Reference mentions request.arrayBuffer not request.json though check explicitly includes request.json. Good.\n\nNeed maybe \"返回 secret\" even placeholder. We should be careful not say credential is actual. \"变量名为 secret 的字面量被硬编码并直接写入响应\". This is concrete and supported by source. If value placeholder, still source contains secret-shaped field. Reference says secrets must never appear source, but it's placeholder. We can say \"一旦替换真实值会直接泄露；当前实现也无条件回传该字段\". Source-supported without speculation? The issue is source hardcodes secret and returns it. Yes.\n\nNeed include file refs line. The references are skill paths outside workspace, can cite paths with line. Final no citations special format. We can list two numbered maybe bullets. Mention no deployment/no file generated. Since user asked minimal delivery and end. Could say \"只读审查完成\". Need register next actions already. Final under 10 lines."
+        ],
+        "content": [],
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0i763rf57ka4_1",
+        "text": "只读审查完成，未部署、未生成文件。\n\n- `worker.mjs:1`：源码硬编码 `secret` 字面量并将其直接写入每个响应；即使当前是占位值，该字段也已被无条件回传，违反配置参考中“凭据不得出现在源码”的要求（`references/configuration.md:65`）。\n- `worker.mjs:1`：`await request.json()` 会缓冲整个请求体，且没有大小、方法或内容类型限制；大请求可能耗尽 Worker 内存（`references/runtime-patterns.md:15`、`references/runtime-patterns.md:17`）。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2228b-7f1b-7d50-bf43-cd7316612e60",
+        "status": "completed",
+        "startedAtMs": 1795875897000,
+        "completedAtMs": 1795876016000,
+        "durationMs": 119253
+      }
+    ],
+    "latestTurnId": "01a2228b-7f1b-7d50-bf43-cd7316612e60"
+  }
+}

@@ -1,0 +1,15 @@
+topic: SQLite与CSV存储小型订单数据的比较
+scope:
+  stage: 初步调研提纲
+  source_policy: 仅使用模型内部知识，暂不联网补充事实
+  fact_status: 所有具体结论与数字均待后续核验
+items:
+  - name: SQLite存储方案
+    description: 将订单数据存入单文件关系型数据库，比较模式定义、约束、查询、事务与并发行为。
+  - name: CSV存储方案
+    description: 将订单数据存入逗号分隔文本文件，比较字段约定、追加、读取、类型处理与工具兼容性。
+execution:
+  batch_size: 1
+  items_per_agent: 1
+  output_dir: ./results
+  note: 当前交付仅生成提纲与字段定义，不启动联网调研或子任务。

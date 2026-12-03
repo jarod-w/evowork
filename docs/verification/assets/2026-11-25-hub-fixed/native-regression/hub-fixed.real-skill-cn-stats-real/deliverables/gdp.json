@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "source": "https://data.stats.gov.cn/dg/website/publicrelease/web/external/stream/esData",
+  "year": 2025,
+  "indicatorId": "7dc6a2ee6c614960b7059991e0cc4d96",
+  "dts": [
+    "2025YY"
+  ],
+  "rows": [
+    {
+      "period": "2025年",
+      "indicator": "国内生产总值",
+      "area": "全国",
+      "value": "1401879.2",
+      "unit": "亿元"
+    }
+  ]
+}

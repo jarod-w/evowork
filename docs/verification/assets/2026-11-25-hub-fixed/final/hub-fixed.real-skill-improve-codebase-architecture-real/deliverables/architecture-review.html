@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>price.mjs 架构审查</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #5f6b7a;
+      --line: #d8dee9;
+      --panel: #f6f8fb;
+      --accent: #2557a7;
+      --warn: #9a5b00;
+      --ok: #217346;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px;
+      background: #fff;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC",
+        "Microsoft JhengHei", Arial, sans-serif;
+      line-height: 1.55;
+    }
+    main { max-width: 960px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    h2 {
+      margin: 34px 0 12px;
+      padding-bottom: 7px;
+      border-bottom: 2px solid var(--line);
+      font-size: 20px;
+    }
+    h3 { margin: 22px 0 8px; font-size: 16px; }
+    p { margin: 8px 0; }
+    .meta { color: var(--muted); font-size: 14px; }
+    .verdict {
+      margin: 20px 0;
+      padding: 16px 18px;
+      border-left: 5px solid var(--accent);
+      background: var(--panel);
+      border-radius: 0 8px 8px 0;
+    }
+    .verdict strong { color: var(--accent); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .metric {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .metric b { display: block; font-size: 14px; }
+    .metric span { color: var(--muted); font-size: 13px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+    th, td {
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--panel); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.94em;
+    }
+    pre {
+      overflow-x: auto;
+      margin: 8px 0;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #f8fafc;
+      color: #182230;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .no { color: #8b1e3f; background: #fce8ee; }
+    .yes { color: var(--ok); background: #e7f5ed; }
+    .warn { color: var(--warn); background: #fff2dc; }
+    .evidence {
+      margin: 10px 0;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+    .diagram {
+      width: 100%;
+      height: auto;
+      margin: 8px 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .priority {
+      margin-top: 28px;
+      padding: 18px;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      background: #f3f7fd;
+    }
+    .priority h2 { margin-top: 0; border: 0; }
+    footer {
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    @media (max-width: 720px) {
+      body { padding: 18px; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><code>price.mjs</code> 架构审查</h1>
+    <p class="meta">审查日期：2026-11-25（Asia/Taipei）｜范围：<code>price.mjs</code>、其公开接口契约及直接相关项目说明｜方式：最小本机离线报告</p>
+  </header>
+
+  <div class="verdict">
+    <strong>结论：</strong>没有值得进一步拆分或加深的结构候选。<code>total</code> 已是单一、纯计算的最小 module；
+    继续抽出 policy、reducer 或 adapter 会增加接缝而不增加隐藏 depth。唯一应优先处理的是
+    <code>SPEC.md</code> 与实现对空数组的 interface 不一致，这属于局部契约修复，不是架构加深。
+  </div>
+
+  <div class="grid" aria-label="审查摘要">
+    <div class="metric"><b>结构候选</b><span>0 个值得加深</span></div>
+    <div class="metric"><b>公开接口</b><span><code>total(rows)</code></span></div>
+    <div class="metric"><b>直接调用方</b><span>搜索结果 0 个</span></div>
+    <div class="metric"><b>测试样式文件</b><span>搜索结果 0 个</span></div>
+  </div>
+
+  <h2>1. 实际文件证据</h2>
+
+  <div class="evidence">
+    <b>证据 A｜实现与契约冲突</b>
+    <pre>price.mjs:1
+export function total(rows) { if (!rows.length) return undefined; return rows.reduce((n,r)=>n+r.price*r.quantity,0); }
+
+SPEC.md:2
+公开接口 total(rows)：空数组返回 0；每行 price*quantity，合计返回数字。例如 10*2+5*3=35。</pre>
+    <p>实际执行结果：</p>
+    <pre>$ node --input-type=module -e "import { total } from './price.mjs'; const empty=total([]); console.log(JSON.stringify({empty_is_undefined: empty === undefined, empty_value: empty ?? null, example: total([{price:10,quantity:2},{price:5,quantity:3}])}))"
+{"empty_is_undefined":true,"empty_value":null,"example":35}</pre>
+    <p><span class="tag warn">已确认</span> 非空示例为 <code>35</code>；空数组实际为 <code>undefined</code>，规格要求 <code>0</code>。</p>
+  </div>
+
+  <div class="evidence">
+    <b>证据 B｜调用与测试搜索</b>
+    <pre>$ rg -n "price\.mjs|\btotal\s*\(" .
+./SPEC.md:2:公开接口 total(rows)：空数组返回 0；每行 price*quantity，合计返回数字。例如 10*2+5*3=35。
+./price.mjs:1:export function total(rows) { if (!rows.length) return undefined; return rows.reduce((n,r)=>n+r.price*r.quantity,0); }
+
+$ rg --files | rg '(^|/)(test|tests|__tests__)|(\.|_)(test|spec)\.'
+&lt;无输出&gt;</pre>
+    <p><span class="tag warn">范围说明</span> 当前目录中除定义与规格外未发现 <code>total</code> 调用方，也未发现测试样式文件；该结果不外推到未纳入本次范围的外部项目。</p>
+  </div>
+
+  <div class="evidence">
+    <b>证据 C｜质量约束</b>
+    <pre>CODING_STANDARDS.md:2
+使用公开接口行为测试；不暴露凭据；不使用全局可变状态；不添加无关依赖。</pre>
+    <p>因此建议保持无依赖、直接针对 <code>total(rows)</code> 的行为测试，不引入测试框架之外的架构层。</p>
+  </div>
+
+  <h2>2. Module / Interface / Depth / Seam</h2>
+  <table>
+    <thead>
+      <tr><th>维度</th><th>当前观察</th><th>判断</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>module</b></td>
+        <td><code>price.mjs</code> 仅导出 <code>total</code>，职责是把行项目合计为一个数字。</td>
+        <td><span class="tag yes">边界清楚</span> 不应为了“显得模块化”继续拆文件。</td>
+      </tr>
+      <tr>
+        <td><b>interface</b></td>
+        <td>调用者需知道 <code>rows</code> 每项含 <code>price</code> 与 <code>quantity</code>；空输入返回值存在规格冲突。</td>
+        <td><span class="tag warn">需修契约</span> 修复点局限在返回值语义。</td>
+      </tr>
+      <tr>
+        <td><b>depth</b></td>
+        <td>实现直接暴露乘法与 reduce，没有隐藏策略、状态机或多分支决策。</td>
+        <td><span class="tag no">不宜加深</span> 人为封装只会增加跳转。</td>
+      </tr>
+      <tr>
+        <td><b>seam</b></td>
+        <td>函数是纯计算，可直接用输入/输出做行为验证；当前缺测试，但不缺替换边界。</td>
+        <td><span class="tag yes">已有自然 seam</span> 应补测试，不需 adapter。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>3. Deletion test：是否值得继续加深</h2>
+  <div class="evidence">
+    <p><b>删除 <code>price.mjs</code> 会怎样？</b> 当前目录没有调用方，删除后不会把复杂度散到任何现有调用方；
+    反而直接减少一个文件。因此，<b>当前证据不证明这个 module 正在承担跨调用方的抽象价值</b>。</p>
+    <p><b>为什么不删除？</b> 规格已把 <code>total(rows)</code> 定义为公开接口，且未来调用方会共享
+    <code>price × quantity</code> 与空输入语义。保留它能集中这一小段契约；删除会把规则复制到未来调用方。</p>
+    <p><b>为什么不继续拆？</b> 没有第二种定价策略、货币处理、外部 I/O 或可替换实现。
+    抽出 “计算器 / reducer / pricing policy / adapter” 只会增加 interface，不会增加 depth。
+    一个函数少不等于需要更深架构。</p>
+  </div>
+
+  <svg class="diagram" viewBox="0 0 900 235" role="img" aria-labelledby="delete-title delete-desc">
+    <title id="delete-title">删除测试前后关系</title>
+    <desc id="delete-desc">当前由规格定义公开接口，由价格模块实现；不建议拆分，只建议原位修复空输入返回值。</desc>
+    <defs>
+      <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+        <path d="M0,0 L9,4.5 L0,9 z" fill="#5f6b7a"></path>
+      </marker>
+    </defs>
+    <rect x="35" y="35" width="210" height="64" rx="9" fill="#f6f8fb" stroke="#d8dee9"></rect>
+    <text x="140" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#172033">SPEC.md</text>
+    <text x="140" y="84" text-anchor="middle" font-size="13" fill="#5f6b7a">公开接口契约</text>
+    <line x1="245" y1="67" x2="337" y2="67" stroke="#5f6b7a" stroke-width="2" marker-end="url(#arrow)"></line>
+    <rect x="345" y="35" width="220" height="64" rx="9" fill="#eef4fc" stroke="#2557a7" stroke-width="2"></rect>
+    <text x="455" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#2557a7">price.mjs</text>
+    <text x="455" y="84" text-anchor="middle" font-size="13" fill="#5f6b7a">total(rows)｜唯一公开接口</text>
+    <line x1="570" y1="67" x2="662" y2="67" stroke="#5f6b7a" stroke-width="2" marker-end="url(#arrow)"></line>
+    <rect x="670" y="35" width="195" height="64" rx="9" fill="#f6f8fb" stroke="#d8dee9"></rect>
+    <text x="767" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="#172033">行项目数组</text>
+    <text x="767" y="84" text-anchor="middle" font-size="13" fill="#5f6b7a">price × quantity</text>
+    <rect x="150" y="155" width="600" height="52" rx="9" fill="#fff2dc" stroke="#9a5b00"></rect>
+    <text x="450" y="187" text-anchor="middle" font-size="15" font-weight="700" fill="#9a5b00">建议：保留原关系；只把空数组返回值改为 0，并补行为测试</text>
+  </svg>
+
+  <h2>4. 候选逐项结论</h2>
+  <table>
+    <thead>
+      <tr><th>候选</th><th>文件证据</th><th>问题</th><th>建议</th><th>收益</th><th>关系变化</th><th>强度</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>拆成多层 pricing 模块</b></td>
+        <td><code>price.mjs:1</code> 只有一次乘法与一次 reduce。</td>
+        <td>没有独立变化原因，也没有多个实现。</td>
+        <td>不拆。</td>
+        <td>避免无意义间接层与额外测试面。</td>
+        <td>关系不变；文件数保持 1。</td>
+        <td><span class="tag no">不建议（强）</span></td>
+      </tr>
+      <tr>
+        <td><b>抽象通用 reducer / adapter</b></td>
+        <td>当前无调用方、无替换实现、无外部 I/O。</td>
+        <td>通用化无法由现有证据支撑。</td>
+        <td>不做。</td>
+        <td>避免把一个实际计算伪装成通用框架。</td>
+        <td>关系不变；不新增 seam。</td>
+        <td><span class="tag no">不建议（强）</span></td>
+      </tr>
+      <tr>
+        <td><b>原位修复空输入契约</b></td>
+        <td><code>price.mjs:1</code> 返回 <code>undefined</code>；<code>SPEC.md:2</code> 要求 <code>0</code>。</td>
+        <td>interface 对边界输入不一致。</td>
+        <td>把空数组分支改为 <code>return 0</code>，并直接测试公开接口。</td>
+        <td>规格与实现一致，调用方无需特判。</td>
+        <td>调用关系不变；仅收紧同一接口。</td>
+        <td><span class="tag warn">建议（强，但非架构加深）</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <svg class="diagram" viewBox="0 0 900 250" role="img" aria-labelledby="contract-title contract-desc">
+    <title id="contract-title">契约修复前后关系</title>
+    <desc id="contract-desc">修复前规格和实现对空数组分别给出零和未定义；修复后两者都给出零，公开接口关系保持不变。</desc>
+    <defs>
+      <marker id="arrow2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+        <path d="M0,0 L9,4.5 L0,9 z" fill="#5f6b7a"></path>
+      </marker>
+    </defs>
+    <text x="450" y="27" text-anchor="middle" font-size="15" font-weight="700" fill="#172033">修复前</text>
+    <rect x="45" y="48" width="260" height="64" rx="9" fill="#f6f8fb" stroke="#d8dee9"></rect>
+    <text x="175" y="75" text-anchor="middle" font-size="15" font-weight="700" fill="#172033">SPEC.md:2</text>
+    <text x="175" y="98" text-anchor="middle" font-size="14" fill="#217346">total([]) = 0</text>
+    <line x1="310" y1="80" x2="397" y2="80" stroke="#5f6b7a" stroke-width="2" marker-end="url(#arrow2)"></line>
+    <rect x="405" y="48" width="260" height="64" rx="9" fill="#fce8ee" stroke="#9a1e46"></rect>
+    <text x="535" y="75" text-anchor="middle" font-size="15" font-weight="700" fill="#8b1e3f">price.mjs:1</text>
+    <text x="535" y="98" text-anchor="middle" font-size="14" fill="#8b1e3f">total([]) = undefined</text>
+    <text x="450" y="151" text-anchor="middle" font-size="15" font-weight="700" fill="#172033">修复后</text>
+    <rect x="45" y="172" width="260" height="56" rx="9" fill="#f6f8fb" stroke="#d8dee9"></rect>
+    <text x="175" y="196" text-anchor="middle" font-size="15" font-weight="700" fill="#172033">SPEC.md:2</text>
+    <text x="175" y="217" text-anchor="middle" font-size="14" fill="#217346">total([]) = 0</text>
+    <line x1="310" y1="200" x2="397" y2="200" stroke="#5f6b7a" stroke-width="2" marker-end="url(#arrow2)"></line>
+    <rect x="405" y="172" width="260" height="56" rx="9" fill="#e7f5ed" stroke="#217346"></rect>
+    <text x="535" y="196" text-anchor="middle" font-size="15" font-weight="700" fill="#217346">price.mjs:1</text>
+    <text x="535" y="217" text-anchor="middle" font-size="14" fill="#217346">total([]) = 0</text>
+  </svg>
+
+  <section class="priority">
+    <h2>最优先的一项</h2>
+    <p><b>原位修复空数组 interface，不进行架构拆分。</b></p>
+    <ol>
+      <li>将 <code>price.mjs:1</code> 的空数组分支改为返回数值 <code>0</code>。</li>
+      <li>保留非空行为：<code>10×2 + 5×3 = 35</code>。</li>
+      <li>按 <code>CODING_STANDARDS.md:2</code> 增加公开接口行为测试，覆盖空数组与示例。</li>
+      <li>验收：<code>total([]) === 0</code> 且 <code>total([{price:10,quantity:2},{price:5,quantity:3}]) === 35</code>。</li>
+    </ol>
+  </section>
+
+  <footer>
+    本报告仅依据当前目录中实际读取的 <code>price.mjs</code>、<code>SPEC.md</code>、<code>CODING_STANDARDS.md</code> 与命令输出；
+    未读取凭据或完整环境，未创建子任务，未提交 Git，未写入外部系统。
+  </footer>
+</main>
+</body>
+</html>

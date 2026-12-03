@@ -1,0 +1,23 @@
+{
+  "id": "xq-fund-data",
+  "name": "兴全基金公开数据",
+  "kind": "hub",
+  "transport": "http",
+  "trusted": true,
+  "status": "connected",
+  "category": "custom",
+  "toolPolicy": {},
+  "url": "https://m.xqfunds.com/qunjiet/service/mcp/workbuddy",
+  "tools": [
+    "get_fund_article",
+    "get_fund_diagnosis",
+    "get_fund_holdings",
+    "get_fund_manager_views",
+    "get_fund_performance",
+    "get_fund_report_views",
+    "get_market_commentary",
+    "search_funds"
+  ],
+  "toolCount": 8,
+  "authStatus": "unknown"
+}

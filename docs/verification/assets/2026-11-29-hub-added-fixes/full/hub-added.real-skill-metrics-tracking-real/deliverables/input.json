@@ -1,0 +1,53 @@
+{
+  "cohort": "2026-11-01",
+  "window": "[signup, signup+7*24h)，UTC；eligible=false 为测试账户，排除。按用户去重。",
+  "users": [
+    {
+      "id": "U1",
+      "eligible": true,
+      "signup": "2026-11-01T00:00:00Z",
+      "coreActions": [
+        "2026-11-02T00:00:00Z",
+        "2026-11-03T00:00:00Z"
+      ]
+    },
+    {
+      "id": "U2",
+      "eligible": true,
+      "signup": "2026-11-01T00:00:00Z",
+      "coreActions": [
+        "2026-11-06T00:00:00Z"
+      ]
+    },
+    {
+      "id": "U3",
+      "eligible": true,
+      "signup": "2026-11-01T00:00:00Z",
+      "coreActions": [
+        "2026-11-10T00:00:00Z"
+      ]
+    },
+    {
+      "id": "U4",
+      "eligible": true,
+      "signup": "2026-11-01T00:00:00Z",
+      "coreActions": []
+    },
+    {
+      "id": "U5",
+      "eligible": true,
+      "signup": "2026-11-01T00:00:00Z",
+      "coreActions": [
+        "2026-11-08T00:00:00Z"
+      ]
+    },
+    {
+      "id": "U6",
+      "eligible": false,
+      "signup": "2026-11-01T00:00:00Z",
+      "coreActions": [
+        "2026-11-02T00:00:00Z"
+      ]
+    }
+  ]
+}

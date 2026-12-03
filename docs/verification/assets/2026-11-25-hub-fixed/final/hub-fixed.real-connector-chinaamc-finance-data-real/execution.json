@@ -1,0 +1,152 @@
+{
+  "item": "chinaamc-finance-data",
+  "task": {
+    "id": "01a210b9-e69d-7fd2-bf69-6311a987e4f8",
+    "title": "测试刚安装的 华夏基金指数 连接器。请只使用这个…",
+    "status": "completed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795576948000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-yM2IIS/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-f9617f99-f2dd-4dae-bd86-b862c8e1e885"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a210b9-e6c0-71b1-9e66-8eee159a87dc",
+        "clientId": "e1817bd4-56a6-4113-aa9e-ae548e183b05",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 华夏基金指数 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvk5kg6kn1w6t_0",
+        "summary": [
+          "We need test connector one read-only query tool, public sample. Need inspect tools. Available mcp__chinaamc_finance_data tools. Need only one tool, read-only. Choose batch_find_latest_quote or index_archives? Public sample index. Need not use shell/http. We can call one tool only. Need maybe query well-known index e.g. 000300.SH via index_archives? The user says 测试刚安装的 华夏基金指数 连接器. One read-only query tool. Likely mcp__chinaamc_finance_data__index_archives is read-only. Query public sample index code. Need maybe choose \"000300.SH\"沪深300. Call only one tool. We should perhaps no plan needed simple. Must not call other connectors. Do it."
+        ],
+        "content": [],
+        "_turnId": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvk5kg6kn1w6t_1",
+        "text": "我将用该连接器的只读指数档案查询工具，查询公开的沪深300指数样例。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_dd2b9924b3c5447b8d8d744f",
+        "server": "chinaamc-finance-data",
+        "tool": "index_archives",
+        "status": "completed",
+        "arguments": {
+          "index_codes": [
+            "000300.SH"
+          ]
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"code\":\"200\",\"msg\":\"成功.\",\"data\":[{\"securityCode\":\"000300.SH\",\"securityAbbreviation\":\"沪深300\",\"isDelay\":\"0\",\"classA\":\"宽基指数\",\"classB\":\"大盘\",\"price\":3927.58,\"changePercent\":-0.9143,\"netInflowLatest\":-3360000000,\"securityName\":\"沪深300指数\",\"publisher\":\"中证指数有限公司\",\"baseDay\":\"20041231\",\"basePoint\":1000,\"componentCount\":300,\"componentMarketValue\":63748393433872.29,\"securityIntro\":\"依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。\",\"relatedFundCount\":299,\"relatedFundScale\":642466318288.239,\"fundCode\":\"000051.OF\",\"fundName\":\"华夏沪深300ETF联接A\",\"fundType\":\"otc\",\"changePercentY1\":-8.253,\"fundChangePercent\":null,\"establishedY1\":true,\"richChannel\":\"1\",\"financialLinkChannel\":\"0\",\"securityType\":\"01\",\"link\":null}]}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "code": "200",
+            "data": [
+              {
+                "baseDay": "20041231",
+                "basePoint": 1000,
+                "changePercent": -0.9143,
+                "changePercentY1": -8.253,
+                "classA": "宽基指数",
+                "classB": "大盘",
+                "componentCount": 300,
+                "componentMarketValue": 63748393433872.29,
+                "establishedY1": true,
+                "financialLinkChannel": "0",
+                "fundChangePercent": null,
+                "fundCode": "000051.OF",
+                "fundName": "华夏沪深300ETF联接A",
+                "fundType": "otc",
+                "isDelay": "0",
+                "link": null,
+                "netInflowLatest": -3360000000,
+                "price": 3927.58,
+                "publisher": "中证指数有限公司",
+                "relatedFundCount": 299,
+                "relatedFundScale": 642466318288.239,
+                "richChannel": "1",
+                "securityAbbreviation": "沪深300",
+                "securityCode": "000300.SH",
+                "securityIntro": "依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。",
+                "securityName": "沪深300指数",
+                "securityType": "01"
+              }
+            ],
+            "msg": "成功."
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 127,
+        "_turnId": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvk5r0idy8w2o_0",
+        "summary": [
+          "Need final concise report. Mention tool used, result public sample. No personal info etc. Also maybe note current data fields. User asked if unavailable report; available. Need ensure \"只使用这个连接器的一个只读查询工具\" yes exactly one call. Could mention no shell/http/other connector. Need not register file. Final Chinese."
+        ],
+        "content": [],
+        "_turnId": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvk5r0idy8w2o_1",
+        "text": "测试成功。\n\n- 工具：`mcp__chinaamc_finance_data__index_archives`（只读）\n- 查询样例：`000300.SH` 沪深300指数\n- 结果：返回成功，包含指数名称、发布机构、基期基点、成分股数量、最新点位及公开基金关联等信息。\n- 未使用 Shell、HTTP、其他连接器，未提交个人信息，未下单。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c",
+        "status": "completed",
+        "startedAtMs": 1795576948000,
+        "completedAtMs": 1795576963000,
+        "durationMs": 15567
+      }
+    ],
+    "latestTurnId": "01a210b9-e6ab-7d01-9aa3-7658cbeb8b5c"
+  }
+}

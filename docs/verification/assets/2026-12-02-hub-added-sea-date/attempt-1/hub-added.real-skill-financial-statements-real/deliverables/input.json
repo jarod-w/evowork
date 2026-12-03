@@ -1,0 +1,43 @@
+{
+  "period": "2026-11",
+  "currency": "CNY",
+  "unit": "元",
+  "rows": [
+    {
+      "id": "TB1",
+      "account": "营业收入",
+      "classification": "revenue",
+      "credit": 120000,
+      "debit": 0
+    },
+    {
+      "id": "TB2",
+      "account": "营业成本",
+      "classification": "cost-of-revenue",
+      "debit": 40000,
+      "credit": 0
+    },
+    {
+      "id": "TB3",
+      "account": "工资费用",
+      "classification": "operating-expense",
+      "debit": 30000,
+      "credit": 0
+    },
+    {
+      "id": "TB4",
+      "account": "租金费用",
+      "classification": "operating-expense",
+      "debit": 10000,
+      "credit": 0
+    },
+    {
+      "id": "TB5",
+      "account": "所得税费用",
+      "classification": "tax",
+      "debit": 4000,
+      "credit": 0
+    }
+  ],
+  "note": "这是已明确分类的损益科目摘录，仅编制损益表。没有完整资产负债或现金流数据。"
+}

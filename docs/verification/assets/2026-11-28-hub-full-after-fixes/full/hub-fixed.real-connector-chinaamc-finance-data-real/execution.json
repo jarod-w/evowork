@@ -1,0 +1,152 @@
+{
+  "item": "chinaamc-finance-data",
+  "task": {
+    "id": "01a22292-469f-70a2-b4a2-d48df102f52e",
+    "title": "测试刚安装的 华夏基金指数 连接器。请只使用这个…",
+    "status": "completed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795876341000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-xnaSnB/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-545ba864-a587-4af4-a56e-cd92da67547e"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a22292-46c3-7b30-9a00-d28225fcbfec",
+        "clientId": "4ade0428-46b4-4aeb-8947-5ac52d4ba271",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 华夏基金指数 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a22292-46ae-71d0-ad6e-ba9dec60e408",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0iell5sf4vps_0",
+        "summary": [
+          "We need need test connector one read-only query tool, public sample. We have chinaamc finance data. Need choose only one tool. Could use index_archives perhaps public sample index000300.SH. Need not other connectors. Do it. Must commentary preamble."
+        ],
+        "content": [],
+        "_turnId": "01a22292-46ae-71d0-ad6e-ba9dec60e408",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0iell5sf4vps_1",
+        "text": "我将只调用该连接器的一个只读查询工具，用公开指数代码做样例测试。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a22292-46ae-71d0-ad6e-ba9dec60e408",
+        "completed": true
+      },
+      {
+        "type": "mcpToolCall",
+        "id": "call_008d3906a8b7488e978583e6",
+        "server": "chinaamc-finance-data",
+        "tool": "index_archives",
+        "status": "completed",
+        "arguments": {
+          "index_codes": [
+            "000300.SH"
+          ]
+        },
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+          "content": [
+            {
+              "text": "{\"code\":\"200\",\"msg\":\"成功.\",\"data\":[{\"securityCode\":\"000300.SH\",\"securityAbbreviation\":\"沪深300\",\"isDelay\":\"0\",\"classA\":\"宽基指数\",\"classB\":\"大盘\",\"price\":4063.06,\"changePercent\":4.1663,\"netInflowLatest\":38550000000,\"securityName\":\"沪深300指数\",\"publisher\":\"中证指数有限公司\",\"baseDay\":\"20041231\",\"basePoint\":1000,\"componentCount\":300,\"componentMarketValue\":65257928018861.27,\"securityIntro\":\"依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。\",\"relatedFundCount\":299,\"relatedFundScale\":685600255150.735,\"fundCode\":\"000051.OF\",\"fundName\":\"华夏沪深300ETF联接A\",\"fundType\":\"otc\",\"changePercentY1\":-7.3641,\"fundChangePercent\":null,\"establishedY1\":true,\"richChannel\":\"1\",\"financialLinkChannel\":\"0\",\"securityType\":\"01\",\"link\":null}]}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "code": "200",
+            "data": [
+              {
+                "baseDay": "20041231",
+                "basePoint": 1000,
+                "changePercent": 4.1663,
+                "changePercentY1": -7.3641,
+                "classA": "宽基指数",
+                "classB": "大盘",
+                "componentCount": 300,
+                "componentMarketValue": 65257928018861.27,
+                "establishedY1": true,
+                "financialLinkChannel": "0",
+                "fundChangePercent": null,
+                "fundCode": "000051.OF",
+                "fundName": "华夏沪深300ETF联接A",
+                "fundType": "otc",
+                "isDelay": "0",
+                "link": null,
+                "netInflowLatest": 38550000000,
+                "price": 4063.06,
+                "publisher": "中证指数有限公司",
+                "relatedFundCount": 299,
+                "relatedFundScale": 685600255150.735,
+                "richChannel": "1",
+                "securityAbbreviation": "沪深300",
+                "securityCode": "000300.SH",
+                "securityIntro": "依据样本稳定性和动态跟踪相结合的原则，每半年审核一次沪深300指数样本，并根据审核结果调整指数样本。一般在每年5月和11月的下旬审核沪深300指数样本，样本调整实施时间分别为每年6月和12月的第二个星期五的下一交易日。",
+                "securityName": "沪深300指数",
+                "securityType": "01"
+              }
+            ],
+            "msg": "成功."
+          },
+          "_meta": null
+        },
+        "error": null,
+        "durationMs": 139,
+        "_turnId": "01a22292-46ae-71d0-ad6e-ba9dec60e408",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mx0iepf54qx5xt_0",
+        "summary": [
+          "We need final concise, mention only one tool index_archives, success, public sample, no others. Need maybe note values returned, date? Could mention response code200. No citations needed."
+        ],
+        "content": [],
+        "_turnId": "01a22292-46ae-71d0-ad6e-ba9dec60e408",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mx0iepf54qx5xt_1",
+        "text": "测试成功，仅调用了连接器的一个只读查询工具 `index_archaves`。\n\n- 公开样例：`000300.SH`（沪深300指数）\n- 结果：查询成功，返回指数名称、点位、成分股数量、发布机构等公开数据\n- 未访问其他连接器，未使用 Shell/HTTP 替代，未提交个人信息或进行交易操作",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a22292-46ae-71d0-ad6e-ba9dec60e408",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a22292-46ae-71d0-ad6e-ba9dec60e408",
+        "status": "completed",
+        "startedAtMs": 1795876341000,
+        "completedAtMs": 1795876350000,
+        "durationMs": 8849
+      }
+    ],
+    "latestTurnId": "01a22292-46ae-71d0-ad6e-ba9dec60e408"
+  }
+}

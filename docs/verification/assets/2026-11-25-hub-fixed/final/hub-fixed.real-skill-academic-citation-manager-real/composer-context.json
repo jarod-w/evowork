@@ -1,0 +1,200 @@
+{
+  "mentions": [
+    {
+      "id": "skill:/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-sDTS2f/.evowork/skills/academic-citation-manager/SKILL.md",
+      "label": "academic-citation-manager",
+      "name": "academic-citation-manager",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-sDTS2f/.evowork/skills/academic-citation-manager/SKILL.md",
+      "description": "将给定或已核验的文献元数据整理成参考文献，并按需查询 DOI、ISBN 和检查引用。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/batch-files/SKILL.md",
+      "label": "batch-files",
+      "name": "batch-files",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/batch-files/SKILL.md",
+      "description": "在工作区里批量重命名、按扩展名归类、把 docx 转成 PDF，或合并 csv / xlsx。用户要整理一批已经在工作区里的文件时使用。不处理工作区外的路径，也不跟随符号链接。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/charts/SKILL.md",
+      "label": "charts",
+      "name": "charts",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/charts/SKILL.md",
+      "description": "生成图表（svg / png）。当需要把数据画成柱状图/折线图/饼图/散点图时使用，也用于给 PPT 与文档提供配图。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/computer-use/SKILL.md",
+      "label": "computer-use",
+      "name": "computer-use",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/computer-use/SKILL.md",
+      "description": "操作用户明确允许的 macOS 桌面应用。用于读取当前应用窗口并按可访问元素点击、输入、选择、滚动或拖拽；普通网页优先使用 browser，终端、系统设置、自动化和子任务不可使用。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/data-analysis/SKILL.md",
+      "label": "data-analysis",
+      "name": "data-analysis",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/data-analysis/SKILL.md",
+      "description": "分析用户给出的表格或数据文件。先写口径、对比、异常和结论，再让 charts 画图、spreadsheets 出可计算的表。用户要分析、对比、找异常或解释一份数据时使用。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/diagrams/SKILL.md",
+      "label": "diagrams",
+      "name": "diagrams",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/diagrams/SKILL.md",
+      "description": "画流程图、组织关系或甘特排期，输出 svg。给文档或幻灯片配流程、汇报关系和项目排期时使用。统计图仍用 charts。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/documents/SKILL.md",
+      "label": "documents",
+      "name": "documents",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/documents/SKILL.md",
+      "description": "生成或修改 Word 文档（docx）、Markdown 或 PDF。用户要\"写一份报告/方案/说明\"并要可以直接发出去的文件时使用；会议纪要先用 minutes、周报先用 weekly-report 整理再交给本技能。PDF 由本机 LibreOffice 从 docx 转出。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/email-draft/SKILL.md",
+      "label": "email-draft",
+      "name": "email-draft",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/email-draft/SKILL.md",
+      "description": "写可以复制的邮件草稿，包含收件人、主题、正文和要对方做的事。只生成草稿，不发送邮件。用户要写信、回复邮件或起草邮件时使用。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/image-generation/SKILL.md",
+      "label": "image-generation",
+      "name": "image-generation",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/image-generation/SKILL.md",
+      "description": "用户要求真正的 AI 生图、按已有图片改图或连续修改图片时使用。Seedream 单张生成与自然语言编辑，费用和上传由本机确认。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/minutes/SKILL.md",
+      "label": "minutes",
+      "name": "minutes",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/minutes/SKILL.md",
+      "description": "把会议材料整理成纪要。必须写出决议，以及每条待办的事项、负责人和截止日期。用户要纪要、会议记录或行动项时使用。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/presentations/SKILL.md",
+      "label": "presentations",
+      "name": "presentations",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/presentations/SKILL.md",
+      "description": "生成 PowerPoint 幻灯片（pptx）。当用户要\"做一份汇报/PPT/幻灯片/演示\"时使用。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/scan-to-ledger/SKILL.md",
+      "label": "scan-to-ledger",
+      "name": "scan-to-ledger",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/scan-to-ledger/SKILL.md",
+      "description": "把工作区里已经解析好的文本整理成台账或会议纪要。金额、日期和事项必须能在原文同一行对上，不许补原文没有的行。用户给了识别结果、要入账或要根据扫描件写纪要时使用。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/skill-creator/SKILL.md",
+      "label": "skill-creator",
+      "name": "skill-creator",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/skill-creator/SKILL.md",
+      "description": "Create or update a reusable EvoWork skill in the current project when the user asks to add a repeatable workflow, domain playbook, or tool-backed capability.",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/spreadsheets/SKILL.md",
+      "label": "spreadsheets",
+      "name": "spreadsheets",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/spreadsheets/SKILL.md",
+      "description": "生成或修改 Excel 表格（xlsx）或 csv。用户要\"做个表/统计/预算表/对账\"时使用；从识别或扫描出来的文本入账，先用 scan-to-ledger 核对再交给本技能。",
+      "scope": "user"
+    },
+    {
+      "id": "skill:/Users/jarod.ai/develop/evowork/evowork/plugins/skills/weekly-report/SKILL.md",
+      "label": "weekly-report",
+      "name": "weekly-report",
+      "category": "skill",
+      "insertAs": "skill",
+      "path": "/Users/jarod.ai/develop/evowork/evowork/plugins/skills/weekly-report/SKILL.md",
+      "description": "写周报。必须分成本期、风险、下周三节，每节都有内容。用户要周报、周总结或本周进展时使用，不要用在会议纪要上。",
+      "scope": "user"
+    }
+  ],
+  "commands": [
+    {
+      "id": "import",
+      "label": "import · 导入已有记忆",
+      "kind": "local"
+    },
+    {
+      "id": "memories",
+      "label": "memories · 记忆设置",
+      "kind": "local"
+    },
+    {
+      "id": "goal",
+      "label": "goal · 持续推进目标",
+      "kind": "local",
+      "insertText": "/goal"
+    },
+    {
+      "id": "goal-pause",
+      "label": "goal pause · 暂停目标",
+      "kind": "local",
+      "insertText": "/goal pause"
+    },
+    {
+      "id": "goal-resume",
+      "label": "goal resume · 恢复目标",
+      "kind": "local",
+      "insertText": "/goal resume"
+    },
+    {
+      "id": "goal-clear",
+      "label": "goal clear · 清除目标",
+      "kind": "local",
+      "insertText": "/goal clear"
+    },
+    {
+      "id": "new-task",
+      "label": "new · 新建任务",
+      "kind": "local"
+    },
+    {
+      "id": "clear",
+      "label": "clear · 清空输入",
+      "kind": "local"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "sourceIds": [
+    "P1-invoice",
+    "P2-contract"
+  ],
+  "amounts": [
+    1000,
+    1000
+  ],
+  "debitTotal": 2000,
+  "creditTotal": 2000
+}

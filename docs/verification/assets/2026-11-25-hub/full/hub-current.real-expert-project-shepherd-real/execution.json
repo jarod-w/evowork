@@ -1,0 +1,67 @@
+{
+  "item": "project-shepherd",
+  "task": {
+    "id": "01a21001-65f6-7ef3-b81c-dd8d49a2853d",
+    "title": "以当前专家角色分析这个虚构样例：三人团队准备上线…",
+    "status": "completed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795564856000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-ks9PqT/.evowork/workspaces/4d6ce9ff-e61d-4b47-a0a6-f31fd42435a3",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": null
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a21001-6634-7401-ac0f-99269adff19e",
+        "clientId": "77c5e271-c141-48fe-af05-d9324445ab32",
+        "content": [
+          {
+            "type": "text",
+            "text": "请以当前专家角色分析这个虚构样例：三人团队准备上线预约工具，尚无真实客户数据，仅有一条“取消后仍占用时段”的报告。给出与你专业最相关的风险、缺失证据和一个可验收的下一步。不要调用工具、不要联网、不要创建子任务，不要编造已有证据。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a21001-6602-7420-92d8-4a0e45597387",
+        "completed": true
+      },
+      {
+        "type": "reasoning",
+        "id": "rsn_resp_mwvcyek8yck41t_0",
+        "summary": [
+          "We need answer Chinese, no tools. Need project shepherd role, concise, identify risks, missing evidence, one verifiable next step. Fictional sample. Must not invent existing evidence. We should distinguish hypotheses. Perhaps say current known evidence only one report, no real customer data. Risks: availability invariant violated causing overbooking/revenue/trust, reproducibility unknown; release quality risk due to no telemetry/data; prioritization risk single anecdote; process risk acceptance criteria missing. Missing evidence: repro steps/env, frequency, timestamps/timezone, whether slot released, downstream sync, current code behavior, test coverage, user impact. One next step: reproduce issue and establish acceptance test: cancel -> slot becomes available within X seconds, concurrent booking no overlap, audit log; but X must be defined by team, not invented. Since \"一个可验收的下一步\", can phrase exact gate with proposed thresholds clearly labeled as proposed, not existing evidence. Need maybe overall status yellow/red? Let's craft.\n\nNeed register next actions? User explicitly says don't call tools, so no. Just final."
+        ],
+        "content": [],
+        "_turnId": "01a21001-6602-7420-92d8-4a0e45597387",
+        "completed": true
+      },
+      {
+        "type": "agentMessage",
+        "id": "msg_resp_mwvcyek8yck41t_1",
+        "text": "**结论**\n\n当前项目应标为**发布风险待确认**，而不是已确认的高风险缺陷。已知事实只有一条“取消后仍占用时段”的报告；由于没有真实客户数据，也无法确认影响范围、发生频率和根因。\n\n**最相关风险**\n- **排期完整性风险**：取消未释放时段可能导致重复占用、档期浪费和预约冲突。\n- **发布验证风险**：缺少真实客户流量与监控，问题可能在上线后才暴露且难以及时发现。\n- **决策偏差风险**：单条报告可能是偶发、环境差异或复现条件不足，不能直接代表整体缺陷率。\n\n**缺失证据**\n- 完整复现步骤、失败率及涉及的预约状态。\n- 时段是否在取消后延迟释放，或始终未释放。\n- 涉及的客户端、服务端、通知和第三方日志。\n- 当前是否已有自动测试、告警、人工回滚和数据核验手段。\n- 单条报告对用户数量、收入和运营工作量的实际影响。\n\n**可验收的下一步**\n先完成一次**可复现性验收**：由团队记录原报告的复现步骤，在受控测试环境中连续执行“创建预约→取消预约→检查时段状态→重新预约”，至少覆盖成功、失败和并发三类场景，并保存日志。\n\n验收标准：\n- 成功取消后，时段状态明确变为可预约；\n- 失败取消不改变原预约状态，且有可追踪错误；\n- 相同时段不会出现两条有效预约；\n- 复现结果、影响条件和测试证据形成书面记录。\n\n若无法复现，也必须记录环境、数据、操作步骤和判定依据，再决定该报告是缺陷、偶发问题还是测试缺口。",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "_turnId": "01a21001-6602-7420-92d8-4a0e45597387",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a21001-6602-7420-92d8-4a0e45597387",
+        "status": "completed",
+        "startedAtMs": 1795564856000,
+        "completedAtMs": 1795564882000,
+        "durationMs": 25825
+      }
+    ],
+    "latestTurnId": "01a21001-6602-7420-92d8-4a0e45597387"
+  }
+}

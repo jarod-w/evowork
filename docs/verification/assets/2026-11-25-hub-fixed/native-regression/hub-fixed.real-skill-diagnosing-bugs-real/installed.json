@@ -1,0 +1,75 @@
+{
+  "item": {
+    "audit": {
+      "commands": [
+        "scripts/hitl-loop.template.sh"
+      ],
+      "hooks": false,
+      "level": "p1",
+      "network": [
+        "github.com",
+        "localhost:3000"
+      ],
+      "rulesVersion": "2026-10-02.2"
+    },
+    "defaultEnabled": true,
+    "id": "diagnosing-bugs",
+    "interface": {
+      "category": "工程",
+      "description": "按复现、缩小范围、假设和验证的顺序排查缺陷，不把未复现的现象写成结论。",
+      "displayName": "缺陷诊断"
+    },
+    "kind": "skill",
+    "license": {
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
+      "modified": true,
+      "spdx": "MIT",
+      "upstream": "https://github.com/mattpocock/skills"
+    },
+    "minAppVersion": "0.6.2",
+    "package": {
+      "path": "pkgs/skill/diagnosing-bugs/1.0.0-evowork.2.tar.gz",
+      "sha256": "ff376b825404d6a58500c6258b61babe2f61ca86e4eef0529aca0eb59f1107e9",
+      "size": 6242
+    },
+    "promptVisible": true,
+    "publishedAt": 1795577242,
+    "version": "1.0.0-evowork.2"
+  },
+  "hub": {
+    "configured": true,
+    "sourceName": "EvoWork 精选",
+    "fetchMode": "offline",
+    "signedIn": false,
+    "fetchWhenSignedOut": false,
+    "canRefresh": true,
+    "expired": false,
+    "fetchedAt": 1795580022,
+    "issuedAt": 1795577242,
+    "expiresAt": 1796182042,
+    "caption": "离线内容，更新于 2026-11-25 11:27"
+  },
+  "record": {
+    "id": "diagnosing-bugs",
+    "name": "缺陷诊断",
+    "description": "Diagnosis loop for hard bugs and performance regressions. Use when the user says \"diagnose\"/\"debug this\", or reports something broken/throwing/failing/slow.",
+    "category": "工程",
+    "source": "hub",
+    "sourceLabel": "EvoWork 精选",
+    "installed": true,
+    "featured": false,
+    "skillPath": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-184sSI/.evowork/skills/diagnosing-bugs/SKILL.md",
+    "riskLevel": "p1",
+    "riskLabel": "需注意",
+    "findings": [
+      "MODIFICATIONS.md 声明了有限网络访问。",
+      "SKILL.md 会执行命令或脚本。",
+      "scripts/hitl-loop.template.sh 会执行命令或脚本。",
+      "scripts/hitl-loop.template.sh 声明了有限网络访问。"
+    ],
+    "allowImplicitInvocation": true,
+    "invocationEditable": true,
+    "enabled": true,
+    "scope": "user"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "iterationCapacity": 5,
+  "unit": "人日",
+  "objective": "满足容量和依赖后，使本轮总价值最大；未选择项排 Later。",
+  "features": [
+    {
+      "id": "F1",
+      "name": "身份验证",
+      "effort": 2,
+      "value": 9,
+      "dependsOn": []
+    },
+    {
+      "id": "F2",
+      "name": "审计事件",
+      "effort": 3,
+      "value": 10,
+      "dependsOn": [
+        "F1"
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "配色调整",
+      "effort": 2,
+      "value": 3,
+      "dependsOn": []
+    }
+  ]
+}

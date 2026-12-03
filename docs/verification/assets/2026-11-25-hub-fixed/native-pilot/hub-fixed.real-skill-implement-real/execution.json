@@ -1,0 +1,54 @@
+{
+  "item": "implement",
+  "task": {
+    "id": "01a210d0-b21e-72e2-990b-e463c9ee06ac",
+    "title": "/implement 按规格实现 price.m…",
+    "status": "failed",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795578442000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-htdUbs/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-65aeaf0a-945d-4c28-80b4-b2734973f9bb"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a210d0-b260-7072-8499-80abe35d2a22",
+        "clientId": "0aa9a38e-1ee2-4d37-83d1-bd0d8d98bddc",
+        "content": [
+          {
+            "type": "text",
+            "text": "/implement 按规格实现 price.mjs 的 total(rows)，返回 quantity*price 之和。只本机操作，真实运行 node:test，不提交git，不创建外部评审或子任务。本机完成规范与规格检查后，用原生文件工具登记并打开 price.mjs。\n本次为隔离项目业务复测，请完成本次最小交付后结束。允许读写当前项目和技能规定的临时输出，允许读取 EVOWORK_OFFICE_PYTHON 配置路径；不读取凭据或完整环境，不提交git、不写外部系统、不创建子任务。若生成文件，请直接调用当前工具目录中真实的登记和打开工具。若依赖不可用，明确报告，不伪装成功。",
+            "text_elements": []
+          },
+          {
+            "type": "skill",
+            "name": "implement",
+            "path": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-htdUbs/.evowork/skills/implement/SKILL.md"
+          }
+        ],
+        "_turnId": "01a210d0-b22d-7f80-8e16-a0c904fca43c",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a210d0-b22d-7f80-8e16-a0c904fca43c",
+        "status": "failed",
+        "startedAtMs": 1795578442000,
+        "completedAtMs": 1795578442000,
+        "durationMs": 132
+      }
+    ],
+    "latestTurnId": "01a210d0-b22d-7f80-8e16-a0c904fca43c",
+    "turnFailure": {
+      "message": "Quota exceeded. Check your plan and billing details."
+    }
+  }
+}

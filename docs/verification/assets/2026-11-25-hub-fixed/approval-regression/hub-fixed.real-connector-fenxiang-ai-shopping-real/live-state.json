@@ -1,0 +1,43 @@
+{
+  "task": {
+    "id": "01a2112d-28bd-75c0-842e-4d83bc7e2adc",
+    "title": "测试刚安装的 商品对比 连接器。请只使用这个连接…",
+    "status": "running",
+    "timeLabel": "刚刚",
+    "updatedAt": 1795584501000,
+    "sectionId": "ungrouped",
+    "parentThreadId": null,
+    "hasArtifacts": false,
+    "source": "manual",
+    "cwd": "/private/var/folders/8s/0jmhf_j15wv1vgf18sdgsg9r0000gn/T/evowork-ui-UXNl3b/workspace",
+    "modelId": "xiaomi/mimo-v2.6-flash",
+    "modeId": "request-approval",
+    "projectId": "p-814a608d-f52a-4a3a-a8bb-aa5eaed0d645"
+  },
+  "history": {
+    "items": [
+      {
+        "type": "userMessage",
+        "id": "01a2112d-28df-7d41-aa4c-2153ebbc9cb8",
+        "clientId": "703916e6-e5af-4300-a5c1-5bd366893e7e",
+        "content": [
+          {
+            "type": "text",
+            "text": "测试刚安装的 商品对比 连接器。请只使用这个连接器的一个只读查询工具，查询公开样例。不使用shell/http替代，不访问其他连接器、不提交个人信息、不下单。如果工具不可用请明确报告原因。",
+            "text_elements": []
+          }
+        ],
+        "_turnId": "01a2112d-28cb-76c2-9f91-af01f42a33df",
+        "completed": true
+      }
+    ],
+    "turns": [
+      {
+        "id": "01a2112d-28cb-76c2-9f91-af01f42a33df",
+        "status": "inProgress",
+        "startedAtMs": 1795584501000
+      }
+    ],
+    "latestTurnId": "01a2112d-28cb-76c2-9f91-af01f42a33df"
+  }
+}
