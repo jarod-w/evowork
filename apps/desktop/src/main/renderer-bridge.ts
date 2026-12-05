@@ -3337,7 +3337,18 @@ export function createRendererActions(options: RendererBridgeOptions) {
       }
       const id = input.id ?? `auto-${now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       options.automationPorts.save({ ...input, id, name, prompt });
-      if (input.testRun) await options.automationPorts.run(id, true);
+      if (input.testRun) {
+        try {
+          await options.automationPorts.run(id, true);
+        } catch {
+          // 07 §3.4：试跑失败不阻止保存。定义已经落库，不能对用户说「没有保存」。
+          return {
+            ok: true,
+            refused: '自动化已保存，但试跑没有完成。',
+            data: automationsData(),
+          };
+        }
+      }
       return { ok: true, data: automationsData() };
     },
 
@@ -3367,7 +3378,11 @@ export function createRendererActions(options: RendererBridgeOptions) {
       if (!options.automationPorts) {
         return { ok: false, refused: '这个构建没有接自动化服务。', data: automationsData() };
       }
-      await options.automationPorts.run(input.id, input.test === true);
+      try {
+        await options.automationPorts.run(input.id, input.test === true);
+      } catch {
+        return { ok: false, refused: '没能启动。', data: automationsData() };
+      }
       return { ok: true, data: automationsData() };
     },
 

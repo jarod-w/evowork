@@ -94,6 +94,7 @@ export interface NextActionActions {
   }): Promise<NextActionView>;
 }
 export type RendererEvent =
+  | { readonly type: 'automations-changed' }
   | {
       readonly type: 'skill-extraction-changed';
       readonly taskId: string;

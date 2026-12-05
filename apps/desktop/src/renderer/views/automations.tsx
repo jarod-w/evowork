@@ -747,7 +747,7 @@ export function AutomationsPage(props: {
               name={selected.name}
               rows={props.runs[selected.id] ?? []}
               timezone={selected.timezone}
-              paused={selected.status !== 'ACTIVE'}
+              paused={selected.status !== 'ACTIVE' && (selected.consecutiveFailures ?? 0) >= 3}
               onResume={() => void props.onStatus?.(selected.id, 'ACTIVE')}
               {...(props.onOpenTask ? { onOpenTask: props.onOpenTask } : {})}
             />

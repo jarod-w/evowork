@@ -1954,10 +1954,17 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   }): void {
     if (effect.kind === 'automation-run-finished' && effect.threadId) {
       // 定时任务的回合结束了 → 失败分类 → 连败计数 → 可能自动暂停（Q8 / 07 §8-2）
+      const thread = store.threads.get(effect.threadId);
+      const used = (thread?.token_input ?? 0) + (thread?.token_output ?? 0);
       services.onTurnFinished({
         threadId: effect.threadId,
         ok: effect.status === 'completed',
+        ...(used > 0 ? { tokenUsage: used } : {}),
       });
+      // 人还停在这一页时，历史必须从「执行中」变成终态，不能等他切走再切回来。
+      options.emitToRenderer(IPC.uiEvent, {
+        type: 'automations-changed',
+      } satisfies RendererEvent);
       return;
     }
     if (effect.kind === 'artifact-scan' && effect.threadId) {

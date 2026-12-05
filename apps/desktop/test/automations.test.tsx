@@ -287,6 +287,38 @@ describe('**跳过与漏跑不是失败**（07 §5.1 / §5.2）', () => {
     expect(screen.getByText(/补跑（原定/)).toBeTruthy();
   });
 
+  it('手动暂停不说成连续失败；只有连败暂停才用那句', () => {
+    const row = {
+      id: 'a1',
+      name: '每日周报',
+      status: 'PAUSED',
+      schedule: '0 9 * * 1-5',
+      timezone: 'Asia/Shanghai',
+      ownedByThisDevice: true,
+    };
+    const { rerender } = render(
+      <AutomationsPage
+        deviceName="这台电脑"
+        workspaceOptions={[]}
+        modelOptions={[]}
+        rows={[row]}
+        runs={{}}
+      />,
+    );
+    expect(screen.getByText('已暂停')).toBeTruthy();
+    expect(screen.queryByText(/连续失败 3 次后已自动暂停/)).toBeNull();
+    rerender(
+      <AutomationsPage
+        deviceName="这台电脑"
+        workspaceOptions={[]}
+        modelOptions={[]}
+        rows={[{ ...row, consecutiveFailures: 3 }]}
+        runs={{}}
+      />,
+    );
+    expect(screen.getByText(/连续失败 3 次后已自动暂停/)).toBeTruthy();
+  });
+
   it('自动暂停时给出恢复入口，并说清怎么办（Q8）', () => {
     const onResume = vi.fn();
     render(

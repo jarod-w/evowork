@@ -24,7 +24,13 @@
 
 import type { Logger } from '@evowork/logging';
 
-import { classifyFailure, UNATTENDED_APPROVAL_TIMEOUT_MS, type FailureClass } from './failure.js';
+import {
+  applyFailure,
+  applySuccess,
+  classifyFailure,
+  UNATTENDED_APPROVAL_TIMEOUT_MS,
+  type FailureClass,
+} from './failure.js';
 import type { AutomationDefinition, RunRecord, SchedulerPorts } from './scheduler.js';
 
 /** 适配层里我们用得到的那部分（结构类型，见文件头）。 */
@@ -99,6 +105,8 @@ interface ActiveRun {
 export function createKernelBridge(options: BridgeOptions) {
   const now = options.now ?? (() => Date.now());
   const active = new Map<string, ActiveRun>();
+  /** 同一次触发的收尾可能到两次（超时与回合结束）。连败只计第一次。 */
+  const accounted = new Set<string>();
 
   const ports: SchedulerPorts = {
     now,
@@ -217,6 +225,25 @@ export function createKernelBridge(options: BridgeOptions) {
       ...(result.ok && result.tokenUsage !== undefined ? { tokenUsage: result.tokenUsage } : {}),
       finishedAt: now(),
     });
+
+    const accountKey = `${automation.id}:${fireTime}`;
+    if (!accounted.has(accountKey)) {
+      accounted.add(accountKey);
+      if (result.ok) {
+        options.store.updateAutomation(automation.id, applySuccess());
+      } else {
+        const outcome = applyFailure(
+          automation.consecutiveFailures,
+          result.failureClass,
+          automation.name,
+        );
+        options.store.updateAutomation(automation.id, {
+          consecutiveFailures: outcome.consecutiveFailures,
+          ...(outcome.shouldPause ? { status: 'PAUSED' as const } : {}),
+        });
+        if (outcome.notice) options.notify(outcome.notice);
+      }
+    }
 
     options.logger?.info('scheduler.run.finished', {
       // 只记码与计数，不记 prompt 与产物内容（Q14 同口径）

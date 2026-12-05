@@ -1281,6 +1281,13 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
     };
     const offs = [
       bridge.onUiEvent((event) => {
+        if (event.type === 'automations-changed') {
+          void bridge
+            .getAutomations()
+            .then(setAutomations)
+            .catch(() => undefined);
+          return;
+        }
         if (
           (event.type === 'skill-extraction-changed' &&
             [event.taskId, event.sourceTaskId].includes(activeTaskId ?? '')) ||
@@ -4302,8 +4309,8 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
               const result = await bridge.saveAutomation(input);
               setAutomations(result.data);
               pushToast({
-                tone: result.ok ? 'success' : 'danger',
-                text: result.ok ? '自动化已保存。' : (result.refused ?? '自动化没有保存。'),
+                tone: result.ok && !result.refused ? 'success' : 'danger',
+                text: result.refused ?? (result.ok ? '自动化已保存。' : '自动化没有保存。'),
               });
               return result.ok;
             } catch (error: unknown) {

@@ -37,6 +37,7 @@ function harness(
     resolveEnvironment?: BridgeOptions['resolveEnvironment'];
     workspaceExists?: (path: string) => boolean;
     isModelAvailable?: (modelId: string) => Promise<boolean>;
+    definition?: AutomationDefinition;
   } = {},
 ) {
   const calls: string[] = [];
@@ -44,6 +45,7 @@ function harness(
   const finished: unknown[] = [];
   const patches: unknown[] = [];
   const notices: string[] = [];
+  const current: AutomationDefinition = { ...(over.definition ?? automation) };
 
   const runner: TaskRunner = {
     createTask: vi.fn(async () => {
@@ -64,9 +66,12 @@ function harness(
       return true;
     },
     finishRun: (input) => finished.push(input),
-    updateAutomation: (_id, patch) => patches.push(patch),
-    listActive: () => [automation],
-    get: () => automation,
+    updateAutomation: (_id, patch) => {
+      Object.assign(current, patch);
+      patches.push(patch);
+    },
+    listActive: () => [current],
+    get: () => current,
   };
 
   const bridge = createKernelBridge({
@@ -191,10 +196,36 @@ describe('**无人值守的审批 10 分钟后自动取消**（10 §3.6）', () 
 
 describe('失败分类：只有任务自身的失败才计连败', () => {
   it('模型错误 → MODEL（计数）', async () => {
-    const { bridge, finished } = harness();
+    const { bridge, finished, patches } = harness();
     await bridge.ports.startRun(automation, NOW);
     bridge.onTurnFinished({ threadId: 'th_1', ok: false, modelErrorCode: 'rate_limit_exceeded' });
     expect(finished[0]).toMatchObject({ failureClass: 'MODEL' });
+    expect(patches).toContainEqual({ consecutiveFailures: 1 });
+    bridge.dispose();
+  });
+
+  it('连续 3 次任务自身失败后自动暂停并说明怎么恢复', async () => {
+    const { bridge, notices, patches } = harness();
+    for (let i = 0; i < 3; i += 1) {
+      await bridge.ports.startRun(automation, NOW + i);
+      bridge.onTurnFinished({ threadId: 'th_1', ok: false, modelErrorCode: 'upstream' });
+    }
+    expect(patches.at(-1)).toEqual({ consecutiveFailures: 3, status: 'PAUSED' });
+    expect(notices.at(-1)).toContain('连续失败 3 次');
+    expect(notices.at(-1)).toContain('恢复');
+    bridge.dispose();
+  });
+
+  it('成功清零连续失败；环境失败不计入也不清零', async () => {
+    const { bridge, patches } = harness({
+      definition: { ...automation, consecutiveFailures: 2 },
+    });
+    await bridge.ports.startRun(automation, NOW);
+    bridge.onKernelExit();
+    expect(patches).toContainEqual({ consecutiveFailures: 2 });
+    await bridge.ports.startRun(automation, NOW + 1);
+    bridge.onTurnFinished({ threadId: 'th_1', ok: true });
+    expect(patches).toContainEqual({ consecutiveFailures: 0 });
     bridge.dispose();
   });
 
