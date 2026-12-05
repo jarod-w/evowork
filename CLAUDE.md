@@ -130,6 +130,7 @@ evowork/
     logging/             结构化日志：正文字段在序列化层被过滤（Q14「不落盘」的实现处）
     tokens/              01 §2 的 design token（前端与 charts 技能共用）
     account/             账号协议：JWT 验签 · PKCE · 计量类型 · 签名信封（策略包与 Hub 索引共用）（无网络、无存储）
+    sensitive/           敏感信息保护核心：10 类内置检测与校验 · 自定义词典/安全正则 · 确定性同格式仿真 · 流式 SSE 还原（无网络、无存储，云端/WEB 试跑共用，预留方案 A 接口，26）
     hub-protocol/        插件 Hub 的索引协议：形状 · 验签 · 内容包 tar.gz · 版本与吊销范围（13 §4；evowork-hub 的 CI 也用它）
   ext/                   L2 Rust 扩展 crate（extension-api contributor）
   plugins/               L2 随产品分发的插件包

@@ -122,6 +122,18 @@ export interface GatewayProcessOptions {
    * **用户机器上没有 node**，假设有 node 的话，产品在干净机器上直接不可用。
    */
   readonly execPath?: string | undefined;
+  /** 本机网关收到云端敏感信息保护汇总头时的回调（SD-Q11=A：仅类型与计数，不含正文）。 */
+  readonly onSensitiveSummary?:
+    | ((info: {
+        readonly threadId?: string | undefined;
+        readonly summary: {
+          readonly totalProtected: number;
+          readonly surrogate?: Readonly<Record<string, number>> | undefined;
+          readonly downgraded?: Readonly<Record<string, number>> | undefined;
+          readonly masked?: Readonly<Record<string, number>> | undefined;
+        };
+      }) => void)
+    | undefined;
 }
 
 export type GatewayStartResult =
@@ -260,6 +272,37 @@ function spawnLocalGateway(options: GatewayProcessOptions): GatewayProcess {
     child.stderr?.on('data', (chunk: Buffer) => {
       options.logger?.warn('gateway.child.stderr', { byteSize: chunk.byteLength });
     });
+    if (options.onSensitiveSummary) {
+      const handler = options.onSensitiveSummary;
+      child.on('message', (raw: unknown) => {
+        if (!raw || typeof raw !== 'object') return;
+        const msg = raw as {
+          type?: unknown;
+          threadId?: unknown;
+          summary?: {
+            totalProtected?: unknown;
+            surrogate?: Readonly<Record<string, number>>;
+            downgraded?: Readonly<Record<string, number>>;
+            masked?: Readonly<Record<string, number>>;
+          };
+        };
+        if (
+          msg.type === 'evowork-sensitive-summary' &&
+          msg.summary &&
+          typeof msg.summary.totalProtected === 'number'
+        ) {
+          handler({
+            ...(typeof msg.threadId === 'string' ? { threadId: msg.threadId } : {}),
+            summary: {
+              totalProtected: msg.summary.totalProtected,
+              ...(msg.summary.surrogate ? { surrogate: msg.summary.surrogate } : {}),
+              ...(msg.summary.downgraded ? { downgraded: msg.summary.downgraded } : {}),
+              ...(msg.summary.masked ? { masked: msg.summary.masked } : {}),
+            },
+          });
+        }
+      });
+    }
 
     /*
      * `spawn` 返回不等于进程活着：ENOENT / EACCES 走 `error`，密钥没灌进去

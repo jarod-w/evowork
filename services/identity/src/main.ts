@@ -38,11 +38,14 @@ export function main(): void {
   }
   const db = openIdentityDb(env('EVOWORK_IDENTITY_DB') ?? ':memory:');
   const masterKey = parseMasterKey(masterHex);
+  const sensitiveMasterHex = env('EVOWORK_SENSITIVE_MASTER_KEY');
+  const sensitiveMasterKey = sensitiveMasterHex ? parseMasterKey(sensitiveMasterHex) : undefined;
   const keys = loadOrCreateSigningKeys(db, masterKey);
   const identity = createIdentity({
     db,
     keys,
     masterKey,
+    ...(sensitiveMasterKey ? { sensitiveMasterKey } : {}),
     mailer: configuredMailer(process.env, env('EVOWORK_WEB_ORIGIN') ?? 'http://127.0.0.1:5174'),
     argon: PROD_ARGON,
     publicOrigin: env('EVOWORK_PUBLIC_ORIGIN') ?? 'http://127.0.0.1:8788',

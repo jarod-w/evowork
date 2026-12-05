@@ -19,6 +19,7 @@
   "dependencies": {
     "@evowork/account": "workspace:*",
     "@evowork/logging": "workspace:*",
+    "@evowork/sensitive": "workspace:*",
     "@noble/hashes": "^1.8.0",
     "nodemailer": "^10.3.1"
   },

@@ -1458,6 +1458,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       disableShare: policyView.disableShare,
       disableSlots: policyView.disableSlots,
       disabledProfiles: [...policyView.disabledProfiles],
+      ...(policyView.sensitive !== undefined ? { sensitive: policyView.sensitive } : {}),
     };
   }
 
@@ -1472,11 +1473,17 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     });
   }
 
-  const accessView = (catalog: ModelCatalogResult): ModelAccessView => ({
-    ...modelAccess.view(catalog),
-    ...account.decorate(),
-    policyPack: policyStatus(),
-  });
+  const accessView = (catalog: ModelCatalogResult): ModelAccessView => {
+    const decorated = account.decorate();
+    const policyPack = policyStatus();
+    const sensitiveProtection = decorated.sensitiveProtection ?? policyPack.sensitive;
+    return {
+      ...modelAccess.view(catalog),
+      ...decorated,
+      policyPack,
+      ...(sensitiveProtection !== undefined ? { sensitiveProtection } : {}),
+    };
+  };
 
   const readInstructions = (file: string): string | undefined => {
     // `config/modes/*.md` 随产品分发（取代原 P3 补丁，F1）
@@ -2284,7 +2291,25 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     if (reclaim.status === 'reclaimed') {
       logger.info('gateway.child.reclaimed', { reason: 'STALE_PROCESS' });
     }
-    gateway = startLocalGateway(planned);
+    gateway = startLocalGateway({
+      ...planned,
+      onSensitiveSummary: ({ threadId, summary }) => {
+        if (!threadId || summary.totalProtected <= 0) return;
+        const downgradedCount = Object.values(summary.downgraded ?? {}).reduce((a, b) => a + b, 0);
+        const surrogateCount = summary.totalProtected - downgradedCount;
+        const parts: string[] = [];
+        if (surrogateCount > 0) parts.push(`已对 ${surrogateCount} 处敏感信息仿真后发送`);
+        if (downgradedCount > 0) parts.push(`另有 ${downgradedCount} 处历史凭据已打码`);
+        if (parts.length === 0) return;
+        options.emitToRenderer(IPC.uiEvent, {
+          type: 'sensitive-protection-summary',
+          taskId: threadId,
+          totalProtected: summary.totalProtected,
+          downgradedCount,
+          message: parts.join('，'),
+        } satisfies RendererEvent);
+      },
+    });
   };
 
   const awaitGatewayReady = async (): Promise<boolean> => {

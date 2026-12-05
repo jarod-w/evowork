@@ -1,0 +1,21 @@
+{
+  "name": "@evowork/sensitive",
+  "version": "0.0.0",
+  "private": true,
+  "description": "敏感信息检测、同格式仿真与流式还原（无网络、无存储、浏览器与 Node 通用，26 篇）",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
+  }
+}

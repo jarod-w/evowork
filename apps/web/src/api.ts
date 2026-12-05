@@ -1,3 +1,5 @@
+import type { SensitivePolicyConfig } from '@evowork/sensitive';
+
 /**
  * identity HTTP 客户端。密码只在这里的请求体里出现。
  *
@@ -155,6 +157,26 @@ export interface InviteInfo {
 export interface ApiError {
   readonly message: string;
   readonly code: string;
+}
+
+export interface AdminSensitivePolicyView {
+  readonly policy: SensitivePolicyConfig;
+  readonly allowCustomModels: boolean;
+  readonly updatedAt?: number | undefined;
+  readonly updatedByEmail?: string | undefined;
+}
+
+export interface AdminSensitiveStatItem {
+  readonly policyVersion: number;
+  readonly ruleType: string;
+  readonly action: string;
+  readonly count: number;
+}
+
+export interface AdminSensitiveStats {
+  readonly window: '7d' | '30d';
+  readonly totalHits: number;
+  readonly items: readonly AdminSensitiveStatItem[];
 }
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError; status: number };
@@ -438,6 +460,7 @@ const AUDIT_LABELS: Record<string, string> = {
   'add-member': '加入成员',
   'set-quota': '设置额度上限',
   'assign-quota-class': '分配配额班级',
+  'update-sensitive-policy': '更新数据保护规则',
 };
 
 export function auditActionLabel(action: string): string {

@@ -122,3 +122,34 @@ describe('disableOfficialHub（13 §4.7 ①）', () => {
     expect(parsePolicyPackPayload(json)).toBeUndefined();
   });
 });
+
+describe('sensitive 预留字段（26 §3.5 / D12）', () => {
+  it('旧包缺省 sensitive 照常通过，新包带 sensitive 签发与验签一致', () => {
+    const pair = generateEs256KeyPair();
+    const env = signPolicyPack(
+      pair.privatePem,
+      payload({ sensitive: { enabled: true, executionMode: 'cloud', policyVersion: 3 } }),
+      pair.kid,
+    );
+    const verified = verifyPolicyPack(env, { publicPem: pair.publicPem });
+    expect(verified.ok).toBe(true);
+    if (verified.ok) {
+      expect(verified.payload.sensitive).toEqual({
+        enabled: true,
+        executionMode: 'cloud',
+        policyVersion: 3,
+      });
+      const toml = policyPackToRequirementsToml(verified.payload);
+      expect(toml).toContain('sensitive_protection = true');
+      expect(toml).toContain('sensitive_mode = "cloud"');
+    }
+  });
+
+  it('sensitive 形状错误时整包不认', () => {
+    const bad = encodePolicyPackPayload(payload()).replace(
+      /}$/,
+      ',"sensitive":{"enabled":true,"executionMode":"invalid","policyVersion":1}}',
+    );
+    expect(parsePolicyPackPayload(bad)).toBeUndefined();
+  });
+});

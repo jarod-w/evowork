@@ -169,6 +169,14 @@ export const BUILTIN_FIELDS: Readonly<Record<string, FieldKind>> = Object.freeze
   interrupted: 'bool',
   guardianRisk: 'token',
   messageLength: 'count',
+
+  // —— 敏感信息保护（26 篇 · D12 · Q14：仅计数、动作码与版本，严禁正文/原值/仿真值）——
+  sensitiveHits: 'count',
+  sensitiveAction: 'token',
+  sensitiveTypes: 'code',
+  sensitiveSessionEphemeral: 'bool',
+  sensitiveRegexTimeout: 'count',
+  sensitivePolicyVersion: 'count',
 });
 
 export class FieldPolicyViolation extends Error {

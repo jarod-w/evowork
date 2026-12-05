@@ -10,6 +10,7 @@ import { api, readSession } from '../api.js';
 import { Banner, Button, Toasts, useToasts } from '../components.js';
 import { useAsync } from '../use-async.js';
 import { AuthCard, ChangePasswordForm } from './auth.js';
+import { AdminDataProtection } from './admin-data-protection.js';
 import { AdminMembers } from './admin-members.js';
 import { AdminModels } from './admin-models.js';
 import { AdminOverview } from './admin-overview.js';
@@ -22,6 +23,7 @@ const TITLES: Record<AdminSection, string> = {
   members: '成员',
   models: '默认模型',
   usage: '用量与配额',
+  'data-protection': '数据保护',
   policy: '策略与审计',
 };
 
@@ -137,6 +139,9 @@ export function AdminPage(props: {
           <AdminModels addOpen={addModelOpen} onAddOpen={setAddModelOpen} onToast={toasts.push} />
         ) : null}
         {props.section === 'usage' ? <AdminUsagePage onToast={toasts.push} /> : null}
+        {props.section === 'data-protection' ? (
+          <AdminDataProtection onGo={props.onGo} onToast={toasts.push} />
+        ) : null}
         {props.section === 'policy' ? (
           <AdminPolicy wizardOpen={wizardOpen} onWizardOpen={setWizardOpen} onToast={toasts.push} />
         ) : null}

@@ -1636,6 +1636,27 @@ function SecuritySection(props: SettingsPageProps) {
         <Banner tone={pack.status === 'expired' ? 'danger' : 'warning'}>{statusLine}</Banner>
       ) : null}
       <div className="ew-settings-group">
+        <h3>敏感信息保护</h3>
+        <SettingsRow
+          label="敏感信息仿真保护"
+          description={
+            <span role="status" aria-label="敏感信息保护状态">
+              {access?.sensitiveProtection?.enabled
+                ? `已由组织开启（${access.sensitiveProtection.executionMode === 'local' ? '本机执行' : '云端执行'} · v${access.sensitiveProtection.policyVersion}）。托管与企业私有模型在发往外部厂商前自动仿真、返回后自动还原；不可自行关闭。${
+                    (access.customModels?.length ?? 0) > 0
+                      ? '注意：本机自定义模型直连厂商，不受云端敏感信息保护覆盖。'
+                      : ''
+                  }`
+                : '未开启（由组织管理员在 WEB 管理端「数据保护」统一配置）。'}
+            </span>
+          }
+        >
+          <span className="ew-settings-note">
+            {access?.sensitiveProtection?.enabled ? '组织托管' : '未启用'}
+          </span>
+        </SettingsRow>
+      </div>
+      <div className="ew-settings-group">
         <h3>电脑操控</h3>
         <SettingsRow
           label="电脑操控"

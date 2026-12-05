@@ -116,6 +116,12 @@ export {
   type KernelCatalogModel,
   type KernelModelCatalog,
 } from './kernel-catalog.js';
+export {
+  configuredGatewaySensitiveStage,
+  createRemoteSensitiveStage,
+  restoreResponsesEvents,
+  type RemoteSensitiveStageOptions,
+} from './sensitive-stage.js';
 export { createGatewayServer, type ServerOptions } from './server.js';
 export {
   IMAGE_MODELS,

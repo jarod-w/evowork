@@ -677,6 +677,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
   const [turnRetries, setTurnRetries] = useState<
     Readonly<Record<string, { readonly attempt?: number; readonly maxAttempts?: number }>>
   >({});
+  const [sensitiveNotices, setSensitiveNotices] = useState<Readonly<Record<string, string>>>({});
   const [toasts, setToasts] = useState<readonly ToastSpec[]>([]);
   const toastCounter = useRef(0);
   const toastTimers = useRef(new Map<string, number>());
@@ -1490,6 +1491,16 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           }));
           // 重试成功也好、彻底失败也好，这一行都该消失：它只描述"正在重连"
           setTurnRetries(dropTask(event.taskId));
+          if (event.type === 'turn-started') {
+            setSensitiveNotices(dropTask(event.taskId));
+          }
+          return;
+        }
+        if (event.type === 'sensitive-protection-summary') {
+          setSensitiveNotices((previous) => ({
+            ...previous,
+            [event.taskId]: event.message,
+          }));
           return;
         }
         if (event.type === 'turn-diff') {
@@ -4881,6 +4892,9 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
               ),
           }}
           notices={notices}
+          {...(sensitiveNotices[activeTaskId]
+            ? { sensitiveNotice: sensitiveNotices[activeTaskId] }
+            : {})}
           {...(turnRetries[activeTaskId] ? { turnRetry: turnRetries[activeTaskId] } : {})}
           {...(turnFailures[activeTaskId]
             ? {

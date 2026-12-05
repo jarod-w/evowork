@@ -7,6 +7,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { bearer, meteringDayUtc, parseMeteringDay, verifyAccessToken } from '@evowork/account';
 import { errorFields, type Logger } from '@evowork/logging';
+import {
+  createMasterKeyProvider,
+  createSensitiveStage,
+  encodeSensitiveSummaryHeader,
+  SENSITIVE_SUMMARY_HEADER,
+  type SensitiveStatsIncrement,
+  type StreamRestorer,
+} from '@evowork/sensitive';
 
 import { IdentityError, type Identity } from './service.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
@@ -48,42 +56,133 @@ async function relayUpstream(
   upstream: Response,
   res: ServerResponse,
   contentType: string,
+  restorer?: StreamRestorer,
 ): Promise<RelayUsage> {
   const body = upstream.body;
   if (!body) return { tokensIn: 0, tokensOut: 0 };
 
   if (!contentType.includes('text/event-stream')) {
-    // 非流式（多半是错误体）：小、且用量在整份 JSON 里
+    // 非流式（多半是错误体）：小、且用量在整份 JSON 里；若有仿真映射则整包还原后写出
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
       const buf = Buffer.from(chunk);
       size += buf.length;
       if (size <= MAX_BUFFERED_BYTES) chunks.push(buf);
-      res.write(buf);
+      if (!restorer) res.write(buf);
     }
-    return usageFromJson(Buffer.concat(chunks).toString('utf8'));
+    const rawText = Buffer.concat(chunks).toString('utf8');
+    if (restorer) {
+      const restored = restorer.restoreText(rawText);
+      res.write(Buffer.from(restored, 'utf8'));
+      return usageFromJson(restored);
+    }
+    return usageFromJson(rawText);
   }
 
   let usage: RelayUsage = { tokensIn: 0, tokensOut: 0 };
+  if (!restorer) {
+    // 无命中 / 保护关闭时的零开销字节直通快路径
+    let pending = '';
+    const decoder = new TextDecoder();
+    for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+      res.write(Buffer.from(chunk));
+      pending += decoder.decode(chunk, { stream: true });
+      let cut = pending.indexOf('\n');
+      while (cut >= 0) {
+        const line = pending.slice(0, cut).trim();
+        pending = pending.slice(cut + 1);
+        cut = pending.indexOf('\n');
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (payload === '' || payload === '[DONE]') continue;
+        const found = usageFromJson(payload);
+        // 最后一条带用量的帧说了算（`response.completed`）
+        if (found.tokensIn > 0 || found.tokensOut > 0) usage = found;
+      }
+    }
+    return usage;
+  }
+
+  // 有仿真映射时：按完整 SSE 帧解析 → 流式还原 → 重序列化写出并提取用量（26 §7.5）
   let pending = '';
   const decoder = new TextDecoder();
-  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
-    res.write(Buffer.from(chunk));
-    pending += decoder.decode(chunk, { stream: true });
-    let cut = pending.indexOf('\n');
-    while (cut >= 0) {
-      const line = pending.slice(0, cut).trim();
-      pending = pending.slice(cut + 1);
-      cut = pending.indexOf('\n');
-      if (!line.startsWith('data:')) continue;
-      const payload = line.slice(5).trim();
-      if (payload === '' || payload === '[DONE]') continue;
-      const found = usageFromJson(payload);
-      // 最后一条带用量的帧说了算（`response.completed`）
+
+  const emitRestoredEvents = (events: readonly Record<string, unknown>[]): void => {
+    for (const ev of events) {
+      const serialized = JSON.stringify(ev);
+      const found = usageFromJson(serialized);
       if (found.tokensIn > 0 || found.tokensOut > 0) usage = found;
+      const evType = typeof ev.type === 'string' ? ev.type : undefined;
+      if (evType) {
+        res.write(`event: ${evType}\ndata: ${serialized}\n\n`);
+      } else {
+        res.write(`data: ${serialized}\n\n`);
+      }
     }
+  };
+
+  const processFrame = (frame: string): void => {
+    if (frame.trim() === '') return;
+    const lines = frame.split(/\r?\n/);
+    const dataLines: string[] = [];
+    let hasNonComment = false;
+    for (const line of lines) {
+      if (line.startsWith(':')) continue;
+      hasNonComment = true;
+      if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).replace(/^ /, ''));
+      }
+    }
+    if (!hasNonComment) {
+      res.write(`${frame}\n\n`);
+      return;
+    }
+    if (dataLines.length === 0) {
+      res.write(`${frame}\n\n`);
+      return;
+    }
+    const payload = dataLines.join('\n').trim();
+    if (payload === '' || payload === '[DONE]') {
+      res.write(`${frame}\n\n`);
+      return;
+    }
+    try {
+      const parsed = JSON.parse(payload) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        emitRestoredEvents(restorer.processEvent(parsed as Record<string, unknown>));
+        return;
+      }
+    } catch {
+      // 非 JSON data 帧按文本还原后原样透传
+    }
+    const restoredPayload = restorer.restoreText(payload);
+    res.write(`data: ${restoredPayload}\n\n`);
+  };
+
+  const drainFrames = (flushAll: boolean): void => {
+    const sepRe = /\r?\n\r?\n/;
+    let match = sepRe.exec(pending);
+    while (match !== null) {
+      const frame = pending.slice(0, match.index);
+      pending = pending.slice(match.index + match[0].length);
+      processFrame(frame);
+      match = sepRe.exec(pending);
+    }
+    if (flushAll && pending.trim() !== '') {
+      const tail = pending;
+      pending = '';
+      processFrame(tail);
+    }
+  };
+
+  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+    pending += decoder.decode(chunk, { stream: true });
+    drainFrames(false);
   }
+  pending += decoder.decode();
+  drainFrames(true);
+  emitRestoredEvents(restorer.flush());
   return usage;
 }
 
@@ -103,6 +202,22 @@ function usageFromJson(text: string): RelayUsage {
 
 export function createIdentityServer(options: IdentityServerOptions): Server {
   const { identity, keys, logger } = options;
+  const sensitiveStage = createSensitiveStage({
+    policyProvider: {
+      getPolicy: (tenant) => identity.internalSensitivePolicy(tenant),
+    },
+    keyProvider: createMasterKeyProvider(identity.sensitiveMasterKey()),
+    onStats: (tenant, increments) => {
+      identity.recordSensitiveStats(tenant, increments);
+    },
+    onError: ({ tenant, failMode, error }) => {
+      logger?.warn('identity.sensitive.error', {
+        tenantId: tenant,
+        sensitiveAction: failMode === 'open' ? 'fail_open' : 'fail_closed',
+        ...errorFields(error),
+      });
+    },
+  });
 
   return createServer((req, res) => {
     void handle(req, res).catch((err: unknown) => {
@@ -327,6 +442,56 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       return;
     }
 
+    if (req.method === 'GET' && path === '/v1/internal/sensitive-policy') {
+      if (!options.internalToken || req.headers['x-evowork-internal'] !== options.internalToken) {
+        json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
+        return;
+      }
+      const tenant = url.searchParams.get('tenant') ?? '';
+      if (!tenant) {
+        json(res, 400, { error: { message: '需要 tenant', code: 'bad-request' } });
+        return;
+      }
+      const policy = identity.internalSensitivePolicy(tenant) ?? null;
+      json(res, 200, { policy });
+      return;
+    }
+
+    if (req.method === 'POST' && path === '/v1/internal/sensitive-stats') {
+      if (!options.internalToken || req.headers['x-evowork-internal'] !== options.internalToken) {
+        json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
+        return;
+      }
+      const body = await readJson(req);
+      const tenant = str(body.tenant);
+      const rawItems = Array.isArray(body.increments) ? body.increments : undefined;
+      if (!tenant || !rawItems) {
+        json(res, 400, { error: { message: '需要 tenant 与 increments', code: 'bad-request' } });
+        return;
+      }
+      const increments: SensitiveStatsIncrement[] = [];
+      for (const item of rawItems) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const r = item as Record<string, unknown>;
+        if (
+          typeof r.policyVersion === 'number' &&
+          typeof r.category === 'string' &&
+          typeof r.action === 'string' &&
+          typeof r.count === 'number'
+        ) {
+          increments.push({
+            policyVersion: r.policyVersion,
+            category: r.category,
+            action: r.action as SensitiveStatsIncrement['action'],
+            count: r.count,
+          });
+        }
+      }
+      identity.recordSensitiveStats(tenant, increments);
+      json(res, 200, { ok: true });
+      return;
+    }
+
     // 邀请页在收件人登录之前就要渲染，所以这两条**不鉴权**，只认 token。
     // 它们不读 session、不带 authorization —— 和分享页同一条理由（11 §13.10 C 第 1 条）。
     if (req.method === 'GET' && path === '/v1/invite') {
@@ -426,7 +591,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 200, { data: [] });
         return;
       }
-      json(res, 200, { data: identity.publicCatalog(actor.tenant) });
+      const sensitiveProtection = identity.sensitiveSummary(actor.tenant);
+      json(res, 200, {
+        data: identity.publicCatalog(actor.tenant),
+        ...(sensitiveProtection ? { sensitiveProtection } : {}),
+      });
       return;
     }
 
@@ -540,6 +709,59 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       : up.baseUrl.endsWith('/v1')
         ? `${up.baseUrl}/responses`
         : `${up.baseUrl.replace(/\/$/, '')}/v1/responses`;
+
+    // 方案 C（26 §3.3 / SD-Q9=A）：
+    // 若租户启用了企业审计网关，由 auditGateway 单一执行「先审计再仿真、先还原再审计」；
+    // 否则由 identity 在发往上游前完成仿真并在响应流中还原。
+    let outboundPayload: Record<string, unknown> = raw;
+    let restorer: StreamRestorer | undefined;
+    let summaryHeader: string | undefined;
+
+    if (!audit) {
+      const outcome = await sensitiveStage.maskRequest(raw, {
+        tenant: actor.tenant,
+        subject: actor.sub,
+      });
+      if (outcome.blocked) {
+        logger?.info('identity.sensitive.blocked', {
+          tenantId: actor.tenant,
+          sensitiveAction: outcome.reason,
+          sensitiveHits: Object.values(outcome.summary.blocked ?? {}).reduce((a, b) => a + b, 0),
+        });
+        const failEvent = {
+          type: 'response.failed',
+          response: {
+            id: `resp_sensitive_${Date.now()}`,
+            status: 'failed',
+            error: {
+              code: outcome.errorCode,
+              type: 'invalid_request_error',
+              message: outcome.message,
+            },
+          },
+        };
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-transform',
+          'x-accel-buffering': 'no',
+        });
+        res.end(`event: response.failed\ndata: ${JSON.stringify(failEvent)}\n\n`);
+        return;
+      }
+      outboundPayload = outcome.request;
+      summaryHeader = encodeSensitiveSummaryHeader(outcome.summary);
+      if (outcome.reverseMap.size > 0) {
+        restorer = sensitiveStage.createRestorer(outcome.reverseMap);
+      }
+      if (outcome.summary.totalProtected > 0 || Object.keys(outcome.summary.logged).length > 0) {
+        logger?.info('identity.sensitive.applied', {
+          tenantId: actor.tenant,
+          sensitiveHits: outcome.summary.totalProtected,
+          sensitiveSessionEphemeral: outcome.sessionEphemeral,
+        });
+      }
+    }
+
     const started = Date.now();
     /*
      * **等响应头的时间要有上限，读流的时间不能有。**
@@ -561,7 +783,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
           'content-type': 'application/json',
         },
-        body: JSON.stringify(raw),
+        body: JSON.stringify(outboundPayload),
         signal: headersAbort.signal,
       });
     } finally {
@@ -576,12 +798,15 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
      * 用量原先从整个 JSON 里取，现在从流里那条 `response.completed` 取，口径不变。
      */
     const contentType = upstream.headers.get('content-type') ?? 'application/json';
+    const upstreamSummary = upstream.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
+    const effectiveSummary = summaryHeader ?? upstreamSummary;
     res.writeHead(upstream.status, {
       'content-type': contentType,
       'cache-control': 'no-cache, no-transform',
       'x-accel-buffering': 'no',
+      ...(effectiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: effectiveSummary } : {}),
     });
-    const usage = await relayUpstream(upstream, res, contentType);
+    const usage = await relayUpstream(upstream, res, contentType, restorer);
 
     identity.recordMetering({
       day: meteringDayUtc(Date.now()),
@@ -865,6 +1090,21 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
     if (req.method === 'GET' && path === '/v1/admin/usage') {
       json(res, 200, identity.adminUsage(actorId));
+      return;
+    }
+    if (req.method === 'GET' && path === '/v1/admin/data-protection') {
+      json(res, 200, identity.getSensitivePolicy(actorId));
+      return;
+    }
+    if (req.method === 'POST' && path === '/v1/admin/data-protection') {
+      const body = await readJson(req, 2 * 1024 * 1024);
+      json(res, 200, identity.saveSensitivePolicy(actorId, body));
+      return;
+    }
+    if (req.method === 'GET' && path === '/v1/admin/data-protection/stats') {
+      const windowParam = new URL(req.url ?? '/', 'http://localhost').searchParams.get('window');
+      const win = windowParam === '7d' ? '7d' : '30d';
+      json(res, 200, identity.getSensitiveStats(actorId, win));
       return;
     }
     if (req.method === 'GET' && path === '/v1/admin/policy-pack') {

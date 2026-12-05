@@ -45,6 +45,7 @@ const ADMIN_ROUTES: Record<string, AdminSection> = {
   '/admin/members': 'members',
   '/admin/models': 'models',
   '/admin/usage': 'usage',
+  '/admin/data-protection': 'data-protection',
   '/admin/policy': 'policy',
 };
 

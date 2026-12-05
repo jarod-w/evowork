@@ -61,6 +61,13 @@ export interface AccountDecoration {
   readonly devices?: readonly DeviceView[] | undefined;
   readonly quotaUsed?: number | undefined;
   readonly quotaLimit?: number | undefined;
+  readonly sensitiveProtection?:
+    | {
+        readonly enabled: boolean;
+        readonly executionMode: 'cloud' | 'local';
+        readonly policyVersion: number;
+      }
+    | undefined;
 }
 
 export interface AccountSession {
@@ -126,6 +133,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
   let devices: DeviceView[] = [];
   let quotaUsed: number | undefined;
   let quotaLimit: number | undefined;
+  let sensitiveProtection: AccountDecoration['sensitiveProtection'];
 
   function deviceId(): string {
     const existing = deps.readFlag(DEVICE_ID_KEY);
@@ -160,6 +168,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     devices = [];
     quotaUsed = undefined;
     quotaLimit = undefined;
+    sensitiveProtection = undefined;
   }
 
   async function changed(): Promise<void> {
@@ -287,7 +296,29 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
       tenantModelsJson = undefined;
       return;
     }
-    const body = (await res.json()) as { data?: readonly Record<string, unknown>[] };
+    const body = (await res.json()) as {
+      data?: readonly Record<string, unknown>[];
+      sensitiveProtection?: {
+        enabled?: unknown;
+        executionMode?: unknown;
+        policyVersion?: unknown;
+      };
+    };
+    if (
+      body.sensitiveProtection &&
+      typeof body.sensitiveProtection.enabled === 'boolean' &&
+      (body.sensitiveProtection.executionMode === 'cloud' ||
+        body.sensitiveProtection.executionMode === 'local') &&
+      typeof body.sensitiveProtection.policyVersion === 'number'
+    ) {
+      sensitiveProtection = {
+        enabled: body.sensitiveProtection.enabled,
+        executionMode: body.sensitiveProtection.executionMode,
+        policyVersion: body.sensitiveProtection.policyVersion,
+      };
+    } else {
+      sensitiveProtection = undefined;
+    }
     const specs: ModelRegistryEntry[] = [];
     for (const item of body.data ?? []) {
       const provider = PROVIDERS.find((p) => p === item.provider);
@@ -402,6 +433,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
         ...(devices.length > 0 ? { devices } : {}),
         ...(quotaUsed !== undefined ? { quotaUsed } : {}),
         ...(quotaLimit !== undefined ? { quotaLimit } : {}),
+        ...(sensitiveProtection !== undefined ? { sensitiveProtection } : {}),
       };
     },
 

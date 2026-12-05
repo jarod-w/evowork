@@ -1268,6 +1268,48 @@ a {
   color: var(--success-text);
 }
 
+/* ─────────────────────────── 数据保护与纯前端试跑（26 篇）─────────────────────────── */
+
+.ew-sensitive-box {
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--font-body-size);
+  line-height: var(--font-body-line);
+}
+
+.ew-sensitive-mark {
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.ew-sensitive-mark[data-action='block'] {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.ew-sensitive-mark[data-action='mask'] {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.ew-sensitive-keep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.ew-sensitive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--layout-sidebar-width), 1fr));
+  gap: var(--space-12);
+}
+
 /* ─────────────────────────── 图标与无障碍 ─────────────────────────── */
 
 .ew-logo {

@@ -34,6 +34,7 @@ import type { ProviderConfig } from './providers/types.js';
 import { createGatewayServer } from './server.js';
 import { configuredAudit } from './audit-kafka.js';
 import { IMAGE_API_BASE } from './images.js';
+import { configuredGatewaySensitiveStage } from './sensitive-stage.js';
 import {
   ACCESS_JWT_ENV,
   AUTH_MODE_ENV,
@@ -243,8 +244,21 @@ export function main(): void {
       hostedForward.accessJwt = value.accessToken;
     }
   });
+  const sensitive = configuredGatewaySensitiveStage(process.env, logger);
   const server = createGatewayServer({
     audit: configuredAudit(process.env),
+    ...(sensitive
+      ? { sensitive: sensitive.stage, resolveSensitiveActor: sensitive.resolveActor }
+      : {}),
+    onSensitiveSummary: (info) => {
+      if (typeof process.send === 'function') {
+        process.send({
+          type: 'evowork-sensitive-summary',
+          ...(info.threadId ? { threadId: info.threadId } : {}),
+          summary: info.summary,
+        });
+      }
+    },
     requireHostedRoute: Boolean(env('EVOWORK_AUDIT_DESKTOP_TENANT')),
     ...(env('ARK_API_KEY')
       ? {

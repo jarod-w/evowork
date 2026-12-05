@@ -19,6 +19,7 @@
   "dependencies": {
     "@evowork/account": "workspace:*",
     "@evowork/logging": "workspace:*",
+    "@evowork/sensitive": "workspace:*",
     "kafkajs": "2.2.4"
   },
   "devDependencies": {

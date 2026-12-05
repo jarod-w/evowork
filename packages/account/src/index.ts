@@ -72,6 +72,7 @@ export {
   type PolicyPackEnvelope,
   type PolicyPackModels,
   type PolicyPackPayload,
+  type PolicyPackSensitive,
   type PolicyPackStatusKind,
   type VerifyPackFailure,
   type VerifyPackResult,

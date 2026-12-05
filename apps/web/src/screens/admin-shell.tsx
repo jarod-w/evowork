@@ -8,7 +8,8 @@ import type { ReactNode } from 'react';
 
 import { BrandMark, Icon, type IconName } from '../components.js';
 
-export type AdminSection = 'overview' | 'members' | 'models' | 'usage' | 'policy';
+export type AdminSection =
+  'overview' | 'members' | 'models' | 'usage' | 'data-protection' | 'policy';
 
 export const ADMIN_SECTIONS: readonly {
   readonly id: AdminSection;
@@ -20,6 +21,7 @@ export const ADMIN_SECTIONS: readonly {
   { id: 'members', label: '成员', path: '/admin/members', icon: 'members' },
   { id: 'models', label: '默认模型', path: '/admin/models', icon: 'models' },
   { id: 'usage', label: '用量与配额', path: '/admin/usage', icon: 'usage' },
+  { id: 'data-protection', label: '数据保护', path: '/admin/data-protection', icon: 'shield' },
   { id: 'policy', label: '策略与审计', path: '/admin/policy', icon: 'policy' },
 ];
 

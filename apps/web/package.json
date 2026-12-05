@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@evowork/sensitive": "workspace:*",
     "@evowork/tokens": "workspace:*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

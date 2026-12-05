@@ -190,7 +190,7 @@ describe('管理端', () => {
     const labels = within(nav)
       .getAllByRole('link')
       .map((node) => node.textContent?.replace(/\d+$/, '').trim());
-    expect(labels).toEqual(['概览', '成员', '默认模型', '用量与配额', '策略与审计']);
+    expect(labels).toEqual(['概览', '成员', '默认模型', '用量与配额', '数据保护', '策略与审计']);
   });
 
   it('邀请成员只按邮箱，不要求手粘 userId', async () => {

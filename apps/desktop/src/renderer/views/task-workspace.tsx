@@ -439,6 +439,8 @@ export interface TaskWorkspaceProps {
   readonly turnRetry?:
     | { readonly attempt?: number | undefined; readonly maxAttempts?: number | undefined }
     | undefined;
+  /** 本轮云端敏感信息保护的非内容汇总提示（SD-Q11=A，无豁免按钮）。 */
+  readonly sensitiveNotice?: string | undefined;
   /** 回合失败要落在对应时间线位置，而不是只出现在全局提示条。 */
   readonly turnFailure?:
     | {
@@ -1131,6 +1133,12 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                     继续任务
                   </PillButton>
                 </section>
+              ) : null}
+
+              {props.sensitiveNotice ? (
+                <div className="ew-item ew-item-divider" role="status">
+                  <span>{props.sensitiveNotice}</span>
+                </div>
               ) : null}
 
               {props.turnRetry ? (

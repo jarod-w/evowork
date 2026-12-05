@@ -108,6 +108,13 @@ export type RendererEvent =
     }
   | { readonly type: 'next-actions-changed'; readonly taskId: string }
   | {
+      readonly type: 'sensitive-protection-summary';
+      readonly taskId: string;
+      readonly totalProtected: number;
+      readonly downgradedCount: number;
+      readonly message: string;
+    }
+  | {
       readonly type: 'file-open-requested';
       readonly taskId: string;
       readonly path: string;
@@ -1231,6 +1238,8 @@ export interface ModelAccessView {
    * 没有包 = 个人机器，不锁 BYOK（Q30=A）。超期是只读，文案在 `message` 里。
    */
   readonly policyPack?: PolicyPackStatusView | undefined;
+  /** 组织级敏感信息保护只读状态（26 §11 · D12，来自策略包或 /v1/catalog）。 */
+  readonly sensitiveProtection?: SensitiveProtectionStatusView | undefined;
   /** 网关目录读不到时的原因。与 `ModelCatalogResult.unavailable` 同一句话 */
   readonly catalogUnavailable?: string | undefined;
   /**
@@ -1249,6 +1258,13 @@ export interface PolicyPackStatusView {
   readonly disableShare: boolean;
   readonly disableSlots: boolean;
   readonly disabledProfiles: readonly string[];
+  readonly sensitive?: SensitiveProtectionStatusView | undefined;
+}
+
+export interface SensitiveProtectionStatusView {
+  readonly enabled: boolean;
+  readonly executionMode: 'cloud' | 'local';
+  readonly policyVersion: number;
 }
 
 /** 一台已登录设备（Q40）。吊销权威在 identity，两端走同一条 API。 */

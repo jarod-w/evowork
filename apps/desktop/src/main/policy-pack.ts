@@ -19,6 +19,7 @@ import {
   verifyPolicyPack,
   type PolicyPackEnvelope,
   type PolicyPackPayload,
+  type PolicyPackSensitive,
   type PublicJwk,
 } from '@evowork/account';
 import type { Logger } from '@evowork/logging';
@@ -35,6 +36,8 @@ export interface PolicyPackView {
   readonly allowCustomModels: boolean;
   /** 13 §4.7 ①。过期的策略包照样按它执行（R11：过期不放开）。 */
   readonly disableOfficialHub: boolean;
+  /** 26 §3.5 / D12：敏感信息保护摘要 / 方案 A 预留字段。 */
+  readonly sensitive?: PolicyPackSensitive | undefined;
 }
 
 export const EMPTY_POLICY_VIEW: PolicyPackView = {
@@ -143,6 +146,7 @@ export function viewFromPayload(
     disabledProfiles: payload.disabledProfiles,
     allowCustomModels: payload.models.allowCustom,
     disableOfficialHub: payload.disableOfficialHub === true,
+    ...(payload.sensitive !== undefined ? { sensitive: payload.sensitive } : {}),
   };
 }
 

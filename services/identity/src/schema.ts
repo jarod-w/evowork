@@ -189,4 +189,30 @@ CREATE TABLE IF NOT EXISTS metering (
   duration_ms INTEGER NOT NULL,
   PRIMARY KEY (day, tenant, model, provider)
 );
+
+-- 敏感信息保护策略（26 篇 · D12 · SD-Q8=A）：完整规则与自定义词典以主密钥加密存在 config_enc。
+-- 仅存管理员配置，不存任何员工对话内容。
+CREATE TABLE IF NOT EXISTS tenant_sensitive_policies (
+  tenant_id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL DEFAULT 1,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  execution_mode TEXT NOT NULL DEFAULT 'cloud',
+  fail_mode TEXT NOT NULL DEFAULT 'closed',
+  block_images INTEGER NOT NULL DEFAULT 0,
+  config_enc TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  updated_by TEXT NOT NULL
+);
+
+-- 敏感信息周期聚合命中计数（26 篇 · SD-Q10=A · Q43）：
+-- period_bucket 为 ISO 周键（YYYY-Www），无成员标识、无按天切分、无正文。
+CREATE TABLE IF NOT EXISTS tenant_sensitive_stats (
+  tenant_id TEXT NOT NULL,
+  policy_version INTEGER NOT NULL,
+  period_bucket TEXT NOT NULL,
+  rule_type TEXT NOT NULL,
+  action TEXT NOT NULL,
+  hit_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, policy_version, period_bucket, rule_type, action)
+);
 `;

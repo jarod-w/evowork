@@ -44,4 +44,11 @@ describe('WEB 没有内容面', () => {
     expect(code).not.toMatch(/\/s\//);
     expect(raw).toContain('分享页不在这个应用里');
   });
+
+  it('数据保护试跑组件纯前端运行：不引用 api.ts、不调用 fetch（26 §10.3）', () => {
+    const raw = readFileSync(join(SRC, 'screens/sensitive-playground.tsx'), 'utf8');
+    const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code).not.toMatch(/from\s+['"][^'"]*api(?:\.js|\.ts)?['"]/);
+    expect(code).not.toMatch(/\bfetch\s*\(/);
+  });
 });

@@ -29,6 +29,16 @@ export interface PolicyPackModels {
   readonly reason?: string | undefined;
 }
 
+/**
+ * 敏感信息保护策略包预留字段（26 §3.5 / §9.2，D12）。
+ * 方案 C（云端执行）下只下发只读摘要供桌面设置页展示；未来方案 A（本机执行）时复用同一字段。
+ */
+export interface PolicyPackSensitive {
+  readonly enabled: boolean;
+  readonly executionMode: 'cloud' | 'local';
+  readonly policyVersion: number;
+}
+
 export interface PolicyPackPayload {
   readonly schemaVer: typeof POLICY_PACK_SCHEMA_VER;
   readonly tenant: string;
@@ -46,6 +56,10 @@ export interface PolicyPackPayload {
    * 旧版 identity 签的包里没有它，缺省 = 不禁用。新包一律写出来。
    */
   readonly disableOfficialHub?: boolean | undefined;
+  /**
+   * 敏感信息保护配置摘要 / 方案 A 预留字段（26 §3.5 / D12）。**可缺省**：旧包无此字段等于关闭。
+   */
+  readonly sensitive?: PolicyPackSensitive | undefined;
 }
 
 /** 信封与 Hub 索引共用（`envelope.ts`）。 */
@@ -82,6 +96,13 @@ export function encodePolicyPackPayload(payload: PolicyPackPayload): string {
   rec.forceAudit = payload.forceAudit;
   rec.disabledProfiles = [...payload.disabledProfiles];
   if (payload.disableOfficialHub !== undefined) rec.disableOfficialHub = payload.disableOfficialHub;
+  if (payload.sensitive !== undefined) {
+    rec.sensitive = {
+      enabled: payload.sensitive.enabled,
+      executionMode: payload.sensitive.executionMode,
+      policyVersion: payload.sensitive.policyVersion,
+    };
+  }
   return JSON.stringify(rec);
 }
 
@@ -112,6 +133,8 @@ export function parsePolicyPackPayload(json: string): PolicyPackPayload | undefi
   const disableOfficialHub =
     rec.disableOfficialHub === undefined ? undefined : asBool(rec.disableOfficialHub);
   if (rec.disableOfficialHub !== undefined && disableOfficialHub === undefined) return undefined;
+  const sensitive = rec.sensitive === undefined ? undefined : parseSensitiveSummary(rec.sensitive);
+  if (rec.sensitive !== undefined && sensitive === undefined) return undefined;
   if (
     allowManagedHooksOnly === undefined ||
     disableShare === undefined ||
@@ -134,6 +157,7 @@ export function parsePolicyPackPayload(json: string): PolicyPackPayload | undefi
     forceAudit,
     disabledProfiles,
     ...(disableOfficialHub !== undefined ? { disableOfficialHub } : {}),
+    ...(sensitive !== undefined ? { sensitive } : {}),
   };
 }
 
@@ -197,7 +221,11 @@ disabled = [${profiles}]
 [evowork]
 sharing_enabled = ${tomlBool(!payload.disableShare)}
 slots_enabled = ${tomlBool(!payload.disableSlots)}
-audit_upload = ${tomlBool(payload.forceAudit)}
+audit_upload = ${tomlBool(payload.forceAudit)}${
+    payload.sensitive !== undefined
+      ? `\nsensitive_protection = ${tomlBool(payload.sensitive.enabled)}\nsensitive_mode = ${tomlString(payload.sensitive.executionMode)}`
+      : ''
+  }
 `;
 }
 
@@ -206,6 +234,25 @@ export function parsePolicyPackEnvelope(input: unknown): PolicyPackEnvelope | un
 }
 
 export { JWT_ALG as POLICY_PACK_ALG };
+
+function parseSensitiveSummary(value: unknown): PolicyPackSensitive | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const rec = value as Record<string, unknown>;
+  const enabled = asBool(rec.enabled);
+  const executionMode =
+    rec.executionMode === 'cloud' || rec.executionMode === 'local' ? rec.executionMode : undefined;
+  const policyVersion =
+    typeof rec.policyVersion === 'number' &&
+    Number.isFinite(rec.policyVersion) &&
+    Number.isInteger(rec.policyVersion) &&
+    rec.policyVersion >= 0
+      ? rec.policyVersion
+      : undefined;
+  if (enabled === undefined || executionMode === undefined || policyVersion === undefined) {
+    return undefined;
+  }
+  return { enabled, executionMode, policyVersion };
+}
 
 function parseModels(value: unknown): PolicyPackModels | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;

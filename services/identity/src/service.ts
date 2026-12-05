@@ -12,8 +12,17 @@ import {
   type AccessClaims,
   type Es256KeyPair,
   type PolicyPackEnvelope,
+  type PolicyPackSensitive,
   type Role,
 } from '@evowork/account';
+import {
+  createDefaultSensitivePolicy,
+  deriveSensitiveMasterKey,
+  parseSensitivePolicyConfig,
+  SensitivePolicyValidationError,
+  type SensitivePolicyConfig,
+  type SensitiveStatsIncrement,
+} from '@evowork/sensitive';
 
 import type { BootstrapConfig } from './config.js';
 import type { SqliteLike } from './db.js';
@@ -62,6 +71,8 @@ export interface IdentityDeps {
   readonly db: SqliteLike;
   readonly keys: Es256KeyPair;
   readonly masterKey: Buffer;
+  /** 可选独立敏感信息仿真主密钥（32 字节）；缺省时从 masterKey 域分离派生（26 §6.2）。 */
+  readonly sensitiveMasterKey?: Buffer | undefined;
   readonly mailer: Mailer;
   readonly argon: ArgonParams;
   readonly now?: () => number;
@@ -325,6 +336,39 @@ export function createIdentity(deps: IdentityDeps) {
         extras?.targetUserId ?? null,
         extras?.targetRef ?? null,
       );
+  }
+
+  function readSensitiveSummary(tenantId: string): PolicyPackSensitive | undefined {
+    const row = deps.db
+      .prepare(
+        `SELECT version, enabled, execution_mode FROM tenant_sensitive_policies WHERE tenant_id = ?`,
+      )
+      .get(tenantId) as { version: number; enabled: number; execution_mode: string } | undefined;
+    if (!row) return undefined;
+    return {
+      enabled: row.enabled === 1,
+      executionMode: row.execution_mode === 'local' ? 'local' : 'cloud',
+      policyVersion: row.version,
+    };
+  }
+
+  function isoWeekBucket(ms: number): string {
+    const d = new Date(ms);
+    const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const dayNum = utc.getUTCDay() || 7;
+    utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+    return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  }
+
+  function recentIsoWeekBuckets(ms: number, count: number): string[] {
+    const out: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const b = isoWeekBucket(ms - i * 7 * 86_400_000);
+      if (!out.includes(b)) out.push(b);
+    }
+    return out;
   }
 
   function packRowToView(row: {
@@ -1440,6 +1484,7 @@ export function createIdentity(deps: IdentityDeps) {
         input.graceInDays > 0
           ? expiresAt + input.graceInDays * 86_400
           : undefined;
+      const sensitiveSummary = readSensitiveSummary(actor.tenant_id);
       const envelope = signPolicyPack(
         deps.keys.privatePem,
         {
@@ -1459,6 +1504,7 @@ export function createIdentity(deps: IdentityDeps) {
           forceAudit: input.forceAudit === true,
           disabledProfiles: [...(input.disabledProfiles ?? [])],
           disableOfficialHub: input.disableOfficialHub === true,
+          ...(sensitiveSummary !== undefined ? { sensitive: sensitiveSummary } : {}),
         },
         deps.keys.kid,
       );
@@ -1712,6 +1758,217 @@ export function createIdentity(deps: IdentityDeps) {
         members: rows,
       };
     },
+
+    /** 返回租户当前敏感信息保护策略摘要（客户端只读状态展示）。 */
+    sensitiveSummary(tenantId: string): PolicyPackSensitive | undefined {
+      return readSensitiveSummary(tenantId);
+    },
+
+    /** 服务端/云端执行内部读取：返回解密后的完整敏感策略。 */
+    internalSensitivePolicy(tenantId: string): SensitivePolicyConfig | undefined {
+      const row = deps.db
+        .prepare(
+          `SELECT version, enabled, execution_mode, fail_mode, block_images, config_enc
+           FROM tenant_sensitive_policies WHERE tenant_id = ?`,
+        )
+        .get(tenantId) as
+        | {
+            version: number;
+            enabled: number;
+            execution_mode: string;
+            fail_mode: string;
+            block_images: number;
+            config_enc: string;
+          }
+        | undefined;
+      if (!row) return undefined;
+      const decrypted = JSON.parse(decryptSecret(deps.masterKey, row.config_enc)) as unknown;
+      return parseSensitivePolicyConfig({
+        ...(decrypted as Record<string, unknown>),
+        version: row.version,
+        enabled: row.enabled === 1,
+        executionMode: row.execution_mode,
+        failMode: row.fail_mode,
+        blockImages: row.block_images === 1,
+      });
+    },
+
+    /** 派生或返回本实例使用的敏感信息仿真主密钥（32 字节）。 */
+    sensitiveMasterKey(): Uint8Array {
+      if (deps.sensitiveMasterKey) return new Uint8Array(deps.sensitiveMasterKey);
+      return deriveSensitiveMasterKey(new Uint8Array(deps.masterKey));
+    },
+
+    /** 管理端读取数据保护配置 + 当前策略包是否允许 BYOK（SD-Q2 补充）。 */
+    getSensitivePolicy(actorId: string): AdminSensitivePolicyView {
+      const actor = requireAdmin(actorId);
+      const row = deps.db
+        .prepare(
+          `SELECT p.version, p.enabled, p.execution_mode, p.fail_mode, p.block_images,
+                  p.config_enc, p.updated_at, u.email AS updated_by_email
+           FROM tenant_sensitive_policies p
+           LEFT JOIN users u ON u.id = p.updated_by
+           WHERE p.tenant_id = ?`,
+        )
+        .get(actor.tenant_id) as
+        | {
+            version: number;
+            enabled: number;
+            execution_mode: string;
+            fail_mode: string;
+            block_images: number;
+            config_enc: string;
+            updated_at: number;
+            updated_by_email: string | null;
+          }
+        | undefined;
+
+      const currentPack = deps.db
+        .prepare(
+          `SELECT payload_json FROM policy_packs
+           WHERE tenant_id = ? AND revoked_at IS NULL
+           ORDER BY issued_at DESC, rowid DESC LIMIT 1`,
+        )
+        .get(actor.tenant_id) as { payload_json: string } | undefined;
+      const parsedPack = currentPack ? parsePolicyPackPayload(currentPack.payload_json) : undefined;
+      const allowCustomModels = parsedPack ? parsedPack.models.allowCustom : true;
+
+      if (!row) {
+        return {
+          policy: createDefaultSensitivePolicy(),
+          allowCustomModels,
+        };
+      }
+
+      const decrypted = JSON.parse(decryptSecret(deps.masterKey, row.config_enc)) as Record<
+        string,
+        unknown
+      >;
+      const policy = parseSensitivePolicyConfig({
+        ...decrypted,
+        version: row.version,
+        enabled: row.enabled === 1,
+        executionMode: row.execution_mode,
+        failMode: row.fail_mode,
+        blockImages: row.block_images === 1,
+      });
+      return {
+        policy,
+        allowCustomModels,
+        updatedAt: row.updated_at,
+        ...(row.updated_by_email ? { updatedByEmail: row.updated_by_email } : {}),
+      };
+    },
+
+    /** 管理端保存并即时发布数据保护策略（词典加密入库，管理审计不记词条原文）。 */
+    saveSensitivePolicy(actorId: string, rawInput: unknown): AdminSensitivePolicyView {
+      const actor = requireAdmin(actorId);
+      let validated: SensitivePolicyConfig;
+      try {
+        validated = parseSensitivePolicyConfig(rawInput);
+      } catch (err) {
+        if (err instanceof SensitivePolicyValidationError) {
+          throw new IdentityError('invalid', err.message);
+        }
+        throw err;
+      }
+
+      // 首版固定方案 C（云端执行）；预留 local 仅在未来开启方案 A 后放开
+      const existing = deps.db
+        .prepare(`SELECT version FROM tenant_sensitive_policies WHERE tenant_id = ?`)
+        .get(actor.tenant_id) as { version: number } | undefined;
+      const nextVersion = (existing?.version ?? 0) + 1;
+      const normalized: SensitivePolicyConfig = {
+        ...validated,
+        version: nextVersion,
+        executionMode: 'cloud',
+      };
+      const enc = encryptSecret(deps.masterKey, JSON.stringify(normalized));
+      const ts = now();
+
+      deps.db
+        .prepare(
+          `INSERT INTO tenant_sensitive_policies
+             (tenant_id, version, enabled, execution_mode, fail_mode, block_images, config_enc, updated_at, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(tenant_id) DO UPDATE SET
+             version = excluded.version,
+             enabled = excluded.enabled,
+             execution_mode = excluded.execution_mode,
+             fail_mode = excluded.fail_mode,
+             block_images = excluded.block_images,
+             config_enc = excluded.config_enc,
+             updated_at = excluded.updated_at,
+             updated_by = excluded.updated_by`,
+        )
+        .run(
+          actor.tenant_id,
+          nextVersion,
+          normalized.enabled ? 1 : 0,
+          normalized.executionMode,
+          normalized.failMode,
+          normalized.blockImages ? 1 : 0,
+          enc,
+          ts,
+          actorId,
+        );
+
+      // 管理动作审计只记版本与开关状态，绝不记录词条或正则原文（26 §10.3）
+      recordAudit(actorId, 'update-sensitive-policy', {
+        targetRef: `v${nextVersion}:${normalized.enabled ? 'enabled' : 'disabled'}`,
+      });
+      return this.getSensitivePolicy(actorId);
+    },
+
+    /** 写入周期聚合统计增量（ISO 周桶，无人员与按天维度，SD-Q10=A / Q43）。 */
+    recordSensitiveStats(tenantId: string, increments: readonly SensitiveStatsIncrement[]): void {
+      if (increments.length === 0) return;
+      const bucket = isoWeekBucket(now());
+      const stmt = deps.db.prepare(
+        `INSERT INTO tenant_sensitive_stats
+           (tenant_id, policy_version, period_bucket, rule_type, action, hit_count)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(tenant_id, policy_version, period_bucket, rule_type, action)
+         DO UPDATE SET hit_count = hit_count + excluded.hit_count`,
+      );
+      for (const item of increments) {
+        if (!Number.isInteger(item.count) || item.count <= 0) continue;
+        stmt.run(tenantId, item.policyVersion, bucket, item.category, item.action, item.count);
+      }
+    },
+
+    /** 管理端查询近 7 天 / 30 天按类型与版本的周期聚合命中计数（SD-Q10=A）。 */
+    getSensitiveStats(actorId: string, window: '7d' | '30d'): AdminSensitiveStats {
+      const actor = requireAdmin(actorId);
+      const weeks = window === '7d' ? 2 : 5;
+      const buckets = recentIsoWeekBuckets(now(), weeks);
+      const placeholders = buckets.map(() => '?').join(', ');
+      const rows = deps.db
+        .prepare(
+          `SELECT policy_version, rule_type, action, SUM(hit_count) AS total
+           FROM tenant_sensitive_stats
+           WHERE tenant_id = ? AND period_bucket IN (${placeholders})
+           GROUP BY policy_version, rule_type, action
+           ORDER BY total DESC, rule_type ASC`,
+        )
+        .all(actor.tenant_id, ...buckets) as {
+        policy_version: number;
+        rule_type: string;
+        action: string;
+        total: number;
+      }[];
+      const items = rows.map((r) => ({
+        policyVersion: r.policy_version,
+        ruleType: r.rule_type,
+        action: r.action,
+        count: Number(r.total ?? 0),
+      }));
+      return {
+        window,
+        totalHits: items.reduce((sum, item) => sum + item.count, 0),
+        items,
+      };
+    },
   };
 }
 
@@ -1758,7 +2015,8 @@ export type IdentityAuditAction =
   | 'revoke-invite'
   | 'add-member'
   | 'set-quota'
-  | 'assign-quota-class';
+  | 'assign-quota-class'
+  | 'update-sensitive-policy';
 
 /** 身份面审计。没有任务 / 产物 / prompt。 */
 export interface IdentityAuditRow {
@@ -1833,4 +2091,26 @@ export interface PublicModel {
   readonly adapter: string;
   readonly credentialSource: 'hosted';
   readonly layer: 'tenant';
+}
+
+/** 管理端数据保护策略视图（含当前策略包是否允许 BYOK）。 */
+export interface AdminSensitivePolicyView {
+  readonly policy: SensitivePolicyConfig;
+  readonly allowCustomModels: boolean;
+  readonly updatedAt?: number | undefined;
+  readonly updatedByEmail?: string | undefined;
+}
+
+/** 按类型、按版本的周期聚合命中计数项（无人员、无按天时间线）。 */
+export interface AdminSensitiveStatItem {
+  readonly policyVersion: number;
+  readonly ruleType: string;
+  readonly action: string;
+  readonly count: number;
+}
+
+export interface AdminSensitiveStats {
+  readonly window: '7d' | '30d';
+  readonly totalHits: number;
+  readonly items: readonly AdminSensitiveStatItem[];
 }

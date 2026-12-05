@@ -10,6 +10,9 @@
       "path": "packages/account"
     },
     {
+      "path": "packages/sensitive"
+    },
+    {
       "path": "packages/hub-protocol"
     },
     {

@@ -13,6 +13,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 import { errorFields, type Logger } from '@evowork/logging';
+import {
+  encodeSensitiveSummaryHeader,
+  parseSensitiveSummaryHeader,
+  SENSITIVE_SUMMARY_HEADER,
+  type SensitiveHitSummary,
+  type SensitiveStage,
+  type StreamRestorer,
+} from '@evowork/sensitive';
 
 import { randomUUID } from 'node:crypto';
 import { auditSegments } from './audit-stream.js';
@@ -37,10 +45,29 @@ import {
   STALLED,
 } from './idle.js';
 import { EVENT, keepAliveEvent, toSseData, type ResponsesRequest } from './protocol.js';
+import { restoreResponsesEvents } from './sensitive-stage.js';
 
 export interface ServerOptions extends PipelineDeps {
   readonly requireHostedRoute?: boolean;
   readonly audit?: ConversationAudit | undefined;
+  /**
+   * 敏感信息保护执行阶段（26 §3.3 / §3.5）。
+   * 云端/企业终端网关注入实现；本机网关本期留空（方案 A 预留接口）。
+   */
+  readonly sensitive?: SensitiveStage | undefined;
+  /** 在未启用 `audit` 时从 Authorization 头解析租户与主体供 `sensitive` 使用。 */
+  readonly resolveSensitiveActor?:
+    | ((
+        authorization: string | undefined,
+      ) => { readonly tenant: string; readonly sub: string } | undefined)
+    | undefined;
+  /** 本机网关转发模式收到云端汇总头时的回调（SD-Q11=A：仅类型与计数，经 IPC 交给桌面过程块）。 */
+  readonly onSensitiveSummary?:
+    | ((info: {
+        readonly threadId?: string | undefined;
+        readonly summary: SensitiveHitSummary;
+      }) => void)
+    | undefined;
   readonly imageProvider?: ImageProviderConfig | undefined;
   /**
    * **收窄成合并层的结果**（`layers.ts`）：目录端点必须透出 `credentialSource`
@@ -335,7 +362,17 @@ export function createGatewayServer(options: ServerOptions): Server {
         'content-type': out.contentType,
         'cache-control': 'no-cache, no-transform',
         'x-accel-buffering': 'no',
+        ...(out.sensitiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: out.sensitiveSummary } : {}),
       });
+      if (out.sensitiveSummary && options.onSensitiveSummary) {
+        const parsedSummary = parseSensitiveSummaryHeader(out.sensitiveSummary);
+        if (parsedSummary) {
+          const rawThread = req.headers['x-client-request-id'];
+          const threadId =
+            typeof rawThread === 'string' && rawThread.trim() !== '' ? rawThread.trim() : undefined;
+          options.onSensitiveSummary({ threadId, summary: parsedSummary });
+        }
+      }
       /*
        * 转发也要心跳 **和看门狗**，而且两者必须一起上。
        *
@@ -520,9 +557,58 @@ export function createGatewayServer(options: ServerOptions): Server {
       await audit?.end('cancelled');
       return;
     }
-    const stream = startSseStream(res, heartbeatMs, () => res.writeHead(200, SSE_HEADERS));
+
+    // SD-Q9=A：先审计（model.started 已落盘），再仿真发给模型厂商；返回流先还原再审计 model.output
+    let effectiveRequest: ResponsesRequest = request;
+    let restorer: StreamRestorer | undefined;
+    let sensitiveHeader: string | undefined;
+    if (options.sensitive) {
+      const actor = identity ?? options.resolveSensitiveActor?.(req.headers.authorization);
+      if (actor) {
+        const outcome = await options.sensitive.maskRequest(
+          request as unknown as Record<string, unknown>,
+          { tenant: actor.tenant, subject: actor.sub },
+        );
+        if (outcome.blocked) {
+          await audit?.end('failed');
+          logger?.info('gateway.sensitive.blocked', {
+            requestId,
+            tenantId: actor.tenant,
+            sensitiveAction: outcome.reason,
+            sensitiveHits: Object.values(outcome.summary.blocked ?? {}).reduce((a, b) => a + b, 0),
+          });
+          res.writeHead(200, SSE_HEADERS);
+          res.end(
+            toSseData({
+              type: EVENT.failed,
+              response: {
+                id: requestId,
+                status: 'failed',
+                error: {
+                  code: outcome.errorCode,
+                  type: 'invalid_request_error',
+                  message: outcome.message,
+                },
+              },
+            }),
+          );
+          return;
+        }
+        effectiveRequest = outcome.request as unknown as ResponsesRequest;
+        sensitiveHeader = encodeSensitiveSummaryHeader(outcome.summary);
+        if (outcome.reverseMap.size > 0) {
+          restorer = options.sensitive.createRestorer(outcome.reverseMap);
+        }
+      }
+    }
+
+    const sseHeaders = sensitiveHeader
+      ? { ...SSE_HEADERS, [SENSITIVE_SUMMARY_HEADER]: sensitiveHeader }
+      : SSE_HEADERS;
+    const stream = startSseStream(res, heartbeatMs, () => res.writeHead(200, sseHeaders));
     try {
-      const events = runPipeline(request, { requestId, signal: abort.signal }, options);
+      const rawEvents = runPipeline(effectiveRequest, { requestId, signal: abort.signal }, options);
+      const events = restorer ? restoreResponsesEvents(rawEvents, restorer) : rawEvents;
       for await (const event of audit ? auditSegments(events, abort) : events) {
         if (res.destroyed || abort.signal.aborted) break;
         if (audit) await audit.before(event);

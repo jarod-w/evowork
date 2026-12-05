@@ -6,6 +6,7 @@
  * 想把 prompt 写进来得先改 `packages/logging` 的字段表。
  */
 import type { Logger } from '@evowork/logging';
+import { SENSITIVE_SUMMARY_HEADER } from '@evowork/sensitive';
 
 import { DEFAULT_FIRST_CHUNK_MS } from './idle.js';
 
@@ -32,6 +33,8 @@ export interface ForwardResult {
   readonly status: number;
   readonly contentType: string;
   readonly body: ReadableStream<Uint8Array> | null;
+  /** 云端敏感信息保护汇总头（仅类型与计数，绝不含正文，SD-Q11=A）。 */
+  readonly sensitiveSummary?: string | undefined;
 }
 
 export function hostedEndpoint(upstreamBaseUrl: string, path: string): string {
@@ -80,9 +83,11 @@ export async function forwardHosted(req: ForwardRequest): Promise<ForwardResult>
     credentialSource: 'hosted',
     ...(req.model ? { model: req.model } : {}),
   });
+  const sensitiveSummary = res.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
   return {
     status: res.status,
     contentType: res.headers.get('content-type') ?? 'text/event-stream; charset=utf-8',
     body: res.body,
+    ...(sensitiveSummary ? { sensitiveSummary } : {}),
   };
 }
