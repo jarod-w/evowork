@@ -1,4 +1,5 @@
 {
   "webOrigin": "https://account.nucleant.cn",
-  "identityOrigin": "https://account.nucleant.cn"
+  "identityOrigin": "https://account.nucleant.cn",
+  "shareOrigin": "https://account.nucleant.cn"
 }

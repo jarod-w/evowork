@@ -232,7 +232,7 @@ describe('撤销与到期', () => {
     expect(h.service.describe('shr_abc').state).toBe('active');
   });
 
-  it('到期清扫删字节、留状态', async () => {
+  it('到期清扫删字节、留状态，且再次清扫不重复计数', async () => {
     const h = harness();
     await h.put();
     h.advance(25 * HOUR);
@@ -240,6 +240,28 @@ describe('撤销与到期', () => {
     expect(swept.removed).toBe(1);
     expect(h.blobs.map.has('shr_abc')).toBe(false);
     expect(h.service.describe('shr_abc').state).toBe('expired');
+    // 已清扫过的记录带有 swept_at 标记，下次定时任务不会反复清扫
+    const sweptAgain = await h.service.sweep();
+    expect(sweptAgain.removed).toBe(0);
+  });
+
+  it('按 owner 批量撤销会删除该用户全部活跃分享及凭据，不影响他人分享', async () => {
+    const h = harness();
+    const hash = sha256Hex('shr_a:pw');
+    await h.put({ id: 'shr_a', ownerSub: 'usr_1', passwordHash: hash });
+    await h.put({ id: 'shr_b', ownerSub: 'usr_1' });
+    await h.put({ id: 'shr_other', ownerSub: 'usr_2' });
+    const grant = h.service.unlock('shr_a', hash);
+
+    const out = await h.service.revokeByOwner('usr_1');
+    expect(out.removed).toBe(2);
+    expect(h.blobs.map.has('shr_a')).toBe(false);
+    expect(h.blobs.map.has('shr_b')).toBe(false);
+    expect(h.blobs.map.has('shr_other')).toBe(true);
+    expect(h.service.describe('shr_a').state).toBe('revoked');
+    expect(h.service.describe('shr_other').state).toBe('active');
+    const after = await h.service.download('shr_a', grant.ok ? grant.grant : '');
+    expect(after.ok).toBe(false);
   });
 
   it('撤销之后旧凭据立刻作废', async () => {

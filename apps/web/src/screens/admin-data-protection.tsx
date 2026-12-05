@@ -215,7 +215,14 @@ export function AdminDataProtection(props: {
 
   return (
     <Async state={data.state} onRetry={data.reload}>
-      {(view) => (
+      {(view) => {
+        const parsedAllow = allowText
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0);
+        const dirty =
+          JSON.stringify({ ...draft, allow: parsedAllow }) !== JSON.stringify(view.policy);
+        return (
         <>
           <section className="ew-card">
             <div className="ew-card-head">
@@ -226,6 +233,7 @@ export function AdminDataProtection(props: {
                 </p>
               </div>
               <div className="ew-caps">
+                {dirty ? <Badge tone="warning">有未保存的更改</Badge> : null}
                 <Badge tone={draft.enabled ? 'success' : 'neutral'}>
                   {draft.enabled ? `已启用 · v${draft.version}` : '未启用'}
                 </Badge>
@@ -537,6 +545,22 @@ export function AdminDataProtection(props: {
               />
               <span className="ew-micro">最多 500 条。</span>
             </div>
+
+            <div className="ew-card-head">
+              <span className="ew-micro">
+                {dirty
+                  ? '以上规则、词典或例外名单有未保存的更改，保存后立即对下一次模型请求生效。'
+                  : '当前自定义规则与例外名单已与服务端一致。'}
+              </span>
+              <Button
+                variant="primary"
+                busy={saving}
+                busyLabel="正在保存…"
+                onClick={() => void savePolicy()}
+              >
+                保存全部更改
+              </Button>
+            </div>
           </section>
 
           <SensitivePlayground policy={draft} />
@@ -604,7 +628,8 @@ export function AdminDataProtection(props: {
             </Async>
           </section>
         </>
-      )}
+        );
+      }}
     </Async>
   );
 }

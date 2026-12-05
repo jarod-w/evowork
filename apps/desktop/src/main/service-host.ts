@@ -2126,7 +2126,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
    * 后者的库不许存内容。所以端点单独配，不复用 `EVOWORK_IDENTITY_ORIGIN`。
    */
   function shareEndpoint(): string | undefined {
-    const raw = process.env.EVOWORK_SHARE_ORIGIN?.trim();
+    const raw = process.env.EVOWORK_SHARE_ORIGIN?.trim() || account.origins.shareOrigin?.trim();
     return raw ? raw.replace(/\/$/, '') : undefined;
   }
 

@@ -517,4 +517,72 @@ describe('添加模型', () => {
     const hosts = fetchMock.mock.calls.map((call) => new URL(String(call[0]), 'http://x').hostname);
     expect(hosts).not.toContain('api.deepseek.com');
   });
+
+  it('「替换密钥…」会回填既有模型名与上游模型，保存时沿用原 modelId', async () => {
+    writeSession(ADMIN_SESSION);
+    mockApi({
+      '/v1/admin/models': {
+        models: [
+          {
+            id: 'evowork/hosted-flash',
+            displayName: 'DeepSeek 托管',
+            provider: 'deepseek',
+            upstreamModel: 'deepseek-chat',
+            adapter: 'deepseek',
+            credentialSource: 'hosted',
+          },
+        ],
+      },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByLabelText('DeepSeek 托管 的更多操作'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '替换密钥…' }));
+    expect(await screen.findByRole('heading', { name: '替换「DeepSeek 托管」密钥' })).toBeTruthy();
+    expect((screen.getByLabelText('显示名') as HTMLInputElement).value).toBe('DeepSeek 托管');
+    expect((screen.getByLabelText('模型名称') as HTMLInputElement).value).toBe('deepseek-chat');
+  });
+});
+
+describe('功能修复回归', () => {
+  it('验证链接失效后可直接重发验证邮件，不再引导重新注册', async () => {
+    const fetchMock = mockApi(
+      { '/v1/verify-email': { error: { message: '链接已过期', code: 'expired' } } },
+      { '/v1/verify-email': 401 },
+    );
+    render(<App initialPath="/verify" initialSearch="?token=bad" />);
+    await screen.findByText('链接已过期');
+    fireEvent.change(screen.getByLabelText('注册邮箱'), { target: { value: 'user@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: '重新发送验证邮件' }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).endsWith('/v1/resend-verification')),
+      ).toBe(true);
+    });
+  });
+
+  it('成员管理支持移出租户，并禁止移出最后一名管理员', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/admin/members': {
+        members: [
+          { id: 'u1', email: 'admin@x.com', role: 'admin', quotaClass: 'default' },
+          { id: 'u2', email: 'b@x.com', role: 'member', quotaClass: 'default' },
+        ],
+      },
+    });
+    render(<App initialPath="/admin/members" />);
+    fireEvent.click(await screen.findByLabelText('admin@x.com 的更多操作'));
+    const disabledRemove = await screen.findByRole('menuitem', { name: '移出租户…' });
+    expect((disabledRemove as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText('b@x.com 的更多操作'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '移出租户…' }));
+    expect(await screen.findByRole('heading', { name: '移出「b@x.com」？' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '移出租户' }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).endsWith('/v1/admin/members/remove')),
+      ).toBe(true);
+    });
+  });
 });

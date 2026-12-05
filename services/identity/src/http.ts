@@ -17,6 +17,13 @@ import {
   type StreamRestorer,
 } from '@evowork/sensitive';
 
+import {
+  chatCompletionsTargetUrl,
+  prefersChatCompletions,
+  relayChatAsResponses,
+  responsesTargetUrl,
+  responsesToChatRequest,
+} from './chat-adapter.js';
 import { IdentityError, type Identity } from './service.js';
 import { newId } from './ids.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
@@ -34,6 +41,7 @@ export interface IdentityRateLimits {
 
 export interface IdentityServerOptions {
   readonly auditGateway?: { origin: string; tenants: ReadonlySet<string> };
+  readonly shareInternal?: { origin: string; token: string } | undefined;
   readonly identity: Identity;
   readonly keys: Es256KeyPair;
   readonly logger?: Logger;
@@ -745,6 +753,21 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         return;
       }
       await identity.deleteAccountAsync(actor.sub, password);
+      if (options.shareInternal) {
+        try {
+          await fetch(
+            new URL(`/v1/internal/owner/${encodeURIComponent(actor.sub)}`, options.shareInternal.origin),
+            {
+              method: 'DELETE',
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+              headers: { 'x-evowork-internal': options.shareInternal.token },
+            },
+          );
+        } catch (err) {
+          logger?.warn('identity.account_delete.share_cleanup_failed', errorFields(err));
+        }
+      }
       res.setHeader('set-cookie', sessionCookieValue('', 0));
       json(res, 200, { ok: true });
       return;
@@ -859,12 +882,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       json(res, 404, { error: { message: '没有这个模型', code: 'not-found' } });
       return;
     }
-    const up = identity.internalUpstream(actor.tenant, model);
-    const provider = identity.hostedProvider(actor.tenant, model) ?? 'private';
+    const up = identity.hostedModelConfig(actor.tenant, model);
     if (!up) {
       json(res, 404, { error: { message: '没有这个模型', code: 'not-found' } });
       return;
     }
+    const provider = up.provider || 'private';
     const audit = options.auditGateway?.tenants.has(actor.tenant)
       ? options.auditGateway
       : undefined;
@@ -872,11 +895,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       json(res, 401, { error: { code: 'audit_identity_required' } });
       return;
     }
+    const useChatFirst = !audit && prefersChatCompletions(up.baseUrl, up.adapter);
     const target = audit
       ? new URL('/v1/responses', audit.origin).href
-      : up.baseUrl.endsWith('/v1')
-        ? `${up.baseUrl}/responses`
-        : `${up.baseUrl.replace(/\/$/, '')}/v1/responses`;
+      : useChatFirst
+        ? chatCompletionsTargetUrl(up.baseUrl)
+        : responsesTargetUrl(up.baseUrl);
 
     if (!audit) {
       const safeTarget = await assertUpstreamSafe(target, {
@@ -942,63 +966,106 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     const started = Date.now();
-    /*
-     * **等响应头的时间要有上限，读流的时间不能有。**
-     *
-     * 头还没回来时，下游（本机网关 → 内核）一个字节都还没收到；再往下内核对"等头"
-     * 没有任何超时，于是上游一个不回应的连接就是一个永远转圈的任务。拿到头就停表：
-     * 之后那条流可能合法地跑很久，掐它等于把长回合判死。
-     */
-    const headersAbort = new AbortController();
-    const headersTimer = setTimeout(() => headersAbort.abort(), UPSTREAM_HEADERS_TIMEOUT_MS);
-    headersTimer.unref?.();
-    let upstream: Response;
-    try {
-      upstream = await fetch(target, {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          authorization: audit ? req.headers.authorization! : `Bearer ${up.apiKey}`,
-          ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(outboundPayload),
-        signal: headersAbort.signal,
-      });
-    } finally {
-      clearTimeout(headersTimer);
-    }
-    /*
-     * **边转发边计量，不要先读完再转发。**
-     *
-     * 原先这里是 `await upstream.arrayBuffer()`：整条响应读完才写回一个字节。
-     * 对托管模型来说那等于**完全没有流式** —— 用户在看到第一个字之前要等整段答案
-     * 生成完；而下游内核 300 秒收不到帧就判整个回合失败，长回合必死。
-     * 用量原先从整个 JSON 里取，现在从流里那条 `response.completed` 取，口径不变。
-     */
-    const contentType = upstream.headers.get('content-type') ?? 'application/json';
-    const upstreamSummary = upstream.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
-    const effectiveSummary = summaryHeader ?? upstreamSummary;
-    res.writeHead(upstream.status, {
-      'content-type': contentType,
-      'cache-control': 'no-cache, no-transform',
-      'x-accel-buffering': 'no',
-      ...(effectiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: effectiveSummary } : {}),
-    });
-    const usage = await relayUpstream(upstream, res, contentType, restorer);
+    // 客户端断开时立即取消上游请求，避免已取消的回合继续消耗上游 token
+    const clientAbort = new AbortController();
+    const onAbort = () => clientAbort.abort();
+    const onClose = () => {
+      if (!res.writableEnded) clientAbort.abort();
+    };
+    req.once('aborted', onAbort);
+    res.once('close', onClose);
 
-    identity.recordMetering({
-      day: meteringDayUtc(Date.now()),
-      tenant: actor.tenant,
-      model,
-      provider,
-      tokensIn: usage.tokensIn,
-      tokensOut: usage.tokensOut,
-      tokensCached: 0,
-      durationMs: Date.now() - started,
-    });
-    identity.addQuotaUsage(actor.sub, usage.tokensIn + usage.tokensOut);
-    res.end();
+    const fetchWithHeadersTimeout = async (url: string, payload: unknown): Promise<Response> => {
+      const headersAbort = new AbortController();
+      const headersTimer = setTimeout(() => headersAbort.abort(), UPSTREAM_HEADERS_TIMEOUT_MS);
+      headersTimer.unref?.();
+      try {
+        return await fetch(url, {
+          method: 'POST',
+          redirect: 'error',
+          headers: {
+            authorization: audit ? req.headers.authorization! : `Bearer ${up.apiKey}`,
+            ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.any([clientAbort.signal, headersAbort.signal]),
+        });
+      } finally {
+        clearTimeout(headersTimer);
+      }
+    };
+
+    try {
+      let usingChat = useChatFirst;
+      const firstBody = audit
+        ? outboundPayload
+        : usingChat
+          ? responsesToChatRequest(outboundPayload, up.upstreamModel)
+          : { ...outboundPayload, model: up.upstreamModel };
+      let upstream = await fetchWithHeadersTimeout(target, firstBody);
+
+      // 通用私有部署端点若不支持 /v1/responses（返回 404/405），自动回退到 /chat/completions
+      if (!audit && !usingChat && (upstream.status === 404 || upstream.status === 405)) {
+        await upstream.body?.cancel().catch(() => undefined);
+        const chatUrl = chatCompletionsTargetUrl(up.baseUrl);
+        const safeChat = await assertUpstreamSafe(chatUrl, {
+          allowPrivate: allowPrivateUpstreams,
+          resolve: options.dnsResolve,
+        });
+        if (safeChat.ok) {
+          usingChat = true;
+          upstream = await fetchWithHeadersTimeout(
+            chatUrl,
+            responsesToChatRequest(outboundPayload, up.upstreamModel),
+          );
+        }
+      }
+
+      if (clientAbort.signal.aborted || res.destroyed) {
+        await upstream.body?.cancel().catch(() => undefined);
+        return;
+      }
+
+      const contentType = upstream.headers.get('content-type') ?? 'application/json';
+      const upstreamSummary = upstream.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
+      const effectiveSummary = summaryHeader ?? upstreamSummary;
+
+      let usage: RelayUsage;
+      if (usingChat && upstream.ok) {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-transform',
+          'x-accel-buffering': 'no',
+          ...(effectiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: effectiveSummary } : {}),
+        });
+        usage = await relayChatAsResponses(upstream, res, restorer);
+      } else {
+        res.writeHead(upstream.status, {
+          'content-type': contentType,
+          'cache-control': 'no-cache, no-transform',
+          'x-accel-buffering': 'no',
+          ...(effectiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: effectiveSummary } : {}),
+        });
+        usage = await relayUpstream(upstream, res, contentType, restorer);
+      }
+
+      identity.recordMetering({
+        day: meteringDayUtc(Date.now()),
+        tenant: actor.tenant,
+        model,
+        provider,
+        tokensIn: usage.tokensIn,
+        tokensOut: usage.tokensOut,
+        tokensCached: 0,
+        durationMs: Date.now() - started,
+      });
+      identity.addQuotaUsage(actor.sub, usage.tokensIn + usage.tokensOut);
+      if (!res.writableEnded) res.end();
+    } finally {
+      req.removeListener('aborted', onAbort);
+      res.removeListener('close', onClose);
+    }
   }
 
   async function adminRoute(
@@ -1025,6 +1092,16 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         return;
       }
       identity.addMember(actorId, targetUserId);
+      json(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === 'POST' && path === '/v1/admin/members/remove') {
+      const targetUserId = str((await readJson(req)).userId);
+      if (!targetUserId) {
+        json(res, 400, { error: { message: '需要 userId', code: 'bad-request' } });
+        return;
+      }
+      identity.removeMember(actorId, targetUserId);
       json(res, 200, { ok: true });
       return;
     }
@@ -1061,15 +1138,24 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       }
       const role = str(body.role) === 'admin' ? 'admin' : 'member';
       const quotaClass = str(body.quotaClass);
-      json(res, 200, {
-        invite: await withMailDelivery(() =>
-          identity.createInvite(actorId, {
+      let createdId: string | undefined;
+      try {
+        const invite = await withMailDelivery(() => {
+          const out = identity.createInvite(actorId, {
             email,
             role,
             ...(quotaClass ? { quotaClass } : {}),
-          }),
-        ),
-      });
+          });
+          createdId = out.id;
+          return out;
+        });
+        json(res, 200, { invite });
+      } catch (err) {
+        if (err instanceof MailDeliveryError && createdId) {
+          identity.rollbackUnsentInvite(createdId);
+        }
+        throw err;
+      }
       return;
     }
     if (req.method === 'POST' && path === '/v1/admin/invites/revoke') {

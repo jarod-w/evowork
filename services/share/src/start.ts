@@ -55,11 +55,14 @@ export function start(env: NodeJS.ProcessEnv, logger: Logger): ShareProcess | un
   });
 
   const webDir = read(env, 'EVOWORK_SHARE_WEB_DIR');
+  const internalToken =
+    read(env, 'EVOWORK_SHARE_INTERNAL_TOKEN') ?? read(env, 'EVOWORK_IDENTITY_INTERNAL_TOKEN');
   const server = createShareServer({
     service,
     publicPem: checked.pem,
     logger,
     ...(webDir ? { webDir } : {}),
+    ...(internalToken ? { internalToken } : {}),
   });
 
   /*

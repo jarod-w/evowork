@@ -266,6 +266,10 @@ function CurrentPack(props: { readonly pack: PolicyPackView; readonly onRevoke: 
           <dd>{pack.disableShare ? '是' : '否'}</dd>
         </div>
         <div className="ew-kv-row">
+          <dt>禁用槽位</dt>
+          <dd>{pack.disableSlots ? '是' : '否'}</dd>
+        </div>
+        <div className="ew-kv-row">
           <dt>强制审计</dt>
           <dd>{pack.forceAudit ? '是' : '否'}</dd>
         </div>
@@ -414,6 +418,7 @@ export interface PackDraft {
   readonly allowCustom: boolean;
   readonly allowManagedHooksOnly: boolean;
   readonly disableShare: boolean;
+  readonly disableSlots?: boolean | undefined;
   readonly forceAudit: boolean;
   readonly disableOfficialHub: boolean;
   readonly expiresInDays: number;
@@ -427,6 +432,7 @@ const EMPTY_DRAFT: PackDraft = {
   allowCustom: true,
   allowManagedHooksOnly: false,
   disableShare: false,
+  disableSlots: false,
   forceAudit: false,
   disableOfficialHub: false,
   expiresInDays: 30,
@@ -458,6 +464,7 @@ export function IssueWizard(props: {
           allowCustom: props.current.allowCustom,
           allowManagedHooksOnly: props.current.allowManagedHooksOnly,
           disableShare: props.current.disableShare,
+          disableSlots: props.current.disableSlots,
           forceAudit: props.current.forceAudit,
           disableOfficialHub: props.current.disableOfficialHub,
           reason: props.current.reason ?? '',
@@ -493,7 +500,7 @@ export function IssueWizard(props: {
           ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}),
           allowManagedHooksOnly: draft.allowManagedHooksOnly,
           disableShare: draft.disableShare,
-          disableSlots: false,
+          disableSlots: draft.disableSlots === true,
           forceAudit: draft.forceAudit,
           disableOfficialHub: draft.disableOfficialHub,
         });
@@ -576,6 +583,12 @@ export function IssueWizard(props: {
               label="禁用分享"
               checked={draft.disableShare}
               onChange={(checked) => setDraft((d) => ({ ...d, disableShare: checked }))}
+            />
+            <Checkbox
+              label="禁用槽位"
+              checked={draft.disableSlots === true}
+              onChange={(checked) => setDraft((d) => ({ ...d, disableSlots: checked }))}
+              why="停用客户端工作区槽位与关联扩展入口"
             />
             <Checkbox
               label="强制审计"
@@ -692,6 +705,7 @@ export function buildDiff(current: PolicyPackView | null, draft: PackDraft): rea
     allowCustom: true,
     allowManagedHooksOnly: false,
     disableShare: false,
+    disableSlots: false,
     forceAudit: false,
     disableOfficialHub: false,
   };
@@ -721,12 +735,13 @@ export function buildDiff(current: PolicyPackView | null, draft: PackDraft): rea
     ['allowCustom', '允许自定义模型'],
     ['allowManagedHooksOnly', '只允许管理员 hooks'],
     ['disableShare', '禁用分享'],
+    ['disableSlots', '禁用槽位'],
     ['forceAudit', '强制审计'],
     ['disableOfficialHub', '禁用 EvoWork 精选源'],
   ];
   for (const [key, label] of flags) {
-    const next = draft[key] as boolean;
-    const prev = before[key] as boolean;
+    const next = Boolean(draft[key]);
+    const prev = Boolean(before[key]);
     rows.push(
       next === prev
         ? { kind: 'same', text: `${label} ${next ? '是' : '否'}`, note: '不变' }

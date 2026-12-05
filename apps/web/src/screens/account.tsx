@@ -30,6 +30,7 @@ import { useAction, useAsync } from '../use-async.js';
 
 export function AccountTopbar(props: {
   readonly email: string;
+  readonly isAdmin?: boolean | undefined;
   readonly onGo: (path: string) => void;
   readonly onSignOut: () => void;
 }) {
@@ -41,6 +42,11 @@ export function AccountTopbar(props: {
       </span>
       <span className="ew-grow" />
       <span className="ew-muted">{props.email}</span>
+      {props.isAdmin ? (
+        <Button size="sm" onClick={() => props.onGo('/admin')}>
+          进入管理端
+        </Button>
+      ) : null}
       <Button size="sm" onClick={props.onSignOut}>
         退出
       </Button>
@@ -49,6 +55,7 @@ export function AccountTopbar(props: {
 }
 
 interface AccountData {
+  readonly email?: string | undefined;
   readonly quota: QuotaView;
   readonly devices: readonly DeviceRow[];
   readonly warnOptOut: boolean;
@@ -59,11 +66,19 @@ export function AccountHome(props: {
   readonly onSignOut: () => void;
 }) {
   const session = readSession();
+  const hasSession = session !== undefined;
   const action = useAction();
   const [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
 
   const loaded = useAsync<AccountData>(async () => {
-    const [quota, devices, alerts] = await Promise.all([
+    if (!hasSession) {
+      return {
+        ok: true as const,
+        data: { quota: { used: 0, limit: 0 }, devices: [], warnOptOut: false },
+      };
+    }
+    const [me, quota, devices, alerts] = await Promise.all([
+      api<{ email?: string }>('/v1/me'),
       api<QuotaView>('/v1/quota'),
       api<{ devices: DeviceRow[] }>('/v1/devices'),
       api<{ warnOptOut: boolean }>('/v1/alerts'),
@@ -73,12 +88,13 @@ export function AccountHome(props: {
     return {
       ok: true as const,
       data: {
+        email: me.ok ? me.data.email : undefined,
         quota: quota.data,
         devices: devices.data.devices,
         warnOptOut: alerts.ok ? alerts.data.warnOptOut : false,
       },
     };
-  }, []);
+  }, [hasSession]);
 
   if (!session) {
     return (
@@ -98,9 +114,19 @@ export function AccountHome(props: {
     );
   }
 
+  const accountEmail =
+    loaded.state.status === 'ready' && loaded.state.data.email
+      ? loaded.state.data.email
+      : '我的账号';
+
   return (
     <div className="ew-page">
-      <AccountTopbar email="我的账号" onGo={props.onGo} onSignOut={props.onSignOut} />
+      <AccountTopbar
+        email={accountEmail}
+        isAdmin={session.role === 'admin'}
+        onGo={props.onGo}
+        onSignOut={props.onSignOut}
+      />
       <div className="ew-content">
         <div className="ew-cell-stack">
           <h1>账号</h1>
@@ -171,7 +197,7 @@ export function AccountHome(props: {
                   。你可以改用自己的模型密钥继续，或联系管理员调整上限。这里没有充值或升级入口。
                 </Banner>
                 <Checkbox
-                  label="用量到 80% 时邮件提醒我"
+                  label="额度接近上限时邮件提醒我"
                   checked={!data.warnOptOut}
                   onChange={(checked) => {
                     loaded.set({ ...data, warnOptOut: !checked });

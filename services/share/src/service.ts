@@ -181,15 +181,16 @@ export function createShareService(deps: ShareDeps) {
       .prepare(
         `INSERT INTO shares
            (id, owner_sub, tenant, name_digest, content_type, size_bytes, password_hash,
-            created_at, expires_at, revoked_at, visit_count)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)
+            created_at, expires_at, revoked_at, swept_at, visit_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0)
          ON CONFLICT(id) DO UPDATE SET
            name_digest = excluded.name_digest,
            content_type = excluded.content_type,
            size_bytes = excluded.size_bytes,
            password_hash = excluded.password_hash,
            expires_at = excluded.expires_at,
-           revoked_at = NULL`,
+           revoked_at = NULL,
+           swept_at = NULL`,
       )
       .run(
         input.id,
@@ -388,20 +389,42 @@ export function createShareService(deps: ShareDeps) {
       };
     },
 
+    async revokeByOwner(ownerSub: string): Promise<{ removed: number }> {
+      const owned = deps.db
+        .prepare(`SELECT id FROM shares WHERE owner_sub = ? AND revoked_at IS NULL`)
+        .all(ownerSub) as { id: string }[];
+      const ts = now();
+      const markRevoked = deps.db.prepare(
+        `UPDATE shares SET revoked_at = ?, swept_at = ? WHERE id = ?`,
+      );
+      const delGrants = deps.db.prepare(`DELETE FROM grants WHERE share_id = ?`);
+      for (const item of owned) {
+        await deps.blobs.remove(item.id);
+        markRevoked.run(ts, ts, item.id);
+        delGrants.run(item.id);
+      }
+      return { removed: owned.length };
+    },
+
     /**
      * 到期自动删除（08 §7.2 规则 4）。
      *
-     * 删的是**字节**，行留着并标记 —— 接收方再点链接要看到「已过期」。
-     * 只把行删掉的话，过期与"链接打错了"会变成同一个页面。
+     * 删的是**字节**，行留着并标记 `swept_at` —— 接收方再点链接要看到「已过期」，
+     * 同时避免定时任务每 10 分钟反复重复清扫同一批已过期记录。
      */
     async sweep(): Promise<{ removed: number }> {
+      const ts = now();
       const due = deps.db
-        .prepare(`SELECT id FROM shares WHERE expires_at <= ? AND revoked_at IS NULL`)
-        .all(now()) as { id: string }[];
+        .prepare(
+          `SELECT id FROM shares WHERE expires_at <= ? AND revoked_at IS NULL AND swept_at IS NULL`,
+        )
+        .all(ts) as { id: string }[];
+      const markSwept = deps.db.prepare(`UPDATE shares SET swept_at = ? WHERE id = ?`);
       for (const item of due) {
         await deps.blobs.remove(item.id);
+        markSwept.run(ts, item.id);
       }
-      deps.db.prepare(`DELETE FROM grants WHERE expires_at <= ?`).run(now());
+      deps.db.prepare(`DELETE FROM grants WHERE expires_at <= ?`).run(ts);
       return { removed: due.length };
     },
 

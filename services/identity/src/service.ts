@@ -1242,6 +1242,38 @@ export function createIdentity(deps: IdentityDeps) {
       this.addMember(actorId, target.id);
     },
 
+    /** 管理员将离职或违规成员移出租户，并立即作废其全部会话与 refresh 令牌。 */
+    removeMember(actorId: string, targetUserId: string): void {
+      const actor = requireAdmin(actorId);
+      const target = membership(targetUserId);
+      if (!target || target.tenant_id !== actor.tenant_id) {
+        throw new IdentityError('not-found', '对方不是本租户成员。');
+      }
+      if (target.role === 'admin' && adminCount(actor.tenant_id) <= 1) {
+        throw new IdentityError('last-admin', '不能移出最后一名管理员。');
+      }
+      deps.db
+        .prepare(`DELETE FROM memberships WHERE user_id = ? AND tenant_id = ?`)
+        .run(targetUserId, actor.tenant_id);
+      deps.db
+        .prepare(`DELETE FROM quota_accounts WHERE user_id = ? AND tenant_id = ?`)
+        .run(targetUserId, actor.tenant_id);
+      deps.db
+        .prepare(
+          `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
+        )
+        .run(now(), targetUserId);
+      deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(targetUserId);
+      recordAudit(actorId, 'remove-member', { targetUserId });
+    },
+
+    /** SMTP 投递失败时回滚刚插入的未送达邀请，避免管理员重试时撞 409。 */
+    rollbackUnsentInvite(inviteId: string): void {
+      deps.db
+        .prepare(`DELETE FROM invites WHERE id = ? AND accepted_at IS NULL`)
+        .run(inviteId);
+    },
+
     /**
      * 邀请一个**还没注册**的人进租户（11 §13.10 B'）。
      *
@@ -1534,6 +1566,43 @@ export function createIdentity(deps: IdentityDeps) {
         .get(tenantId, modelId) as { base_url: string; api_key_enc: string } | undefined;
       if (!row) return undefined;
       return { baseUrl: row.base_url, apiKey: decryptSecret(deps.masterKey, row.api_key_enc) };
+    },
+
+    /** 云端 `/v1/responses` 转发内部读取完整模型元信息（含 upstreamModel 与 adapter）。 */
+    hostedModelConfig(
+      tenantId: string,
+      modelId: string,
+    ):
+      | {
+          readonly baseUrl: string;
+          readonly apiKey: string;
+          readonly provider: string;
+          readonly upstreamModel: string;
+          readonly adapter: string;
+        }
+      | undefined {
+      const row = deps.db
+        .prepare(
+          `SELECT base_url, api_key_enc, provider, upstream_model, adapter
+           FROM hosted_models WHERE tenant_id = ? AND model_id = ?`,
+        )
+        .get(tenantId, modelId) as
+        | {
+            base_url: string;
+            api_key_enc: string;
+            provider: string;
+            upstream_model: string;
+            adapter: string;
+          }
+        | undefined;
+      if (!row) return undefined;
+      return {
+        baseUrl: row.base_url,
+        apiKey: decryptSecret(deps.masterKey, row.api_key_enc),
+        provider: row.provider,
+        upstreamModel: row.upstream_model,
+        adapter: row.adapter,
+      };
     },
 
     deleteHostedModel(actorId: string, modelId: string): void {
@@ -2276,6 +2345,7 @@ export type IdentityAuditAction =
   | 'invite-member'
   | 'revoke-invite'
   | 'add-member'
+  | 'remove-member'
   | 'set-quota'
   | 'assign-quota-class'
   | 'update-sensitive-policy';

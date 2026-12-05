@@ -37,12 +37,19 @@ export function AdminModels(props: {
   readonly onToast: (text: string) => void;
 }) {
   const action = useAction();
+  const [editing, setEditing] = useState<PublicModel | undefined>();
   const [removing, setRemoving] = useState<PublicModel | undefined>();
 
   const loaded = useAsync<readonly PublicModel[]>(async () => {
     const out = await api<{ models: PublicModel[] }>('/v1/admin/models');
     return out.ok ? { ok: true as const, data: out.data.models } : out;
   }, []);
+
+  const dialogOpen = props.addOpen || editing !== undefined;
+  function closeDialog() {
+    props.onAddOpen(false);
+    setEditing(undefined);
+  }
 
   return (
     <>
@@ -57,17 +64,20 @@ export function AdminModels(props: {
         对话框在 `Async` 之外：放进 children 分支的话，**空态那条「添加模型」点了没反应**
         —— 空态走的是 `empty` 分支。与成员页同一处结构问题。
       */}
-      {props.addOpen ? (
+      {dialogOpen ? (
         <AddModelDialog
+          key={editing?.id ?? '__new__'}
+          editing={editing}
           busy={action.busy}
           error={action.error}
-          onCancel={() => props.onAddOpen(false)}
+          onCancel={closeDialog}
           onSubmit={(body) =>
             void action.run(
               () => api('/v1/admin/models', { method: 'POST', body: JSON.stringify(body) }),
               () => {
-                props.onAddOpen(false);
-                props.onToast('已保存默认模型');
+                const wasEditing = editing !== undefined;
+                closeDialog();
+                props.onToast(wasEditing ? '已替换默认模型密钥' : '已保存默认模型');
                 loaded.reload();
               },
             )
@@ -104,11 +114,8 @@ export function AdminModels(props: {
                   </span>
                 </span>
                 <span className="ew-caps">
-                  <Badge tone="info">推理</Badge>
-                  <Badge tone="info" missing>
-                    图片输入
-                  </Badge>
-                  <Badge tone="info">并行工具调用</Badge>
+                  <Badge tone="info">{model.adapter}</Badge>
+                  <Badge tone="neutral">云端托管</Badge>
                 </span>
                 <span className="ew-grow" />
                 <RowMenu
@@ -116,7 +123,7 @@ export function AdminModels(props: {
                   items={[
                     {
                       label: '替换密钥…',
-                      onClick: () => props.onAddOpen(true),
+                      onClick: () => setEditing(model),
                     },
                     {
                       label: '删除这个模型…',
@@ -128,9 +135,6 @@ export function AdminModels(props: {
                 />
               </div>
             ))}
-            <p className="ew-muted">
-              划掉的徽标是<b>这家模型没有的能力</b>，不是没查到 —— 缺失必须显式画出来，不能隐藏。
-            </p>
           </>
         )}
       />
@@ -178,16 +182,17 @@ interface ModelBody {
 }
 
 function AddModelDialog(props: {
+  readonly editing?: PublicModel | undefined;
   readonly busy: boolean;
   readonly error: string | undefined;
   readonly onCancel: () => void;
   readonly onSubmit: (body: ModelBody) => void;
 }) {
-  const [displayName, setDisplayName] = useState('');
-  const [provider, setProvider] = useState('deepseek');
+  const [displayName, setDisplayName] = useState(props.editing?.displayName ?? '');
+  const [provider, setProvider] = useState(props.editing?.provider ?? 'deepseek');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [upstreamModel, setUpstreamModel] = useState('');
+  const [upstreamModel, setUpstreamModel] = useState(props.editing?.upstreamModel ?? '');
   const [probe, setProbe] = useState<
     | { status: 'idle' }
     | { status: 'busy' }
@@ -229,16 +234,16 @@ function AddModelDialog(props: {
 
   return (
     <Dialog
-      title="添加默认模型"
+      title={props.editing ? `替换「${props.editing.displayName}」密钥` : '添加默认模型'}
       wide
-      confirmLabel="保存模型"
+      confirmLabel={props.editing ? '保存并替换密钥' : '保存模型'}
       busy={props.busy}
       confirmDisabled={!ready}
       confirmDisabledReason="显示名、base_url、密钥和模型名都要填"
       onCancel={props.onCancel}
       onConfirm={() =>
         props.onSubmit({
-          modelId: upstreamModel,
+          modelId: props.editing?.id ?? upstreamModel,
           displayName,
           provider,
           upstreamModel,

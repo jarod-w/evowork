@@ -3,7 +3,10 @@
  *
  * 密码不在这个进程里。未登录时零出网。登出只清会话。
  */
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +15,7 @@ import { ACCESS_JWT_ENV, TENANT_MODELS_ENV, UPSTREAM_BASE_URL_ENV } from '@evowo
 import {
   ACCOUNT_SECRET_PREFIX,
   createAccountSession,
+  originsFromEnv,
   REFRESH_SECRET,
   type AccountVault,
 } from '../src/main/account.js';
@@ -171,5 +175,29 @@ describe('登出', () => {
     expect(vault.get(REFRESH_SECRET)).toBeUndefined();
     expect(session.gatewayInject()).toEqual({});
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('originsFromEnv', () => {
+  it('从随包 account.json 读取 shareOrigin，并允许 EVOWORK_SHARE_ORIGIN 覆盖', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'evowork-account-cfg-'));
+    writeFileSync(
+      join(dir, 'account.json'),
+      JSON.stringify({
+        webOrigin: 'https://account.nucleant.cn/',
+        identityOrigin: 'https://account.nucleant.cn/',
+        shareOrigin: 'https://account.nucleant.cn/',
+      }),
+    );
+    expect(originsFromEnv({}, dir)).toEqual({
+      webOrigin: 'https://account.nucleant.cn',
+      identityOrigin: 'https://account.nucleant.cn',
+      shareOrigin: 'https://account.nucleant.cn',
+    });
+    expect(originsFromEnv({ EVOWORK_SHARE_ORIGIN: 'https://share.example.com/' }, dir)).toEqual({
+      webOrigin: 'https://account.nucleant.cn',
+      identityOrigin: 'https://account.nucleant.cn',
+      shareOrigin: 'https://share.example.com',
+    });
   });
 });

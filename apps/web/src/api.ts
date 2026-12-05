@@ -500,6 +500,7 @@ const AUDIT_LABELS: Record<string, string> = {
   'invite-member': '邀请成员',
   'revoke-invite': '撤回邀请',
   'add-member': '加入成员',
+  'remove-member': '移出租户',
   'set-quota': '设置额度上限',
   'assign-quota-class': '分配配额班级',
   'update-sensitive-policy': '更新数据保护规则',

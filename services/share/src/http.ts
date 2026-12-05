@@ -18,6 +18,7 @@
  * `X-Content-Type-Options: nosniff` —— 一份 docx 被当成 HTML 跑，和 Visualizer
  * 同时给 `allow-scripts` + `allow-same-origin` 是同一类破口（验收口径第 21 条）。
  */
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -34,6 +35,8 @@ export interface ShareServerOptions {
   readonly logger?: Logger | undefined;
   /** 分享页的静态产物目录。给了就由本服务同源提供，省掉一层 CORS。 */
   readonly webDir?: string | undefined;
+  /** 内部服务间共享令牌（供 identity 在注销账号时批量撤销该用户的云端分享）。 */
+  readonly internalToken?: string | undefined;
   /** 可选时钟与解锁限流配置（默认单 IP/分享 15 分钟 10 次、单分享全局 15 分钟 30 次）。 */
   readonly now?: (() => number) | undefined;
   readonly unlockLimitPerIp?: number | undefined;
@@ -143,6 +146,29 @@ export function createShareServer(options: ShareServerOptions): Server {
 
     if (req.method === 'PUT' && path === '/v1/shares') {
       await put(req, res);
+      return;
+    }
+
+    const ownerCleanupMatch = /^\/v1\/internal\/owner\/([^/]+)$/.exec(path);
+    if (req.method === 'DELETE' && ownerCleanupMatch) {
+      if (!isInternal(req)) {
+        json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
+        return;
+      }
+      let ownerSub = '';
+      try {
+        ownerSub = decodeURIComponent(ownerCleanupMatch[1] ?? '');
+      } catch {
+        json(res, 400, { error: { message: '无效的用户标识', code: 'bad-request' } });
+        return;
+      }
+      if (!ownerSub) {
+        json(res, 400, { error: { message: '无效的用户标识', code: 'bad-request' } });
+        return;
+      }
+      const out = await service.revokeByOwner(ownerSub);
+      logger?.info('share.owner_revoked', { itemCount: out.removed });
+      json(res, 200, out);
       return;
     }
 
@@ -304,6 +330,15 @@ export function createShareServer(options: ShareServerOptions): Server {
     });
     res.end(body);
     return true;
+  }
+
+  function isInternal(req: IncomingMessage): boolean {
+    const expected = options.internalToken?.trim();
+    const provided = header(req, 'x-evowork-internal');
+    if (!expected || !provided) return false;
+    const a = createHash('sha256').update(expected).digest();
+    const b = createHash('sha256').update(provided).digest();
+    return timingSafeEqual(a, b);
   }
 
   function actorOf(req: IncomingMessage): { sub: string; tenant: string } | undefined {

@@ -340,6 +340,12 @@ a {
   white-space: nowrap;
 }
 
+.ew-nav-foot .ew-menu {
+  top: auto;
+  bottom: 100%;
+  right: 0;
+}
+
 .ew-main {
   flex-grow: 1;
   min-width: 0;

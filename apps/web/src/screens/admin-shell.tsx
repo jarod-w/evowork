@@ -6,7 +6,7 @@
  */
 import type { ReactNode } from 'react';
 
-import { BrandMark, Icon, type IconName } from '../components.js';
+import { BrandMark, Icon, RowMenu, type IconName } from '../components.js';
 
 export type AdminSection =
   'overview' | 'members' | 'models' | 'usage' | 'data-protection' | 'policy';
@@ -72,7 +72,7 @@ export function AdminShell(props: {
 
         <span className="ew-grow" />
 
-        <button className="ew-nav-foot" type="button" onClick={props.onSignOut}>
+        <div className="ew-nav-foot">
           <span className="ew-avatar" data-tone="accent" data-shape="square">
             {props.tenantName.slice(0, 1)}
           </span>
@@ -80,8 +80,22 @@ export function AdminShell(props: {
             <span className="ew-strong">{props.tenantName}</span>
             <span className="ew-micro">{props.actorEmail}</span>
           </span>
-          <Icon name="more" />
-        </button>
+          <RowMenu
+            label="账号与退出菜单"
+            items={[
+              {
+                label: '我的账号与改密',
+                onClick: () => props.onGo('/account'),
+              },
+              {
+                label: '退出登录',
+                tone: 'danger',
+                separatorBefore: true,
+                onClick: props.onSignOut,
+              },
+            ]}
+          />
+        </div>
       </nav>
 
       <div className="ew-main">

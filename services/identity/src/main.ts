@@ -62,6 +62,8 @@ export function main(): void {
   const auditOrigin = env('EVOWORK_AUDIT_GATEWAY_ORIGIN');
   if (auditTenants && (!auditOrigin || new URL(auditOrigin).protocol !== 'https:'))
     throw new Error('EVOWORK_AUDIT_GATEWAY_ORIGIN must be a trusted HTTPS gateway');
+  const internalToken = env('EVOWORK_IDENTITY_INTERNAL_TOKEN');
+  const shareInternalOrigin = env('EVOWORK_SHARE_INTERNAL_ORIGIN');
   const server = createIdentityServer({
     ...(auditTenants && auditOrigin
       ? {
@@ -71,12 +73,18 @@ export function main(): void {
           },
         }
       : {}),
+    ...(shareInternalOrigin && internalToken
+      ? {
+          shareInternal: {
+            origin: new URL(shareInternalOrigin).origin,
+            token: internalToken,
+          },
+        }
+      : {}),
     identity,
     keys,
     logger,
-    ...(env('EVOWORK_IDENTITY_INTERNAL_TOKEN')
-      ? { internalToken: env('EVOWORK_IDENTITY_INTERNAL_TOKEN') }
-      : {}),
+    ...(internalToken ? { internalToken } : {}),
     ...(env('EVOWORK_WEB_ORIGIN') ? { webOrigin: env('EVOWORK_WEB_ORIGIN') } : {}),
     allowPrivateUpstreams: env('EVOWORK_ALLOW_PRIVATE_UPSTREAMS') === '1',
   });

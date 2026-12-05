@@ -285,6 +285,67 @@ describe('密码与撤销', () => {
     expect(ok).toEqual({ ok: true, sizeBytes: 5 });
     expect(Array.from((await blobs.read('shr_ok')) ?? [])).toEqual([1, 2, 3, 4, 5]);
   });
+
+  it('DELETE /v1/internal/owner/:sub 校验内部令牌并批量撤销该用户分享', async () => {
+    const keys = generateEs256KeyPair();
+    const service = createShareService({
+      db: openShareDb(':memory:'),
+      blobs: memoryBlobs(),
+      publicOrigin: 'https://s.example',
+    });
+    const server = createShareServer({
+      service,
+      publicPem: keys.publicPem,
+      internalToken: 'share-internal-secret',
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const iat = Math.floor(Date.now() / 1000);
+      const token = signAccessToken(
+        keys.privatePem,
+        {
+          sub: 'usr_gone',
+          tenant: 'ten_1',
+          iat,
+          exp: iat + 900,
+          scope: 'gateway',
+          quotaClass: 'default',
+          deviceId: 'dev_1',
+          role: 'member',
+        },
+        keys.kid,
+      );
+      await fetch(`${url}/v1/shares`, {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': DOCX,
+          'x-evowork-share-id': 'shr_owner_1',
+          'x-evowork-name-digest': 'd1',
+          'x-evowork-expires-at': String(Date.now() + 86_400_000),
+        },
+        body: new Blob([new Uint8Array([9, 8, 7]).buffer as ArrayBuffer]),
+      });
+
+      const unauth = await fetch(`${url}/v1/internal/owner/usr_gone`, { method: 'DELETE' });
+      expect(unauth.status).toBe(401);
+
+      const cleaned = await fetch(`${url}/v1/internal/owner/usr_gone`, {
+        method: 'DELETE',
+        headers: { 'x-evowork-internal': 'share-internal-secret' },
+      });
+      expect(cleaned.status).toBe(200);
+      expect(await cleaned.json()).toEqual({ removed: 1 });
+
+      const meta = (await (await fetch(`${url}/v1/s/shr_owner_1`)).json()) as { state: string };
+      expect(meta.state).toBe('revoked');
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+    }
+  });
 });
 
 describe('分享页本身', () => {

@@ -51,6 +51,7 @@ export function SharePage(props: SharePageProps = {}) {
   const [pwError, setPwError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<string | undefined>();
+  const [previewBlob, setPreviewBlob] = useState<Blob | undefined>();
   const [downloadError, setDownloadError] = useState<string | undefined>();
 
   useEffect(() => {
@@ -73,7 +74,10 @@ export function SharePage(props: SharePageProps = {}) {
   useEffect(() => {
     if (!id || !meta?.previewable || !unlocked || preview !== undefined) return;
     void fetchBytes(id, grant).then((blob) => {
-      if (blob) setPreview(URL.createObjectURL(blob));
+      if (blob) {
+        setPreviewBlob(blob);
+        setPreview(URL.createObjectURL(blob));
+      }
     });
   }, [id, meta, unlocked, grant, preview]);
 
@@ -100,10 +104,13 @@ export function SharePage(props: SharePageProps = {}) {
 
   async function onDownload() {
     if (!id || !meta) return;
-    setBusy(true);
     setDownloadError(undefined);
-    const blob = await fetchBytes(id, grant);
-    setBusy(false);
+    let blob = previewBlob;
+    if (!blob) {
+      setBusy(true);
+      blob = await fetchBytes(id, grant);
+      setBusy(false);
+    }
     if (!blob) {
       setDownloadError('没能取到这个文件，可能刚刚失效了。');
       return;
@@ -278,7 +285,14 @@ function Invalid(props: {
 function Preview(props: { readonly contentType: string; readonly url: string | undefined }) {
   if (!props.url) return <p className="sh-muted">正在取文件…</p>;
   if (props.contentType === 'application/pdf') {
-    return <iframe className="sh-preview" src={props.url} sandbox="" title="预览" />;
+    return (
+      <>
+        <iframe className="sh-preview" src={props.url} sandbox="" title="预览" />
+        <p className="sh-muted">
+          出于安全隔离，PDF 预览运行在受限沙箱内；如浏览器未能直接显示，请点击下方「下载」本地查看。
+        </p>
+      </>
+    );
   }
   return <img className="sh-preview" src={props.url} alt="预览" />;
 }

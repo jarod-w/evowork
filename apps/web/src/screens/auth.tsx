@@ -378,6 +378,9 @@ export function VerifyPage(props: {
 }) {
   const [state, setState] = useState<'pending' | 'ok' | 'fail'>('pending');
   const [message, setMessage] = useState('正在验证…');
+  const [resendEmail, setResendEmail] = useState('');
+  const [resent, setResent] = useState(false);
+  const resendAction = useAction();
   const verification = useRef<{ token: string; result: Promise<ApiResult<unknown>> } | undefined>(
     undefined,
   );
@@ -400,6 +403,20 @@ export function VerifyPage(props: {
     });
   }, [props.search]);
 
+  async function onResend(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const email = resendEmail.trim();
+    if (!email) return;
+    await resendAction.run(
+      () =>
+        publicApi('/v1/resend-verification', {
+          method: 'POST',
+          body: JSON.stringify({ email, continuation: pkceSearch(props.search) }),
+        }),
+      () => setResent(true),
+    );
+  }
+
   return (
     <AuthCard title="验证邮箱">
       {state === 'pending' ? <p className="ew-muted">{message}</p> : null}
@@ -417,19 +434,30 @@ export function VerifyPage(props: {
       {state === 'fail' ? (
         <>
           <Banner tone="danger">{message}</Banner>
-          <p className="ew-muted">
-            链接失效了？
-            <a
-              href="/signup"
-              onClick={(e) => {
-                e.preventDefault();
-                props.onGo('/signup');
-              }}
-            >
-              重新注册
-            </a>
-            会再发一封。
-          </p>
+          {resent ? (
+            <Banner tone="success">
+              如果该邮箱尚未完成验证，新的验证邮件已发出，请查收收件箱或垃圾邮件箱。
+            </Banner>
+          ) : (
+            <form className="ew-form" onSubmit={(e) => void onResend(e)}>
+              <Field
+                label="注册邮箱"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={resendEmail}
+                onChange={setResendEmail}
+                placeholder="name@company.com"
+                hint="链接失效了？输入注册邮箱直接重发一封验证邮件。"
+              />
+              {resendAction.error ? <Banner tone="danger">{resendAction.error}</Banner> : null}
+              <Button variant="primary" size="lg" block type="submit" busy={resendAction.busy}>
+                重新发送验证邮件
+              </Button>
+            </form>
+          )}
+          <Button onClick={() => props.onGo('/signin')}>返回登录</Button>
         </>
       ) : null}
     </AuthCard>

@@ -41,6 +41,8 @@ export interface AccountOrigins {
   readonly webOrigin?: string | undefined;
   /** identity HTTP。token / catalog / devices */
   readonly identityOrigin?: string | undefined;
+  /** 分享托管 HTTP。上传 / 撤销云端分享 */
+  readonly shareOrigin?: string | undefined;
 }
 
 export interface AccountDeps extends AccountOrigins {
@@ -101,6 +103,7 @@ export function originsFromEnv(env: NodeJS.ProcessEnv, configDir?: string): Acco
           ...(typeof value.identityOrigin === 'string'
             ? { identityOrigin: value.identityOrigin }
             : {}),
+          ...(typeof value.shareOrigin === 'string' ? { shareOrigin: value.shareOrigin } : {}),
         };
     } catch {
       // 没有随包配置的开发环境仍可显式用环境变量配置。
@@ -112,9 +115,11 @@ export function originsFromEnv(env: NodeJS.ProcessEnv, configDir?: string): Acco
     bundled.identityOrigin?.trim() ||
     undefined;
   const web = env.EVOWORK_WEB_ORIGIN?.trim() || bundled.webOrigin?.trim() || undefined;
+  const share = env.EVOWORK_SHARE_ORIGIN?.trim() || bundled.shareOrigin?.trim() || undefined;
   return {
     ...(web ? { webOrigin: web.replace(/\/$/, '') } : {}),
     ...(identity ? { identityOrigin: identity.replace(/\/$/, '') } : {}),
+    ...(share ? { shareOrigin: share.replace(/\/$/, '') } : {}),
   };
 }
 
@@ -419,6 +424,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
       return {
         ...(deps.webOrigin ? { webOrigin: deps.webOrigin } : {}),
         ...(deps.identityOrigin ? { identityOrigin: deps.identityOrigin } : {}),
+        ...(deps.shareOrigin ? { shareOrigin: deps.shareOrigin } : {}),
       };
     },
 

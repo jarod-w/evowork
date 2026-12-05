@@ -60,6 +60,7 @@ export function AdminMembers(props: {
   const [quotaFor, setQuotaFor] = useState<AdminMember | undefined>();
   const [classFor, setClassFor] = useState<AdminMember | undefined>();
   const [revokeAdminFor, setRevokeAdminFor] = useState<AdminMember | undefined>();
+  const [removingFor, setRemovingFor] = useState<AdminMember | undefined>();
 
   const loaded = useAsync<MembersData>(async () => {
     const [members, invites, classes, usage] = await Promise.all([
@@ -149,16 +150,31 @@ export function AdminMembers(props: {
                 >
                   全部 {data.members.length}
                 </FilterChip>
-                <FilterChip selected={filter === 'admin'} onClick={() => setFilter('admin')}>
+                <FilterChip
+                  selected={filter === 'admin'}
+                  onClick={() => {
+                    setFilter('admin');
+                    setPage(0);
+                  }}
+                >
                   管理员 {adminCount}
                 </FilterChip>
                 <FilterChip
                   selected={filter === 'exhausted'}
-                  onClick={() => setFilter('exhausted')}
+                  onClick={() => {
+                    setFilter('exhausted');
+                    setPage(0);
+                  }}
                 >
                   已耗尽 {exhaustedCount}
                 </FilterChip>
-                <FilterChip selected={filter === 'pending'} onClick={() => setFilter('pending')}>
+                <FilterChip
+                  selected={filter === 'pending'}
+                  onClick={() => {
+                    setFilter('pending');
+                    setPage(0);
+                  }}
+                >
                   邀请中 {data.invites.length}
                 </FilterChip>
               </div>
@@ -280,6 +296,14 @@ export function AdminMembers(props: {
                                   },
                                 ),
                             },
+                        {
+                          label: '移出租户…',
+                          tone: 'danger',
+                          separatorBefore: true,
+                          disabled: lastAdmin,
+                          disabledReason: '不能移出最后一名管理员，否则没人能进管理端了',
+                          onClick: () => setRemovingFor(member),
+                        },
                       ];
                       return (
                         <tr key={member.id}>
@@ -451,6 +475,35 @@ export function AdminMembers(props: {
           </p>
         </Dialog>
       ) : null}
+
+      {removingFor ? (
+        <Dialog
+          title={`移出「${who(removingFor)}」？`}
+          confirmLabel="移出租户"
+          confirmVariant="danger"
+          busy={action.busy}
+          onCancel={() => setRemovingFor(undefined)}
+          onConfirm={() =>
+            void action.run(
+              () =>
+                api('/v1/admin/members/remove', {
+                  method: 'POST',
+                  body: JSON.stringify({ userId: removingFor.id }),
+                }),
+              () => {
+                setRemovingFor(undefined);
+                props.onToast('已将成员移出租户并作废其云端会话');
+                loaded.reload();
+              },
+            )
+          }
+        >
+          <p className="ew-muted">
+            移出后，{who(removingFor)} 的云端会话和托管额度会立刻失效，无法再调用本租户的默认模型。
+            <b>其本机任务、产物与自定义模型密钥不受影响</b>。
+          </p>
+        </Dialog>
+      ) : null}
     </>
   );
 }
@@ -464,7 +517,11 @@ function InviteDialog(props: {
 }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('member');
-  const [quotaClass, setQuotaClass] = useState(props.classes[0]?.name ?? 'default');
+  const defaultClass =
+    props.classes.find((c) => c.name === 'default')?.name ?? props.classes[0]?.name ?? 'default';
+  const [quotaClass, setQuotaClass] = useState(defaultClass);
+  const classOptions: readonly QuotaClassView[] =
+    props.classes.length > 0 ? props.classes : [{ name: 'default', tokensLimit: 0 }];
   const valid = useMemo(() => /.+@.+\..+/.test(email), [email]);
 
   return (
@@ -514,7 +571,7 @@ function InviteDialog(props: {
           value={quotaClass}
           onChange={(e) => setQuotaClass(e.target.value)}
         >
-          {props.classes.map((cls) => (
+          {classOptions.map((cls) => (
             <option key={cls.name} value={cls.name}>
               {cls.name}
             </option>

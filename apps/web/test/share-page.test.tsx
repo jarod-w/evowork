@@ -143,6 +143,27 @@ describe('可预览的类型', () => {
     expect(frame.getAttribute('sandbox')).toBe('');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
   });
+
+  it('可预览文件下载时复用已拉取的 Blob，不重复请求 /blob', async () => {
+    const fetchMock = mockShare({
+      state: 'active',
+      meta: {
+        id: ID,
+        contentType: 'image/png',
+        sizeBytes: 100,
+        expiresAt: Date.now() + 3600_000,
+        hasPassword: false,
+        previewable: true,
+      },
+    });
+    render(<SharePage pathname={`/s/${ID}`} hash="#pic.png" />);
+    await waitFor(() => {
+      expect(document.querySelector('img')).not.toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '下载' }));
+    const blobCalls = fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/blob'));
+    expect(blobCalls).toHaveLength(1);
+  });
 });
 
 describe('失效页', () => {

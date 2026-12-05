@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS shares (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   revoked_at INTEGER,
+  swept_at INTEGER,
   visit_count INTEGER NOT NULL DEFAULT 0
 );
 
