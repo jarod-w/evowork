@@ -162,6 +162,7 @@ export interface ButtonProps {
   readonly disabled?: boolean | undefined;
   /** 01 §6.3：禁用必须给原因。 */
   readonly disabledReason?: string | undefined;
+  readonly 'aria-label'?: string | undefined;
   readonly onClick?: (() => void) | undefined;
 }
 
@@ -175,6 +176,7 @@ export function Button(props: ButtonProps) {
       data-size={props.size ?? 'md'}
       data-block={props.block === true ? 'true' : undefined}
       disabled={disabled}
+      aria-label={props['aria-label']}
       title={props.disabled === true ? props.disabledReason : undefined}
       onClick={props.onClick}
     >

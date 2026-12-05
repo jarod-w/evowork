@@ -41,6 +41,8 @@ interface UsageData {
 export function AdminUsagePage(props: { readonly onToast: (text: string) => void }) {
   const action = useAction();
   const [newClass, setNewClass] = useState(false);
+  const [editingClass, setEditingClass] = useState<QuotaClassView | undefined>();
+  const [deletingClass, setDeletingClass] = useState<QuotaClassView | undefined>();
 
   const loaded = useAsync<UsageData>(async () => {
     const [usage, classes, settings] = await Promise.all([
@@ -155,6 +157,24 @@ export function AdminUsagePage(props: { readonly onToast: (text: string) => void
                             ? '不设上限'
                             : `${cls.tokensLimit.toLocaleString('zh-CN')} tokens`}
                         </span>
+                        <Button
+                          variant="quiet"
+                          size="sm"
+                          onClick={() => setEditingClass(cls)}
+                          aria-label={`编辑班级 ${cls.name}`}
+                        >
+                          编辑
+                        </Button>
+                        {cls.name !== 'default' ? (
+                          <Button
+                            variant="danger-ghost"
+                            size="sm"
+                            onClick={() => setDeletingClass(cls)}
+                            aria-label={`删除班级 ${cls.name}`}
+                          >
+                            删除
+                          </Button>
+                        ) : null}
                       </span>
                     ))}
                     <p className="ew-micro">
@@ -177,6 +197,27 @@ export function AdminUsagePage(props: { readonly onToast: (text: string) => void
                             method: 'POST',
                             body: JSON.stringify({ warnMember: checked }),
                           }),
+                        );
+                      }}
+                    />
+                    <WarnThresholdForm
+                      key={data.settings.warnPercent}
+                      value={data.settings.warnPercent}
+                      busy={action.busy}
+                      onSave={(warnPercent) => {
+                        void action.run(
+                          () =>
+                            api<TenantSettingsView>('/v1/admin/settings', {
+                              method: 'POST',
+                              body: JSON.stringify({ warnPercent }),
+                            }),
+                          () => {
+                            loaded.set({
+                              ...data,
+                              settings: { ...data.settings, warnPercent },
+                            });
+                            props.onToast(`已将提醒阈值更新为 ${warnPercent}%`);
+                          },
                         );
                       }}
                     />
@@ -204,10 +245,15 @@ export function AdminUsagePage(props: { readonly onToast: (text: string) => void
                 </aside>
               </div>
 
-              {newClass ? (
+              {newClass || editingClass ? (
                 <ClassDialog
+                  key={editingClass?.name ?? '__new__'}
+                  editing={editingClass}
                   busy={action.busy}
-                  onCancel={() => setNewClass(false)}
+                  onCancel={() => {
+                    setNewClass(false);
+                    setEditingClass(undefined);
+                  }}
                   onSubmit={(name, tokensLimit) =>
                     void action.run(
                       () =>
@@ -216,13 +262,43 @@ export function AdminUsagePage(props: { readonly onToast: (text: string) => void
                           body: JSON.stringify({ name, tokensLimit }),
                         }),
                       () => {
+                        const wasEdit = editingClass !== undefined;
                         setNewClass(false);
-                        props.onToast('已保存配额班级');
+                        setEditingClass(undefined);
+                        props.onToast(wasEdit ? '已更新配额班级上限' : '已保存配额班级');
                         loaded.reload();
                       },
                     )
                   }
                 />
+              ) : null}
+
+              {deletingClass ? (
+                <Dialog
+                  title={`删除配额班级「${deletingClass.name}」？`}
+                  confirmLabel="删除班级"
+                  confirmVariant="danger"
+                  busy={action.busy}
+                  onCancel={() => setDeletingClass(undefined)}
+                  onConfirm={() =>
+                    void action.run(
+                      () =>
+                        api('/v1/admin/quota-classes/delete', {
+                          method: 'POST',
+                          body: JSON.stringify({ name: deletingClass.name }),
+                        }),
+                      () => {
+                        setDeletingClass(undefined);
+                        props.onToast('已删除配额班级');
+                        loaded.reload();
+                      },
+                    )
+                  }
+                >
+                  <p className="ew-muted">
+                    如果仍有成员或未接受的邀请使用这个班级，删除会被拦截；请先在成员页调整他们的班级。
+                  </p>
+                </Dialog>
               ) : null}
             </>
           );
@@ -232,15 +308,66 @@ export function AdminUsagePage(props: { readonly onToast: (text: string) => void
   );
 }
 
+function WarnThresholdForm(props: {
+  readonly value: number;
+  readonly busy: boolean;
+  readonly onSave: (warnPercent: number) => void;
+}) {
+  const [raw, setRaw] = useState(String(props.value));
+  const parsed = Number(raw.trim());
+  const valid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 99;
+  const changed = valid && parsed !== props.value;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (changed) props.onSave(parsed);
+  }
+
+  return (
+    <form className="ew-field" onSubmit={submit}>
+      <label className="ew-label" htmlFor="warn-percent">
+        提醒阈值（%）
+      </label>
+      <span className="ew-actions">
+        <input
+          id="warn-percent"
+          className="ew-input ew-grow"
+          type="number"
+          min={1}
+          max={99}
+          step={1}
+          value={raw}
+          onChange={(e) => setRaw(e.target.value)}
+        />
+        <Button
+          size="sm"
+          type="submit"
+          busy={props.busy}
+          disabled={!changed}
+          disabledReason={valid ? '与当前阈值相同' : '填 1–99 之间的整数'}
+        >
+          保存阈值
+        </Button>
+      </span>
+    </form>
+  );
+}
+
 function ClassDialog(props: {
+  readonly editing?: QuotaClassView | undefined;
   readonly busy: boolean;
   readonly onCancel: () => void;
   readonly onSubmit: (name: string, tokensLimit: number) => void;
 }) {
-  const [name, setName] = useState('');
-  const [limit, setLimit] = useState('');
+  const [name, setName] = useState(props.editing?.name ?? '');
+  const [limit, setLimit] = useState(props.editing ? String(props.editing.tokensLimit) : '');
   const parsed = Number(limit.replace(/[,\s]/g, ''));
-  const valid = name.trim() !== '' && limit.trim() !== '' && Number.isFinite(parsed) && parsed >= 0;
+  const valid =
+    name.trim() !== '' &&
+    limit.trim() !== '' &&
+    Number.isInteger(parsed) &&
+    Number.isFinite(parsed) &&
+    parsed >= 0;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -249,16 +376,22 @@ function ClassDialog(props: {
 
   return (
     <Dialog
-      title="新建配额班级"
+      title={props.editing ? `编辑配额班级「${props.editing.name}」` : '新建配额班级'}
       confirmLabel="保存班级"
       busy={props.busy}
       confirmDisabled={!valid}
-      confirmDisabledReason="班级名和上限都要填"
+      confirmDisabledReason="班级名和 ≥ 0 的整数上限都要填"
       onCancel={props.onCancel}
       onConfirm={() => props.onSubmit(name.trim(), parsed)}
     >
       <form onSubmit={submit}>
-        <Field label="班级名" name="name" required value={name} onChange={setName} />
+        {props.editing ? (
+          <p className="ew-muted">
+            班级名：<span className="ew-mono">{props.editing.name}</span>
+          </p>
+        ) : (
+          <Field label="班级名" name="name" required value={name} onChange={setName} />
+        )}
         <Field
           label="token 上限"
           name="tokensLimit"

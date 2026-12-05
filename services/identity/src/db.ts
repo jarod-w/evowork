@@ -33,6 +33,9 @@ export function migrateIdentityDb(db: SqliteLike): void {
     // 已有行都是 setQuota 写的每人上限，不是班级默认。
     db.exec(`UPDATE quota_accounts SET quota_override = 1`);
   }
+  if (!hasColumn(db, 'quota_accounts', 'period_month')) {
+    db.exec(`ALTER TABLE quota_accounts ADD COLUMN period_month TEXT`);
+  }
   if (!hasColumn(db, 'memberships', 'warn_opt_out')) {
     db.exec(`ALTER TABLE memberships ADD COLUMN warn_opt_out INTEGER NOT NULL DEFAULT 0`);
   }

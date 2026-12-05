@@ -38,6 +38,8 @@ async function startIdentity(opts: {
   mailer?: Mailer;
   shareInternal?: IdentityServerOptions['shareInternal'];
   allowPrivateUpstreams?: boolean;
+  maxConcurrentResponsesPerUser?: number;
+  now?: () => number;
 }) {
   const db = openIdentityDb(':memory:');
   const keys = generateEs256KeyPair();
@@ -49,6 +51,7 @@ async function startIdentity(opts: {
     mailer,
     argon: TEST_ARGON,
     publicOrigin: 'http://127.0.0.1',
+    ...(opts.now ? { now: opts.now } : {}),
   });
   identity.bootstrap({
     email: 'admin@example.com',
@@ -64,6 +67,9 @@ async function startIdentity(opts: {
     internalToken: 'svc-token',
     ...(opts.shareInternal ? { shareInternal: opts.shareInternal } : {}),
     ...(opts.allowPrivateUpstreams ? { allowPrivateUpstreams: true } : {}),
+    ...(opts.maxConcurrentResponsesPerUser !== undefined
+      ? { maxConcurrentResponsesPerUser: opts.maxConcurrentResponsesPerUser }
+      : {}),
   });
   const baseUrl = await listenServer(server);
 
@@ -95,7 +101,7 @@ async function startIdentity(opts: {
     }),
   });
   const relogin = (await reloginRes.json()) as { accessToken: string };
-  return { baseUrl, identity, mailer, adminId: adminRow.id, adminToken: relogin.accessToken };
+  return { baseUrl, db, identity, mailer, adminId: adminRow.id, adminToken: relogin.accessToken };
 }
 
 describe('托管模型代理 · Chat Completions 适配与回退', () => {
@@ -392,5 +398,234 @@ describe('管理端功能修复 · 移出成员与邀请失败回滚', () => {
         token: 'share-secret',
       },
     ]);
+  });
+});
+
+describe('安全边界与运维加固 · 实时权限、按月额度、并发上限、过期清理与班级删除', () => {
+  it('被移出租户或被吊销设备后，旧 access JWT 调 /v1/responses 立刻被拒', async () => {
+    const mail = memoryMailer();
+    const { baseUrl, identity, adminId, adminToken } = await startIdentity({ mailer: mail });
+    const reg = await identity.signupAsync({
+      email: 'kicked@example.com',
+      password: 'Kicked-Pass-1234',
+    });
+    const verifyMail = mail.sent.find(isTokenMail);
+    identity.verifyEmail(verifyMail!.token);
+    identity.addMember(adminId, reg.userId);
+
+    const loginRes = await fetch(`${baseUrl}/v1/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        identifier: 'kicked@example.com',
+        password: 'Kicked-Pass-1234',
+        deviceId: 'dev_kicked',
+      }),
+    });
+    const memberTokens = (await loginRes.json()) as { accessToken: string };
+
+    // 吊销设备后立刻返回 401
+    identity.revokeDevice(reg.userId, 'dev_kicked');
+    const afterRevoke = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${memberTokens.accessToken}`,
+      },
+      body: JSON.stringify({ model: 'any-model', input: 'hi' }),
+    });
+    expect(afterRevoke.status).toBe(401);
+
+    // 用新设备重新登录后被移出租户，立刻返回 403
+    const login2Res = await fetch(`${baseUrl}/v1/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        identifier: 'kicked@example.com',
+        password: 'Kicked-Pass-1234',
+        deviceId: 'dev_second',
+      }),
+    });
+    const memberTokens2 = (await login2Res.json()) as { accessToken: string };
+    await fetch(`${baseUrl}/v1/admin/members/remove`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ userId: reg.userId }),
+    });
+    const afterRemove = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${memberTokens2.accessToken}`,
+      },
+      body: JSON.stringify({ model: 'any-model', input: 'hi' }),
+    });
+    expect(afterRemove.status).toBe(403);
+  });
+
+  it('本月托管额度跨自然月自动滚零，新周期重新计量', async () => {
+    let clock = Date.UTC(2026, 11, 15, 10, 0, 0); // 2026-12-15
+    const { identity, adminId } = await startIdentity({ now: () => clock });
+    identity.setQuota(adminId, adminId, 100);
+    identity.addQuotaUsage(adminId, 100);
+    expect(identity.checkQuota(adminId).ok).toBe(false);
+    expect(identity.quota(adminId)?.used).toBe(100);
+
+    // 进入 2027-01-01，自动滚零
+    clock = Date.UTC(2027, 0, 1, 0, 5, 0);
+    expect(identity.quota(adminId)?.used).toBe(0);
+    expect(identity.checkQuota(adminId).ok).toBe(true);
+    identity.addQuotaUsage(adminId, 25);
+    expect(identity.quota(adminId)?.used).toBe(25);
+  });
+
+  it('sweepExpired 清理过期的会话/令牌/登录尝试，保留有效记录', async () => {
+    const clock = Date.UTC(2026, 11, 1, 0, 0, 0);
+    const { db, identity, adminId } = await startIdentity({ now: () => clock });
+    db.prepare(`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s_old', ?, ?)`).run(
+      adminId,
+      clock - 1000,
+    );
+    db.prepare(`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s_live', ?, ?)`).run(
+      adminId,
+      clock + 60_000,
+    );
+    db.prepare(
+      `INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, consumed_at)
+       VALUES ('et_old', ?, 'verify', 'h_old', ?, NULL)`,
+    ).run(adminId, clock - 1000);
+    db.prepare(
+      `INSERT INTO login_attempts (identifier, at, ok) VALUES ('a@b.com', ?, 0)`,
+    ).run(clock - 48 * 3600_000);
+
+    const swept = identity.sweepExpired();
+    expect(swept.sessions).toBe(1);
+    expect(swept.emailTokens).toBe(1);
+    expect(swept.loginAttempts).toBe(1);
+
+    const remainingSessions = db
+      .prepare(`SELECT id FROM sessions`)
+      .all() as { id: string }[];
+    expect(remainingSessions.map((r) => r.id)).toEqual(['s_live']);
+  });
+
+  it('单用户 /v1/responses 超过并发上限返回 429，请求结束后释放名额', async () => {
+    let releaseFirst: (() => void) | undefined;
+    let notifyArrived: () => void = () => undefined;
+    const arrived = new Promise<void>((resolve) => {
+      notifyArrived = resolve;
+    });
+    const upstream = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        if (!releaseFirst) {
+          releaseFirst = () => {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ id: 'r1', usage: { input_tokens: 1, output_tokens: 1 } }));
+          };
+          notifyArrived();
+        } else {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ id: 'r2', usage: { input_tokens: 1, output_tokens: 1 } }));
+        }
+      });
+    });
+    const upstreamUrl = await listenServer(upstream);
+
+    const { baseUrl, adminToken } = await startIdentity({
+      allowPrivateUpstreams: true,
+      maxConcurrentResponsesPerUser: 1,
+    });
+    await fetch(`${baseUrl}/v1/admin/models`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        modelId: 'slow-model',
+        displayName: '慢模型',
+        provider: 'private',
+        upstreamModel: 'slow-model',
+        adapter: 'responses',
+        baseUrl: `${upstreamUrl}/v1`,
+        apiKey: 'sk-slow',
+      }),
+    });
+
+    const p1 = fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ model: 'slow-model', input: 'one' }),
+    });
+    await arrived;
+
+    const p2 = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ model: 'slow-model', input: 'two' }),
+    });
+    expect(p2.status).toBe(429);
+
+    releaseFirst?.();
+    const r1 = await p1;
+    expect(r1.status).toBe(200);
+
+    const r3 = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ model: 'slow-model', input: 'three' }),
+    });
+    expect(r3.status).toBe(200);
+  });
+
+  it('配额班级删除保护 default 与被引用班级，空班级可正常删除', async () => {
+    const { baseUrl, identity, adminId, adminToken } = await startIdentity({});
+    identity.upsertQuotaClass(adminId, 'pro', 5_000_000);
+    identity.assignQuotaClass(adminId, adminId, 'pro');
+
+    const delDefault = await fetch(`${baseUrl}/v1/admin/quota-classes/delete`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ name: 'default' }),
+    });
+    expect(delDefault.status).toBe(400);
+
+    const delInUse = await fetch(`${baseUrl}/v1/admin/quota-classes/delete`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ name: 'pro' }),
+    });
+    expect(delInUse.status).toBe(409);
+
+    identity.assignQuotaClass(adminId, adminId, 'default');
+    const delFree = await fetch(`${baseUrl}/v1/admin/quota-classes/delete`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ name: 'pro' }),
+    });
+    expect(delFree.status).toBe(200);
+    expect(identity.listQuotaClasses(adminId).some((c) => c.name === 'pro')).toBe(false);
   });
 });

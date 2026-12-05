@@ -585,4 +585,49 @@ describe('功能修复回归', () => {
       ).toBe(true);
     });
   });
+
+  it('用量与配额页支持编辑/删除配额班级，并可在界面调整提醒阈值', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/admin/usage': { tenantUsed: 100, members: [] },
+      '/v1/admin/quota-classes': {
+        classes: [
+          { name: 'default', tokensLimit: 0 },
+          { name: 'pro', tokensLimit: 5_000_000 },
+        ],
+      },
+      '/v1/admin/settings': { warnMember: true, warnPercent: 80, warnAdmin: true },
+    });
+    render(<App initialPath="/admin/usage" />);
+
+    expect(await screen.findByLabelText('编辑班级 default')).toBeTruthy();
+    expect(screen.queryByLabelText('删除班级 default')).toBeNull();
+
+    // 编辑 pro 班级上限
+    fireEvent.click(screen.getByLabelText('编辑班级 pro'));
+    expect(await screen.findByRole('heading', { name: '编辑配额班级「pro」' })).toBeTruthy();
+    expect((screen.getByLabelText('token 上限') as HTMLInputElement).value).toBe('5000000');
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    // 删除 pro 班级
+    fireEvent.click(screen.getByLabelText('删除班级 pro'));
+    expect(await screen.findByRole('heading', { name: '删除配额班级「pro」？' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '删除班级' }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).endsWith('/v1/admin/quota-classes/delete')),
+      ).toBe(true);
+    });
+
+    // 调整提醒阈值到 90%
+    fireEvent.change(screen.getByLabelText('提醒阈值（%）'), { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存阈值' }));
+    await waitFor(() => {
+      const settingsCall = fetchMock.mock.calls.find(
+        ([url, init]) => String(url).endsWith('/v1/admin/settings') && init?.method === 'POST',
+      );
+      expect(settingsCall).toBeTruthy();
+      expect(JSON.parse(String(settingsCall?.[1]?.body))).toEqual({ warnPercent: 90 });
+    });
+  });
 });

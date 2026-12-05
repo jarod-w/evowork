@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS quota_accounts (
   tokens_limit INTEGER NOT NULL,
   tokens_used INTEGER NOT NULL DEFAULT 0,
   quota_override INTEGER NOT NULL DEFAULT 0,
+  period_month TEXT,
   PRIMARY KEY (tenant_id, user_id)
 );
 

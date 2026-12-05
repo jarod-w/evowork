@@ -142,25 +142,32 @@ export function createIdentity(deps: IdentityDeps) {
     if (!mem) return undefined;
     const row = deps.db
       .prepare(
-        `SELECT tokens_used, tokens_limit, quota_override
+        `SELECT tokens_used, tokens_limit, quota_override, period_month
          FROM quota_accounts WHERE tenant_id = ? AND user_id = ?`,
       )
       .get(mem.tenant_id, userId) as
-      { tokens_used: number; tokens_limit: number; quota_override: number } | undefined;
+      | {
+          tokens_used: number;
+          tokens_limit: number;
+          quota_override: number;
+          period_month: string | null;
+        }
+      | undefined;
     const classRow = deps.db
       .prepare(`SELECT tokens_limit FROM quota_classes WHERE tenant_id = ? AND name = ?`)
       .get(mem.tenant_id, mem.quota_class || 'default') as { tokens_limit: number } | undefined;
     const classLimit = classRow?.tokens_limit ?? 0;
-    const used = row?.tokens_used ?? 0;
+    const currentPeriod = periodKey(now());
+    const rolledOver =
+      row !== undefined && row.period_month !== null && row.period_month !== currentPeriod;
+    const used = rolledOver ? 0 : (row?.tokens_used ?? 0);
     const limit = row && Number(row.quota_override) === 1 ? row.tokens_limit : classLimit;
     return { used, limit };
   }
 
   /**
-   * 计费周期键。额度提醒每期只发一次，换期自动可再发。
-   *
-   * 口径与 `quota_accounts.tokens_used` 一致：那一列是**当期累计**，
-   * 换期由运维清零。这里只需要一个"同一期里别重复发"的键，所以取 UTC 月份就够。
+   * 计费周期键（UTC YYYY-MM）。`quota_accounts.tokens_used` 与 `quota_notices` 共用此键：
+   * 跨自然月自动滚零，提醒也随之重新可发。
    */
   function periodKey(at: number): string {
     return new Date(at).toISOString().slice(0, 7);
@@ -1621,6 +1628,82 @@ export function createIdentity(deps: IdentityDeps) {
       return row?.provider;
     },
 
+    /**
+     * 托管模型转发前的实时权限核验：确认设备未被吊销、成员仍在目标租户中，
+     * 避免被移出租户或被踢设备在 access JWT 剩余有效期内继续消耗托管额度。
+     */
+    checkHostedAccess(
+      userId: string,
+      tenantId: string,
+      deviceId?: string,
+    ):
+      | { ok: true }
+      | { ok: false; status: 401 | 403; code: 'revoked' | 'forbidden'; reason: string } {
+      if (deviceId) {
+        const dev = deps.db
+          .prepare(`SELECT revoked_at FROM devices WHERE user_id = ? AND id = ?`)
+          .get(userId, deviceId) as { revoked_at: number | null } | undefined;
+        if (dev && dev.revoked_at !== null) {
+          return {
+            ok: false,
+            status: 401,
+            code: 'revoked',
+            reason: '这台设备的登录已被吊销，请重新登录。',
+          };
+        }
+      }
+      if (tenantId !== 'none') {
+        const mem = membership(userId);
+        if (!mem || mem.tenant_id !== tenantId) {
+          return {
+            ok: false,
+            status: 403,
+            code: 'forbidden',
+            reason: '你已不是该租户成员，无法继续使用托管模型。',
+          };
+        }
+      }
+      return { ok: true };
+    },
+
+    /** 定时清理过期的会话、一次性令牌、refresh token 与陈旧登录尝试，防止 SQLite 长期膨胀。 */
+    sweepExpired(): {
+      readonly sessions: number;
+      readonly emailTokens: number;
+      readonly authCodes: number;
+      readonly refreshTokens: number;
+      readonly loginAttempts: number;
+    } {
+      const ts = now();
+      const staleConsumedBefore = ts - 24 * 60 * 60 * 1000;
+      const changesOf = (res: unknown): number =>
+        Number((res as { changes?: number | bigint } | undefined)?.changes ?? 0);
+      const sessions = changesOf(
+        deps.db.prepare(`DELETE FROM sessions WHERE expires_at <= ?`).run(ts),
+      );
+      const emailTokens = changesOf(
+        deps.db
+          .prepare(
+            `DELETE FROM email_tokens WHERE expires_at <= ? OR (consumed_at IS NOT NULL AND consumed_at <= ?)`,
+          )
+          .run(ts, staleConsumedBefore),
+      );
+      const authCodes = changesOf(
+        deps.db
+          .prepare(
+            `DELETE FROM auth_codes WHERE expires_at <= ? OR (consumed_at IS NOT NULL AND consumed_at <= ?)`,
+          )
+          .run(ts, staleConsumedBefore),
+      );
+      const refreshTokens = changesOf(
+        deps.db.prepare(`DELETE FROM refresh_tokens WHERE expires_at <= ?`).run(ts),
+      );
+      const loginAttempts = changesOf(
+        deps.db.prepare(`DELETE FROM login_attempts WHERE at <= ?`).run(staleConsumedBefore),
+      );
+      return { sessions, emailTokens, authCodes, refreshTokens, loginAttempts };
+    },
+
     checkQuota(userId: string): { ok: true } | { ok: false; reason: string } {
       const q = effectiveQuota(userId);
       if (!q || q.limit <= 0) return { ok: true };
@@ -1634,13 +1717,20 @@ export function createIdentity(deps: IdentityDeps) {
       if (tokens <= 0) return;
       const mem = membership(userId);
       if (!mem) return;
+      const currentPeriod = periodKey(now());
       deps.db
         .prepare(
-          `INSERT INTO quota_accounts (tenant_id, user_id, tokens_limit, tokens_used, quota_override)
-           VALUES (?, ?, 0, ?, 0)
-           ON CONFLICT(tenant_id, user_id) DO UPDATE SET tokens_used = tokens_used + excluded.tokens_used`,
+          `INSERT INTO quota_accounts (tenant_id, user_id, tokens_limit, tokens_used, quota_override, period_month)
+           VALUES (?, ?, 0, ?, 0, ?)
+           ON CONFLICT(tenant_id, user_id) DO UPDATE SET
+             tokens_used = CASE
+               WHEN quota_accounts.period_month IS NOT NULL AND quota_accounts.period_month != excluded.period_month
+                 THEN excluded.tokens_used
+               ELSE quota_accounts.tokens_used + excluded.tokens_used
+             END,
+             period_month = excluded.period_month`,
         )
-        .run(mem.tenant_id, userId, tokens);
+        .run(mem.tenant_id, userId, tokens, currentPeriod);
       maybeWarnQuota(mem.tenant_id, userId);
     },
 
@@ -1692,15 +1782,22 @@ export function createIdentity(deps: IdentityDeps) {
       if (!Number.isFinite(limit) || !Number.isInteger(limit) || limit < 0) {
         throw new IdentityError('invalid', '额度上限必须是 ≥ 0 的整数。0 = 不限。');
       }
+      const currentPeriod = periodKey(now());
       deps.db
         .prepare(
-          `INSERT INTO quota_accounts (tenant_id, user_id, tokens_limit, tokens_used, quota_override)
-           VALUES (?, ?, ?, 0, 1)
+          `INSERT INTO quota_accounts (tenant_id, user_id, tokens_limit, tokens_used, quota_override, period_month)
+           VALUES (?, ?, ?, 0, 1, ?)
            ON CONFLICT(tenant_id, user_id) DO UPDATE SET
              tokens_limit = excluded.tokens_limit,
-             quota_override = 1`,
+             quota_override = 1,
+             tokens_used = CASE
+               WHEN quota_accounts.period_month IS NOT NULL AND quota_accounts.period_month != excluded.period_month
+                 THEN 0
+               ELSE quota_accounts.tokens_used
+             END,
+             period_month = excluded.period_month`,
         )
-        .run(actor.tenant_id, targetUserId, limit);
+        .run(actor.tenant_id, targetUserId, limit, currentPeriod);
       recordAudit(actorId, 'set-quota', { targetUserId, targetRef: String(limit) });
     },
 
@@ -1749,6 +1846,40 @@ export function createIdentity(deps: IdentityDeps) {
            ON CONFLICT(tenant_id, name) DO UPDATE SET tokens_limit = excluded.tokens_limit`,
         )
         .run(actor.tenant_id, name, tokensLimit);
+    },
+
+    deleteQuotaClass(actorId: string, name: string): void {
+      const actor = requireAdmin(actorId);
+      if (name === 'default') {
+        throw new IdentityError('invalid', '默认班级 default 不能删除。');
+      }
+      const existing = deps.db
+        .prepare(`SELECT name FROM quota_classes WHERE tenant_id = ? AND name = ?`)
+        .get(actor.tenant_id, name) as { name: string } | undefined;
+      if (!existing) {
+        throw new IdentityError('not-found', '没有这个配额班级。');
+      }
+      const memberRefs = deps.db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM memberships WHERE tenant_id = ? AND quota_class = ?`,
+        )
+        .get(actor.tenant_id, name) as { n: number };
+      const inviteRefs = deps.db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM invites
+           WHERE tenant_id = ? AND quota_class = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
+        )
+        .get(actor.tenant_id, name, now()) as { n: number };
+      if (Number(memberRefs.n) > 0 || Number(inviteRefs.n) > 0) {
+        throw new IdentityError(
+          'conflict',
+          '仍有成员或待接受邀请使用这个班级，请先调整他们的班级再删除。',
+        );
+      }
+      deps.db
+        .prepare(`DELETE FROM quota_classes WHERE tenant_id = ? AND name = ?`)
+        .run(actor.tenant_id, name);
+      recordAudit(actorId, 'delete-quota-class', { targetRef: name });
     },
 
     assignQuotaClass(actorId: string, targetUserId: string, quotaClass: string): void {
@@ -2348,6 +2479,7 @@ export type IdentityAuditAction =
   | 'remove-member'
   | 'set-quota'
   | 'assign-quota-class'
+  | 'delete-quota-class'
   | 'update-sensitive-policy';
 
 /** 身份面审计。没有任务 / 产物 / prompt。 */

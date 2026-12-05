@@ -52,7 +52,11 @@ export interface IdentityServerOptions {
   /** 仅限本地调试/单测显式开启；生产默认 false，阻断内网/环回/元数据 SSRF。 */
   readonly allowPrivateUpstreams?: boolean | undefined;
   readonly dnsResolve?: DnsResolver | undefined;
+  /** 单用户同时进行中的 /v1/responses 流式请求上限（默认 8；设为 0 关闭）。 */
+  readonly maxConcurrentResponsesPerUser?: number | undefined;
 }
+
+const DEFAULT_MAX_CONCURRENT_RESPONSES = 8;
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
 
@@ -257,6 +261,9 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   };
   const cookieSecure = options.webOrigin?.startsWith('https://') ? '; Secure' : '';
   const allowPrivateUpstreams = options.allowPrivateUpstreams === true;
+  const maxConcurrentResponses =
+    options.maxConcurrentResponsesPerUser ?? DEFAULT_MAX_CONCURRENT_RESPONSES;
+  const activeResponses = new Map<string, number>();
   const expectedWebOrigin = (() => {
     if (!options.webOrigin) return undefined;
     try {
@@ -865,13 +872,43 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   async function proxyResponses(
     req: IncomingMessage,
     res: ServerResponse,
-    actor: { sub: string; tenant: string },
+    actor: { sub: string; tenant: string; deviceId?: string },
   ): Promise<void> {
+    const access = identity.checkHostedAccess(actor.sub, actor.tenant, actor.deviceId);
+    if (!access.ok) {
+      json(res, access.status, { error: { message: access.reason, code: access.code } });
+      return;
+    }
     const quota = identity.checkQuota(actor.sub);
     if (!quota.ok) {
       json(res, 402, { error: { message: quota.reason, code: 'quota_exhausted' } });
       return;
     }
+    const inflight = activeResponses.get(actor.sub) ?? 0;
+    if (maxConcurrentResponses > 0 && inflight >= maxConcurrentResponses) {
+      json(res, 429, {
+        error: {
+          message: '当前并发对话请求过多，请等已有回合完成后再试。',
+          code: 'too_many_concurrent_requests',
+        },
+      });
+      return;
+    }
+    activeResponses.set(actor.sub, inflight + 1);
+    try {
+      await runProxyResponses(req, res, actor);
+    } finally {
+      const remaining = (activeResponses.get(actor.sub) ?? 1) - 1;
+      if (remaining <= 0) activeResponses.delete(actor.sub);
+      else activeResponses.set(actor.sub, remaining);
+    }
+  }
+
+  async function runProxyResponses(
+    req: IncomingMessage,
+    res: ServerResponse,
+    actor: { sub: string; tenant: string },
+  ): Promise<void> {
     const raw = await readJson(req, RESPONSES_JSON_LIMIT);
     const model = str(raw.model);
     if (!model) {
@@ -1331,6 +1368,16 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         return;
       }
       identity.upsertQuotaClass(actorId, name, tokensLimit);
+      json(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === 'POST' && path === '/v1/admin/quota-classes/delete') {
+      const name = str((await readJson(req)).name);
+      if (!name) {
+        json(res, 400, { error: { message: '需要 name', code: 'bad-request' } });
+        return;
+      }
+      identity.deleteQuotaClass(actorId, name);
       json(res, 200, { ok: true });
       return;
     }

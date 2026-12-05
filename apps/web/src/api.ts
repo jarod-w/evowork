@@ -503,6 +503,7 @@ const AUDIT_LABELS: Record<string, string> = {
   'remove-member': '移出租户',
   'set-quota': '设置额度上限',
   'assign-quota-class': '分配配额班级',
+  'delete-quota-class': '删除配额班级',
   'update-sensitive-policy': '更新数据保护规则',
 };
 

@@ -64,6 +64,7 @@ export function main(): void {
     throw new Error('EVOWORK_AUDIT_GATEWAY_ORIGIN must be a trusted HTTPS gateway');
   const internalToken = env('EVOWORK_IDENTITY_INTERNAL_TOKEN');
   const shareInternalOrigin = env('EVOWORK_SHARE_INTERNAL_ORIGIN');
+  const maxConcurrentResponsesPerUser = numberEnv('EVOWORK_MAX_CONCURRENT_RESPONSES_PER_USER');
   const server = createIdentityServer({
     ...(auditTenants && auditOrigin
       ? {
@@ -86,8 +87,22 @@ export function main(): void {
     logger,
     ...(internalToken ? { internalToken } : {}),
     ...(env('EVOWORK_WEB_ORIGIN') ? { webOrigin: env('EVOWORK_WEB_ORIGIN') } : {}),
+    ...(maxConcurrentResponsesPerUser !== undefined ? { maxConcurrentResponsesPerUser } : {}),
     allowPrivateUpstreams: env('EVOWORK_ALLOW_PRIVATE_UPSTREAMS') === '1',
   });
+  const sweepTimer = setInterval(() => {
+    const cleaned = identity.sweepExpired();
+    const total =
+      cleaned.sessions +
+      cleaned.emailTokens +
+      cleaned.authCodes +
+      cleaned.refreshTokens +
+      cleaned.loginAttempts;
+    if (total > 0) {
+      logger.info('identity.sweep.completed', { itemCount: total });
+    }
+  }, 60 * 60 * 1000);
+  sweepTimer.unref?.();
   server.listen(port, host, () => {
     logger.info('identity.boot.listening', { platform: process.platform });
   });
