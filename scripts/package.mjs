@@ -140,10 +140,18 @@ if (dryRun) {
   console.log('（--dry-run：前置检查通过，未执行打包）');
   process.exit(0);
 }
+const packEnv = { ...process.env };
+if (!signing.sign) packEnv.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
+if (OS_KEY === 'mac') {
+  // 简体中文许可按钮要在 dmgbuild 读 settings 之前写好。包装脚本用这个 node，
+  // 不依赖构建机 PATH 里有没有 node。
+  packEnv.EVOWORK_NODE = process.execPath;
+  packEnv.CUSTOM_DMGBUILD_PATH = join(ROOT, 'scripts/dmgbuild-license.sh');
+}
 execFileSync(process.execPath, [join(ROOT, 'node_modules/electron-builder/cli.js'), ...args], {
   cwd: ROOT,
   stdio: 'inherit',
-  env: signing.sign ? process.env : { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' },
+  env: packEnv,
 });
 
 // ── 事后预算（R10）───────────────────────────────────────────────────────

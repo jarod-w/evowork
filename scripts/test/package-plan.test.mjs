@@ -122,18 +122,23 @@ describe('Windows NSIS 安装向导配置（协议确认 · 目录选择 · 快�
     expect(nsh).toContain('customPageAfterChangeDir');
   });
 
-  it('中英文许可协议带 UTF-8 BOM 且不含上游内核品牌（防 NSIS 乱码、防打包时改脏工作区、守 K5）', () => {
+  it('许可协议不含 UTF-8 BOM，中文正文除名称外不再夹英文，且不含上游内核品牌（守 K5）', () => {
     for (const name of ['license_zh_CN.txt', 'license_en.txt']) {
       const bytes = readFileSync(join(BUILD_DIR, name));
+      // DMG 把简体中文许可编成 gb2312。BOM（U+FEFF）编不进去，带上就会在打镜像时失败。
+      // Windows NSIS 由 electron-builder 在打包时自行补 BOM，不要写回这份源文件。
       expect(
         bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
-        `${name} 缺少 UTF-8 BOM`,
-      ).toBe(true);
-      const text = bytes.subarray(3).toString('utf8');
-      expect(text, `${name} 必须使用 CRLF 换行`).toContain('\r\n');
-      expect(text, `${name} 含有非 CRLF 换行`).not.toMatch(/\r(?!\n)|(?<!\r)\n/);
+        `${name} 不能带 UTF-8 BOM`,
+      ).toBe(false);
+      const text = bytes.toString('utf8');
       expect(text).not.toMatch(/codex|openai/i);
       expect(text).toContain('THIRD_PARTY_NOTICES.md');
     }
+    const zh = readFileSync(join(BUILD_DIR, 'license_zh_CN.txt'), 'utf8');
+    expect(zh).not.toMatch(/BYOK|MIT License|\bCopyright\b/);
+    expect(zh).toContain('自有模型密钥');
+    expect(zh).toContain('MIT 许可证');
+    expect(zh).toContain('版权所有 (c) 2026 EvoWork');
   });
 });
