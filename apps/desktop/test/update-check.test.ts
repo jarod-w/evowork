@@ -10,8 +10,17 @@
  * 断的是后果：「什么时候一个请求都不发」「请求里不带什么」「验不过签就停」「校验不过的文件不留在盘上」，
  * 不是某个函数被调用了几次。
  */
+import { spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -184,6 +193,32 @@ function makeHost(
 
 const downloads = () =>
   existsSync(join(root, 'Downloads')) ? readdirSync(join(root, 'Downloads')) : [];
+
+function writeFakeApp(
+  dir: string,
+  version: string,
+  marker: string,
+  bundleId = 'com.evowork.desktop',
+): string {
+  const app = join(dir, 'EvoWork.app');
+  mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true });
+  writeFileSync(join(app, 'Contents', 'MacOS', 'EvoWork'), marker);
+  writeFileSync(
+    join(app, 'Contents', 'Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>${bundleId}</string>
+<key>CFBundleShortVersionString</key><string>${version}</string>
+</dict></plist>
+`,
+  );
+  return app;
+}
+
+function writeCommand(path: string, body: string): string {
+  writeFileSync(path, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  return path;
+}
 
 /* ───────────────────────── 什么时候出网 ───────────────────────── */
 
@@ -480,6 +515,121 @@ releaseDate: '2026-10-03T00:00:00.000Z'
       updates.quitAndOpenInstaller(brokenHost.ports, brokenHost.runtime),
     ).rejects.toThrow('EACCES');
     expect(brokenHost.events).toEqual([]);
+  });
+
+  it('从 .app 里跑起来的路径能找回包本身；开发态的 node 不行', () => {
+    expect(
+      updates.macAppBundleFromExecPath('/Applications/EvoWork.app/Contents/MacOS/EvoWork'),
+    ).toBe('/Applications/EvoWork.app');
+    expect(updates.macAppBundleFromExecPath('/usr/local/bin/node')).toBeUndefined();
+  });
+
+  it('macOS：核对镜像里的版本后整份替换，不把 dmg 交给访达，替换没开始就不退出', async () => {
+    publishVersion('0.0.5');
+    const installed = join(root, 'Applications');
+    const image = join(root, 'image');
+    writeFakeApp(installed, '0.0.4', 'old-binary');
+    writeFakeApp(image, '0.0.5', 'new-binary');
+    const h = makeHost();
+    const unmounted: string[] = [];
+    const spawned: { command: string; args: readonly string[] }[] = [];
+    h.ports = {
+      ...h.ports,
+      appBundlePath: join(installed, 'EvoWork.app'),
+      mountDiskImage: async () => image,
+      unmountDiskImage: async (mountPoint) => {
+        unmounted.push(mountPoint);
+      },
+      spawnDetached: async (command, args) => {
+        spawned.push({ command, args });
+      },
+    };
+    await updates.checkForUpdate(h.ports, h.runtime, 'manual');
+    await updates.downloadUpdate(h.ports, h.runtime);
+    expect((await updates.quitAndOpenInstaller(h.ports, h.runtime)).ok).toBe(true);
+    expect(h.opened).toEqual([]);
+    expect(h.events).toEqual(['quit']);
+    expect(unmounted).toEqual([]);
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0]?.command).toBe('/bin/bash');
+    expect(spawned[0]?.args.slice(1, 5)).toEqual([
+      image,
+      join(image, 'EvoWork.app'),
+      join(installed, 'EvoWork.app'),
+      String(process.pid),
+    ]);
+
+    if (process.platform !== 'darwin') return;
+    const script = spawned[0]?.args[0];
+    if (script === undefined) throw new Error('没有写出替换脚本');
+    const notes = join(root, 'notes');
+    mkdirSync(notes);
+    const detach = writeCommand(
+      join(root, 'detach'),
+      `printf '%s' "$1" > ${JSON.stringify(join(notes, 'detach'))}`,
+    );
+    const open = writeCommand(
+      join(root, 'open'),
+      `printf '%s' "$1" > ${JSON.stringify(join(notes, 'open'))}`,
+    );
+    const run = spawn(
+      '/bin/bash',
+      [script, image, join(image, 'EvoWork.app'), join(installed, 'EvoWork.app'), '99999999'],
+      {
+        env: {
+          ...process.env,
+          EVOWORK_UPDATE_NO_DIALOG: '1',
+          EVOWORK_UPDATE_DETACH_CMD: detach,
+          EVOWORK_UPDATE_OPEN_CMD: open,
+        },
+      },
+    );
+    const code = await new Promise<number>((resolve, reject) => {
+      run.once('error', reject);
+      run.once('exit', (status) => resolve(status ?? 1));
+    });
+    expect(code).toBe(0);
+    expect(
+      readFileSync(join(installed, 'EvoWork.app', 'Contents', 'MacOS', 'EvoWork'), 'utf8'),
+    ).toBe('new-binary');
+    expect(updates.readMacBundleInfo(join(installed, 'EvoWork.app')).version).toBe('0.0.5');
+    expect(readdirSync(installed).some((name) => name.startsWith('EvoWork.app.previous-'))).toBe(
+      false,
+    );
+    expect(readFileSync(join(notes, 'detach'), 'utf8')).toBe(image);
+    expect(readFileSync(join(notes, 'open'), 'utf8')).toBe(join(installed, 'EvoWork.app'));
+  });
+
+  it('镜像里的版本对不上：不替换、不退出，并把镜像卸掉', async () => {
+    publishVersion('0.0.5');
+    const installed = join(root, 'Applications');
+    const image = join(root, 'image');
+    writeFakeApp(installed, '0.0.4', 'old-binary');
+    writeFakeApp(image, '0.0.4', 'also-old');
+    const h = makeHost();
+    const unmounted: string[] = [];
+    h.ports = {
+      ...h.ports,
+      appBundlePath: join(installed, 'EvoWork.app'),
+      mountDiskImage: async () => image,
+      unmountDiskImage: async (mountPoint) => {
+        unmounted.push(mountPoint);
+      },
+      spawnDetached: async () => {
+        throw new Error('版本不对时不该启动替换');
+      },
+    };
+    await updates.checkForUpdate(h.ports, h.runtime, 'manual');
+    await updates.downloadUpdate(h.ports, h.runtime);
+    const result = await updates.quitAndOpenInstaller(h.ports, h.runtime);
+    expect(result.ok).toBe(false);
+    expect(result.refused).toContain('0.0.4');
+    expect(h.events).toEqual([]);
+    expect(h.opened).toEqual([]);
+    expect(unmounted).toEqual([image]);
+    expect(
+      readFileSync(join(installed, 'EvoWork.app', 'Contents', 'MacOS', 'EvoWork'), 'utf8'),
+    ).toBe('old-binary');
   });
 
   it('下好之后「下载」文件夹里的文件被换了：不打开、不退出，要求重新下载', async () => {

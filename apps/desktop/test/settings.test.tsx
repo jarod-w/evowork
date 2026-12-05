@@ -1008,12 +1008,12 @@ describe('关于与更新', () => {
       onGetUpdateQuitImpact: vi.fn(async () => impact),
       onQuitAndInstall,
     });
-    fireEvent.click(screen.getByRole('button', { name: '退出并打开安装包' }));
+    fireEvent.click(screen.getByRole('button', { name: '退出并安装' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/整理九月周报/)).toBeTruthy();
     expect(within(dialog).getByText(/6 小时内重新打开会补跑一次/)).toBeTruthy();
     expect(onQuitAndInstall).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: '退出并打开安装包' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '退出并安装' }));
     expect(onQuitAndInstall).toHaveBeenCalledTimes(1);
   });
 
@@ -1029,8 +1029,8 @@ describe('关于与更新', () => {
       })),
       onQuitAndInstall,
     });
-    expect(screen.getByText(/拖进「应用程序」/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '退出并打开安装包' }));
+    expect(screen.getByText(/换成刚下载的这一版/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '退出并安装' }));
     await vi.waitFor(() => expect(onQuitAndInstall).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('dialog')).toBeNull();
   });

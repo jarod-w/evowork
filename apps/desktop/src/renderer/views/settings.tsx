@@ -1909,7 +1909,7 @@ function AboutSection(props: SettingsPageProps) {
       {impact ? (
         <Dialog
           title={`退出并安装 ${offer?.version ?? '新版本'}？`}
-          confirmLabel="退出并打开安装包"
+          confirmLabel="退出并安装"
           cancelLabel="稍后再说"
           onConfirm={() => {
             setImpact(null);
@@ -2037,7 +2037,7 @@ function UpdateBlock(
             tone="accent"
             action={
               <PillButton variant="accent" onClick={props.onQuit}>
-                退出并打开安装包
+                退出并安装
               </PillButton>
             }
           >
@@ -2046,7 +2046,7 @@ function UpdateBlock(
           <p className="ew-settings-note">
             {update.offer.fileName.toLowerCase().endsWith('.exe')
               ? 'EvoWork 退出后会在原安装目录自动完成覆盖升级，并在安装结束后重新打开。'
-              : '现在的安装包还没有 Apple 签名，所以要手动替换：EvoWork 退出后会打开安装包，把 EvoWork 拖进「应用程序」并选择「替换」，再重新打开。'}
+              : 'EvoWork 退出后会换成刚下载的这一版，并重新打开。安装包还没有 Apple 签名；要是替换被拦住，先把「应用程序」里的旧 EvoWork 拖进废纸篓，再把新的拖进去。'}
           </p>
         </>
       ) : null}

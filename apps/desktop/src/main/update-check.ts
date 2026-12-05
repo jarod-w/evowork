@@ -21,10 +21,13 @@
  *
  * 这里是主进程里唯一为更新出网的模块（K6 登记的「出口」一行）。
  */
+import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -32,7 +35,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, sep } from 'node:path';
 
 import type { Logger } from '@evowork/logging';
 
@@ -115,6 +119,19 @@ export interface UpdateHostPorts {
    * 不注入时退回 `openPath`（打开图形向导）。
    */
   readonly spawnInstaller?: ((path: string, args: readonly string[]) => Promise<void>) | undefined;
+  /**
+   * 当前正在运行的 `EvoWork.app`。开发态（直接跑 electron）没有这个路径，就退回「打开 dmg」。
+   * 打包后的主进程可执行文件在 `EvoWork.app/Contents/MacOS/EvoWork`。
+   */
+  readonly appBundlePath?: string | undefined;
+  /** 把已经校验过的 dmg 挂到一个空目录，返回挂载点。调用方负责卸下。 */
+  readonly mountDiskImage?: ((dmgPath: string) => Promise<string>) | undefined;
+  readonly unmountDiskImage?: ((mountPoint: string) => Promise<void>) | undefined;
+  /**
+   * 脱离当前进程拉起替换脚本。必须在 `quit` 之前调用：脚本会等本进程退出，再挪走旧的 .app。
+   */
+  readonly spawnDetached?:
+    ((command: string, args: readonly string[]) => Promise<void>) | undefined;
   readonly quit: () => void;
   readonly emit: (status: UpdateStatusView) => void;
   readonly quitImpact: () => UpdateQuitImpactView;
@@ -515,7 +532,12 @@ export const WINDOWS_SILENT_UPGRADE_ARGS = ['--updated', '--force-run', '/S'] as
 
 /**
  * 打开之前**再校验一次**：「下载」文件夹谁都能动，下好到点下去之间文件可能已经不是那一份了。
- * 先打开安装包、再退出：顺序反过来，退出之后就没人去打开它了。
+ *
+ * macOS 不把 dmg 交给访达去「替换」。那条路有两处会让版本停在旧的、而且界面不报错：
+ * 退出会收掉系统正在问的许可协议，镜像没挂上；就算挂上了，访达的「替换」也是按目录合并，
+ * 旧的可执行文件会留着。这里改成挂上已校验的镜像、核对里面的版本，再交一个脱离本进程的脚本。
+ * 脚本等本进程退出后把旧的 .app 整份挪走，放进新的，然后重新打开。
+ * 开发态没有 `.app` 包，仍是打开 dmg 再退出（顺序不能反：退出之后就没人去打开它了）。
  */
 export async function quitAndOpenInstaller(
   ports: UpdateHostPorts,
@@ -535,7 +557,17 @@ export async function quitAndOpenInstaller(
     );
     return { ok: false, refused: runtime.message };
   }
-  if (ports.platform === 'win32' && path.toLowerCase().endsWith('.exe') && ports.spawnInstaller) {
+  if (canReplaceMacApp(ports, path)) {
+    const replaced = await startMacAppReplace(ports, path, offer.version);
+    if (!replaced.ok) {
+      fail(ports, runtime, 'mismatch', replaced.refused);
+      return { ok: false, refused: replaced.refused };
+    }
+  } else if (
+    ports.platform === 'win32' &&
+    path.toLowerCase().endsWith('.exe') &&
+    ports.spawnInstaller
+  ) {
     await ports.spawnInstaller(path, WINDOWS_SILENT_UPGRADE_ARGS);
   } else {
     await ports.openPath(path);
@@ -544,6 +576,266 @@ export async function quitAndOpenInstaller(
   ports.quit();
   return { ok: true };
 }
+
+/** 随包的 bundle id。镜像里和本机正在跑的都得是这一个，才允许整份替换。 */
+export const MAC_APP_BUNDLE_ID = 'com.evowork.desktop';
+
+/**
+ * `.../EvoWork.app/Contents/MacOS/EvoWork` → `.../EvoWork.app`。
+ * 不是从 .app 里跑起来的（开发态的 node / electron）返回 undefined。
+ */
+export function macAppBundleFromExecPath(execPath: string): string | undefined {
+  const normalized = execPath.split(sep).join('/');
+  const marker = '.app/Contents/MacOS/';
+  const at = normalized.lastIndexOf(marker);
+  if (at < 0) return undefined;
+  return normalized.slice(0, at + '.app'.length);
+}
+
+function isInside(parent: string, child: string): boolean {
+  const root = parent.endsWith('/') ? parent : `${parent}/`;
+  return child === parent || child.startsWith(root);
+}
+
+function canReplaceMacApp(ports: UpdateHostPorts, dmgPath: string): boolean {
+  return (
+    ports.platform === 'darwin' &&
+    dmgPath.toLowerCase().endsWith('.dmg') &&
+    ports.appBundlePath !== undefined &&
+    ports.mountDiskImage !== undefined &&
+    ports.unmountDiskImage !== undefined &&
+    ports.spawnDetached !== undefined
+  );
+}
+
+async function startMacAppReplace(
+  ports: UpdateHostPorts,
+  dmgPath: string,
+  version: string,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly refused: string }> {
+  const mount = ports.mountDiskImage;
+  const unmount = ports.unmountDiskImage;
+  const spawnDetached = ports.spawnDetached;
+  const installed = ports.appBundlePath;
+  if (!mount || !unmount || !spawnDetached || !installed) {
+    return { ok: false, refused: '这个版本不能替换现有的 EvoWork。' };
+  }
+  let mountPoint: string | undefined;
+  try {
+    mountPoint = await mount(dmgPath);
+    const source = appBundleInDiskImage(mountPoint);
+    const incoming = readMacBundleInfo(source);
+    if (incoming.bundleId !== MAC_APP_BUNDLE_ID || incoming.version !== version) {
+      return {
+        ok: false,
+        refused: `安装包里的应用是 ${incoming.bundleId} ${incoming.version}，不是 EvoWork ${version}，没有替换。`,
+      };
+    }
+    const destination = isInside(mountPoint, installed) ? '/Applications/EvoWork.app' : installed;
+    if (existsSync(destination)) {
+      const current = readMacBundleInfo(destination);
+      if (current.bundleId !== MAC_APP_BUNDLE_ID) {
+        return {
+          ok: false,
+          refused: `「${destination}」不是 EvoWork，没有替换它。`,
+        };
+      }
+    }
+    const script = writeMacReplaceScript();
+    await spawnDetached('/bin/bash', [
+      script,
+      mountPoint,
+      source,
+      destination,
+      String(process.pid),
+    ]);
+    mountPoint = undefined;
+    return { ok: true };
+  } catch (err: unknown) {
+    const detail =
+      err instanceof Error && err.message.trim() !== '' ? err.message : '打开安装包失败';
+    return { ok: false, refused: `没有替换现有的 EvoWork：${detail}` };
+  } finally {
+    if (mountPoint !== undefined) await unmount(mountPoint).catch(() => undefined);
+  }
+}
+
+/** 镜像根上唯一的 .app。`Applications` 那个快捷方式是符号链接，不算。 */
+export function appBundleInDiskImage(mountPoint: string): string {
+  const names = readdirSync(mountPoint, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.endsWith('.app'))
+    .map((entry) => entry.name);
+  if (names.length !== 1) {
+    throw new Error(`安装镜像里有 ${String(names.length)} 个应用程序，没有替换。`);
+  }
+  return join(mountPoint, names[0] ?? '');
+}
+
+export function readMacBundleInfo(appPath: string): {
+  readonly version: string;
+  readonly bundleId: string;
+} {
+  const plistPath = join(appPath, 'Contents', 'Info.plist');
+  const raw = readFileSync(plistPath);
+  const text =
+    raw.subarray(0, 6).toString('latin1') === 'bplist'
+      ? execFileSync('plutil', ['-convert', 'xml1', '-o', '-', plistPath], { encoding: 'utf8' })
+      : raw.toString('utf8');
+  return {
+    version: plistString(text, 'CFBundleShortVersionString'),
+    bundleId: plistString(text, 'CFBundleIdentifier'),
+  };
+}
+
+function plistString(xml: string, key: string): string {
+  const matched = xml.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`));
+  if (!matched?.[1]) throw new Error(`应用程序信息里没有 ${key}`);
+  return matched[1];
+}
+
+/**
+ * 挂上 dmg。许可协议走标准输入答「Y」，不弹那个会在应用退出时被收掉的对话框。
+ * 挂载点是空的临时目录，调用方用 `detachMacDiskImage` 卸下。
+ */
+export function attachMacDiskImage(dmgPath: string): Promise<string> {
+  const mountPoint = mkdtempSync(join(tmpdir(), 'evowork-update-'));
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      'hdiutil',
+      ['attach', '-nobrowse', '-noverify', '-noautoopen', '-mountpoint', mountPoint, dmgPath],
+      { stdio: ['pipe', 'ignore', 'pipe'] },
+    );
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('打开安装包超过 60 秒，已停下。'));
+    }, 60_000);
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    child.stdin?.end('Y\n');
+    const finish = (error: Error): void => {
+      clearTimeout(timer);
+      rmSync(mountPoint, { recursive: true, force: true });
+      reject(error);
+    };
+    child.once('error', finish);
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(mountPoint);
+      else finish(new Error(stderr.trim() || `打开安装包失败（${String(code)}）`));
+    });
+  });
+}
+
+export function detachMacDiskImage(mountPoint: string): Promise<void> {
+  return new Promise((resolve) => {
+    const child = spawn('hdiutil', ['detach', mountPoint, '-quiet'], { stdio: 'ignore' });
+    const done = (): void => {
+      rmSync(mountPoint, { recursive: true, force: true });
+      resolve();
+    };
+    child.once('exit', done);
+    child.once('error', done);
+  });
+}
+
+function writeMacReplaceScript(): string {
+  const path = join(tmpdir(), `evowork-replace-${String(process.pid)}-${String(Date.now())}.sh`);
+  writeFileSync(path, MAC_REPLACE_SCRIPT, { encoding: 'utf8', mode: 0o700 });
+  return path;
+}
+
+/**
+ * 等父进程退出后再整份替换。先复制到临时目录，再把旧的挪走：复制失败时原来的还在。
+ * `EVOWORK_UPDATE_*` 只给测试替换 `hdiutil` / `open` / 对话框，正式安装不会设置。
+ */
+const MAC_REPLACE_SCRIPT = `#!/bin/bash
+set -u
+MOUNT="$1"
+SRC="$2"
+DEST="$3"
+PARENT="$4"
+
+say() {
+  if [ -n "\${EVOWORK_UPDATE_NO_DIALOG:-}" ]; then
+    echo "$1" >&2
+    return
+  fi
+  /usr/bin/osascript -e "display dialog \\"$1\\" buttons {\\"好\\"} default button 1 with title \\"EvoWork\\"" >/dev/null 2>&1 || true
+}
+
+detach() {
+  if [ -n "\${EVOWORK_UPDATE_DETACH_CMD:-}" ]; then
+    "\${EVOWORK_UPDATE_DETACH_CMD}" "$MOUNT" || true
+  else
+    /usr/bin/hdiutil detach "$MOUNT" -quiet || true
+  fi
+  /bin/rmdir "$MOUNT" 2>/dev/null || true
+}
+
+open_app() {
+  if [ -n "\${EVOWORK_UPDATE_OPEN_CMD:-}" ]; then
+    "\${EVOWORK_UPDATE_OPEN_CMD}" "$DEST"
+  else
+    /usr/bin/open "$DEST"
+  fi
+}
+
+for _ in $(seq 1 150); do
+  if ! kill -0 "$PARENT" 2>/dev/null; then
+    break
+  fi
+  sleep 0.2
+done
+if kill -0 "$PARENT" 2>/dev/null; then
+  say "EvoWork 没有退出，所以没有替换。请先完全退出，再从「下载」文件夹打开安装包。"
+  detach
+  exit 1
+fi
+
+STAGE="$(/usr/bin/mktemp -d /tmp/evowork-update.XXXXXX)"
+if ! /usr/bin/ditto "$SRC" "$STAGE/EvoWork.app"; then
+  say "没能从安装包复制新版本，原来的 EvoWork 还在。"
+  /bin/rm -rf "$STAGE"
+  detach
+  exit 1
+fi
+/usr/bin/xattr -cr "$STAGE/EvoWork.app" 2>/dev/null || true
+
+OLD="\${DEST}.previous-$$"
+/bin/rm -rf "$OLD"
+if [ -e "$DEST" ]; then
+  moved=0
+  for _ in $(seq 1 20); do
+    if /bin/mv "$DEST" "$OLD"; then
+      moved=1
+      break
+    fi
+    sleep 0.3
+  done
+  if [ "$moved" -ne 1 ]; then
+    say "没能挪开正在使用的 EvoWork。请先完全退出，把「应用程序」里的旧 EvoWork 拖进废纸篓，再把新的拖进去。"
+    /bin/rm -rf "$STAGE"
+    detach
+    exit 1
+  fi
+fi
+if ! /bin/mv "$STAGE/EvoWork.app" "$DEST"; then
+  if [ -e "$OLD" ] && [ ! -e "$DEST" ]; then
+    /bin/mv "$OLD" "$DEST" || true
+  fi
+  say "替换没有完成，已把原来的 EvoWork 放回去。"
+  /bin/rm -rf "$STAGE"
+  detach
+  exit 1
+fi
+/bin/rm -rf "$OLD" "$STAGE"
+/usr/bin/xattr -cr "$DEST" 2>/dev/null || true
+detach
+open_app
+/bin/rm -f "$0"
+`;
 
 /* ───────────────────────────── 小工具 ───────────────────────────── */
 

@@ -1224,6 +1224,39 @@ export const IPC = {
 const RECONCILE_INTERVAL_MS = 10 * 60_000;
 
 /**
+ * 打包后的主进程才走「退出后整份替换」。开发态的可执行文件不在 `.app` 里，
+ * 不注入这些端口，升级按钮仍只是打开 dmg。
+ */
+function macUpdatePorts(spawnFn: typeof spawn | undefined): {
+  readonly appBundlePath?: string;
+  readonly mountDiskImage?: typeof updates.attachMacDiskImage;
+  readonly unmountDiskImage?: typeof updates.detachMacDiskImage;
+  readonly spawnDetached?: (command: string, args: readonly string[]) => Promise<void>;
+} {
+  const appBundlePath = updates.macAppBundleFromExecPath(process.execPath);
+  if (appBundlePath === undefined) return {};
+  return {
+    appBundlePath,
+    mountDiskImage: updates.attachMacDiskImage,
+    unmountDiskImage: updates.detachMacDiskImage,
+    spawnDetached: (command, args) =>
+      new Promise((resolve, reject) => {
+        const { ELECTRON_RUN_AS_NODE: _drop, ...env } = process.env;
+        const child = (spawnFn ?? spawn)(command, [...args], {
+          detached: true,
+          stdio: 'ignore',
+          env,
+        });
+        child.once('error', reject);
+        child.once('spawn', () => {
+          child.unref();
+          resolve();
+        });
+      }),
+  };
+}
+
+/**
  * 启动本机服务宿主。
  *
  * 顺序是刻意的：**先建目录、再开库、最后起内核**。库开不了（权威表迁移失败）时要中止启动
@@ -2634,6 +2667,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
             resolve();
           });
         }),
+      ...macUpdatePorts(options.spawnFn),
       quit: () => options.quit?.(),
       emit: (view) => options.emitToRenderer(IPC.updateStatus, view),
       quitImpact: () => updateQuitImpact(),
