@@ -11,6 +11,7 @@ import {
   clearSession,
   finishDesktopPkce,
   formatDay,
+  isPasswordValid,
   parsePkce,
   passwordStrength,
   pkceSearch,
@@ -277,7 +278,7 @@ export function SignUpPage(props: {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const body = formData(e);
-    if (pw !== confirm) return;
+    if (!isPasswordValid(pw) || pw !== confirm) return;
     setEmail(body.email ?? '');
     await action.run(
       () =>
@@ -340,8 +341,10 @@ export function SignUpPage(props: {
             block
             busy={action.busy}
             busyLabel="注册中…"
-            disabled={pw === '' || pw !== confirm}
-            disabledReason="两次输入的密码要一致"
+            disabled={!isPasswordValid(pw) || pw !== confirm}
+            disabledReason={
+              !isPasswordValid(pw) ? '密码至少 12 位且包含字母与数字' : '两次输入的密码要一致'
+            }
           >
             注册
           </Button>
@@ -471,7 +474,7 @@ export function ResetPage(props: {
 
   async function setNewPassword(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pw !== confirm) return;
+    if (!isPasswordValid(pw) || pw !== confirm) return;
     await action.run(
       () =>
         publicApi('/v1/reset-password', {
@@ -562,7 +565,7 @@ export function ChangePasswordForm(props: { readonly onChanged?: (() => void) | 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const body = formData(e);
-    if (pw !== confirm) return;
+    if (!isPasswordValid(pw) || pw !== confirm) return;
     const changed = await action.run(async () => {
       const out = await api<{ ok?: boolean; accessToken?: string; refreshToken?: string }>(
         '/v1/password',
@@ -734,7 +737,7 @@ export function InviteAcceptPage(props: {
   }, [token]);
 
   async function accept() {
-    if (info && !info.registered && pw !== confirm) return;
+    if (info && !info.registered && (!isPasswordValid(pw) || pw !== confirm)) return;
     await action.run(
       () =>
         publicApi('/v1/invite/accept', {
@@ -807,8 +810,10 @@ export function InviteAcceptPage(props: {
         size="lg"
         block
         busy={action.busy}
-        disabled={!info.registered && (pw === '' || pw !== confirm)}
-        disabledReason="两次输入的密码要一致"
+        disabled={!info.registered && (!isPasswordValid(pw) || pw !== confirm)}
+        disabledReason={
+          !isPasswordValid(pw) ? '密码至少 12 位且包含字母与数字' : '两次输入的密码要一致'
+        }
         onClick={() => void accept()}
       >
         接受邀请

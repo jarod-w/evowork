@@ -88,12 +88,12 @@ describe('注册不自动开租户', () => {
       password: 'change-me',
       tenantName: 'default',
     });
-    const { userId } = identity.signup({ email: 'user@example.com', password: 'user-pass-1' });
+    const { userId } = identity.signup({ email: 'user@example.com', password: 'user-pass-1234' });
     expect(mail.sent[0]?.template).toBe('verify');
     identity.verifyEmail(mailToken(mail.sent[0]));
     const login = identity.login({
       identifier: 'user@example.com',
-      password: 'user-pass-1',
+      password: 'user-pass-1234',
       deviceId: 'dev_u',
     });
     expect(login.tenantId).toBeNull();
@@ -115,16 +115,16 @@ describe('授予 / 收回管理员', () => {
       password: 'change-me',
       deviceId: 'dev_a',
     });
-    identity.changePassword(admin.userId, 'change-me', 'new-pass-1');
+    identity.changePassword(admin.userId, 'change-me', 'new-pass-1234');
 
     expect(() => identity.revokeAdmin(admin.userId, admin.userId)).toThrow(/最后一名/);
     expect(() => identity.grantAdmin(admin.userId, 'usr_nope')).toThrow(/还没有注册/);
 
-    identity.signup({ email: 'user@example.com', password: 'user-pass-1' });
+    identity.signup({ email: 'user@example.com', password: 'user-pass-1234' });
     identity.verifyEmail(mailToken(mail.sent.find((m) => m.to === 'user@example.com')));
     const user = identity.login({
       identifier: 'user@example.com',
-      password: 'user-pass-1',
+      password: 'user-pass-1234',
       deviceId: 'dev_u',
     });
     identity.grantAdmin(admin.userId, user.userId);
@@ -159,19 +159,19 @@ describe('Q39 / Q40', () => {
       password: 'change-me',
       tenantName: 'default',
     });
-    identity.signup({ email: 'user@example.com', password: 'user-pass-1' });
+    identity.signup({ email: 'user@example.com', password: 'user-pass-1234' });
     identity.verifyEmail(mailToken(mail.sent.find((m) => m.to === 'user@example.com')));
     const user = identity.login({
       identifier: 'user@example.com',
-      password: 'user-pass-1',
+      password: 'user-pass-1234',
       deviceId: 'dev_u',
     });
     expect(() => identity.deleteAccount(user.userId, 'wrong')).toThrow(/密码不对/);
-    identity.deleteAccount(user.userId, 'user-pass-1');
+    identity.deleteAccount(user.userId, 'user-pass-1234');
     expect(() =>
       identity.login({
         identifier: 'user@example.com',
-        password: 'user-pass-1',
+        password: 'user-pass-1234',
         deviceId: 'dev_u',
       }),
     ).toThrow(/邮箱或密码/);
@@ -207,7 +207,7 @@ describe('默认模型目录类型没有 key', () => {
       password: 'change-me',
       deviceId: 'dev_a',
     });
-    identity.changePassword(admin.userId, 'change-me', 'new-pass-1');
+    identity.changePassword(admin.userId, 'change-me', 'new-pass-1234');
     identity.upsertHostedModel(admin.userId, {
       modelId: 'evowork/hosted-flash',
       displayName: '托管 Flash',
@@ -463,11 +463,11 @@ describe('按邮箱加人（Q38）', () => {
       deviceId: 'dev_a',
     });
     expect(() => identity.addMemberByEmail(admin.userId, 'nope@example.com')).toThrow(/还没有注册/);
-    identity.signup({ email: 'user@example.com', password: 'user-pass-1' });
+    identity.signup({ email: 'user@example.com', password: 'user-pass-1234' });
     identity.verifyEmail(mailToken(mail.sent.find((m) => m.to === 'user@example.com')));
     const user = identity.login({
       identifier: 'user@example.com',
-      password: 'user-pass-1',
+      password: 'user-pass-1234',
       deviceId: 'dev_u',
     });
     identity.addMemberByEmail(admin.userId, 'user@example.com');
@@ -489,7 +489,7 @@ describe('身份面审计', () => {
       password: 'change-me',
       deviceId: 'dev_a',
     });
-    const signed = identity.signup({ email: 'peer@example.com', password: 'peer-pass-1' });
+    const signed = identity.signup({ email: 'peer@example.com', password: 'peer-pass-1234' });
     identity.grantAdmin(admin.userId, signed.userId);
     identity.upsertHostedModel(admin.userId, {
       modelId: 'evowork/hosted-flash',

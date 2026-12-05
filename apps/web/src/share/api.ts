@@ -69,7 +69,7 @@ export function fileNameFromHash(hash: string): string | undefined {
 
 export async function fetchShare(id: string): Promise<ShareView | undefined> {
   try {
-    const res = await fetch(`${shareOrigin()}/v1/s/${id}`);
+    const res = await fetch(`${shareOrigin()}/v1/s/${id}`, { credentials: 'omit' });
     if (!res.ok) return undefined;
     return (await res.json()) as ShareView;
   } catch {
@@ -92,6 +92,7 @@ export async function unlock(id: string, password: string): Promise<string | und
   try {
     const res = await fetch(`${shareOrigin()}/v1/s/${id}/unlock`, {
       method: 'POST',
+      credentials: 'omit',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ passwordHash }),
     });
@@ -116,6 +117,7 @@ export function blobUrl(id: string): string {
 export async function fetchBytes(id: string, grant?: string): Promise<Blob | undefined> {
   try {
     const res = await fetch(blobUrl(id), {
+      credentials: 'omit',
       headers: grant ? { 'x-evowork-grant': grant } : {},
     });
     if (!res.ok) return undefined;

@@ -78,6 +78,7 @@ export function main(): void {
       ? { internalToken: env('EVOWORK_IDENTITY_INTERNAL_TOKEN') }
       : {}),
     ...(env('EVOWORK_WEB_ORIGIN') ? { webOrigin: env('EVOWORK_WEB_ORIGIN') } : {}),
+    allowPrivateUpstreams: env('EVOWORK_ALLOW_PRIVATE_UPSTREAMS') === '1',
   });
   server.listen(port, host, () => {
     logger.info('identity.boot.listening', { platform: process.platform });

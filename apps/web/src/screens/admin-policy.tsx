@@ -335,7 +335,7 @@ function AuditTable(props: { readonly rows: readonly IdentityAuditView[] }) {
   );
 
   function exportCsv() {
-    const blob = new Blob([` ${auditToCsv(rows)}`], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([`\ufeff${auditToCsv(rows)}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

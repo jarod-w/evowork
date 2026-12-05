@@ -21,6 +21,7 @@ async function start(
   mailer: Mailer = memoryMailer(),
   webOrigin?: string,
   auditGateway?: IdentityServerOptions['auditGateway'],
+  allowPrivateUpstreams = false,
 ) {
   const db = openIdentityDb(':memory:');
   const keys = generateEs256KeyPair();
@@ -43,6 +44,7 @@ async function start(
     internalToken: 'svc-token',
     ...(auditGateway ? { auditGateway } : {}),
     ...(webOrigin ? { webOrigin } : {}),
+    ...(allowPrivateUpstreams ? { allowPrivateUpstreams: true } : {}),
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address() as AddressInfo;
@@ -78,7 +80,7 @@ describe('identity HTTP', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${tokens.accessToken}`,
       },
-      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1' }),
+      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1234' }),
     });
     // 改密之后旧 access 仍有效直到过期；管理动作看服务端当时角色
     const created = await fetch(`${baseUrl}/v1/admin/models`, {
@@ -151,7 +153,7 @@ describe('identity HTTP', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${tokens.accessToken}`,
       },
-      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1' }),
+      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1234' }),
     });
     const issued = await fetch(`${baseUrl}/v1/admin/policy-pack`, {
       method: 'POST',
@@ -206,7 +208,7 @@ describe('identity HTTP', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${tokens.accessToken}`,
       },
-      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1' }),
+      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1234' }),
     });
     const me = await fetch(`${baseUrl}/v1/me`, {
       headers: { authorization: `Bearer ${tokens.accessToken}` },
@@ -236,7 +238,7 @@ describe('identity HTTP', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${tokens.accessToken}`,
       },
-      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1' }),
+      body: JSON.stringify({ current: 'change-me', next: 'new-pass-1234' }),
     });
     const res = await fetch(`${baseUrl}/v1/admin/usage?groupBy=day`, {
       headers: { authorization: `Bearer ${tokens.accessToken}` },
@@ -295,6 +297,7 @@ describe('identity HTTP', () => {
         memoryMailer(),
         undefined,
         managed ? { origin: `http://127.0.0.1:${upstreamPort}`, tenants } : undefined,
+        true,
       );
       const login = await fetch(`${baseUrl}/v1/login`, {
         method: 'POST',
@@ -325,7 +328,7 @@ describe('identity HTTP', () => {
       await fetch(`${baseUrl}/v1/password`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...auth },
-        body: JSON.stringify({ current: 'change-me', next: 'new-pass-1' }),
+        body: JSON.stringify({ current: 'change-me', next: 'new-pass-1234' }),
       });
       const registered = await fetch(`${baseUrl}/v1/admin/models`, {
         method: 'POST',

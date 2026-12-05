@@ -28,6 +28,24 @@ const MAX_VERIFY_MEMORY_KIB = 65_536;
 const MAX_VERIFY_TIME = 10;
 const MAX_VERIFY_PARALLELISM = 4;
 
+export const MIN_PASSWORD_LENGTH = 12;
+export const MAX_PASSWORD_LENGTH = 256;
+
+export function validatePasswordStrength(
+  password: string,
+): { ok: true } | { ok: false; message: string } {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { ok: false, message: `密码长度至少 ${MIN_PASSWORD_LENGTH} 位，且需包含字母与数字。` };
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return { ok: false, message: `密码长度不能超过 ${MAX_PASSWORD_LENGTH} 位。` };
+  }
+  if (!/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+    return { ok: false, message: '密码必须同时包含字母与数字。' };
+  }
+  return { ok: true };
+}
+
 export class PasswordBusyError extends Error {
   override readonly name = 'PasswordBusyError';
   constructor() {

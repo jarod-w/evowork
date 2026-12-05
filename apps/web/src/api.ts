@@ -516,6 +516,12 @@ export function auditActionLabel(action: string): string {
  * 用量明细不给导出（Q43=A）—— 那是另一类数据，导出来就能拼出一条
  * 「谁什么时候在用产品」的时间线。
  */
+function escapeCsvCell(raw: string): string {
+  // 防止表格软件（Excel / WPS）把 = + - @ 等开头单元格当成公式执行
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function auditToCsv(rows: readonly IdentityAuditView[]): string {
   const head = ['时间', '动作', '操作人', '对象', '备注'];
   const body = rows.map((row) => [
@@ -525,9 +531,18 @@ export function auditToCsv(rows: readonly IdentityAuditView[]): string {
     who({ email: row.targetEmail, phone: row.targetPhone }),
     row.targetRef ?? '',
   ]);
-  return [head, ...body]
-    .map((cells) => cells.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(','))
-    .join('\n');
+  return [head, ...body].map((cells) => cells.map(escapeCsvCell).join(',')).join('\n');
+}
+
+export const MIN_PASSWORD_LENGTH = 12;
+
+export function isPasswordValid(value: string): boolean {
+  return (
+    value.length >= MIN_PASSWORD_LENGTH &&
+    value.length <= 256 &&
+    /[a-zA-Z]/.test(value) &&
+    /\d/.test(value)
+  );
 }
 
 /** 密码强度：0–4。规则写在这里，注册 / 重置 / 改密三处共用一份。 */
@@ -541,6 +556,8 @@ export function passwordStrength(value: string): { score: number; hint: string }
   const hint =
     value.length < 12
       ? '太短了，至少 12 位'
-      : (['很弱', '弱', '一般', '强', '很强'][score] ?? '强');
+      : !/[a-zA-Z]/.test(value) || !/\d/.test(value)
+        ? '需同时包含字母与数字'
+        : (['很弱', '弱', '一般', '强', '很强'][score] ?? '强');
   return { score: Math.min(4, score), hint };
 }

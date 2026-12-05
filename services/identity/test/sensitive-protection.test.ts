@@ -117,6 +117,7 @@ async function startFixture() {
     identity,
     keys,
     internalToken: 'internal-secret',
+    allowPrivateUpstreams: true,
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const idPort = (server.address() as AddressInfo).port;
@@ -135,7 +136,7 @@ async function startFixture() {
   await fetch(`${baseUrl}/v1/password`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ current: 'change-me', next: 'new-strong-password' }),
+    body: JSON.stringify({ current: 'change-me', next: 'new-strong-password-1' }),
   });
 
   // 添加一条托管模型指向假上游

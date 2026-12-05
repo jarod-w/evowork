@@ -12,6 +12,7 @@ import {
   api,
   auditToCsv,
   formatQuota,
+  isPasswordValid,
   parsePkce,
   passwordStrength,
   readSession,
@@ -433,18 +434,28 @@ describe('展示口径', () => {
     expect(formatQuota(10, 100)).toBe('10 / 100 tokens');
   });
 
-  it('密码强度规则只有一份，三处表单共用', () => {
+  it('密码强度规则只有一份，三处表单共用，并拦截弱密码', () => {
     expect(passwordStrength('').score).toBe(0);
     expect(passwordStrength('short').hint).toContain('太短');
     expect(passwordStrength('correct-horse-1').score).toBeGreaterThanOrEqual(3);
+    expect(isPasswordValid('short1')).toBe(false);
+    expect(isPasswordValid('onlylettersonly')).toBe(false);
+    expect(isPasswordValid('123456789012')).toBe(false);
+    expect(isPasswordValid('correct-horse-1')).toBe(true);
   });
 
-  it('审计导出是身份面的事：CSV 里没有任务 / 产物 / prompt', () => {
+  it('审计导出是身份面的事：CSV 里没有任务 / 产物 / prompt，且防公式注入', () => {
     const csv = auditToCsv([
-      { at: 1_700_000_000, action: 'invite-member', actorEmail: 'a@x.com', targetRef: 'b@x.com' },
+      {
+        at: 1_700_000_000,
+        action: 'invite-member',
+        actorEmail: 'a@x.com',
+        targetRef: '=CMD|" /C calc"!A0',
+      },
     ]);
     expect(csv).toContain('邀请成员');
     expect(csv).not.toMatch(/thread|artifact|prompt|cwd/i);
+    expect(csv).toContain('"\'=CMD|"" /C calc""!A0"');
   });
 
   it('diff 把「移除一条限制」显式画出来 —— 那是管理员最容易漏看的一条', () => {

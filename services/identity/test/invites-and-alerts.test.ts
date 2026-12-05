@@ -79,7 +79,7 @@ describe('成员邀请', () => {
       expect((err as IdentityError).code).toBe('needs-password');
     }
 
-    const out = h.identity.acceptInvite(token, 'a-real-password');
+    const out = h.identity.acceptInvite(token, 'a-real-password-1');
     const user = h.db.prepare(`SELECT email_verified FROM users WHERE id = ?`).get(out.userId) as {
       email_verified: number;
     };
@@ -92,7 +92,7 @@ describe('成员邀请', () => {
 
   it('邀请已注册但没验过邮箱的人：不碰密码，加进租户，并且顺手把邮箱算作已验证', () => {
     const h = harness();
-    h.identity.signup({ email: 'liu.yang@example.com', password: 'already-mine' });
+    h.identity.signup({ email: 'liu.yang@example.com', password: 'already-mine-1' });
     const invite = h.identity.createInvite(h.adminId, { email: 'liu.yang@example.com' });
     expect(invite.id).toBeTruthy();
     const token = tokenOf(h.mail);
@@ -111,7 +111,7 @@ describe('成员邀请', () => {
     expect(
       h.identity.login({
         identifier: 'liu.yang@example.com',
-        password: 'already-mine',
+        password: 'already-mine-1',
         deviceId: 'dev_x',
       }).role,
     ).toBe('member');
@@ -253,7 +253,7 @@ describe('策略包生效面', () => {
 describe('额度提醒', () => {
   function withQuota() {
     const h = harness();
-    h.identity.signup({ email: 'member@example.com', password: 'pw-member' });
+    h.identity.signup({ email: 'member@example.com', password: 'pw-member-1234' });
     const memberId = (
       h.db.prepare(`SELECT id FROM users WHERE email = 'member@example.com'`).get() as {
         id: string;

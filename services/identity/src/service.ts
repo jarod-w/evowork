@@ -31,6 +31,7 @@ import { desktopContinuation, sendMail, type Mailer } from './mailer.js';
 import {
   hashPassword,
   hashPasswordAsync,
+  validatePasswordStrength,
   verifyPassword,
   verifyPasswordAsync,
   type ArgonParams,
@@ -110,6 +111,11 @@ export function createIdentity(deps: IdentityDeps) {
       .prepare(`SELECT COUNT(*) AS n FROM memberships WHERE tenant_id = ? AND role = 'admin'`)
       .get(tenantId) as { n: number };
     return Number(row.n);
+  }
+
+  function assertPasswordStrength(password: string): void {
+    const checked = validatePasswordStrength(password);
+    if (!checked.ok) throw new IdentityError('invalid', checked.message);
   }
 
   function normalizeIdentifier(identifier: string): string {
@@ -698,6 +704,7 @@ export function createIdentity(deps: IdentityDeps) {
       const email = input.email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
         throw new IdentityError('invalid', '请输入有效的邮箱地址。');
+      assertPasswordStrength(input.password);
       if (findUserByIdentifier(email)) {
         throw new IdentityError('conflict', '这个邮箱已经注册过。');
       }
@@ -712,6 +719,7 @@ export function createIdentity(deps: IdentityDeps) {
       const email = input.email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
         throw new IdentityError('invalid', '请输入有效的邮箱地址。');
+      assertPasswordStrength(input.password);
       if (findUserByIdentifier(email)) {
         throw new IdentityError('conflict', '这个邮箱已经注册过。');
       }
@@ -794,6 +802,7 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     resetPassword(token: string, next: string): void {
+      assertPasswordStrength(next);
       const row = deps.db
         .prepare(
           `SELECT id, expires_at, consumed_at FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'`,
@@ -806,6 +815,7 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     async resetPasswordAsync(token: string, next: string): Promise<void> {
+      assertPasswordStrength(next);
       const row = deps.db
         .prepare(
           `SELECT id, expires_at, consumed_at FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'`,
@@ -819,6 +829,7 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     changePassword(userId: string, current: string, next: string): void {
+      assertPasswordStrength(next);
       const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
         UserRow | undefined;
       if (!user || !verifyPassword(current, user.password_hash)) {
@@ -828,6 +839,7 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     async changePasswordAsync(userId: string, current: string, next: string): Promise<void> {
+      assertPasswordStrength(next);
       const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
         UserRow | undefined;
       if (!user || !(await verifyPasswordAsync(current, user.password_hash))) {
@@ -1378,14 +1390,14 @@ export function createIdentity(deps: IdentityDeps) {
     acceptInvite(token: string, password?: string): { userId: string } {
       const row = requireLiveInvite(token);
       const existing = findUserByIdentifier(row.email);
-      const passwordHash =
-        existing !== undefined
-          ? undefined
-          : password
-            ? hashPassword(password, deps.argon)
-            : (() => {
-                throw new IdentityError('needs-password', '这个邮箱还没有账号，请设置一个密码。');
-              })();
+      let passwordHash: string | undefined;
+      if (!existing) {
+        if (!password) {
+          throw new IdentityError('needs-password', '这个邮箱还没有账号，请设置一个密码。');
+        }
+        assertPasswordStrength(password);
+        passwordHash = hashPassword(password, deps.argon);
+      }
       return completeAcceptInvite(token, passwordHash);
     },
 
@@ -1397,6 +1409,7 @@ export function createIdentity(deps: IdentityDeps) {
         if (!password) {
           throw new IdentityError('needs-password', '这个邮箱还没有账号，请设置一个密码。');
         }
+        assertPasswordStrength(password);
         passwordHash = await hashPasswordAsync(password, deps.argon);
       }
       return completeAcceptInvite(token, passwordHash);
@@ -1602,8 +1615,14 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     setQuota(actorId: string, targetUserId: string, limit: number): void {
-      const actor = membership(actorId);
-      if (actor?.role !== 'admin') throw new IdentityError('forbidden', '只有管理员能配额度。');
+      const actor = requireAdmin(actorId);
+      const target = membership(targetUserId);
+      if (!target || target.tenant_id !== actor.tenant_id) {
+        throw new IdentityError('not-found', '对方不是本租户成员。');
+      }
+      if (!Number.isFinite(limit) || !Number.isInteger(limit) || limit < 0) {
+        throw new IdentityError('invalid', '额度上限必须是 ≥ 0 的整数。0 = 不限。');
+      }
       deps.db
         .prepare(
           `INSERT INTO quota_accounts (tenant_id, user_id, tokens_limit, tokens_used, quota_override)

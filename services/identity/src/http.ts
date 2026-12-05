@@ -3,6 +3,7 @@
  *
  * 密码只出现在这里的请求体与 WEB 表单里，不写日志。
  */
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 import { bearer, meteringDayUtc, parseMeteringDay, verifyAccessToken } from '@evowork/account';
@@ -21,6 +22,7 @@ import { newId } from './ids.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
 import { PasswordBusyError } from './password.js';
 import { clientIp, createRateLimiter, type RateLimiter, type RateLimitRule } from './rate-limit.js';
+import { assertUpstreamSafe, validateUpstreamUrlStatic, type DnsResolver } from './ssrf.js';
 import type { Es256KeyPair } from '@evowork/account';
 import { toJwks } from '@evowork/account';
 
@@ -39,6 +41,9 @@ export interface IdentityServerOptions {
   readonly webOrigin?: string | undefined;
   readonly rateLimiter?: RateLimiter | false | undefined;
   readonly rateLimits?: IdentityRateLimits | undefined;
+  /** 仅限本地调试/单测显式开启；生产默认 false，阻断内网/环回/元数据 SSRF。 */
+  readonly allowPrivateUpstreams?: boolean | undefined;
+  readonly dnsResolve?: DnsResolver | undefined;
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
@@ -243,6 +248,54 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     token: options.rateLimits?.token ?? DEFAULT_RATE_LIMITS.token,
   };
   const cookieSecure = options.webOrigin?.startsWith('https://') ? '; Secure' : '';
+  const allowPrivateUpstreams = options.allowPrivateUpstreams === true;
+  const expectedWebOrigin = (() => {
+    if (!options.webOrigin) return undefined;
+    try {
+      return new URL(options.webOrigin).origin;
+    } catch {
+      return undefined;
+    }
+  })();
+
+  function checkInternalToken(req: IncomingMessage): boolean {
+    if (!options.internalToken) return false;
+    const raw = req.headers['x-evowork-internal'];
+    const provided = Array.isArray(raw) ? raw[0] : raw;
+    if (!provided) return false;
+    const left = createHash('sha256').update(provided).digest();
+    const right = createHash('sha256').update(options.internalToken).digest();
+    return timingSafeEqual(left, right);
+  }
+
+  /**
+   * 仅对走 Cookie 会话认证的写操作做 CSRF 防护（Bearer JWT 不由浏览器自动附带，天然免疫 CSRF）。
+   * 要求 `Content-Type: application/json`，并在配置了 `webOrigin` 时严格校验 `Origin` / `Referer` 源。
+   */
+  function checkCookieCsrf(req: IncomingMessage, res: ServerResponse): boolean {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return true;
+    const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+    if (!contentType.startsWith('application/json')) {
+      json(res, 403, { error: { message: '跨源或非 JSON 请求被拒绝', code: 'csrf-rejected' } });
+      return false;
+    }
+    if (expectedWebOrigin) {
+      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+      let callerOrigin = origin;
+      if (!callerOrigin && typeof req.headers.referer === 'string') {
+        try {
+          callerOrigin = new URL(req.headers.referer).origin;
+        } catch {
+          callerOrigin = undefined;
+        }
+      }
+      if (callerOrigin !== expectedWebOrigin) {
+        json(res, 403, { error: { message: '跨源请求被拒绝', code: 'csrf-rejected' } });
+        return false;
+      }
+    }
+    return true;
+  }
 
   function sessionCookieValue(value: string, maxAge?: number): string {
     const age = maxAge !== undefined ? `; Max-Age=${maxAge}` : '';
@@ -481,8 +534,9 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'GET' && path === '/v1/oauth/authorize') {
-      const userId = actorFrom(req)?.sub;
-      if (!userId) {
+      // 拒绝仅靠 SameSite=Lax Cookie 的顶级 GET 静默签发授权码，防止跨站登录 CSRF
+      const auth = actorFrom(req);
+      if (!auth || auth.authKind !== 'bearer') {
         json(res, 401, { error: { message: '请先登录', code: 'unauthorized' } });
         return;
       }
@@ -490,7 +544,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       const redirectUri = url.searchParams.get('redirect_uri') ?? '';
       const deviceId = url.searchParams.get('device_id') ?? '';
       const state = url.searchParams.get('state') ?? '';
-      const { code } = identity.startAuthorize({ userId, deviceId, challenge, redirectUri });
+      const { code } = identity.startAuthorize({
+        userId: auth.sub,
+        deviceId,
+        challenge,
+        redirectUri,
+      });
       const next = new URL(redirectUri);
       next.searchParams.set('code', code);
       if (state) next.searchParams.set('state', state);
@@ -500,11 +559,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/oauth/authorize') {
-      const userId = actorFrom(req)?.sub;
-      if (!userId) {
+      const auth = actorFrom(req);
+      if (!auth) {
         json(res, 401, { error: { message: '请先登录', code: 'unauthorized' } });
         return;
       }
+      if (auth.authKind === 'cookie' && !checkCookieCsrf(req, res)) return;
       const body = await readJson(req);
       const challenge = str(body.code_challenge);
       const redirectUri = str(body.redirect_uri);
@@ -513,12 +573,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '缺少 PKCE 字段', code: 'bad-request' } });
         return;
       }
-      json(res, 200, identity.startAuthorize({ userId, deviceId, challenge, redirectUri }));
+      json(res, 200, identity.startAuthorize({ userId: auth.sub, deviceId, challenge, redirectUri }));
       return;
     }
 
     if (req.method === 'GET' && path === '/v1/internal/upstream') {
-      if (!options.internalToken || req.headers['x-evowork-internal'] !== options.internalToken) {
+      if (!checkInternalToken(req)) {
         json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
         return;
       }
@@ -534,7 +594,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'GET' && path === '/v1/internal/sensitive-policy') {
-      if (!options.internalToken || req.headers['x-evowork-internal'] !== options.internalToken) {
+      if (!checkInternalToken(req)) {
         json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
         return;
       }
@@ -549,7 +609,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/internal/sensitive-stats') {
-      if (!options.internalToken || req.headers['x-evowork-internal'] !== options.internalToken) {
+      if (!checkInternalToken(req)) {
         json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
         return;
       }
@@ -614,6 +674,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
       return;
     }
+    if (actor.authKind === 'cookie' && !checkCookieCsrf(req, res)) return;
 
     if (req.method === 'GET' && path === '/v1/me') {
       json(res, 200, identity.me(actor.sub));
@@ -706,6 +767,10 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       const parsed = parseMeteringDay(await readJson(req));
       if (!parsed) {
         json(res, 400, { error: { message: '计量载荷不合法', code: 'bad-request' } });
+        return;
+      }
+      if (actor.tenant === 'none' || parsed.tenant !== actor.tenant) {
+        json(res, 403, { error: { message: '不能上报其他租户的计量数据', code: 'forbidden' } });
         return;
       }
       identity.recordMetering(parsed);
@@ -813,6 +878,17 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         ? `${up.baseUrl}/responses`
         : `${up.baseUrl.replace(/\/$/, '')}/v1/responses`;
 
+    if (!audit) {
+      const safeTarget = await assertUpstreamSafe(target, {
+        allowPrivate: allowPrivateUpstreams,
+        resolve: options.dnsResolve,
+      });
+      if (!safeTarget.ok) {
+        json(res, 400, { error: { message: safeTarget.message, code: 'bad-request' } });
+        return;
+      }
+    }
+
     // 方案 C（26 §3.3 / SD-Q9=A）：
     // 若租户启用了企业审计网关，由 auditGateway 单一执行「先审计再仿真、先还原再审计」；
     // 否则由 identity 在发往上游前完成仿真并在响应流中还原。
@@ -880,7 +956,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     try {
       upstream = await fetch(target, {
         method: 'POST',
-        ...(audit ? { redirect: 'error' as const } : {}),
+        redirect: 'error',
         headers: {
           authorization: audit ? req.headers.authorization! : `Bearer ${up.apiKey}`,
           ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
@@ -1064,6 +1140,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '默认模型字段不完整', code: 'bad-request' } });
         return;
       }
+      const checkedBase = validateUpstreamUrlStatic(baseUrl, allowPrivateUpstreams);
+      if (!checkedBase.ok) {
+        json(res, 400, { error: { message: checkedBase.message, code: 'bad-request' } });
+        return;
+      }
       json(
         res,
         200,
@@ -1097,25 +1178,17 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '需要 base_url 与密钥', code: 'bad-request' } });
         return;
       }
-      let url: URL;
-      try {
-        url = new URL(`${baseUrl.replace(/\/$/, '')}/models`);
-      } catch {
-        json(res, 400, { error: { message: 'base_url 不是一个合法地址', code: 'bad-request' } });
-        return;
-      }
-      if (
-        url.protocol !== 'https:' &&
-        url.hostname !== '127.0.0.1' &&
-        url.hostname !== 'localhost'
-      ) {
-        json(res, 400, {
-          error: { message: '上游必须是 https（本机调试除外）', code: 'bad-request' },
-        });
+      const safeProbe = await assertUpstreamSafe(`${baseUrl.replace(/\/$/, '')}/models`, {
+        allowPrivate: allowPrivateUpstreams,
+        resolve: options.dnsResolve,
+      });
+      if (!safeProbe.ok) {
+        json(res, 400, { error: { message: safeProbe.message, code: 'bad-request' } });
         return;
       }
       try {
-        const upstream = await fetch(url, {
+        const upstream = await fetch(safeProbe.url, {
+          redirect: 'error',
           headers: { authorization: `Bearer ${apiKey}` },
           signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
         });
@@ -1256,9 +1329,15 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     json(res, 404, { error: { message: `未知端点：${path}`, code: 'not-found' } });
   }
 
-  function actorFrom(
-    req: IncomingMessage,
-  ): { sub: string; tenant: string; role: string; deviceId?: string } | undefined {
+  function actorFrom(req: IncomingMessage):
+    | {
+        sub: string;
+        tenant: string;
+        role: string;
+        deviceId?: string;
+        authKind: 'bearer' | 'cookie';
+      }
+    | undefined {
     const token = bearer(req.headers.authorization);
     if (token) {
       const result = verifyAccessToken(token, { publicPem: keys.publicPem });
@@ -1268,6 +1347,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           tenant: result.claims.tenant,
           role: result.claims.role,
           ...(result.claims.deviceId ? { deviceId: result.claims.deviceId } : {}),
+          authKind: 'bearer',
         };
     }
     const sessionId = rawSessionCookie(req);
@@ -1276,7 +1356,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     if (!userId) return undefined;
     try {
       const me = identity.me(userId);
-      return { sub: userId, tenant: me.tenantId ?? 'none', role: me.role };
+      return { sub: userId, tenant: me.tenantId ?? 'none', role: me.role, authKind: 'cookie' };
     } catch {
       return undefined;
     }
