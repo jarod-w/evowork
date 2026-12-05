@@ -90,18 +90,21 @@ export function main(): void {
     ...(maxConcurrentResponsesPerUser !== undefined ? { maxConcurrentResponsesPerUser } : {}),
     allowPrivateUpstreams: env('EVOWORK_ALLOW_PRIVATE_UPSTREAMS') === '1',
   });
-  const sweepTimer = setInterval(() => {
-    const cleaned = identity.sweepExpired();
-    const total =
-      cleaned.sessions +
-      cleaned.emailTokens +
-      cleaned.authCodes +
-      cleaned.refreshTokens +
-      cleaned.loginAttempts;
-    if (total > 0) {
-      logger.info('identity.sweep.completed', { itemCount: total });
-    }
-  }, 60 * 60 * 1000);
+  const sweepTimer = setInterval(
+    () => {
+      const cleaned = identity.sweepExpired();
+      const total =
+        cleaned.sessions +
+        cleaned.emailTokens +
+        cleaned.authCodes +
+        cleaned.refreshTokens +
+        cleaned.loginAttempts;
+      if (total > 0) {
+        logger.info('identity.sweep.completed', { itemCount: total });
+      }
+    },
+    60 * 60 * 1000,
+  );
   sweepTimer.unref?.();
   server.listen(port, host, () => {
     logger.info('identity.boot.listening', { platform: process.platform });

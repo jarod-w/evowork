@@ -90,9 +90,11 @@ describe('桌面注册和验证的浏览器衔接', () => {
       role: 'member',
       mustChangePassword: false,
     });
-    const fetchMock = vi.mocked(fetch).mockResolvedValue(
-      Response.json({ used: 0, limit: 0, devices: [], warnOptOut: false, ok: true }),
-    );
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockImplementation(async () =>
+        Response.json({ used: 0, limit: 0, devices: [], warnOptOut: false, ok: true }),
+      );
     render(<App initialPath="/account" />);
     fireEvent.click(await screen.findByRole('button', { name: '退出' }));
     await waitFor(() => {

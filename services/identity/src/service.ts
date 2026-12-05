@@ -463,7 +463,9 @@ export function createIdentity(deps: IdentityDeps) {
       .get(userId, deviceId) as { id: string } | undefined;
     if (existing) {
       deps.db
-        .prepare(`UPDATE devices SET last_seen_at = ?, revoked_at = NULL WHERE user_id = ? AND id = ?`)
+        .prepare(
+          `UPDATE devices SET last_seen_at = ?, revoked_at = NULL WHERE user_id = ? AND id = ?`,
+        )
         .run(now(), userId, deviceId);
       return;
     }
@@ -582,9 +584,7 @@ export function createIdentity(deps: IdentityDeps) {
       .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`)
       .run(passwordHash, row.user_id);
     deps.db
-      .prepare(
-        `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
-      )
+      .prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`)
       .run(now(), row.user_id);
     deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(row.user_id);
     deps.db
@@ -599,9 +599,7 @@ export function createIdentity(deps: IdentityDeps) {
       .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`)
       .run(passwordHash, userId);
     deps.db
-      .prepare(
-        `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
-      )
+      .prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`)
       .run(now(), userId);
     deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(userId);
   }
@@ -866,12 +864,7 @@ export function createIdentity(deps: IdentityDeps) {
       const mem = membership(user.id);
       touchDevice(user.id, deviceId, {});
       return {
-        accessToken: issueAccess(
-          user,
-          deviceId,
-          mem?.role ?? 'member',
-          mem?.tenant_id ?? 'none',
-        ),
+        accessToken: issueAccess(user, deviceId, mem?.role ?? 'member', mem?.tenant_id ?? 'none'),
         refreshToken: issueRefresh(user.id, deviceId),
       };
     },
@@ -1276,9 +1269,7 @@ export function createIdentity(deps: IdentityDeps) {
 
     /** SMTP 投递失败时回滚刚插入的未送达邀请，避免管理员重试时撞 409。 */
     rollbackUnsentInvite(inviteId: string): void {
-      deps.db
-        .prepare(`DELETE FROM invites WHERE id = ? AND accepted_at IS NULL`)
-        .run(inviteId);
+      deps.db.prepare(`DELETE FROM invites WHERE id = ? AND accepted_at IS NULL`).run(inviteId);
     },
 
     /**
@@ -1860,9 +1851,7 @@ export function createIdentity(deps: IdentityDeps) {
         throw new IdentityError('not-found', '没有这个配额班级。');
       }
       const memberRefs = deps.db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM memberships WHERE tenant_id = ? AND quota_class = ?`,
-        )
+        .prepare(`SELECT COUNT(*) AS n FROM memberships WHERE tenant_id = ? AND quota_class = ?`)
         .get(actor.tenant_id, name) as { n: number };
       const inviteRefs = deps.db
         .prepare(

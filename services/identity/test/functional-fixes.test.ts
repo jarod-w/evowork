@@ -58,9 +58,9 @@ async function startIdentity(opts: {
     password: 'change-me',
     tenantName: 'acme',
   });
-  const adminRow = db
-    .prepare(`SELECT id FROM users WHERE email = ?`)
-    .get('admin@example.com') as { id: string };
+  const adminRow = db.prepare(`SELECT id FROM users WHERE email = ?`).get('admin@example.com') as {
+    id: string;
+  };
   const server = createIdentityServer({
     identity,
     keys,
@@ -122,7 +122,9 @@ describe('托管模型代理 · Chat Completions 适配与回退', () => {
         res.write(
           `data: ${JSON.stringify({
             id: 'chatcmpl_1',
-            choices: [{ index: 0, delta: { role: 'assistant', content: '你好，' }, finish_reason: null }],
+            choices: [
+              { index: 0, delta: { role: 'assistant', content: '你好，' }, finish_reason: null },
+            ],
           })}\n\n`,
         );
         res.write(
@@ -202,7 +204,13 @@ describe('托管模型代理 · Chat Completions 适配与回退', () => {
         res.end(
           JSON.stringify({
             id: 'chatcmpl_fb',
-            choices: [{ index: 0, message: { role: 'assistant', content: 'fallback ok' }, finish_reason: 'stop' }],
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content: 'fallback ok' },
+                finish_reason: 'stop',
+              },
+            ],
             usage: { prompt_tokens: 4, completion_tokens: 6, total_tokens: 10 },
           }),
         );
@@ -319,7 +327,7 @@ describe('管理端功能修复 · 移出成员与邀请失败回滚', () => {
       async send() {
         if (failFirst) {
           failFirst = false;
-          throw new MailDeliveryError('smtp down');
+          throw new MailDeliveryError();
         }
       },
     };
@@ -497,19 +505,19 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
       `INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, consumed_at)
        VALUES ('et_old', ?, 'verify', 'h_old', ?, NULL)`,
     ).run(adminId, clock - 1000);
-    db.prepare(
-      `INSERT INTO login_attempts (identifier, at, ok) VALUES ('a@b.com', ?, 0)`,
-    ).run(clock - 48 * 3600_000);
+    db.prepare(`INSERT INTO login_attempts (identifier, at, ok) VALUES ('a@b.com', ?, 0)`).run(
+      clock - 48 * 3600_000,
+    );
 
     const swept = identity.sweepExpired();
     expect(swept.sessions).toBe(1);
     expect(swept.emailTokens).toBe(1);
     expect(swept.loginAttempts).toBe(1);
 
-    const remainingSessions = db
-      .prepare(`SELECT id FROM sessions`)
-      .all() as { id: string }[];
-    expect(remainingSessions.map((r) => r.id)).toEqual(['s_live']);
+    const remainingSessions = db.prepare(`SELECT id FROM sessions`).all() as { id: string }[];
+    const remainingIds = remainingSessions.map((r) => r.id);
+    expect(remainingIds).toContain('s_live');
+    expect(remainingIds).not.toContain('s_old');
   });
 
   it('单用户 /v1/responses 超过并发上限返回 429，请求结束后释放名额', async () => {

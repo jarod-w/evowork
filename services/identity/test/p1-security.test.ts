@@ -50,7 +50,9 @@ async function start(options?: { webOrigin?: string; dnsResolve?: DnsResolver })
 }
 
 afterEach(async () => {
-  await close();
+  const fn = close;
+  close = async () => undefined;
+  await fn();
 });
 
 describe('P1 安全回归 · 密码强度强制校验', () => {

@@ -588,7 +588,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '缺少 PKCE 字段', code: 'bad-request' } });
         return;
       }
-      json(res, 200, identity.startAuthorize({ userId: auth.sub, deviceId, challenge, redirectUri }));
+      json(
+        res,
+        200,
+        identity.startAuthorize({ userId: auth.sub, deviceId, challenge, redirectUri }),
+      );
       return;
     }
 
@@ -763,7 +767,10 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       if (options.shareInternal) {
         try {
           await fetch(
-            new URL(`/v1/internal/owner/${encodeURIComponent(actor.sub)}`, options.shareInternal.origin),
+            new URL(
+              `/v1/internal/owner/${encodeURIComponent(actor.sub)}`,
+              options.shareInternal.origin,
+            ),
             {
               method: 'DELETE',
               redirect: 'error',
@@ -821,7 +828,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       const pack = identity.currentPolicyPack(actor.tenant) ?? null;
       // 生效面（11 §13.10 B'）：下发是拉取不是推送，所以只有这一刻知道它到了哪台机器。
       if (actor.deviceId) {
-        identity.markPolicyPulled(actor.deviceId, identity.currentPolicyPackId(actor.tenant), actor.sub);
+        identity.markPolicyPulled(
+          actor.deviceId,
+          identity.currentPolicyPackId(actor.tenant),
+          actor.sub,
+        );
       }
       json(res, 200, { pack });
       return;

@@ -60,7 +60,9 @@ async function start(options?: {
 }
 
 afterEach(async () => {
-  await close();
+  const fn = close;
+  close = async () => undefined;
+  await fn();
 });
 
 describe('P0 安全回归 · 多用户设备隔离', () => {

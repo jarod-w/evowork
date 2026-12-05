@@ -78,7 +78,9 @@ async function upload(
 }
 
 afterEach(async () => {
-  await close();
+  const fn = close;
+  close = async () => undefined;
+  await fn();
 });
 
 describe('上传契约', () => {

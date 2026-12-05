@@ -157,7 +157,10 @@ export function createShareService(deps: ShareDeps) {
       };
     }
     const remainingBytes = maxBytesPerUser - usage.bytes;
-    if (remainingBytes <= 0 || (input.knownSize !== undefined && input.knownSize > remainingBytes)) {
+    if (
+      remainingBytes <= 0 ||
+      (input.knownSize !== undefined && input.knownSize > remainingBytes)
+    ) {
       return {
         ok: false,
         status: 413,
@@ -248,8 +251,7 @@ export function createShareService(deps: ShareDeps) {
       passwordHash?: string | undefined;
       stream: AsyncIterable<Uint8Array>;
     }): Promise<
-      | { ok: true; url: string; sizeBytes: number }
-      | { ok: false; status: number; message: string }
+      { ok: true; url: string; sizeBytes: number } | { ok: false; status: number; message: string }
     > {
       const check = precheckPut({
         id: input.id,

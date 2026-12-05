@@ -33,7 +33,10 @@ function isPrivateIpv4(a: number, b: number): boolean {
 }
 
 export function isPrivateIp(rawIp: string): boolean {
-  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const ip = rawIp
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   const v4 = parseIpv4(ip);
   if (v4) return isPrivateIpv4(v4[0], v4[1]);
 

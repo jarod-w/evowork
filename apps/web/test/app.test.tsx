@@ -574,6 +574,7 @@ describe('功能修复回归', () => {
     fireEvent.click(await screen.findByLabelText('admin@x.com 的更多操作'));
     const disabledRemove = await screen.findByRole('menuitem', { name: '移出租户…' });
     expect((disabledRemove as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
 
     fireEvent.click(screen.getByLabelText('b@x.com 的更多操作'));
     fireEvent.click(await screen.findByRole('menuitem', { name: '移出租户…' }));
@@ -615,7 +616,9 @@ describe('功能修复回归', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除班级' }));
     await waitFor(() => {
       expect(
-        fetchMock.mock.calls.some(([url]) => String(url).endsWith('/v1/admin/quota-classes/delete')),
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith('/v1/admin/quota-classes/delete'),
+        ),
       ).toBe(true);
     });
 
