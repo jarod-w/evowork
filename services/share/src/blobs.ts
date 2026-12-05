@@ -8,7 +8,8 @@
  * 不带扩展名、不带原始文件名 —— 磁盘上的目录列表也是一处会泄露文件名的地方，
  * 而云端本来就不知道那个名字（见 `schema.ts`）。
  */
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import type { ShareBlobs } from './service.js';
@@ -27,6 +28,38 @@ export function fileBlobs(dir: string): ShareBlobs {
       assertSafeId(id);
       await mkdir(root, { recursive: true });
       await writeFile(join(root, id), bytes);
+    },
+    async putStream(id, stream, maxBytes) {
+      assertSafeId(id);
+      await mkdir(root, { recursive: true });
+      const tmp = join(root, `.tmp_${id}_${randomBytes(6).toString('hex')}`);
+      const handle = await open(tmp, 'wx');
+      let sizeBytes = 0;
+      let committed = false;
+      try {
+        for await (const raw of stream) {
+          const buf = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+          sizeBytes += buf.byteLength;
+          if (sizeBytes > maxBytes) {
+            await handle.close();
+            await rm(tmp, { force: true });
+            return { ok: false, reason: 'too-large' };
+          }
+          if (buf.byteLength > 0) {
+            await handle.write(buf);
+          }
+        }
+        await handle.close();
+        await rename(tmp, join(root, id));
+        committed = true;
+        return { ok: true, sizeBytes };
+      } catch (err) {
+        if (!committed) {
+          await handle.close().catch(() => undefined);
+          await rm(tmp, { force: true }).catch(() => undefined);
+        }
+        throw err;
+      }
     },
     async read(id) {
       assertSafeId(id);

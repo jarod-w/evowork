@@ -45,6 +45,7 @@ export function migrateIdentityDb(db: SqliteLike): void {
     db.exec(`ALTER TABLE devices ADD COLUMN policy_pack_id TEXT`);
     db.exec(`ALTER TABLE devices ADD COLUMN policy_pulled_at INTEGER`);
   }
+  migrateDevicesCompositePk(db);
   migratePolicyPacks(db);
   db.exec(
     `INSERT OR IGNORE INTO quota_classes (tenant_id, name, tokens_limit)
@@ -54,6 +55,29 @@ export function migrateIdentityDb(db: SqliteLike): void {
     `INSERT OR IGNORE INTO tenant_settings (tenant_id, warn_member, warn_percent, warn_admin)
      SELECT id, 1, 80, 1 FROM tenants`,
   );
+}
+
+function migrateDevicesCompositePk(db: SqliteLike): void {
+  const cols = db.prepare(`PRAGMA table_info(devices)`).all() as { name: string; pk: number }[];
+  const pkCols = cols.filter((col) => Number(col.pk) > 0);
+  if (pkCols.length >= 2) return;
+  db.exec(`CREATE TABLE devices_v2 (
+    id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    policy_pack_id TEXT,
+    policy_pulled_at INTEGER,
+    PRIMARY KEY (user_id, id)
+  )`);
+  db.exec(`INSERT OR IGNORE INTO devices_v2
+    (id, user_id, name, platform, last_seen_at, revoked_at, policy_pack_id, policy_pulled_at)
+    SELECT id, user_id, name, platform, last_seen_at, revoked_at, policy_pack_id, policy_pulled_at
+    FROM devices`);
+  db.exec(`DROP TABLE devices`);
+  db.exec(`ALTER TABLE devices_v2 RENAME TO devices`);
 }
 
 function migratePolicyPacks(db: SqliteLike): void {

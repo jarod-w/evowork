@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS memberships (
 );
 
 CREATE TABLE IF NOT EXISTS devices (
-  id TEXT PRIMARY KEY,
+  id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   name TEXT NOT NULL,
   platform TEXT NOT NULL,
@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS devices (
   -- 这台设备最后一次拉到的策略包。管理端的"生效面"读它：签发之后到底有几台拿到了。
   -- 只记包 id 与时间，不记这台机器在做什么。
   policy_pack_id TEXT,
-  policy_pulled_at INTEGER
+  policy_pulled_at INTEGER,
+  PRIMARY KEY (user_id, id)
 );
 
 CREATE TABLE IF NOT EXISTS refresh_tokens (
@@ -177,6 +178,9 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   at INTEGER NOT NULL,
   ok INTEGER NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_login_attempts_id_at ON login_attempts (identifier, at);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_device ON refresh_tokens (user_id, device_id);
 
 CREATE TABLE IF NOT EXISTS metering (
   day TEXT NOT NULL,

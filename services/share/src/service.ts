@@ -16,6 +16,13 @@ import type { SqliteLike } from './db.js';
 /** 单个分享文件的上限，与 `upload.ts` 的 `MAX_SHARE_BYTES` 同一个数。 */
 export const MAX_SHARE_BYTES = 200 * 1024 * 1024;
 
+/** 分享链接允许的最长有效期（30 天），防止上传者设置永不过期占用磁盘。 */
+export const MAX_SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 单个账号允许的活跃分享数量上限与总字节上限（防公网自助注册用户刷爆磁盘）。 */
+export const DEFAULT_MAX_SHARES_PER_USER = 100;
+export const DEFAULT_MAX_BYTES_PER_USER = 1024 * 1024 * 1024;
+
 /** 密码换来的下载凭据活多久。够点一下下载，不够拿去传播。 */
 export const GRANT_TTL_MS = 10 * 60 * 1000;
 
@@ -47,6 +54,11 @@ export interface ShareMeta {
 
 export interface ShareBlobs {
   put(id: string, bytes: Uint8Array): Promise<void>;
+  putStream?(
+    id: string,
+    stream: AsyncIterable<Uint8Array>,
+    maxBytes: number,
+  ): Promise<{ ok: true; sizeBytes: number } | { ok: false; reason: 'too-large' }>;
   read(id: string): Promise<Uint8Array | undefined>;
   remove(id: string): Promise<void>;
 }
@@ -57,6 +69,9 @@ export interface ShareDeps {
   readonly now?: (() => number) | undefined;
   /** 分享链接的对外前缀，例如 `https://s.evowork.example`。 */
   readonly publicOrigin: string;
+  readonly maxTtlMs?: number | undefined;
+  readonly maxSharesPerUser?: number | undefined;
+  readonly maxBytesPerUser?: number | undefined;
 }
 
 interface ShareRow {
@@ -84,6 +99,9 @@ function sameSecret(a: string, b: string): boolean {
 
 export function createShareService(deps: ShareDeps) {
   const now = () => deps.now?.() ?? Date.now();
+  const maxTtlMs = deps.maxTtlMs ?? MAX_SHARE_TTL_MS;
+  const maxSharesPerUser = deps.maxSharesPerUser ?? DEFAULT_MAX_SHARES_PER_USER;
+  const maxBytesPerUser = deps.maxBytesPerUser ?? DEFAULT_MAX_BYTES_PER_USER;
 
   function row(id: string): ShareRow | undefined {
     return deps.db
@@ -99,6 +117,92 @@ export function createShareService(deps: ShareDeps) {
     if (found.revoked_at !== null) return 'revoked';
     if (found.expires_at <= now()) return 'expired';
     return 'active';
+  }
+
+  function activeUsage(ownerSub: string, excludeId: string): { count: number; bytes: number } {
+    const usage = deps.db
+      .prepare(
+        `SELECT COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes
+         FROM shares
+         WHERE owner_sub = ? AND id != ? AND revoked_at IS NULL AND expires_at > ?`,
+      )
+      .get(ownerSub, excludeId, now()) as { count: number; bytes: number };
+    return { count: Number(usage.count ?? 0), bytes: Number(usage.bytes ?? 0) };
+  }
+
+  function precheckPut(input: {
+    id: string;
+    ownerSub: string;
+    expiresAt: number;
+    knownSize?: number | undefined;
+  }): { ok: true; remainingBytes: number } | { ok: false; status: number; message: string } {
+    const currentNow = now();
+    if (input.expiresAt <= currentNow) {
+      return { ok: false, status: 400, message: '有效期已经过了。' };
+    }
+    if (input.expiresAt > currentNow + maxTtlMs) {
+      return { ok: false, status: 400, message: '有效期超过允许的最长期限（30 天）。' };
+    }
+    const existing = row(input.id);
+    if (existing && existing.owner_sub !== input.ownerSub) {
+      // 撞 id 只可能是碰撞或有人猜 id，两种都不该覆盖别人的东西
+      return { ok: false, status: 409, message: '这个分享 id 已经被占用。' };
+    }
+    const usage = activeUsage(input.ownerSub, input.id);
+    if (usage.count >= maxSharesPerUser) {
+      return {
+        ok: false,
+        status: 429,
+        message: '活跃分享数量已达上限，请先撤销不再需要的分享。',
+      };
+    }
+    const remainingBytes = maxBytesPerUser - usage.bytes;
+    if (remainingBytes <= 0 || (input.knownSize !== undefined && input.knownSize > remainingBytes)) {
+      return {
+        ok: false,
+        status: 413,
+        message: '云端分享空间已达上限，请先撤销不再需要的分享。',
+      };
+    }
+    return { ok: true, remainingBytes };
+  }
+
+  function commitShareRow(input: {
+    id: string;
+    ownerSub: string;
+    tenant: string;
+    nameDigest: string;
+    contentType: string;
+    expiresAt: number;
+    passwordHash?: string | undefined;
+    sizeBytes: number;
+  }): { ok: true; url: string } {
+    deps.db
+      .prepare(
+        `INSERT INTO shares
+           (id, owner_sub, tenant, name_digest, content_type, size_bytes, password_hash,
+            created_at, expires_at, revoked_at, visit_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)
+         ON CONFLICT(id) DO UPDATE SET
+           name_digest = excluded.name_digest,
+           content_type = excluded.content_type,
+           size_bytes = excluded.size_bytes,
+           password_hash = excluded.password_hash,
+           expires_at = excluded.expires_at,
+           revoked_at = NULL`,
+      )
+      .run(
+        input.id,
+        input.ownerSub,
+        input.tenant,
+        input.nameDigest,
+        input.contentType,
+        input.sizeBytes,
+        input.passwordHash ?? null,
+        now(),
+        input.expiresAt,
+      );
+    return { ok: true, url: `${deps.publicOrigin.replace(/\/$/, '')}/s/${input.id}` };
   }
 
   return {
@@ -119,41 +223,78 @@ export function createShareService(deps: ShareDeps) {
       if (input.bytes.byteLength > MAX_SHARE_BYTES) {
         return { ok: false, status: 413, message: '超过分享的 200MB 上限。' };
       }
-      if (input.expiresAt <= now()) {
-        return { ok: false, status: 400, message: '有效期已经过了。' };
-      }
-      const existing = row(input.id);
-      if (existing && existing.owner_sub !== input.ownerSub) {
-        // 撞 id 只可能是碰撞或有人猜 id，两种都不该覆盖别人的东西
-        return { ok: false, status: 409, message: '这个分享 id 已经被占用。' };
-      }
+      const check = precheckPut({
+        id: input.id,
+        ownerSub: input.ownerSub,
+        expiresAt: input.expiresAt,
+        knownSize: input.bytes.byteLength,
+      });
+      if (!check.ok) return check;
       await deps.blobs.put(input.id, input.bytes);
-      deps.db
-        .prepare(
-          `INSERT INTO shares
-             (id, owner_sub, tenant, name_digest, content_type, size_bytes, password_hash,
-              created_at, expires_at, revoked_at, visit_count)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)
-           ON CONFLICT(id) DO UPDATE SET
-             name_digest = excluded.name_digest,
-             content_type = excluded.content_type,
-             size_bytes = excluded.size_bytes,
-             password_hash = excluded.password_hash,
-             expires_at = excluded.expires_at,
-             revoked_at = NULL`,
-        )
-        .run(
-          input.id,
-          input.ownerSub,
-          input.tenant,
-          input.nameDigest,
-          input.contentType,
-          input.bytes.byteLength,
-          input.passwordHash ?? null,
-          now(),
-          input.expiresAt,
-        );
-      return { ok: true, url: `${deps.publicOrigin.replace(/\/$/, '')}/s/${input.id}` };
+      return commitShareRow({ ...input, sizeBytes: input.bytes.byteLength });
+    },
+
+    /**
+     * 流式接收上传：直写临时文件并边写边计量，避免 200MB 请求体整包驻留内存造成 OOM。
+     */
+    async putStream(input: {
+      id: string;
+      ownerSub: string;
+      tenant: string;
+      nameDigest: string;
+      contentType: string;
+      expiresAt: number;
+      passwordHash?: string | undefined;
+      stream: AsyncIterable<Uint8Array>;
+    }): Promise<
+      | { ok: true; url: string; sizeBytes: number }
+      | { ok: false; status: number; message: string }
+    > {
+      const check = precheckPut({
+        id: input.id,
+        ownerSub: input.ownerSub,
+        expiresAt: input.expiresAt,
+      });
+      if (!check.ok) return check;
+      const limit = Math.min(MAX_SHARE_BYTES, check.remainingBytes);
+      let sizeBytes: number;
+      if (deps.blobs.putStream) {
+        const stored = await deps.blobs.putStream(input.id, input.stream, limit);
+        if (!stored.ok) {
+          return {
+            ok: false,
+            status: 413,
+            message:
+              limit < MAX_SHARE_BYTES
+                ? '云端分享空间已达上限，请先撤销不再需要的分享。'
+                : '超过分享的 200MB 上限。',
+          };
+        }
+        sizeBytes = stored.sizeBytes;
+      } else {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const raw of input.stream) {
+          const buf = Buffer.from(raw);
+          size += buf.length;
+          if (size > limit) {
+            return {
+              ok: false,
+              status: 413,
+              message:
+                limit < MAX_SHARE_BYTES
+                  ? '云端分享空间已达上限，请先撤销不再需要的分享。'
+                  : '超过分享的 200MB 上限。',
+            };
+          }
+          chunks.push(buf);
+        }
+        const bytes = new Uint8Array(Buffer.concat(chunks));
+        await deps.blobs.put(input.id, bytes);
+        sizeBytes = bytes.byteLength;
+      }
+      const committed = commitShareRow({ ...input, sizeBytes });
+      return { ok: true, url: committed.url, sizeBytes };
     },
 
     /**

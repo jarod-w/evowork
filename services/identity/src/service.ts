@@ -28,7 +28,13 @@ import type { BootstrapConfig } from './config.js';
 import type { SqliteLike } from './db.js';
 import { newId, randomSecret, sha256Hex } from './ids.js';
 import { desktopContinuation, sendMail, type Mailer } from './mailer.js';
-import { hashPassword, verifyPassword, type ArgonParams } from './password.js';
+import {
+  hashPassword,
+  hashPasswordAsync,
+  verifyPassword,
+  verifyPasswordAsync,
+  type ArgonParams,
+} from './password.js';
 import { decryptSecret, encryptSecret } from './secret-box.js';
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -106,10 +112,15 @@ export function createIdentity(deps: IdentityDeps) {
     return Number(row.n);
   }
 
+  function normalizeIdentifier(identifier: string): string {
+    return identifier.trim().toLowerCase();
+  }
+
   function findUserByIdentifier(identifier: string): UserRow | undefined {
+    const trimmed = identifier.trim();
     return deps.db
       .prepare(`SELECT * FROM users WHERE lower(email) = lower(?) OR phone = ?`)
-      .get(identifier, identifier) as UserRow | undefined;
+      .get(trimmed, trimmed) as UserRow | undefined;
   }
 
   function membership(userId: string): MembershipRow | undefined {
@@ -434,12 +445,13 @@ export function createIdentity(deps: IdentityDeps) {
     deviceId: string,
     meta: { name?: string; platform?: string },
   ): void {
-    const existing = deps.db.prepare(`SELECT id FROM devices WHERE id = ?`).get(deviceId) as
-      { id: string } | undefined;
+    const existing = deps.db
+      .prepare(`SELECT id FROM devices WHERE user_id = ? AND id = ?`)
+      .get(userId, deviceId) as { id: string } | undefined;
     if (existing) {
       deps.db
-        .prepare(`UPDATE devices SET last_seen_at = ?, revoked_at = NULL WHERE id = ?`)
-        .run(now(), deviceId);
+        .prepare(`UPDATE devices SET last_seen_at = ?, revoked_at = NULL WHERE user_id = ? AND id = ?`)
+        .run(now(), userId, deviceId);
       return;
     }
     deps.db
@@ -451,20 +463,191 @@ export function createIdentity(deps: IdentityDeps) {
   }
 
   function failLogin(identifier: string): never {
+    const key = normalizeIdentifier(identifier);
     deps.db
       .prepare(`INSERT INTO login_attempts (identifier, at, ok) VALUES (?, ?, 0)`)
-      .run(identifier, now());
+      .run(key, now());
     throw new IdentityError('invalid-credentials', '邮箱或密码不对。');
   }
 
   function locked(identifier: string): boolean {
+    const key = normalizeIdentifier(identifier);
     const since = now() - LOGIN_WINDOW_MS;
     const row = deps.db
       .prepare(
         `SELECT COUNT(*) AS n FROM login_attempts WHERE identifier = ? AND at >= ? AND ok = 0`,
       )
-      .get(identifier, since) as { n: number };
+      .get(key, since) as { n: number };
     return Number(row.n) >= LOGIN_MAX_FAILS;
+  }
+
+  function completeSignup(
+    input: { email: string; continuation?: string },
+    passwordHash: string,
+  ): { userId: string } {
+    const email = input.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      throw new IdentityError('invalid', '请输入有效的邮箱地址。');
+    if (findUserByIdentifier(email)) {
+      throw new IdentityError('conflict', '这个邮箱已经注册过。');
+    }
+    const userId = newId('usr');
+    deps.db
+      .prepare(
+        `INSERT INTO users (id, email, phone, password_hash, email_verified, must_change_password, created_at)
+       VALUES (?, ?, NULL, ?, 0, 0, ?)`,
+      )
+      .run(userId, email, passwordHash, now());
+    const token = randomSecret();
+    deps.db
+      .prepare(
+        `INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, consumed_at)
+       VALUES (?, ?, 'verify', ?, ?, NULL)`,
+      )
+      .run(newId('em'), userId, sha256Hex(token), now() + EMAIL_TOKEN_TTL_MS);
+    sendMail(deps.mailer, {
+      to: email,
+      template: 'verify',
+      token,
+      ...(desktopContinuation(input.continuation)
+        ? { continuation: desktopContinuation(input.continuation)! }
+        : {}),
+    });
+    return { userId };
+  }
+
+  function completeLogin(
+    user: UserRow,
+    input: {
+      identifier: string;
+      deviceId: string;
+      deviceName?: string;
+      platform?: string;
+    },
+  ): {
+    userId: string;
+    accessToken: string;
+    refreshToken: string;
+    mustChangePassword: boolean;
+    role: Role;
+    tenantId: string | null;
+  } {
+    if (!user.email_verified) {
+      throw new IdentityError('unverified', '请先验证邮箱。');
+    }
+    deps.db
+      .prepare(`INSERT INTO login_attempts (identifier, at, ok) VALUES (?, ?, 1)`)
+      .run(normalizeIdentifier(input.identifier), now());
+    const mem = membership(user.id);
+    const role: Role = mem?.role ?? 'member';
+    const tenantId = mem?.tenant_id ?? null;
+    touchDevice(user.id, input.deviceId, {
+      ...(input.deviceName !== undefined ? { name: input.deviceName } : {}),
+      ...(input.platform !== undefined ? { platform: input.platform } : {}),
+    });
+    return {
+      userId: user.id,
+      accessToken: issueAccess(user, input.deviceId, role, tenantId ?? 'none'),
+      refreshToken: issueRefresh(user.id, input.deviceId),
+      mustChangePassword: user.must_change_password === 1,
+      role,
+      tenantId,
+    };
+  }
+
+  function completeResetPassword(token: string, passwordHash: string): void {
+    const row = deps.db
+      .prepare(
+        `SELECT id, user_id, expires_at, consumed_at FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'`,
+      )
+      .get(sha256Hex(token)) as
+      { id: string; user_id: string; expires_at: number; consumed_at: number | null } | undefined;
+    if (!row || row.consumed_at !== null) throw new IdentityError('not-found', '重置链接无效。');
+    if (row.expires_at < now()) throw new IdentityError('expired', '重置链接已过期。');
+    deps.db.prepare(`UPDATE email_tokens SET consumed_at = ? WHERE id = ?`).run(now(), row.id);
+    deps.db
+      .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`)
+      .run(passwordHash, row.user_id);
+    deps.db
+      .prepare(
+        `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
+      )
+      .run(now(), row.user_id);
+    deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(row.user_id);
+    deps.db
+      .prepare(
+        `UPDATE email_tokens SET consumed_at = ? WHERE user_id = ? AND purpose = 'reset' AND consumed_at IS NULL`,
+      )
+      .run(now(), row.user_id);
+  }
+
+  function completeChangePassword(userId: string, passwordHash: string): void {
+    deps.db
+      .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`)
+      .run(passwordHash, userId);
+    deps.db
+      .prepare(
+        `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
+      )
+      .run(now(), userId);
+    deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(userId);
+  }
+
+  function completeDeleteAccount(userId: string): void {
+    const mem = membership(userId);
+    if (mem?.role === 'admin' && adminCount(mem.tenant_id) <= 1) {
+      throw new IdentityError('last-admin', '最后一名管理员不能注销自己。请先把管理员授给别人。');
+    }
+    deps.db
+      .prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ?`)
+      .run(now(), userId);
+    deps.db.prepare(`UPDATE devices SET revoked_at = ? WHERE user_id = ?`).run(now(), userId);
+    deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(userId);
+    deps.db.prepare(`DELETE FROM auth_codes WHERE user_id = ?`).run(userId);
+    deps.db.prepare(`DELETE FROM email_tokens WHERE user_id = ?`).run(userId);
+    deps.db.prepare(`DELETE FROM memberships WHERE user_id = ?`).run(userId);
+    deps.db.prepare(`DELETE FROM quota_accounts WHERE user_id = ?`).run(userId);
+    deps.db.prepare(`DELETE FROM users WHERE id = ?`).run(userId);
+  }
+
+  function completeAcceptInvite(token: string, passwordHash?: string): { userId: string } {
+    const row = requireLiveInvite(token);
+    let user = findUserByIdentifier(row.email);
+    if (!user) {
+      if (!passwordHash) {
+        throw new IdentityError('needs-password', '这个邮箱还没有账号，请设置一个密码。');
+      }
+      const userId = newId('usr');
+      deps.db
+        .prepare(
+          `INSERT INTO users (id, email, phone, password_hash, email_verified, must_change_password, created_at)
+           VALUES (?, ?, NULL, ?, 1, 0, ?)`,
+        )
+        .run(userId, row.email, passwordHash, now());
+      user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as UserRow;
+    }
+    // 注册过但一直没验邮箱的人，点开邀请信同样证明了对这个邮箱的控制权。
+    // 不在这里把 email_verified 翻过来，就会出现一个**管理员看得到、本人登不进**
+    // 的成员：signup 的"未验证"是对的，acceptInvite 的"加进租户"也是对的，
+    // 合起来才是错的（CLAUDE.md §9.1）。
+    if (user.email_verified !== 1) {
+      deps.db.prepare(`UPDATE users SET email_verified = 1 WHERE id = ?`).run(user.id);
+    }
+    const other = membership(user.id);
+    if (other && other.tenant_id !== row.tenant_id) {
+      throw new IdentityError('other-tenant', '你已经属于另一个租户，要换租户得先退出。');
+    }
+    if (!other) {
+      deps.db
+        .prepare(
+          `INSERT INTO memberships (user_id, tenant_id, role, quota_class, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        )
+        .run(user.id, row.tenant_id, row.role, row.quota_class || 'default', now());
+    }
+    deps.db.prepare(`UPDATE invites SET accepted_at = ? WHERE id = ?`).run(now(), row.id);
+    recordAudit(row.invited_by, 'add-member', { targetUserId: user.id });
+    return { userId: user.id };
   }
 
   return {
@@ -512,39 +695,28 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     signup(input: { email: string; password: string; continuation?: string }): { userId: string } {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email))
+      const email = input.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
         throw new IdentityError('invalid', '请输入有效的邮箱地址。');
-      if (findUserByIdentifier(input.email)) {
+      if (findUserByIdentifier(email)) {
         throw new IdentityError('conflict', '这个邮箱已经注册过。');
       }
-      const userId = newId('usr');
-      deps.db
-        .prepare(
-          `INSERT INTO users (id, email, phone, password_hash, email_verified, must_change_password, created_at)
-         VALUES (?, ?, NULL, ?, 0, 0, ?)`,
-        )
-        .run(
-          userId,
-          input.email.trim().toLowerCase(),
-          hashPassword(input.password, deps.argon),
-          now(),
-        );
-      const token = randomSecret();
-      deps.db
-        .prepare(
-          `INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, consumed_at)
-         VALUES (?, ?, 'verify', ?, ?, NULL)`,
-        )
-        .run(newId('em'), userId, sha256Hex(token), now() + EMAIL_TOKEN_TTL_MS);
-      sendMail(deps.mailer, {
-        to: input.email,
-        template: 'verify',
-        token,
-        ...(desktopContinuation(input.continuation)
-          ? { continuation: desktopContinuation(input.continuation)! }
-          : {}),
-      });
-      return { userId };
+      return completeSignup(input, hashPassword(input.password, deps.argon));
+    },
+
+    async signupAsync(input: {
+      email: string;
+      password: string;
+      continuation?: string;
+    }): Promise<{ userId: string }> {
+      const email = input.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+        throw new IdentityError('invalid', '请输入有效的邮箱地址。');
+      if (findUserByIdentifier(email)) {
+        throw new IdentityError('conflict', '这个邮箱已经注册过。');
+      }
+      const passwordHash = await hashPasswordAsync(input.password, deps.argon);
+      return completeSignup(input, passwordHash);
     },
 
     resendVerification(email: string, continuation?: string): void {
@@ -595,6 +767,15 @@ export function createIdentity(deps: IdentityDeps) {
       const user = findUserByIdentifier(email);
       // 不暴露「这个邮箱在不在」—— 没用户也假装发出去了
       if (!user?.email) return;
+      const recent = deps.db
+        .prepare(
+          `SELECT expires_at FROM email_tokens WHERE user_id = ? AND purpose = 'reset' ORDER BY expires_at DESC LIMIT 1`,
+        )
+        .get(user.id) as { expires_at: number } | undefined;
+      // 60 秒冷却：静默跳过重复发信，既防 SMTP 轰炸也不泄露邮箱存在性
+      if (recent && recent.expires_at - EMAIL_TOKEN_TTL_MS > now() - 60_000) {
+        return;
+      }
       const token = randomSecret();
       deps.db
         .prepare(
@@ -615,27 +796,26 @@ export function createIdentity(deps: IdentityDeps) {
     resetPassword(token: string, next: string): void {
       const row = deps.db
         .prepare(
-          `SELECT id, user_id, expires_at, consumed_at FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'`,
+          `SELECT id, expires_at, consumed_at FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'`,
         )
         .get(sha256Hex(token)) as
-        { id: string; user_id: string; expires_at: number; consumed_at: number | null } | undefined;
+        { id: string; expires_at: number; consumed_at: number | null } | undefined;
       if (!row || row.consumed_at !== null) throw new IdentityError('not-found', '重置链接无效。');
       if (row.expires_at < now()) throw new IdentityError('expired', '重置链接已过期。');
-      deps.db.prepare(`UPDATE email_tokens SET consumed_at = ? WHERE id = ?`).run(now(), row.id);
-      deps.db
-        .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`)
-        .run(hashPassword(next, deps.argon), row.user_id);
-      deps.db
+      completeResetPassword(token, hashPassword(next, deps.argon));
+    },
+
+    async resetPasswordAsync(token: string, next: string): Promise<void> {
+      const row = deps.db
         .prepare(
-          `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
+          `SELECT id, expires_at, consumed_at FROM email_tokens WHERE token_hash = ? AND purpose = 'reset'`,
         )
-        .run(now(), row.user_id);
-      deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(row.user_id);
-      deps.db
-        .prepare(
-          `UPDATE email_tokens SET consumed_at = ? WHERE user_id = ? AND purpose = 'reset' AND consumed_at IS NULL`,
-        )
-        .run(now(), row.user_id);
+        .get(sha256Hex(token)) as
+        { id: string; expires_at: number; consumed_at: number | null } | undefined;
+      if (!row || row.consumed_at !== null) throw new IdentityError('not-found', '重置链接无效。');
+      if (row.expires_at < now()) throw new IdentityError('expired', '重置链接已过期。');
+      const passwordHash = await hashPasswordAsync(next, deps.argon);
+      completeResetPassword(token, passwordHash);
     },
 
     changePassword(userId: string, current: string, next: string): void {
@@ -644,9 +824,37 @@ export function createIdentity(deps: IdentityDeps) {
       if (!user || !verifyPassword(current, user.password_hash)) {
         throw new IdentityError('invalid-credentials', '当前密码不对。');
       }
-      deps.db
-        .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`)
-        .run(hashPassword(next, deps.argon), userId);
+      completeChangePassword(userId, hashPassword(next, deps.argon));
+    },
+
+    async changePasswordAsync(userId: string, current: string, next: string): Promise<void> {
+      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
+        UserRow | undefined;
+      if (!user || !(await verifyPasswordAsync(current, user.password_hash))) {
+        throw new IdentityError('invalid-credentials', '当前密码不对。');
+      }
+      const passwordHash = await hashPasswordAsync(next, deps.argon);
+      completeChangePassword(userId, passwordHash);
+    },
+
+    rotateSessionTokens(
+      userId: string,
+      deviceId: string,
+    ): { accessToken: string; refreshToken: string } {
+      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
+        UserRow | undefined;
+      if (!user) throw new IdentityError('not-found', '账号不存在。');
+      const mem = membership(user.id);
+      touchDevice(user.id, deviceId, {});
+      return {
+        accessToken: issueAccess(
+          user,
+          deviceId,
+          mem?.role ?? 'member',
+          mem?.tenant_id ?? 'none',
+        ),
+        refreshToken: issueRefresh(user.id, deviceId),
+      };
     },
 
     login(input: {
@@ -668,43 +876,69 @@ export function createIdentity(deps: IdentityDeps) {
       }
       const user = findUserByIdentifier(input.identifier);
       if (!user || !verifyPassword(input.password, user.password_hash)) failLogin(input.identifier);
-      if (!user.email_verified) {
-        throw new IdentityError('unverified', '请先验证邮箱。');
+      return completeLogin(user, input);
+    },
+
+    async loginAsync(input: {
+      identifier: string;
+      password: string;
+      deviceId: string;
+      deviceName?: string;
+      platform?: string;
+    }): Promise<{
+      userId: string;
+      accessToken: string;
+      refreshToken: string;
+      mustChangePassword: boolean;
+      role: Role;
+      tenantId: string | null;
+    }> {
+      if (locked(input.identifier)) {
+        throw new IdentityError('locked', '尝试次数过多，请稍后再试。');
       }
-      deps.db
-        .prepare(`INSERT INTO login_attempts (identifier, at, ok) VALUES (?, ?, 1)`)
-        .run(input.identifier, now());
-      const mem = membership(user.id);
-      const role: Role = mem?.role ?? 'member';
-      const tenantId = mem?.tenant_id ?? null;
-      touchDevice(user.id, input.deviceId, {
-        ...(input.deviceName !== undefined ? { name: input.deviceName } : {}),
-        ...(input.platform !== undefined ? { platform: input.platform } : {}),
-      });
-      return {
-        userId: user.id,
-        accessToken: issueAccess(user, input.deviceId, role, tenantId ?? 'none'),
-        refreshToken: issueRefresh(user.id, input.deviceId),
-        mustChangePassword: user.must_change_password === 1,
-        role,
-        tenantId,
-      };
+      const user = findUserByIdentifier(input.identifier);
+      if (!user || !(await verifyPasswordAsync(input.password, user.password_hash))) {
+        failLogin(input.identifier);
+      }
+      return completeLogin(user, input);
     },
 
     createSession(userId: string): string {
-      const id = randomSecret();
+      const raw = randomSecret();
       deps.db
         .prepare(`INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`)
-        .run(id, userId, now() + SESSION_TTL_MS);
-      return id;
+        .run(sha256Hex(raw), userId, now() + SESSION_TTL_MS);
+      return raw;
     },
 
     userIdFromSession(sessionId: string): string | undefined {
       const row = deps.db
         .prepare(`SELECT user_id, expires_at FROM sessions WHERE id = ?`)
-        .get(sessionId) as { user_id: string; expires_at: number } | undefined;
+        .get(sha256Hex(sessionId)) as { user_id: string; expires_at: number } | undefined;
       if (!row || row.expires_at < now()) return undefined;
       return row.user_id;
+    },
+
+    revokeSession(sessionId: string): void {
+      if (!sessionId) return;
+      deps.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(sha256Hex(sessionId));
+    },
+
+    revokeRefreshToken(refreshToken: string, userId?: string): void {
+      if (!refreshToken) return;
+      if (userId) {
+        deps.db
+          .prepare(
+            `UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL`,
+          )
+          .run(now(), sha256Hex(refreshToken), userId);
+        return;
+      }
+      deps.db
+        .prepare(
+          `UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL`,
+        )
+        .run(now(), sha256Hex(refreshToken));
     },
 
     startAuthorize(input: {
@@ -773,7 +1007,9 @@ export function createIdentity(deps: IdentityDeps) {
       deps.db
         .prepare(`UPDATE auth_codes SET consumed_at = ? WHERE id = ?`)
         .run(now(), sha256Hex(input.code));
-      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(row.user_id) as UserRow;
+      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(row.user_id) as
+        UserRow | undefined;
+      if (!user) throw new IdentityError('not-found', '账号不存在。');
       const mem = membership(user.id);
       touchDevice(user.id, input.deviceId, {});
       return {
@@ -814,8 +1050,8 @@ export function createIdentity(deps: IdentityDeps) {
         );
       }
       const device = deps.db
-        .prepare(`SELECT revoked_at FROM devices WHERE id = ?`)
-        .get(row.device_id) as { revoked_at: number | null } | undefined;
+        .prepare(`SELECT revoked_at FROM devices WHERE user_id = ? AND id = ?`)
+        .get(row.user_id, row.device_id) as { revoked_at: number | null } | undefined;
       if (device?.revoked_at !== null && device?.revoked_at !== undefined) {
         throw new IdentityError(
           'expired',
@@ -823,7 +1059,14 @@ export function createIdentity(deps: IdentityDeps) {
         );
       }
       deps.db.prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE id = ?`).run(now(), row.id);
-      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(row.user_id) as UserRow;
+      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(row.user_id) as
+        UserRow | undefined;
+      if (!user) {
+        throw new IdentityError(
+          'expired',
+          '登录已过期，请重新登录。这台电脑上的任务和产物不受影响。',
+        );
+      }
       const mem = membership(user.id);
       touchDevice(user.id, row.device_id, {});
       return {
@@ -838,16 +1081,19 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     revokeDevice(actorId: string, deviceId: string): void {
-      const device = deps.db.prepare(`SELECT user_id FROM devices WHERE id = ?`).get(deviceId) as
-        { user_id: string } | undefined;
+      const device = deps.db
+        .prepare(`SELECT user_id FROM devices WHERE user_id = ? AND id = ?`)
+        .get(actorId, deviceId) as { user_id: string } | undefined;
       if (!device || device.user_id !== actorId)
         throw new IdentityError('not-found', '没有这个设备。');
-      deps.db.prepare(`UPDATE devices SET revoked_at = ? WHERE id = ?`).run(now(), deviceId);
+      deps.db
+        .prepare(`UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id = ?`)
+        .run(now(), actorId, deviceId);
       deps.db
         .prepare(
-          `UPDATE refresh_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL`,
+          `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL`,
         )
-        .run(now(), deviceId);
+        .run(now(), actorId, deviceId);
     },
 
     /**
@@ -862,12 +1108,14 @@ export function createIdentity(deps: IdentityDeps) {
         .all(actorId) as { id: string }[];
       const targets = rows.map((row) => row.id).filter((id) => id !== keepDeviceId);
       for (const id of targets) {
-        deps.db.prepare(`UPDATE devices SET revoked_at = ? WHERE id = ?`).run(now(), id);
+        deps.db
+          .prepare(`UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id = ?`)
+          .run(now(), actorId, id);
         deps.db
           .prepare(
-            `UPDATE refresh_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL`,
+            `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL`,
           )
-          .run(now(), id);
+          .run(now(), actorId, id);
       }
       return { revoked: targets.length };
     },
@@ -905,18 +1153,16 @@ export function createIdentity(deps: IdentityDeps) {
       if (!user || !verifyPassword(password, user.password_hash)) {
         throw new IdentityError('invalid-credentials', '密码不对。');
       }
-      const mem = membership(userId);
-      if (mem?.role === 'admin' && adminCount(mem.tenant_id) <= 1) {
-        throw new IdentityError('last-admin', '最后一名管理员不能注销自己。请先把管理员授给别人。');
+      completeDeleteAccount(userId);
+    },
+
+    async deleteAccountAsync(userId: string, password: string): Promise<void> {
+      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
+        UserRow | undefined;
+      if (!user || !(await verifyPasswordAsync(password, user.password_hash))) {
+        throw new IdentityError('invalid-credentials', '密码不对。');
       }
-      deps.db
-        .prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ?`)
-        .run(now(), userId);
-      deps.db.prepare(`UPDATE devices SET revoked_at = ? WHERE user_id = ?`).run(now(), userId);
-      deps.db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(userId);
-      deps.db.prepare(`DELETE FROM memberships WHERE user_id = ?`).run(userId);
-      deps.db.prepare(`DELETE FROM quota_accounts WHERE user_id = ?`).run(userId);
-      deps.db.prepare(`DELETE FROM users WHERE id = ?`).run(userId);
+      completeDeleteAccount(userId);
     },
 
     grantAdmin(actorId: string, targetUserId: string): void {
@@ -1131,42 +1377,29 @@ export function createIdentity(deps: IdentityDeps) {
      */
     acceptInvite(token: string, password?: string): { userId: string } {
       const row = requireLiveInvite(token);
-      let user = findUserByIdentifier(row.email);
-      if (!user) {
+      const existing = findUserByIdentifier(row.email);
+      const passwordHash =
+        existing !== undefined
+          ? undefined
+          : password
+            ? hashPassword(password, deps.argon)
+            : (() => {
+                throw new IdentityError('needs-password', '这个邮箱还没有账号，请设置一个密码。');
+              })();
+      return completeAcceptInvite(token, passwordHash);
+    },
+
+    async acceptInviteAsync(token: string, password?: string): Promise<{ userId: string }> {
+      const row = requireLiveInvite(token);
+      const existing = findUserByIdentifier(row.email);
+      let passwordHash: string | undefined;
+      if (!existing) {
         if (!password) {
           throw new IdentityError('needs-password', '这个邮箱还没有账号，请设置一个密码。');
         }
-        const userId = newId('usr');
-        deps.db
-          .prepare(
-            `INSERT INTO users (id, email, phone, password_hash, email_verified, must_change_password, created_at)
-             VALUES (?, ?, NULL, ?, 1, 0, ?)`,
-          )
-          .run(userId, row.email, hashPassword(password, deps.argon), now());
-        user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as UserRow;
+        passwordHash = await hashPasswordAsync(password, deps.argon);
       }
-      // 注册过但一直没验邮箱的人，点开邀请信同样证明了对这个邮箱的控制权。
-      // 不在这里把 email_verified 翻过来，就会出现一个**管理员看得到、本人登不进**
-      // 的成员：signup 的"未验证"是对的，acceptInvite 的"加进租户"也是对的，
-      // 合起来才是错的（CLAUDE.md §9.1）。
-      if (user.email_verified !== 1) {
-        deps.db.prepare(`UPDATE users SET email_verified = 1 WHERE id = ?`).run(user.id);
-      }
-      const other = membership(user.id);
-      if (other && other.tenant_id !== row.tenant_id) {
-        throw new IdentityError('other-tenant', '你已经属于另一个租户，要换租户得先退出。');
-      }
-      if (!other) {
-        deps.db
-          .prepare(
-            `INSERT INTO memberships (user_id, tenant_id, role, quota_class, created_at)
-             VALUES (?, ?, ?, ?, ?)`,
-          )
-          .run(user.id, row.tenant_id, row.role, row.quota_class || 'default', now());
-      }
-      deps.db.prepare(`UPDATE invites SET accepted_at = ? WHERE id = ?`).run(now(), row.id);
-      recordAudit(row.invited_by, 'add-member', { targetUserId: user.id });
-      return { userId: user.id };
+      return completeAcceptInvite(token, passwordHash);
     },
 
     listMembers(actorId: string): readonly AdminMember[] {
@@ -1391,7 +1624,9 @@ export function createIdentity(deps: IdentityDeps) {
       tenantId: string | null;
       mustChangePassword: boolean;
     } {
-      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as UserRow;
+      const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
+        UserRow | undefined;
+      if (!user) throw new IdentityError('not-found', '账号不存在。');
       const mem = membership(userId);
       return {
         id: user.id,
@@ -1553,8 +1788,16 @@ export function createIdentity(deps: IdentityDeps) {
      * 一台一周没开机的设备会一直停在旧包上。不记这一笔的话，管理端只能
      * 显示"已签发"，而那句话在 12 台里有 2 台没拿到的时候是误导。
      */
-    markPolicyPulled(deviceId: string, packId: string | undefined): void {
+    markPolicyPulled(deviceId: string, packId: string | undefined, userId?: string): void {
       if (!deviceId) return;
+      if (userId) {
+        deps.db
+          .prepare(
+            `UPDATE devices SET policy_pack_id = ?, policy_pulled_at = ? WHERE user_id = ? AND id = ?`,
+          )
+          .run(packId ?? null, now(), userId, deviceId);
+        return;
+      }
       deps.db
         .prepare(`UPDATE devices SET policy_pack_id = ?, policy_pulled_at = ? WHERE id = ?`)
         .run(packId ?? null, now(), deviceId);

@@ -18,6 +18,7 @@ import {
   publicApi,
   readSession,
   syncSessionFromMe,
+  webDeviceId,
   writeSession,
   type InviteInfo,
   type Session,
@@ -128,7 +129,7 @@ export function SignInPage(props: {
           body: JSON.stringify({
             identifier: body.identifier,
             password: body.password,
-            deviceId: pkce?.deviceId ?? 'web',
+            deviceId: pkce?.deviceId ?? webDeviceId(),
             deviceName: '浏览器',
             platform: 'web',
           }),
@@ -562,12 +563,27 @@ export function ChangePasswordForm(props: { readonly onChanged?: (() => void) | 
     e.preventDefault();
     const body = formData(e);
     if (pw !== confirm) return;
-    const changed = await action.run(() =>
-      api('/v1/password', {
-        method: 'POST',
-        body: JSON.stringify({ current: body.current, next: pw }),
-      }),
-    );
+    const changed = await action.run(async () => {
+      const out = await api<{ ok?: boolean; accessToken?: string; refreshToken?: string }>(
+        '/v1/password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ current: body.current, next: pw }),
+        },
+      );
+      if (out.ok && out.data.accessToken && out.data.refreshToken) {
+        const current = readSession();
+        if (current) {
+          writeSession({
+            ...current,
+            accessToken: out.data.accessToken,
+            refreshToken: out.data.refreshToken,
+            mustChangePassword: false,
+          });
+        }
+      }
+      return out;
+    });
     if (!changed) return;
     const session = await syncSessionFromMe();
     if (!session || session.mustChangePassword) return;

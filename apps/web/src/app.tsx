@@ -15,7 +15,7 @@
  */
 import { useEffect, useState } from 'react';
 
-import { clearSession, onSessionExpired, pkceSearch, readSession } from './api.js';
+import { logoutSession, onSessionExpired, pkceSearch, readSession } from './api.js';
 import { Dialog } from './components.js';
 import {
   AccountDeletePage,
@@ -79,7 +79,7 @@ export function App(props: AppProps = {}) {
   }
 
   function signOut() {
-    clearSession();
+    void logoutSession();
     go('/signin');
   }
 

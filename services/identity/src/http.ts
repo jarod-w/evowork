@@ -17,9 +17,18 @@ import {
 } from '@evowork/sensitive';
 
 import { IdentityError, type Identity } from './service.js';
+import { newId } from './ids.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
+import { PasswordBusyError } from './password.js';
+import { clientIp, createRateLimiter, type RateLimiter, type RateLimitRule } from './rate-limit.js';
 import type { Es256KeyPair } from '@evowork/account';
 import { toJwks } from '@evowork/account';
+
+export interface IdentityRateLimits {
+  readonly auth?: RateLimitRule;
+  readonly mail?: RateLimitRule;
+  readonly token?: RateLimitRule;
+}
 
 export interface IdentityServerOptions {
   readonly auditGateway?: { origin: string; tenants: ReadonlySet<string> };
@@ -28,9 +37,33 @@ export interface IdentityServerOptions {
   readonly logger?: Logger;
   readonly internalToken?: string | undefined;
   readonly webOrigin?: string | undefined;
+  readonly rateLimiter?: RateLimiter | false | undefined;
+  readonly rateLimits?: IdentityRateLimits | undefined;
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
+
+/** 普通 JSON 接口（登录、注册、管理端）的默认请求体上限，防止 OOM DoS。 */
+const DEFAULT_JSON_LIMIT = 64 * 1024;
+/** 托管模型转发请求体上限（允许较长上下文 / 多模态输入）。 */
+const RESPONSES_JSON_LIMIT = 16 * 1024 * 1024;
+
+const DEFAULT_RATE_LIMITS: Required<IdentityRateLimits> = {
+  auth: { limit: 30, windowMs: 15 * 60 * 1000 },
+  mail: { limit: 10, windowMs: 15 * 60 * 1000 },
+  token: { limit: 60, windowMs: 15 * 60 * 1000 },
+};
+
+class HttpBodyError extends Error {
+  override readonly name = 'HttpBodyError';
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /** 等上游响应头的上限。见 `proxyResponses` 里为什么只盖"等头"这一段。 */
 const UPSTREAM_HEADERS_TIMEOUT_MS = 300_000;
@@ -202,6 +235,40 @@ function usageFromJson(text: string): RelayUsage {
 
 export function createIdentityServer(options: IdentityServerOptions): Server {
   const { identity, keys, logger } = options;
+  const limiter =
+    options.rateLimiter === false ? undefined : (options.rateLimiter ?? createRateLimiter());
+  const rateRules: Required<IdentityRateLimits> = {
+    auth: options.rateLimits?.auth ?? DEFAULT_RATE_LIMITS.auth,
+    mail: options.rateLimits?.mail ?? DEFAULT_RATE_LIMITS.mail,
+    token: options.rateLimits?.token ?? DEFAULT_RATE_LIMITS.token,
+  };
+  const cookieSecure = options.webOrigin?.startsWith('https://') ? '; Secure' : '';
+
+  function sessionCookieValue(value: string, maxAge?: number): string {
+    const age = maxAge !== undefined ? `; Max-Age=${maxAge}` : '';
+    return `session=${value}; Path=/${age}; HttpOnly; SameSite=Lax${cookieSecure}`;
+  }
+
+  function rawSessionCookie(req: IncomingMessage): string | undefined {
+    const cookie = req.headers.cookie ?? '';
+    const match = /(?:^|; )session=([^;]+)/.exec(cookie);
+    return match?.[1];
+  }
+
+  function enforceRateLimit(
+    req: IncomingMessage,
+    res: ServerResponse,
+    bucket: string,
+    rule: RateLimitRule,
+  ): boolean {
+    if (!limiter) return true;
+    const result = limiter.hit(bucket, clientIp(req), rule);
+    if (result.ok) return true;
+    res.setHeader('retry-after', String(result.retryAfterSec));
+    json(res, 429, { error: { message: '请求过于频繁，请稍后再试。', code: 'rate-limited' } });
+    return false;
+  }
+
   const sensitiveStage = createSensitiveStage({
     policyProvider: {
       getPolicy: (tenant) => identity.internalSensitivePolicy(tenant),
@@ -255,6 +322,15 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     try {
       await route(req, res, url);
     } catch (err) {
+      if (err instanceof HttpBodyError) {
+        json(res, err.status, { error: { message: err.message, code: err.code } });
+        return;
+      }
+      if (err instanceof PasswordBusyError) {
+        res.setHeader('retry-after', '2');
+        json(res, 503, { error: { message: err.message, code: 'busy' } });
+        return;
+      }
       if (err instanceof MailDeliveryError) {
         json(res, 503, { error: { message: err.message, code: 'mail-unavailable' } });
         return;
@@ -271,6 +347,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     const path = url.pathname;
 
     if (req.method === 'POST' && path === '/v1/signup') {
+      if (!enforceRateLimit(req, res, 'signup', rateRules.mail)) return;
       const body = await readJson(req);
       const email = str(body.email);
       const password = str(body.password);
@@ -280,13 +357,14 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       }
       const continuation = str(body.continuation);
       const out = await withMailDelivery(() =>
-        identity.signup({ email, password, ...(continuation ? { continuation } : {}) }),
+        identity.signupAsync({ email, password, ...(continuation ? { continuation } : {}) }),
       );
       json(res, 201, { userId: out.userId });
       return;
     }
 
     if (req.method === 'POST' && path === '/v1/resend-verification') {
+      if (!enforceRateLimit(req, res, 'resend-verification', rateRules.mail)) return;
       const body = await readJson(req);
       await withMailDelivery(() =>
         identity.resendVerification(str(body.email) ?? '', str(body.continuation)),
@@ -296,6 +374,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/verify-email') {
+      if (!enforceRateLimit(req, res, 'verify-email', rateRules.auth)) return;
       const token = str((await readJson(req)).token);
       if (!token) {
         json(res, 400, { error: { message: '需要 token', code: 'bad-request' } });
@@ -307,17 +386,18 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/login') {
+      if (!enforceRateLimit(req, res, 'login', rateRules.auth)) return;
       const body = await readJson(req);
       const identifier = str(body.identifier) ?? str(body.email);
       const password = str(body.password);
-      const deviceId = str(body.deviceId) ?? 'web';
+      const deviceId = str(body.deviceId) ?? newId('web');
       if (!identifier || !password) {
         json(res, 400, { error: { message: '需要账号和密码', code: 'bad-request' } });
         return;
       }
       const deviceName = str(body.deviceName);
       const platform = str(body.platform);
-      const out = identity.login({
+      const out = await identity.loginAsync({
         identifier,
         password,
         deviceId,
@@ -325,10 +405,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         ...(platform ? { platform } : {}),
       });
       const session = identity.createSession(out.userId);
-      res.setHeader(
-        'set-cookie',
-        `session=${session}; Path=/; HttpOnly; SameSite=Lax${options.webOrigin?.startsWith('https://') ? '; Secure' : ''}`,
-      );
+      res.setHeader('set-cookie', sessionCookieValue(session));
       json(res, 200, {
         accessToken: out.accessToken,
         refreshToken: out.refreshToken,
@@ -339,7 +416,19 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       return;
     }
 
+    if (req.method === 'POST' && path === '/v1/logout') {
+      const sessionId = rawSessionCookie(req);
+      if (sessionId) identity.revokeSession(sessionId);
+      const body = await readJson(req);
+      const refreshToken = str(body.refreshToken) ?? str(body.refresh_token);
+      if (refreshToken) identity.revokeRefreshToken(refreshToken);
+      res.setHeader('set-cookie', sessionCookieValue('', 0));
+      json(res, 200, { ok: true });
+      return;
+    }
+
     if (req.method === 'POST' && path === '/v1/forgot-password') {
+      if (!enforceRateLimit(req, res, 'forgot-password', rateRules.mail)) return;
       const body = await readJson(req);
       const email = str(body.email);
       if (email)
@@ -349,6 +438,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/reset-password') {
+      if (!enforceRateLimit(req, res, 'reset-password', rateRules.auth)) return;
       const body = await readJson(req);
       const token = str(body.token);
       const password = str(body.password);
@@ -356,12 +446,13 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '需要 token 和新密码', code: 'bad-request' } });
         return;
       }
-      identity.resetPassword(token, password);
+      await identity.resetPasswordAsync(token, password);
       json(res, 200, { ok: true });
       return;
     }
 
     if (req.method === 'POST' && path === '/v1/oauth/token') {
+      if (!enforceRateLimit(req, res, 'oauth-token', rateRules.token)) return;
       const body = await readJson(req);
       const grant = str(body.grant_type);
       if (grant === 'authorization_code') {
@@ -505,6 +596,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/invite/accept') {
+      if (!enforceRateLimit(req, res, 'invite-accept', rateRules.auth)) return;
       const body = await readJson(req);
       const token = str(body.token);
       const password = str(body.password);
@@ -512,7 +604,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '需要 token', code: 'bad-request' } });
         return;
       }
-      identity.acceptInvite(token, password);
+      await identity.acceptInviteAsync(token, password);
       json(res, 200, { ok: true });
       return;
     }
@@ -529,6 +621,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/password') {
+      if (!enforceRateLimit(req, res, 'password', rateRules.auth)) return;
       const body = await readJson(req);
       const current = str(body.current);
       const next = str(body.next);
@@ -536,8 +629,16 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '需要当前密码和新密码', code: 'bad-request' } });
         return;
       }
-      identity.changePassword(actor.sub, current, next);
-      json(res, 200, { ok: true });
+      const hadCookie = rawSessionCookie(req) !== undefined;
+      await identity.changePasswordAsync(actor.sub, current, next);
+      if (hadCookie) {
+        const rotatedSession = identity.createSession(actor.sub);
+        res.setHeader('set-cookie', sessionCookieValue(rotatedSession));
+      }
+      const rotated = actor.deviceId
+        ? identity.rotateSessionTokens(actor.sub, actor.deviceId)
+        : undefined;
+      json(res, 200, { ok: true, ...(rotated ?? {}) });
       return;
     }
 
@@ -576,12 +677,14 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/account/delete') {
+      if (!enforceRateLimit(req, res, 'account-delete', rateRules.auth)) return;
       const password = str((await readJson(req)).password);
       if (!password) {
         json(res, 400, { error: { message: '注销需要再输入一次密码', code: 'bad-request' } });
         return;
       }
-      identity.deleteAccount(actor.sub, password);
+      await identity.deleteAccountAsync(actor.sub, password);
+      res.setHeader('set-cookie', sessionCookieValue('', 0));
       json(res, 200, { ok: true });
       return;
     }
@@ -623,7 +726,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       const pack = identity.currentPolicyPack(actor.tenant) ?? null;
       // 生效面（11 §13.10 B'）：下发是拉取不是推送，所以只有这一刻知道它到了哪台机器。
       if (actor.deviceId) {
-        identity.markPolicyPulled(actor.deviceId, identity.currentPolicyPackId(actor.tenant));
+        identity.markPolicyPulled(actor.deviceId, identity.currentPolicyPackId(actor.tenant), actor.sub);
       }
       json(res, 200, { pack });
       return;
@@ -681,7 +784,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       json(res, 402, { error: { message: quota.reason, code: 'quota_exhausted' } });
       return;
     }
-    const raw = await readJson(req);
+    const raw = await readJson(req, RESPONSES_JSON_LIMIT);
     const model = str(raw.model);
     if (!model) {
       json(res, 400, { error: { message: '需要 model', code: 'bad-request' } });
@@ -1167,14 +1270,16 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           ...(result.claims.deviceId ? { deviceId: result.claims.deviceId } : {}),
         };
     }
-    const cookie = req.headers.cookie ?? '';
-    const match = /(?:^|; )session=([^;]+)/.exec(cookie);
-    const sessionId = match?.[1];
+    const sessionId = rawSessionCookie(req);
     if (!sessionId) return undefined;
     const userId = identity.userIdFromSession(sessionId);
     if (!userId) return undefined;
-    const me = identity.me(userId);
-    return { sub: userId, tenant: me.tenantId ?? 'none', role: me.role };
+    try {
+      const me = identity.me(userId);
+      return { sub: userId, tenant: me.tenantId ?? 'none', role: me.role };
+    } catch {
+      return undefined;
+    }
   }
 
   function cors(req: IncomingMessage, res: ServerResponse): void {
@@ -1207,16 +1312,26 @@ function strList(value: unknown): readonly string[] | undefined {
   return out;
 }
 
-async function readJson(req: IncomingMessage, limit = Infinity): Promise<Record<string, unknown>> {
+async function readJson(
+  req: IncomingMessage,
+  limit = DEFAULT_JSON_LIMIT,
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let bytes = 0;
   for await (const chunk of req) {
     bytes += (chunk as Buffer).length;
-    if (bytes > limit) throw new Error('request_too_large');
+    if (bytes > limit) {
+      throw new HttpBodyError(413, 'too-large', '请求体过大');
+    }
     chunks.push(chunk as Buffer);
   }
   if (chunks.length === 0) return {};
-  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpBodyError(400, 'bad-request', '请求体不是合法 JSON');
+  }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   return parsed as Record<string, unknown>;
 }

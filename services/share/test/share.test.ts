@@ -72,6 +72,47 @@ describe('上传与链接', () => {
     const out = await h.put({ expiresAt: T0 - 1 });
     expect(out.ok).toBe(false);
   });
+
+  it('超过 30 天最长有效期的上传被拒绝', async () => {
+    const h = harness();
+    const out = await h.put({ expiresAt: T0 + 31 * 24 * HOUR });
+    expect(out.ok).toBe(false);
+    expect(!out.ok && out.status).toBe(400);
+  });
+
+  it('单用户超过活跃分享数量上限或空间上限时被拒绝，撤销后恢复配额', async () => {
+    const blobs = memoryBlobs();
+    const service = createShareService({
+      db: openShareDb(':memory:'),
+      blobs,
+      publicOrigin: 'https://s.example',
+      now: () => T0,
+      maxSharesPerUser: 2,
+      maxBytesPerUser: 10,
+    });
+    const base = {
+      ownerSub: 'usr_quota',
+      tenant: 'ten_1',
+      nameDigest: 'deadbeef',
+      contentType: 'application/octet-stream',
+      expiresAt: T0 + 24 * HOUR,
+    };
+    expect((await service.put({ ...base, id: 's1', bytes: new Uint8Array(6) })).ok).toBe(true);
+    // 再传 5 字节超出 10 字节配额
+    const overBytes = await service.put({ ...base, id: 's2', bytes: new Uint8Array(5) });
+    expect(overBytes.ok).toBe(false);
+    expect(!overBytes.ok && overBytes.status).toBe(413);
+
+    // 传 4 字节成功，达到 2 个数量上限
+    expect((await service.put({ ...base, id: 's2', bytes: new Uint8Array(4) })).ok).toBe(true);
+    const overCount = await service.put({ ...base, id: 's3', bytes: new Uint8Array(1) });
+    expect(overCount.ok).toBe(false);
+    expect(!overCount.ok && overCount.status).toBe(429);
+
+    // 撤销一个后配额释放
+    await service.revoke('s1', 'usr_quota');
+    expect((await service.put({ ...base, id: 's3', bytes: new Uint8Array(5) })).ok).toBe(true);
+  });
 });
 
 describe('接收方看到什么', () => {

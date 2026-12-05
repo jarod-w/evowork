@@ -91,10 +91,10 @@ export class MailDeliveryError extends Error {
 const deliveries = new AsyncLocalStorage<Promise<void>[]>();
 
 /** 等本次操作的发信结果，不把并发请求的成功/失败混到一起。 */
-export async function withMailDelivery<T>(work: () => T): Promise<T> {
+export async function withMailDelivery<T>(work: () => T | Promise<T>): Promise<T> {
   const pending: Promise<void>[] = [];
   return deliveries.run(pending, async () => {
-    const result = work();
+    const result = await work();
     await Promise.all(pending);
     return result;
   });

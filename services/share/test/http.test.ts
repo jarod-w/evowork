@@ -8,7 +8,7 @@
  * 也顺带证明上传那一半真的认 identity 签的 JWT —— 那个契约写在
  * `services/artifacts/src/upload.ts` 里很久了，从来没有对着一个真的服务端跑过。
  */
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { generateEs256KeyPair, signAccessToken, type AccessClaims } from '@evowork/account';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { memoryBlobs } from '../src/blobs.js';
+import { fileBlobs, memoryBlobs } from '../src/blobs.js';
 import { openShareDb } from '../src/db.js';
 import { createShareServer } from '../src/http.js';
 import { createShareService, sha256Hex } from '../src/service.js';
@@ -198,6 +198,92 @@ describe('密码与撤销', () => {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(nobody.status).toBe(204);
+  });
+  it('密码解锁超过频率上限返回 429 与 Retry-After，防止在线爆破', async () => {
+    const keys = generateEs256KeyPair();
+    const service = createShareService({
+      db: openShareDb(':memory:'),
+      blobs: memoryBlobs(),
+      publicOrigin: 'https://s.example',
+    });
+    const server = createShareServer({
+      service,
+      publicPem: keys.publicPem,
+      unlockLimitPerIp: 2,
+      unlockLimitPerShare: 10,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const iat = Math.floor(Date.now() / 1000);
+      const token = signAccessToken(
+        keys.privatePem,
+        {
+          sub: 'usr_1',
+          tenant: 'ten_1',
+          iat,
+          exp: iat + 900,
+          scope: 'gateway',
+          quotaClass: 'default',
+          deviceId: 'dev_1',
+          role: 'member',
+        },
+        keys.kid,
+      );
+      await fetch(`${url}/v1/shares`, {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': DOCX,
+          'x-evowork-share-id': 'shr_rl',
+          'x-evowork-name-digest': 'a1b2c3',
+          'x-evowork-expires-at': String(Date.now() + 86_400_000),
+          'x-evowork-password': sha256Hex('shr_rl:secret'),
+        },
+        body: new Blob([new Uint8Array([1, 2, 3]).buffer as ArrayBuffer]),
+      });
+
+      for (let i = 0; i < 2; i += 1) {
+        const wrong = await fetch(`${url}/v1/s/shr_rl/unlock`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ passwordHash: sha256Hex(`shr_rl:guess${i}`) }),
+        });
+        expect(wrong.status).toBe(403);
+      }
+
+      const limited = await fetch(`${url}/v1/s/shr_rl/unlock`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ passwordHash: sha256Hex('shr_rl:secret') }),
+      });
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+    }
+  });
+
+  it('fileBlobs 流式写入超限时立即终止并清理临时文件', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'evowork-share-stream-'));
+    const blobs = fileBlobs(dir);
+    async function* chunks() {
+      yield new Uint8Array(6);
+      yield new Uint8Array(6);
+    }
+    const rejected = await blobs.putStream!('shr_big', chunks(), 10);
+    expect(rejected).toEqual({ ok: false, reason: 'too-large' });
+    expect(readdirSync(dir)).toEqual([]);
+
+    async function* okChunks() {
+      yield new Uint8Array([1, 2, 3]);
+      yield new Uint8Array([4, 5]);
+    }
+    const ok = await blobs.putStream!('shr_ok', okChunks(), 10);
+    expect(ok).toEqual({ ok: true, sizeBytes: 5 });
+    expect(Array.from((await blobs.read('shr_ok')) ?? [])).toEqual([1, 2, 3, 4, 5]);
   });
 });
 

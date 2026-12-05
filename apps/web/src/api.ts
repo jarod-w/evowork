@@ -16,6 +16,32 @@ import type { SensitivePolicyConfig } from '@evowork/sensitive';
  */
 
 export const SESSION_KEY = 'ew.web.session';
+export const WEB_DEVICE_KEY = 'ew.web.deviceId';
+
+let fallbackDeviceId: string | undefined;
+
+/**
+ * 为每个浏览器生成独立 deviceId，避免多用户共用 `'web'` 导致设备互踢与续期冲突。
+ */
+export function webDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(WEB_DEVICE_KEY);
+    if (existing && /^[A-Za-z0-9_-]{8,64}$/.test(existing)) return existing;
+    const generated = generateWebDeviceId();
+    localStorage.setItem(WEB_DEVICE_KEY, generated);
+    return generated;
+  } catch {
+    fallbackDeviceId ??= generateWebDeviceId();
+    return fallbackDeviceId;
+  }
+}
+
+function generateWebDeviceId(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `web_${hex}`;
+}
 
 export type Role = 'member' | 'admin';
 
@@ -206,6 +232,22 @@ export function clearSession(): void {
   sessionStorage.removeItem(SESSION_KEY);
 }
 
+/** 退出登录：清理本地令牌并通知服务端作废 session Cookie 与 refreshToken。 */
+export async function logoutSession(): Promise<void> {
+  const session = readSession();
+  clearSession();
+  try {
+    await fetch(`${identityOrigin()}/v1/logout`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(session?.refreshToken ? { refreshToken: session.refreshToken } : {}),
+    });
+  } catch {
+    // 断网时仍保证本地登出不卡死
+  }
+}
+
 /**
  * 会话失效的订阅点。`App` 挂上去，收到就弹「登录已过期」。
  *
@@ -343,7 +385,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<ApiR
   // 401 有两种：令牌过期（能续）和真的没权限（续不了）。只有前者值得重放。
   if (await refreshSession()) return send<T>(path, init, true);
 
-  clearSession();
+  void logoutSession();
   announceExpiry();
   return {
     ok: false,

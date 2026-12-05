@@ -20,7 +20,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 
 import { bearer, verifyAccessToken } from '@evowork/account';
 import { errorFields, type Logger } from '@evowork/logging';
@@ -34,7 +34,17 @@ export interface ShareServerOptions {
   readonly logger?: Logger | undefined;
   /** 分享页的静态产物目录。给了就由本服务同源提供，省掉一层 CORS。 */
   readonly webDir?: string | undefined;
+  /** 可选时钟与解锁限流配置（默认单 IP/分享 15 分钟 10 次、单分享全局 15 分钟 30 次）。 */
+  readonly now?: (() => number) | undefined;
+  readonly unlockLimitPerIp?: number | undefined;
+  readonly unlockLimitPerShare?: number | undefined;
+  readonly unlockWindowMs?: number | undefined;
 }
+
+const DEFAULT_UNLOCK_WINDOW_MS = 15 * 60 * 1000;
+const DEFAULT_UNLOCK_LIMIT_PER_IP = 10;
+const DEFAULT_UNLOCK_LIMIT_PER_SHARE = 30;
+const MAX_LIMITER_KEYS = 10_000;
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
 
@@ -70,6 +80,32 @@ const STATIC_TYPES: Readonly<Record<string, string>> = {
 
 export function createShareServer(options: ShareServerOptions): Server {
   const { service, logger } = options;
+  const now = options.now ?? Date.now;
+  const unlockWindowMs = options.unlockWindowMs ?? DEFAULT_UNLOCK_WINDOW_MS;
+  const unlockLimitPerIp = options.unlockLimitPerIp ?? DEFAULT_UNLOCK_LIMIT_PER_IP;
+  const unlockLimitPerShare = options.unlockLimitPerShare ?? DEFAULT_UNLOCK_LIMIT_PER_SHARE;
+  const unlockAttempts = new Map<string, number[]>();
+
+  function hitUnlockLimit(key: string, limit: number): number {
+    if (limit <= 0) return 0;
+    const ts = now();
+    const since = ts - unlockWindowMs;
+    const kept = (unlockAttempts.get(key) ?? []).filter((t) => t > since);
+    if (kept.length >= limit) {
+      unlockAttempts.delete(key);
+      unlockAttempts.set(key, kept);
+      return Math.max(1, Math.ceil(((kept[0] ?? ts) + unlockWindowMs - ts) / 1000));
+    }
+    kept.push(ts);
+    unlockAttempts.delete(key);
+    unlockAttempts.set(key, kept);
+    while (unlockAttempts.size > MAX_LIMITER_KEYS) {
+      const oldestKey = unlockAttempts.keys().next().value;
+      if (oldestKey === undefined) break;
+      unlockAttempts.delete(oldestKey);
+    }
+    return 0;
+  }
 
   return createServer((req, res) => {
     void handle(req, res).catch((err: unknown) => {
@@ -132,9 +168,18 @@ export function createShareServer(options: ShareServerOptions): Server {
 
     const unlockMatch = /^\/v1\/s\/([A-Za-z0-9_-]{1,64})\/unlock$/.exec(path);
     if (req.method === 'POST' && unlockMatch) {
+      const shareId = unlockMatch[1] ?? '';
+      const ipRetry = hitUnlockLimit(`ip:${clientIp(req)}:${shareId}`, unlockLimitPerIp);
+      const shareRetry =
+        ipRetry > 0 ? ipRetry : hitUnlockLimit(`share:${shareId}`, unlockLimitPerShare);
+      if (shareRetry > 0) {
+        res.setHeader('retry-after', String(shareRetry));
+        json(res, 429, { ok: false });
+        return;
+      }
       const body = await readJson(req);
       const hash = typeof body.passwordHash === 'string' ? body.passwordHash : '';
-      const out = service.unlock(unlockMatch[1] ?? '', hash);
+      const out = service.unlock(shareId, hash);
       // 失败不区分"密码错"与"链接已失效"：两者都只回 ok:false
       json(res, out.ok ? 200 : 403, out.ok ? { ok: true, grant: out.grant } : { ok: false });
       return;
@@ -171,13 +216,13 @@ export function createShareServer(options: ShareServerOptions): Server {
       json(res, 400, { error: { message: '分享头不完整', code: 'bad-request' } });
       return;
     }
-    const bytes = await readBody(req, MAX_SHARE_BYTES);
-    if (!bytes) {
+    const contentLength = Number(header(req, 'content-length') ?? '');
+    if (Number.isFinite(contentLength) && contentLength > MAX_SHARE_BYTES) {
       json(res, 413, { error: { message: '超过分享的 200MB 上限。', code: 'too-large' } });
       return;
     }
     const passwordHash = header(req, 'x-evowork-password');
-    const out = await service.put({
+    const out = await service.putStream({
       id,
       ownerSub: actor.sub,
       tenant: actor.tenant,
@@ -185,13 +230,15 @@ export function createShareServer(options: ShareServerOptions): Server {
       contentType: header(req, 'content-type') ?? 'application/octet-stream',
       expiresAt,
       ...(passwordHash ? { passwordHash } : {}),
-      bytes,
+      stream: req as AsyncIterable<Uint8Array>,
     });
     if (!out.ok) {
-      json(res, out.status, { error: { message: out.message, code: 'rejected' } });
+      json(res, out.status, {
+        error: { message: out.message, code: out.status === 413 ? 'too-large' : 'rejected' },
+      });
       return;
     }
-    logger?.info('share.stored', { shareId: id, byteSize: bytes.byteLength });
+    logger?.info('share.stored', { shareId: id, byteSize: out.sizeBytes });
     json(res, 200, { url: out.url });
   }
 
@@ -247,7 +294,7 @@ export function createShareServer(options: ShareServerOptions): Server {
   async function staticFile(res: ServerResponse, path: string): Promise<boolean> {
     const root = resolve(options.webDir ?? '');
     const target = resolve(join(root, normalize(path)));
-    if (!target.startsWith(root)) return false;
+    if (target !== root && !target.startsWith(`${root}${sep}`)) return false;
     const body = await readFile(target).catch(() => undefined);
     if (!body) return false;
     res.writeHead(200, {
@@ -266,6 +313,23 @@ export function createShareServer(options: ShareServerOptions): Server {
     if (!result.ok) return undefined;
     return { sub: result.claims.sub, tenant: result.claims.tenant };
   }
+}
+
+function clientIp(req: IncomingMessage): string {
+  const remote = req.socket.remoteAddress ?? 'unknown';
+  if (remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1') {
+    const raw = req.headers['x-forwarded-for'];
+    const value = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+    if (value) {
+      const parts = value
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      const last = parts[parts.length - 1];
+      if (last) return last;
+    }
+  }
+  return remote;
 }
 
 function header(req: IncomingMessage, name: string): string | undefined {
