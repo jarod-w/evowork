@@ -40,6 +40,7 @@ export const EN_CONTENT: SiteContent = {
       'EvoWork is not another generic productivity tool. It is a continuously growing enterprise AI Intelligence Platform that captures long-term institutional memory, keeps expertise and client know-how inside your company, and replicates top performers across every team.',
     primaryCta: 'Book a Live Demo & Assessment',
     secondaryCta: 'Become a Channel Partner',
+    ledgerCta: 'Calculate Your 3 Business Ledgers',
     trustStrip: [
       'Retains enterprise long-term memory',
       'Replicates top talent across the company',
@@ -194,10 +195,134 @@ export const EN_CONTENT: SiteContent = {
       quote:
         'Personal AI optimizes one individual. Enterprises need to accumulate, replicate, and scale institutional intelligence.',
     },
+    ledgerSection: {
+      badge: 'Executive ROI Calculator · Local Browser Only',
+      title: 'Run Your Three Business Ledgers: Cost, Growth & Institutional Assets',
+      subtitle:
+        'Individual friction compounds into company-level P&L leakage. Enter your own team figures to quantify annual repetitive cost and missed revenue.',
+      privacyNote: 'Calculated locally inside your browser—your numbers are never uploaded.',
+      unitPerYear: 'K USD / yr',
+      kpis: {
+        costLabel: 'Cost Ledger',
+        costNote: 'Annual labor spent on repetitive work',
+        revenueLabel: 'Growth Ledger',
+        revenueNote: 'Annual missed revenue from capacity gaps',
+        marginLabel: 'Missed Gross Margin',
+        marginNote: 'Direct annual gross profit left on the table',
+      },
+      costLedger: {
+        number: '01',
+        title: 'Cost Ledger: Labor Absorbed by Low-Value Repetitive Work',
+        description:
+          'Manual data compilation, report formatting, contract pre-checks, quote cross-checking, and repeated cross-team revisions.',
+        headcountLabel: 'Management & office staff',
+        headcountUnit: 'people',
+        annualCostLabel: 'Avg. loaded annual cost',
+        annualCostUnit: 'K USD',
+        weeklyHoursLabel: 'Repetitive work per week',
+        weeklyHoursUnit: 'hrs',
+        backOfficeLabel: 'Back-office headcount',
+        backOfficeUnit: 'people',
+        tenPercentPrefix: 'Every 10% cut in repetitive work frees ~',
+        tenPercentSuffix: ' K USD / yr of capacity; ',
+        scalePrefix: 'doubling revenue with linear back-office hiring adds ',
+        scaleSuffix: ' K USD / yr in overhead.',
+        aiRoleLabel: 'What AI handles: ',
+        aiRoleText:
+          'Rule-bound work is prepared first by AI to company standards and confirmed by managers—so overhead no longer scales linearly.',
+      },
+      growthLedger: {
+        number: '02',
+        title: 'Growth Ledger: Business Missed Due to Team Bottlenecks',
+        description:
+          'Unfollowed inquiries, slow bid/RFP turnaround, and growth initiatives stalled because analysis depends on a few senior specialists.',
+        missedLeadsLabel: 'Unfollowed inquiries / month',
+        missedLeadsUnit: 'leads',
+        winRateLabel: 'Win rate when followed up',
+        winRateUnit: '%',
+        dealSizeLabel: 'Average deal size',
+        dealSizeUnit: 'K USD',
+        marginRateLabel: 'Gross margin',
+        marginRateUnit: '%',
+        missedSummaryPrefix: 'That equals ',
+        missedSummaryMid: ' missed inquiries per year—about ',
+        missedSummarySuffix: ' lost deals.',
+        aiRoleLabel: 'What AI handles: ',
+        aiRoleText:
+          'Equips lean teams with veteran-grade market research, customer follow-up, bid drafting, and operating analysis.',
+      },
+      assetLedger: {
+        number: '03',
+        title: 'Asset Ledger: Expertise Not Yet Retained Inside Your Company',
+        prompt: 'Beyond short-term cash flow, ask three decisive questions:',
+        questions: [
+          'When a top performer leaves, do their playbooks and client judgment stay inside your company?',
+          'Can a new hire immediately apply a veteran finance or legal lead’s review standards?',
+          'Are separate departments repeatedly solving the exact same problems from scratch?',
+        ],
+        aiRoleLabel: 'What AI handles: ',
+        aiRoleText:
+          'Turns veteran workflows, policies, and domain standards into durable corporate memory and reusable skills.',
+      },
+      quote:
+        'The real value of enterprise AI is decoupling revenue growth from linear headcount and management cost.',
+    },
     brainSection: {
       title: 'How your Enterprise AI Brain compounds and scales across every team',
       subtitle:
-        'Turn daily operational work into durable long-term memory, standardized skills, and company-wide execution capability.',
+        'Built as one platform with two surfaces—connecting frontline desktop execution with centralized enterprise governance and memory.',
+      twoSurfacesTitle: 'One Platform, Two Surfaces: Frontline Execution + Central Governance',
+      twoSurfacesSubtitle:
+        'Employees complete real deliverables on their desktop while your organization manages knowledge, skills, permissions, and audit logs centrally.',
+      twoSurfaces: [
+        {
+          id: 'employee-desktop',
+          badge: 'Employee Surface · Delivery',
+          title: 'Desktop Agent Workspace',
+          description:
+            'Installed on employee machines. Assign a task in plain language, parse local files, invoke company-approved skills, and deliver ready-to-use Word, Excel, and PowerPoint files.',
+          previewTitle: 'EvoWork Desktop · Task & Deliverable View',
+          previewStatus: 'Local Parsing · Approved Skills',
+          previewItems: [
+            {
+              label: 'Unified Task Entry',
+              detail: 'Reads authorized local folders and runs standardized company skills',
+            },
+            {
+              label: 'Finished Deliverables',
+              detail: 'Outputs formatted Word briefs, Excel workbooks, and executive decks',
+            },
+            {
+              label: 'Ask-Before-Acting',
+              detail: 'Prompts explicitly before overwriting or deleting any local file',
+            },
+          ],
+        },
+        {
+          id: 'enterprise-admin',
+          badge: 'Enterprise Surface · Control',
+          title: 'Enterprise AI Platform Admin Console',
+          description:
+            'Deployed on-prem or in your private cloud. Centrally manage knowledge bases, skills, role permissions, synthetic masking, full audit trails, and model routing.',
+          previewTitle: 'EvoWork Admin · Governance & Asset Console',
+          previewStatus: 'Role-Scoped · Full Audit',
+          previewItems: [
+            {
+              label: 'Institutional Memory',
+              detail: 'Department-isolated knowledge bases and authorized company-wide skills',
+            },
+            {
+              label: 'Masking & Audit Logs',
+              detail:
+                'Synthetic replacement for sensitive fields with exportable compliance trails',
+            },
+            {
+              label: 'Models & Quotas',
+              detail: 'Vendor-independent model allowlists, budgets, and one-click offboarding',
+            },
+          ],
+        },
+      ],
       steps: [
         {
           step: '01',
@@ -263,6 +388,61 @@ export const EN_CONTENT: SiteContent = {
       ],
       scheduleNote:
         'Weekly summaries, management briefs, and renewal reminders can be scheduled to run automatically on cadence.',
+      realWorkTitle:
+        'How AI Executes Real Work Safely: Inputs, Deliverables, Boundaries & Acceptance',
+      realWorkSubtitle:
+        'Enterprise AI is not vague prompting—before execution begins, every workflow specifies required inputs, expected outputs, strict red lines, and verification criteria.',
+      realWorkLabels: {
+        input: 'Inputs',
+        deliverable: 'Deliverable',
+        boundary: 'Hard Boundary',
+        acceptance: 'Acceptance',
+      },
+      realWorkCases: [
+        {
+          id: 'travel-reimbursement',
+          title: 'Travel Expense Pre-Audit & Triage',
+          flowSteps: ['5 Source Docs', 'AI Verification', 'Triaged Ledger', 'Human Sign-off'],
+          input:
+            'Staff roster, approved travel forms, expense breakdown, invoice list, and company travel policy—refuses to run if any is missing',
+          deliverable:
+            'Classifies every claim into compliant, over-limit pending approval, or missing/flagged evidence, plus an exception summary',
+          boundary:
+            'Read-only on source files; never approves, rejects, or pays; immediately halts for human review if duplicate invoices appear',
+          acceptance:
+            'Every line traces back to source rows; over-limit math reconciles 100%; category counts sum exactly to total claims',
+        },
+        {
+          id: 'ticket-root-cause',
+          title: 'Support Ticket Root-Cause Diagnostics',
+          flowSteps: ['Tickets & Archive', 'AI Matching', 'Diagnostic List', 'Tier-2 Review'],
+          input: 'Current batch of customer support tickets and historical resolved-ticket archive',
+          deliverable:
+            'Matches each ticket to three closest historical cases with root-cause tags, resolution guidance, and reference IDs',
+          boundary:
+            'Tags must originate strictly from the archive—zero hallucinated causes; never edits, closes, or dispatches tickets automatically',
+          acceptance:
+            'Total output count equals deduplicated ticket count; three consecutive runs on the same batch yield consistent results',
+        },
+      ],
+      methodology: {
+        badge: 'Controlled Delivery Method',
+        title: 'Task Definition Standard: 10 Delegation Questions & 5 Non-Negotiable Guardrails',
+        summary:
+          'Every workflow assigned to your Enterprise AI Brain passes a clear pre-launch boundary checklist so execution stays predictable and auditable.',
+        toggleLabel: 'Inspect the 10 Delegation Questions & 5 Guardrails',
+        tenQuestionsLabel: '10 Questions Answered Before Launch',
+        tenQuestions:
+          'What is the objective, who can trigger it, what inputs are mandatory, which policies govern it, what are the steps, what can be read/written, what is the exact deliverable format, what defines acceptance, when must it stop and ask a human, and how are errors traced.',
+        fiveRulesLabel: '5 Non-Negotiable Guardrails',
+        fiveRules: [
+          'Never start with incomplete inputs',
+          'Read-only—never mutate source files',
+          'Stop immediately outside defined rules',
+          'Reject unauthorized requests',
+          'End-to-end traceable audit trail',
+        ],
+      },
     },
     diffSection: {
       title: 'Why not just buy a generic AI tool?',
@@ -378,9 +558,9 @@ export const EN_CONTENT: SiteContent = {
         },
         {
           step: 'Step 2',
-          title: 'Single-Department Measured Pilot',
+          title: 'Single-Department Parallel Pilot',
           description:
-            'Pick one department and 2–3 recurring tasks. Track cycle time, rework rate, and manual review hours before and after to prove ROI with real numbers.',
+            'Never rip and replace—run 2–3 recurring tasks side-by-side with current methods, measuring cycle time, rework, and review hours before standardizing.',
           metricTag: 'Quantified ROI',
         },
         {
@@ -472,9 +652,10 @@ export const EN_CONTENT: SiteContent = {
     bottomCta: {
       title: 'Don’t just rent AI tools—own your company’s AI capability',
       subtitle:
-        'Empower every employee with institutional intelligence and turn daily work into lasting corporate assets.',
+        'Bring one real business task—we will run your sanitized files live to show verifiable results and turn daily work into lasting corporate assets.',
       primaryLabel: 'Book a Live Demo & Assessment',
       secondaryLabel: 'Explore Channel Partnerships',
+      callLabel: `Call ${SITE_CONFIG.contactPhoneDisplay}`,
     },
   },
   enterprise: {
@@ -652,6 +833,7 @@ export const EN_CONTENT: SiteContent = {
         'A single-department pilot blueprint with clear ROI tracking metrics',
         'Architecture review covering FDE integration, synthetic masking, audit logging, and deployment options',
       ],
+      directPhoneLabel: 'Direct executive hotline:',
       directEmailLabel: 'Or email our enterprise solutions team directly:',
       form: {
         nameLabel: 'Your name',
@@ -786,6 +968,7 @@ export const EN_CONTENT: SiteContent = {
         'Vertical go-to-market playbooks tailored to your regional target industries',
         'Scheduling vendor FDE support for your active customer demo opportunities',
       ],
+      directPhoneLabel: 'Partner inquiry hotline:',
       directEmailLabel: 'Direct partner inquiry email:',
       form: {
         nameLabel: 'Contact name',
@@ -1104,6 +1287,8 @@ export const EN_CONTENT: SiteContent = {
   },
   footer: {
     copyright: '© 2026 EvoWork',
+    companyEntity: 'Nucleant (Beijing) AI Technology Co., Ltd.',
+    regionalPartnerNote: 'Zhejiang Regional Ops: Haochen (Wenzhou) EdTech',
     licenseNote: 'Enterprise AI Intelligence Platform · Tailored AI Solutions',
     links: [
       { label: 'Enterprise', page: 'enterprise' },
@@ -1112,5 +1297,10 @@ export const EN_CONTENT: SiteContent = {
       { label: 'Docs', page: 'docs', docSlug: 'quick-start' },
       { label: 'Data Security', page: 'docs', docSlug: 'security-and-boundaries' },
     ],
+  },
+  mobileBar: {
+    ariaLabel: 'Quick contact actions',
+    demoLabel: 'Book Demo',
+    callLabel: 'Call Sales',
   },
 };

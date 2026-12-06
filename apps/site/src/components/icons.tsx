@@ -20,7 +20,8 @@ export type SiteIconName =
   | 'search'
   | 'chevron-down'
   | 'terminal'
-  | 'mail';
+  | 'mail'
+  | 'phone';
 
 const ICON_PATHS: Record<SiteIconName, ReactNode> = {
   download: <path d="M8 2.5v7.8M4.6 7.4 8 10.8l3.4-3.4M2.5 13.5h11" />,
@@ -105,6 +106,9 @@ const ICON_PATHS: Record<SiteIconName, ReactNode> = {
       <rect x="2" y="3.2" width="12" height="9.6" rx="1.6" />
       <path d="m2.8 4.4 5.2 4 5.2-4" />
     </>
+  ),
+  phone: (
+    <path d="M3.6 2.6h2.3l1.1 2.8-1.4 1.1a9.2 9.2 0 0 0 3.9 3.9l1.1-1.4 2.8 1.1v2.3a1.3 1.3 0 0 1-1.4 1.3A10.4 10.4 0 0 1 2.3 4a1.3 1.3 0 0 1 1.3-1.4Z" />
   ),
 };
 

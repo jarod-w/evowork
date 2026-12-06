@@ -59,6 +59,102 @@ export interface DepartmentScenarioRow {
   readonly output: string;
 }
 
+export interface LedgerCalculatorContent {
+  readonly badge: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly privacyNote: string;
+  readonly unitPerYear: string;
+  readonly kpis: {
+    readonly costLabel: string;
+    readonly costNote: string;
+    readonly revenueLabel: string;
+    readonly revenueNote: string;
+    readonly marginLabel: string;
+    readonly marginNote: string;
+  };
+  readonly costLedger: {
+    readonly number: string;
+    readonly title: string;
+    readonly description: string;
+    readonly headcountLabel: string;
+    readonly headcountUnit: string;
+    readonly annualCostLabel: string;
+    readonly annualCostUnit: string;
+    readonly weeklyHoursLabel: string;
+    readonly weeklyHoursUnit: string;
+    readonly backOfficeLabel: string;
+    readonly backOfficeUnit: string;
+    readonly tenPercentPrefix: string;
+    readonly tenPercentSuffix: string;
+    readonly scalePrefix: string;
+    readonly scaleSuffix: string;
+    readonly aiRoleLabel: string;
+    readonly aiRoleText: string;
+  };
+  readonly growthLedger: {
+    readonly number: string;
+    readonly title: string;
+    readonly description: string;
+    readonly missedLeadsLabel: string;
+    readonly missedLeadsUnit: string;
+    readonly winRateLabel: string;
+    readonly winRateUnit: string;
+    readonly dealSizeLabel: string;
+    readonly dealSizeUnit: string;
+    readonly marginRateLabel: string;
+    readonly marginRateUnit: string;
+    readonly missedSummaryPrefix: string;
+    readonly missedSummaryMid: string;
+    readonly missedSummarySuffix: string;
+    readonly aiRoleLabel: string;
+    readonly aiRoleText: string;
+  };
+  readonly assetLedger: {
+    readonly number: string;
+    readonly title: string;
+    readonly prompt: string;
+    readonly questions: readonly string[];
+    readonly aiRoleLabel: string;
+    readonly aiRoleText: string;
+  };
+  readonly quote: string;
+}
+
+export interface TwoSurfaceCard {
+  readonly id: 'employee-desktop' | 'enterprise-admin';
+  readonly badge: string;
+  readonly title: string;
+  readonly description: string;
+  readonly previewTitle: string;
+  readonly previewStatus: string;
+  readonly previewItems: readonly {
+    readonly label: string;
+    readonly detail: string;
+  }[];
+}
+
+export interface TaskBoundaryCase {
+  readonly id: string;
+  readonly title: string;
+  readonly flowSteps: readonly string[];
+  readonly input: string;
+  readonly deliverable: string;
+  readonly boundary: string;
+  readonly acceptance: string;
+}
+
+export interface DelegationMethodology {
+  readonly badge: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly toggleLabel: string;
+  readonly tenQuestionsLabel: string;
+  readonly tenQuestions: string;
+  readonly fiveRulesLabel: string;
+  readonly fiveRules: readonly string[];
+}
+
 export interface DifferentiatorCard {
   readonly id: string;
   readonly badge: string;
@@ -172,6 +268,7 @@ export interface BookingFormCopy {
   readonly subtitle: string;
   readonly expectationsTitle: string;
   readonly expectations: readonly string[];
+  readonly directPhoneLabel: string;
   readonly directEmailLabel: string;
   readonly form: {
     readonly nameLabel: string;
@@ -238,6 +335,7 @@ export interface SiteContent {
     readonly subheadline: string;
     readonly primaryCta: string;
     readonly secondaryCta: string;
+    readonly ledgerCta: string;
     readonly trustStrip: readonly string[];
     readonly stageCaption: string;
     readonly heroViews: readonly HeroStageView[];
@@ -251,9 +349,13 @@ export interface SiteContent {
       readonly rows: readonly ComparisonRow[];
       readonly quote: string;
     };
+    readonly ledgerSection: LedgerCalculatorContent;
     readonly brainSection: {
       readonly title: string;
       readonly subtitle: string;
+      readonly twoSurfacesTitle: string;
+      readonly twoSurfacesSubtitle: string;
+      readonly twoSurfaces: readonly TwoSurfaceCard[];
       readonly steps: readonly BrainLoopStep[];
       readonly quote: string;
       readonly deptTitle: string;
@@ -261,6 +363,16 @@ export interface SiteContent {
       readonly deptColumns: readonly [string, string, string];
       readonly departments: readonly DepartmentScenarioRow[];
       readonly scheduleNote: string;
+      readonly realWorkTitle: string;
+      readonly realWorkSubtitle: string;
+      readonly realWorkLabels: {
+        readonly input: string;
+        readonly deliverable: string;
+        readonly boundary: string;
+        readonly acceptance: string;
+      };
+      readonly realWorkCases: readonly TaskBoundaryCase[];
+      readonly methodology: DelegationMethodology;
     };
     readonly diffSection: {
       readonly title: string;
@@ -305,6 +417,7 @@ export interface SiteContent {
       readonly subtitle: string;
       readonly primaryLabel: string;
       readonly secondaryLabel: string;
+      readonly callLabel: string;
     };
   };
   readonly enterprise: {
@@ -392,7 +505,14 @@ export interface SiteContent {
   };
   readonly footer: {
     readonly copyright: string;
+    readonly companyEntity: string;
+    readonly regionalPartnerNote: string;
     readonly licenseNote: string;
     readonly links: readonly ActionLink[];
+  };
+  readonly mobileBar: {
+    readonly ariaLabel: string;
+    readonly demoLabel: string;
+    readonly callLabel: string;
   };
 }

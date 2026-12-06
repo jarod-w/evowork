@@ -78,6 +78,24 @@ describe('EvoWork 官网核心旅程（企业 AI 智慧中台定位）', () => {
     expect(bodyText).toContain('某 985 高校（一）');
     expect(bodyText).toContain('某 985 高校（二）');
 
+    // 企业主体与专线电话（且不包含额外创始人团队介绍）
+    expect(bodyText).toContain('核蚁（北京）智能科技有限公司');
+    expect(bodyText).toContain('158-1025-7089');
+    expect(bodyText).not.toContain('姚瑞军');
+    expect(bodyText).not.toContain('王力');
+
+    // 一个基座两个端 + 任务边界与交办十问
+    expect(bodyText).toContain('一个基座，两个端');
+    expect(bodyText).toContain('差旅报销预审分流');
+    expect(bodyText).toContain('交办十问');
+
+    // 企业经营三本账实时测算（默认 117 / 720 / 144，修改人数后即时联动）
+    expect(screen.getByTestId('ledger-cost').textContent).toBe('117');
+    expect(screen.getByTestId('ledger-rev').textContent).toBe('720');
+    expect(screen.getByTestId('ledger-gp').textContent).toBe('144');
+    fireEvent.change(screen.getByLabelText(/管理与办公人员/), { target: { value: '200' } });
+    expect(screen.getByTestId('ledger-cost').textContent).toBe('234');
+
     // 切换 Hero 交互视角
     fireEvent.click(screen.getByRole('tab', { name: '五大部门 · 标准化业务交付' }));
     expect(screen.getByText('逐条技术响应表、偏离表')).toBeTruthy();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { FloatingPillNav } from './components/FloatingPillNav.js';
-import { MinimalFooter } from './components/Sections.js';
+import { MinimalFooter, MobileStickyBar } from './components/Sections.js';
 import { SITE_CONFIG } from './config.js';
 import { getSiteContent } from './content/index.js';
 import { DocsPage } from './pages/DocsPage.js';
@@ -124,6 +124,7 @@ export function App({
       </main>
 
       <MinimalFooter content={content} showPartnersPage={showPartnersPage} onNavigate={navigate} />
+      <MobileStickyBar content={content} onNavigate={navigate} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { SITE_CONFIG } from '../config.js';
 import { buildPath } from '../router.js';
 import type { ActionLink, Locale, PageId, SiteContent, StepItem } from '../types.js';
 import { BrandMark, SiteIcon } from './icons.js';
@@ -115,13 +116,19 @@ export function BookendCTA({
               <SiteIcon name="arrow-right" />
             </a>
           )}
+          {secondaryAction && !secondaryAction.page && secondaryAction.href && (
+            <a className="ews-btn ews-btn-secondary ews-btn-lg" href={secondaryAction.href}>
+              <SiteIcon name={secondaryAction.href.startsWith('tel:') ? 'phone' : 'arrow-right'} />
+              <span>{secondaryAction.label}</span>
+            </a>
+          )}
         </div>
       </div>
     </section>
   );
 }
 
-/** 极简单行页脚。 */
+/** 企业信息与单行页脚。 */
 export function MinimalFooter({
   content,
   showPartnersPage,
@@ -136,55 +143,107 @@ export function MinimalFooter({
   );
   return (
     <footer className="ews-footer">
-      <div className="ews-container ews-footer-inner">
-        <div className="ews-footer-left">
-          <BrandMark className="ews-brand-mark-sm" />
-          <span className="ews-footer-copy">{content.footer.copyright}</span>
+      <div className="ews-container ews-footer-stack">
+        <div className="ews-footer-inner">
+          <div className="ews-footer-left">
+            <BrandMark className="ews-brand-mark-sm" />
+            <span className="ews-footer-copy">{content.footer.copyright}</span>
+            <span className="ews-footer-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="ews-footer-note">{content.footer.licenseNote}</span>
+          </div>
+
+          <div className="ews-footer-links">
+            {footerLinks.map((link) => {
+              if (link.external && link.href) {
+                return (
+                  <a
+                    key={link.label}
+                    className="ews-footer-link"
+                    href={link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span>{link.label}</span>
+                  </a>
+                );
+              }
+              if (link.page) {
+                const targetPage = link.page;
+                return (
+                  <a
+                    key={link.label}
+                    className="ews-footer-link"
+                    href={buildPath({
+                      locale: content.locale,
+                      page: targetPage,
+                      docSlug: link.docSlug,
+                    })}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(targetPage, link.docSlug, link.anchor);
+                    }}
+                  >
+                    {link.label}
+                  </a>
+                );
+              }
+              return null;
+            })}
+          </div>
+        </div>
+
+        <div className="ews-footer-contact">
+          <span>{content.footer.companyEntity}</span>
           <span className="ews-footer-sep" aria-hidden="true">
             ·
           </span>
-          <span className="ews-footer-note">{content.footer.licenseNote}</span>
-        </div>
-
-        <div className="ews-footer-links">
-          {footerLinks.map((link) => {
-            if (link.external && link.href) {
-              return (
-                <a
-                  key={link.label}
-                  className="ews-footer-link"
-                  href={link.href}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <span>{link.label}</span>
-                </a>
-              );
-            }
-            if (link.page) {
-              const targetPage = link.page;
-              return (
-                <a
-                  key={link.label}
-                  className="ews-footer-link"
-                  href={buildPath({
-                    locale: content.locale,
-                    page: targetPage,
-                    docSlug: link.docSlug,
-                  })}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate(targetPage, link.docSlug, link.anchor);
-                  }}
-                >
-                  {link.label}
-                </a>
-              );
-            }
-            return null;
-          })}
+          <span>{content.footer.regionalPartnerNote}</span>
+          <span className="ews-footer-sep" aria-hidden="true">
+            ·
+          </span>
+          <a className="ews-footer-link" href={SITE_CONFIG.contactPhoneHref}>
+            <SiteIcon name="phone" />
+            <span>{SITE_CONFIG.contactPhoneDisplay}</span>
+          </a>
+          <span className="ews-footer-sep" aria-hidden="true">
+            ·
+          </span>
+          <a className="ews-footer-link" href={`mailto:${SITE_CONFIG.contactEmail}`}>
+            <SiteIcon name="mail" />
+            <span>{SITE_CONFIG.contactEmail}</span>
+          </a>
         </div>
       </div>
     </footer>
+  );
+}
+
+/** 手机端底部常驻快捷栏（桌面端自动隐藏）。 */
+export function MobileStickyBar({
+  content,
+  onNavigate,
+}: {
+  readonly content: SiteContent;
+  readonly onNavigate: NavigateFn;
+}) {
+  return (
+    <nav className="ews-mobile-bar" aria-label={content.mobileBar.ariaLabel}>
+      <a
+        className="ews-btn ews-btn-dark"
+        href={buildPath({ locale: content.locale, page: 'enterprise' })}
+        onClick={(e) => {
+          e.preventDefault();
+          onNavigate('enterprise', undefined, 'booking');
+        }}
+      >
+        <span>{content.mobileBar.demoLabel}</span>
+      </a>
+      <a className="ews-btn ews-btn-secondary" href={SITE_CONFIG.contactPhoneHref}>
+        <SiteIcon name="phone" />
+        <span>{content.mobileBar.callLabel}</span>
+      </a>
+    </nav>
   );
 }

@@ -165,12 +165,21 @@ export function LeadBookingSection({
               ))}
             </ul>
 
-            <div className="ews-direct-email">
-              <span>{copy.directEmailLabel}</span>
-              <a className="ews-inline-link" href={`mailto:${contactEmail}`}>
-                <SiteIcon name="mail" />
-                <span>{contactEmail}</span>
-              </a>
+            <div className="ews-direct-contacts">
+              <div className="ews-direct-email">
+                <span>{copy.directPhoneLabel}</span>
+                <a className="ews-inline-link" href={SITE_CONFIG.contactPhoneHref}>
+                  <SiteIcon name="phone" />
+                  <span>{SITE_CONFIG.contactPhoneDisplay}</span>
+                </a>
+              </div>
+              <div className="ews-direct-email">
+                <span>{copy.directEmailLabel}</span>
+                <a className="ews-inline-link" href={`mailto:${contactEmail}`}>
+                  <SiteIcon name="mail" />
+                  <span>{contactEmail}</span>
+                </a>
+              </div>
             </div>
           </div>
 

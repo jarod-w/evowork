@@ -40,6 +40,7 @@ export const ZH_CONTENT: SiteContent = {
       'EvoWork 不是又一个通用工具，而是一套面向未来的企业级 AI 智慧中台。员工每一次业务使用都在喂养企业的长期记忆与组织能力——让核心经验沉淀下来，人走带不走客户，新人随时能接手。',
     primaryCta: '预约现场演示与方案评估',
     secondaryCta: '成为渠道合作伙伴',
+    ledgerCta: '先算一算企业三本账',
     trustStrip: [
       '持续沉淀企业长期记忆',
       '顶尖骨干能力复制给全员',
@@ -169,10 +170,112 @@ export const ZH_CONTENT: SiteContent = {
       ],
       quote: '个人 AI 只解决一个人的零散问题；企业真正需要的，是积累、复制、放大自己的组织智慧。',
     },
+    ledgerSection: {
+      badge: '老板算账工具 · 纯本机实时测算',
+      title: '先算清企业经营的三本账：成本账、增长账、资产账',
+      subtitle:
+        '个人层面的低效，累积起来就是公司的账。填入你所在企业的数字，直观看看一年多花了多少、少做了多少生意。',
+      privacyNote: '按你填写的数字在本机浏览器实时计算，数据不会上传。',
+      unitPerYear: '万元 / 年',
+      kpis: {
+        costLabel: '成本账',
+        costNote: '花在重复事务上的人工投入',
+        revenueLabel: '增长账',
+        revenueNote: '因响应与能力瓶颈少做的生意',
+        marginLabel: '其中毛利',
+        marginNote: '每年白白漏掉的毛利空间',
+      },
+      costLedger: {
+        number: '01',
+        title: '成本账：有多少人工花在了低价值重复事务上',
+        description:
+          '重复整理资料、录入数据、制作报表；合同初审、报价比对、资料核验；跨部门反复传递和修改。',
+        headcountLabel: '管理与办公人员',
+        headcountUnit: '人',
+        annualCostLabel: '人均年综合用工成本',
+        annualCostUnit: '万元',
+        weeklyHoursLabel: '每人每周重复事务',
+        weeklyHoursUnit: '小时',
+        backOfficeLabel: '其中后台人员',
+        backOfficeUnit: '人',
+        tenPercentPrefix: '重复事务每减少一成，释放约 ',
+        tenPercentSuffix: ' 万元 / 年的人工时间；',
+        scalePrefix: '业务扩大一倍、后台按原方式同比扩张，每年多支出 ',
+        scaleSuffix: ' 万元。',
+        aiRoleLabel: 'AI 做什么：',
+        aiRoleText: '规则明确的工作由 AI 按公司标准先做、负责人确认，后台不必随业务同比扩张。',
+      },
+      growthLedger: {
+        number: '02',
+        title: '增长账：有多少生意，因为团队能力瓶颈而错过',
+        description:
+          '客户覆盖不过来；招投标与营销响应慢；分析与报价高度依赖少数骨干，新业务推进困难。',
+        missedLeadsLabel: '每月来不及跟进的询盘',
+        missedLeadsUnit: '个',
+        winRateLabel: '及时跟进后的成交率',
+        winRateUnit: '%',
+        dealSizeLabel: '平均客单价',
+        dealSizeUnit: '万元',
+        marginRateLabel: '毛利率',
+        marginRateUnit: '%',
+        missedSummaryPrefix: '一年漏掉 ',
+        missedSummaryMid: ' 个询盘，相当于少成交 ',
+        missedSummarySuffix: ' 单。',
+        aiRoleLabel: 'AI 做什么：',
+        aiRoleText: '让小团队拥有资深骨干级别的市场研究、客户跟进、标书响应和经营分析能力。',
+      },
+      assetLedger: {
+        number: '03',
+        title: '资产账：有多少经验与方法，还没有真正留在公司',
+        prompt: '这本账不算短期现金，问自己三个最关键的问题：',
+        questions: [
+          '核心骨干离职以后，他的客户打法与判断标准还在公司吗？',
+          '一位资深财务或法务的审查标准，新入职员工能直接用上吗？',
+          '不同部门是不是每年都在重复踩同样的坑、解决同一类问题？',
+        ],
+        aiRoleLabel: 'AI 做什么：',
+        aiRoleText:
+          '把岗位经验、业务规则与最佳实践沉淀进企业 AI 大脑，变成可复用、可继承的组织资产。',
+      },
+      quote: 'AI 真正的价值，是让收入增长不必再与人员和管理成本同比增长。',
+    },
     brainSection: {
       title: '企业 AI 大脑如何持续成长，并复制给全员？',
       subtitle:
-        '让每一次一线业务执行都转化为长期组织记忆与标准能力，从依赖个体经验走向体系化的企业智慧中台。',
+        '以「一个基座，两个端」承接日常执行与组织沉淀，让每一次一线业务都转化为长期记忆与标准能力。',
+      twoSurfacesTitle: '一个基座，两个端：一线高效执行，企业统一沉淀与管控',
+      twoSurfacesSubtitle:
+        '员工在桌面端完成真实工作，企业在管理后台统一配置知识库、技能、权限与审计留痕。',
+      twoSurfaces: [
+        {
+          id: 'employee-desktop',
+          badge: '员工端 · 一线交付',
+          title: '桌面智能体工作台',
+          description:
+            '安装在每位员工电脑上。一句话交代任务，在本地读取资料、调用企业专属技能，直接交付可用的 Word、Excel、PPT，并支持定时自动执行周报与提醒。',
+          previewTitle: 'EvoWork 桌面端 · 任务交付视图',
+          previewStatus: '本地解析 · 技能受控',
+          previewItems: [
+            { label: '统一任务入口', detail: '读取本机授权目录，自动调用公司标准模板与技能' },
+            { label: '交付可用成果', detail: '直接产出 Word 报告、Excel 明细表、PPT 汇报稿' },
+            { label: '高危先问再做', detail: '覆盖或删除原文件前明确提示并需人工确认' },
+          ],
+        },
+        {
+          id: 'enterprise-admin',
+          badge: '企业端 · 中台治理',
+          title: '企业 AI 智慧中台管理后台',
+          description:
+            '部署在企业本地或私有环境。统一管理知识库与技能库、分级授权、仿真脱敏、全量操作审计日志及模型通道，持续沉淀企业长期记忆。',
+          previewTitle: 'EvoWork 管理后台 · 治理与资产视图',
+          previewStatus: '权限隔离 · 全程留痕',
+          previewItems: [
+            { label: '企业长期记忆库', detail: '按部门隔离授权，将骨干验证做法发布为全员技能' },
+            { label: '脱敏与审计日志', detail: '敏感字段自动仿真替换，全流程操作可追溯可导出' },
+            { label: '模型与额度管控', detail: '自由配置多模型白名单与部门预算，一键回收离职权限' },
+          ],
+        },
+      ],
       steps: [
         {
           step: '01',
@@ -237,6 +340,53 @@ export const ZH_CONTENT: SiteContent = {
       ],
       scheduleNote:
         '周报、经营简报、合同到期提醒等周期性任务支持设为定时执行，按既定规则自动推进。',
+      realWorkTitle: 'AI 如何按规矩完成一项真实工作？说清输入、交付、边界与验收',
+      realWorkSubtitle:
+        '企业级 AI 不是“随便问一句”，而是开工前就锁定拿什么资料、交什么成果、不能碰什么红线、怎样算做对。',
+      realWorkLabels: {
+        input: '输入',
+        deliverable: '交付',
+        boundary: '边界',
+        acceptance: '验收',
+      },
+      realWorkCases: [
+        {
+          id: 'travel-reimbursement',
+          title: '差旅报销预审分流',
+          flowSteps: ['五份资料', 'AI 核验', '分类清单', '人工复核'],
+          input: '员工名单、出差审批单、报销明细、发票清单、差旅标准，缺一不开工',
+          deliverable: '逐单分为符合标准、超标待审批、待补资料或待核实三类，另列异常项',
+          boundary: '只读源表；不批准、不驳回、不付款；同一发票出现在两张单据上立即停下转人工',
+          acceptance: '任一单据可回原表核对；超标额复算一致；各类合计等于报销单总数',
+        },
+        {
+          id: 'ticket-root-cause',
+          title: '客服工单根因诊断',
+          flowSteps: ['工单与历史库', 'AI 匹配', '诊断清单', '二线确认'],
+          input: '当批客服工单导出明细、企业历史已解决工单知识库',
+          deliverable: '每张工单匹配三张相似历史工单，给出根因标签、处理建议与参考案例编号',
+          boundary: '根因标签只能来自历史库，无匹配绝不编造；不改单、不关单、不自动派单',
+          acceptance: '清单总数等于去重后工单数；同批数据连续复跑三次结果保持一致',
+        },
+      ],
+      methodology: {
+        badge: '可控交付方法',
+        title: '任务定义方法：交办十问与五条底线',
+        summary:
+          '每项交给企业 AI 大脑的岗位工作，上线前都先按统一标准明确边界与验收口径，避免“黑盒失控”。',
+        toggleLabel: '展开查看「交办十问」与「五条底线」',
+        tenQuestionsLabel: '交办十问（开工前必须说清）',
+        tenQuestions:
+          '要它干什么、谁能启动、开工前要拿到什么、依据什么规矩、分几步干、能查能写什么、结果交成什么样、什么算干对了、什么必须停下来问人、出错怎么查。',
+        fiveRulesLabel: '五条不可逾越的底线',
+        fiveRules: [
+          '输入不齐不开工',
+          '只读不改源文件',
+          '规则之外必须停',
+          '越权要求必须拒绝',
+          '全程留痕可追溯',
+        ],
+      },
     },
     diffSection: {
       title: '为什么不是买一个通用 AI 工具就够了？',
@@ -351,9 +501,9 @@ export const ZH_CONTENT: SiteContent = {
         },
         {
           step: '第二步',
-          title: '团队试点：用数据算清投入回报',
+          title: '团队试点：新旧并行，用数据算清投入回报',
           description:
-            '选 1 个部门、2–3 个具体高频任务试跑，真实记录试点前后的耗时、返工率与人工复核时间，用数据说话。',
+            '不推倒重来——选 1 个部门、2–3 个高频任务新旧方式并行对比，真实记录耗时、返工率与复核时间，不达标及时调整，跑通后再固化推广。',
           metricTag: '量化 ROI · 算清每一笔账',
         },
         {
@@ -439,9 +589,10 @@ export const ZH_CONTENT: SiteContent = {
     bottomCta: {
       title: '企业不只是使用 AI，更要拥有自己的 AI 能力',
       subtitle:
-        '让每一位员工都能调用组织智慧，让每一次工作都积累企业长期资产。预约现场演示，用你的真实业务资料验证效果。',
+        '带来一项真实工作，我们用你的脱敏资料现场跑出成果。让每一次业务执行都积累企业的长期资产。',
       primaryLabel: '预约现场演示与方案评估',
       secondaryLabel: '渠道与合作伙伴对接',
+      callLabel: `致电咨询 ${SITE_CONFIG.contactPhoneDisplay}`,
     },
   },
   enterprise: {
@@ -608,6 +759,7 @@ export const ZH_CONTENT: SiteContent = {
         '单部门试点方案与可量化的投入回报（ROI）测算建议',
         'FDE 系统集成、数据安全脱敏、全量审计与私有化部署专项评估',
       ],
+      directPhoneLabel: '预约演示与方案专线：',
       directEmailLabel: '也可以直接发邮件联系解决方案团队：',
       form: {
         nameLabel: '你的姓名',
@@ -734,6 +886,7 @@ export const ZH_CONTENT: SiteContent = {
         '针对你所在区域重点行业（如制造、外贸、机电、政务、高校）的切入方案',
         '重点客户商机的原厂 FDE 售前演示排期支持',
       ],
+      directPhoneLabel: '渠道合作咨询专线：',
       directEmailLabel: '渠道合作直连邮箱：',
       form: {
         nameLabel: '联系人姓名',
@@ -1044,6 +1197,8 @@ export const ZH_CONTENT: SiteContent = {
   },
   footer: {
     copyright: '© 2026 EvoWork',
+    companyEntity: '核蚁（北京）智能科技有限公司',
+    regionalPartnerNote: '浙江区域运营与服务：昊宸（温州）教育科技',
     licenseNote: '企业级 AI 智慧中台 · 为企业量身定制的 AI 解决方案',
     links: [
       { label: '企业方案', page: 'enterprise' },
@@ -1052,5 +1207,10 @@ export const ZH_CONTENT: SiteContent = {
       { label: '文档中心', page: 'docs', docSlug: 'quick-start' },
       { label: '数据安全', page: 'docs', docSlug: 'security-and-boundaries' },
     ],
+  },
+  mobileBar: {
+    ariaLabel: '快捷联系与预约操作',
+    demoLabel: '预约产品演示',
+    callLabel: '电话咨询',
   },
 };

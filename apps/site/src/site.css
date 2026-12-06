@@ -2787,12 +2787,515 @@ textarea {
   padding: var(--space-24) 0;
 }
 
+.ews-footer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
 .ews-footer-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-16);
   flex-wrap: wrap;
+}
+
+.ews-footer-contact {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  flex-wrap: wrap;
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.8125rem;
+  color: var(--text-tertiary);
+}
+
+.ews-footer-contact .ews-footer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.ews-direct-contacts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: var(--space-20);
+}
+
+.ews-direct-contacts .ews-direct-email {
+  margin-top: 0;
+}
+
+/* ─────────────────────────── 企业经营三本账互动测算器 ─────────────────────────── */
+
+.ews-ledger-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-16);
+  margin-bottom: var(--space-12);
+}
+
+.ews-ledger-kpi {
+  padding: var(--space-20) var(--space-24);
+  border-radius: var(--r-2xl);
+  border: 1px solid var(--border-subtle);
+  border-left: 0.25rem solid var(--accent);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.ews-ledger-kpi.is-highlight {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-weak) 62%, var(--bg-surface)) 0%,
+    var(--bg-surface) 100%
+  );
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
+  border-left-color: var(--accent-strong);
+}
+
+.ews-ledger-kpi-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.ews-ledger-kpi-val {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.ews-ledger-kpi-val strong {
+  font-size: clamp(1.875rem, 3.2vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.ews-ledger-kpi-val span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ews-ledger-kpi-note {
+  font-size: 0.8125rem;
+  color: var(--text-tertiary);
+}
+
+.ews-ledger-privacy {
+  margin: 0 0 var(--space-24);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: 0.8125rem;
+  color: var(--text-tertiary);
+}
+
+.ews-ledger-privacy svg {
+  color: var(--accent-strong);
+  flex-shrink: 0;
+}
+
+.ews-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-20);
+  margin-bottom: var(--space-24);
+}
+
+.ews-ledger-card {
+  padding: var(--space-24);
+  border-radius: var(--r-2xl);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+.ews-ledger-card.is-wide {
+  grid-column: 1 / -1;
+}
+
+.ews-ledger-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.ews-ledger-card-head h3 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.ews-ledger-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ews-ledger-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.ews-ledger-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.ews-ledger-inp {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.ews-ledger-inp input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-default);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ews-ledger-inp input[type='number']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--bg-surface);
+}
+
+.ews-ledger-unit {
+  flex: none;
+  font-size: 0.8125rem;
+  color: var(--text-tertiary);
+}
+
+.ews-ledger-out {
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--accent-weak) 48%, var(--bg-app));
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border-subtle));
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ews-ledger-out strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ews-ledger-role {
+  margin: auto 0 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ews-ledger-role strong {
+  color: var(--text-primary);
+}
+
+.ews-asset-questions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.ews-asset-questions li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--r-xl);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* ─────────────────────────── 一个基座，两个端 ─────────────────────────── */
+
+.ews-surfaces-block {
+  margin-bottom: var(--space-32);
+}
+
+.ews-surfaces-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-20);
+}
+
+.ews-surface-card {
+  padding: var(--space-24);
+  border-radius: var(--r-2xl);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.ews-surface-card h4 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.ews-surface-card > p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+
+.ews-surface-preview {
+  margin-top: auto;
+  padding: var(--space-16);
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.ews-surface-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-12);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.875rem;
+}
+
+.ews-surface-preview-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.ews-surface-preview-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.ews-surface-preview-list strong {
+  color: var(--text-primary);
+}
+
+/* ─────────────────────────── 真实工作边界与交办十问 ─────────────────────────── */
+
+.ews-realwork-block {
+  margin-top: var(--space-48);
+}
+
+.ews-realwork-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-20);
+  margin-bottom: var(--space-20);
+}
+
+.ews-realwork-card {
+  padding: var(--space-24);
+  border-radius: var(--r-2xl);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+.ews-realwork-card h4 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.ews-flow-pills {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.ews-flow-pills li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-12);
+  border-radius: var(--r-full);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ews-flow-pills li:last-child {
+  background: var(--accent-weak);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  color: var(--accent-strong);
+}
+
+.ews-flow-pills li + li::before {
+  content: '→';
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.ews-method-card {
+  padding: var(--space-24);
+  border-radius: var(--r-2xl);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.ews-method-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.ews-method-head h4 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.ews-method-head p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+
+.ews-method-details {
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.ews-method-details summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ews-method-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.ews-method-details[open] summary {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ews-method-details[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.ews-method-body {
+  padding: var(--space-16);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.ews-method-part strong {
+  display: block;
+  margin-bottom: var(--space-6);
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+
+.ews-method-part p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ews-method-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.ews-method-rules li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--r-full);
+  background: var(--accent-weak);
+  color: var(--accent-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* ─────────────────────────── 手机端底部常驻快捷栏 ─────────────────────────── */
+
+.ews-mobile-bar {
+  display: none;
 }
 
 .ews-footer-left {
@@ -2845,7 +3348,12 @@ textarea {
   .ews-cases-grid,
   .ews-brain-loop,
   .ews-problems-grid,
-  .ews-exec-metrics {
+  .ews-exec-metrics,
+  .ews-ledger-summary,
+  .ews-ledger-grid,
+  .ews-asset-questions,
+  .ews-surfaces-grid,
+  .ews-realwork-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -3049,7 +3557,12 @@ textarea {
   .ews-full-card,
   .ews-booking-split,
   .ews-form-card,
-  .ews-tab-stage {
+  .ews-tab-stage,
+  .ews-ledger-kpi,
+  .ews-ledger-card,
+  .ews-surface-card,
+  .ews-realwork-card,
+  .ews-method-card {
     padding: var(--space-16);
     border-radius: var(--r-xl);
   }
@@ -3139,7 +3652,8 @@ textarea {
   .ews-provider-list,
   .ews-form-grid,
   .ews-doc-pager,
-  .ews-wb-metrics {
+  .ews-wb-metrics,
+  .ews-ledger-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -3194,7 +3708,7 @@ textarea {
   }
 
   .ews-footer {
-    padding: var(--space-24) 0 max(var(--space-24), env(safe-area-inset-bottom));
+    padding: var(--space-24) 0 calc(5.25rem + env(safe-area-inset-bottom));
   }
 
   .ews-footer-inner {
@@ -3205,5 +3719,28 @@ textarea {
 
   .ews-footer-links {
     gap: var(--space-12) var(--space-16);
+  }
+
+  .ews-mobile-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16) max(var(--space-12), env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+    backdrop-filter: blur(1rem);
+    border-top: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .ews-mobile-bar .ews-btn {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: var(--space-8) var(--space-12);
+    font-size: 0.875rem;
   }
 }

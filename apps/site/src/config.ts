@@ -12,6 +12,9 @@ export interface SiteConfig {
   readonly leadEndpoint: string;
   /** 企业联系兜底邮箱。 */
   readonly contactEmail: string;
+  /** 企业预约专线展示文本与拨号链接。 */
+  readonly contactPhoneDisplay: string;
+  readonly contactPhoneHref: string;
   readonly links: {
     readonly macArm64Dmg: string;
     readonly windowsSetupExe: string;
@@ -22,6 +25,7 @@ function readEnv(
   key:
     | 'VITE_LEAD_ENDPOINT'
     | 'VITE_CONTACT_EMAIL'
+    | 'VITE_CONTACT_PHONE'
     | 'VITE_SHOW_MAC_UNSIGNED_GUIDE'
     | 'VITE_SHOW_PARTNERS_PAGE',
 ): string {
@@ -29,13 +33,17 @@ function readEnv(
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const rawPhone = readEnv('VITE_CONTACT_PHONE') || '158-1025-7089';
+
 export const SITE_CONFIG: SiteConfig = {
   version: '0.6.5',
   releaseDate: '2026-11',
   showMacUnsignedGuide: readEnv('VITE_SHOW_MAC_UNSIGNED_GUIDE') !== 'false',
   showPartnersPage: readEnv('VITE_SHOW_PARTNERS_PAGE') === 'true',
   leadEndpoint: readEnv('VITE_LEAD_ENDPOINT'),
-  contactEmail: readEnv('VITE_CONTACT_EMAIL') || 'enterprise@nucleant.cn',
+  contactEmail: readEnv('VITE_CONTACT_EMAIL') || 'nkshuihan@163.com',
+  contactPhoneDisplay: rawPhone,
+  contactPhoneHref: `tel:${rawPhone.replace(/[^+\d]/g, '')}`,
   links: {
     macArm64Dmg: 'https://update.nucleant.cn/latest/EvoWork-0.6.5-mac-arm64-unsigned.dmg',
     windowsSetupExe: 'https://update.nucleant.cn/latest/EvoWork-0.6.5-win-x64-setup.exe',

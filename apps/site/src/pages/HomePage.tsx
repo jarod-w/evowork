@@ -1,7 +1,9 @@
+import { SITE_CONFIG } from '../config.js';
 import { buildPath } from '../router.js';
 import type { SiteContent } from '../types.js';
 import { SiteIcon } from '../components/icons.js';
 import { HeroExecutiveStage } from '../components/InteractiveStage.js';
+import { LedgerCalculator } from '../components/LedgerCalculator.js';
 import { BookendCTA, type NavigateFn } from '../components/Sections.js';
 
 /**
@@ -52,7 +54,7 @@ export function HomePage({
                 <SiteIcon name="arrow-right" />
               </a>
 
-              {showPartnersPage && (
+              {showPartnersPage ? (
                 <a
                   className="ews-btn ews-btn-secondary ews-btn-lg"
                   href={buildPath({ locale: content.locale, page: 'partners' })}
@@ -62,6 +64,18 @@ export function HomePage({
                   }}
                 >
                   <span>{home.secondaryCta}</span>
+                  <SiteIcon name="arrow-right" />
+                </a>
+              ) : (
+                <a
+                  className="ews-btn ews-btn-secondary ews-btn-lg"
+                  href="#ledger"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  <span>{home.ledgerCta}</span>
                   <SiteIcon name="arrow-right" />
                 </a>
               )}
@@ -138,12 +152,53 @@ export function HomePage({
         </div>
       </section>
 
-      {/* 3. 企业 AI 大脑如何持续成长 + 五部门场景表 */}
-      <section id="ai-brain" className="ews-section ews-section-tinted">
+      {/* 2B. 互动「企业经营的三本账」ROI 测算器 */}
+      <LedgerCalculator key={content.locale} content={home.ledgerSection} locale={content.locale} />
+
+      {/* 3. 企业 AI 大脑如何持续成长 + 一个基座两个端 + 五部门场景表 + 可控交付边界 */}
+      <section id="ai-brain" className="ews-section">
         <div className="ews-container">
           <div className="ews-section-head">
             <h2>{home.brainSection.title}</h2>
             <p>{home.brainSection.subtitle}</p>
+          </div>
+
+          {/* 一个基座，两个端 */}
+          <div className="ews-surfaces-block">
+            <div className="ews-section-head ews-section-head-tight">
+              <h3>{home.brainSection.twoSurfacesTitle}</h3>
+              <p>{home.brainSection.twoSurfacesSubtitle}</p>
+            </div>
+
+            <div className="ews-surfaces-grid">
+              {home.brainSection.twoSurfaces.map((surface) => (
+                <article key={surface.id} className="ews-surface-card">
+                  <span className="ews-badge-accent">{surface.badge}</span>
+                  <h4>{surface.title}</h4>
+                  <p>{surface.description}</p>
+
+                  <div className="ews-surface-preview">
+                    <div className="ews-surface-preview-head">
+                      <strong>{surface.previewTitle}</strong>
+                      <span className="ews-chip-soft">{surface.previewStatus}</span>
+                    </div>
+                    <ul className="ews-surface-preview-list">
+                      {surface.previewItems.map((item) => (
+                        <li key={item.label}>
+                          <span className="ews-list-check">
+                            <SiteIcon name="check" />
+                          </span>
+                          <div>
+                            <strong>{item.label}：</strong>
+                            <span>{item.detail}</span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
 
           <div className="ews-brain-loop">
@@ -193,11 +248,81 @@ export function HomePage({
             </div>
             <p className="ews-inline-footnote">{home.brainSection.scheduleNote}</p>
           </div>
+
+          {/* AI 如何按规矩完成一项真实工作（输入/交付/边界/验收）+ 交办十问 */}
+          <div className="ews-realwork-block">
+            <div className="ews-section-head ews-section-head-tight">
+              <h3>{home.brainSection.realWorkTitle}</h3>
+              <p>{home.brainSection.realWorkSubtitle}</p>
+            </div>
+
+            <div className="ews-realwork-grid">
+              {home.brainSection.realWorkCases.map((item) => (
+                <article key={item.id} className="ews-realwork-card">
+                  <h4>{item.title}</h4>
+                  <ol className="ews-flow-pills">
+                    {item.flowSteps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                  <dl className="ews-case-dl">
+                    <div>
+                      <dt>{home.brainSection.realWorkLabels.input}</dt>
+                      <dd>{item.input}</dd>
+                    </div>
+                    <div>
+                      <dt>{home.brainSection.realWorkLabels.deliverable}</dt>
+                      <dd>{item.deliverable}</dd>
+                    </div>
+                    <div>
+                      <dt>{home.brainSection.realWorkLabels.boundary}</dt>
+                      <dd>{item.boundary}</dd>
+                    </div>
+                    <div>
+                      <dt>{home.brainSection.realWorkLabels.acceptance}</dt>
+                      <dd>{item.acceptance}</dd>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+
+            <div className="ews-method-card">
+              <div className="ews-method-head">
+                <span className="ews-badge-accent">{home.brainSection.methodology.badge}</span>
+                <h4>{home.brainSection.methodology.title}</h4>
+                <p>{home.brainSection.methodology.summary}</p>
+              </div>
+              <details className="ews-method-details">
+                <summary>
+                  <span>{home.brainSection.methodology.toggleLabel}</span>
+                  <SiteIcon name="chevron-down" />
+                </summary>
+                <div className="ews-method-body">
+                  <div className="ews-method-part">
+                    <strong>{home.brainSection.methodology.tenQuestionsLabel}</strong>
+                    <p>{home.brainSection.methodology.tenQuestions}</p>
+                  </div>
+                  <div className="ews-method-part">
+                    <strong>{home.brainSection.methodology.fiveRulesLabel}</strong>
+                    <ul className="ews-method-rules">
+                      {home.brainSection.methodology.fiveRules.map((rule) => (
+                        <li key={rule}>
+                          <SiteIcon name="shield" />
+                          <span>{rule}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
         </div>
       </section>
 
       {/* 4. 与通用 AI 工具的差异：场景适配 + FDE 工程化服务 */}
-      <section id="differentiation" className="ews-section">
+      <section id="differentiation" className="ews-section ews-section-tinted">
         <div className="ews-container">
           <div className="ews-section-head">
             <h2>{home.diffSection.title}</h2>
@@ -249,7 +374,7 @@ export function HomePage({
       </section>
 
       {/* 5. 数据安全与自主可控 */}
-      <section id="security" className="ews-section ews-section-tinted">
+      <section id="security" className="ews-section">
         <div className="ews-container">
           <div className="ews-section-head">
             <h2>{home.securitySection.title}</h2>
@@ -302,7 +427,7 @@ export function HomePage({
       </section>
 
       {/* 6. 落地路径 + 6 个脱敏交付案例 + 核心团队 */}
-      <section id="cases" className="ews-section">
+      <section id="cases" className="ews-section ews-section-tinted">
         <div className="ews-container">
           <div className="ews-section-head">
             <h2>{home.rolloutAndCasesSection.rolloutTitle}</h2>
@@ -388,7 +513,10 @@ export function HomePage({
                 page: 'partners',
                 anchor: 'partner-booking',
               }
-            : undefined
+            : {
+                label: home.bottomCta.callLabel,
+                href: SITE_CONFIG.contactPhoneHref,
+              }
         }
         locale={content.locale}
         onNavigate={onNavigate}
