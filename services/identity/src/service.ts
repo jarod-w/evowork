@@ -137,6 +137,79 @@ export function createIdentity(deps: IdentityDeps) {
       .get(userId) as MembershipRow | undefined;
   }
 
+  /**
+   * 一套 identity 只有一个种子租户。邮箱验证通过的人应出现在成员列表里，
+   * 否则管理员看到的永远是「这个租户里只有你」。
+   *
+   * 不新开租户，也不升成 admin。被移出过的人保持在外，打开列表或再次登录都不会加回去。
+   * 还没验证邮箱的人不进：邀请仍可以按邮箱指定角色，验证通过时再沿用那份邀请。
+   */
+  function soleTenantId(): string | undefined {
+    const tenants = deps.db.prepare(`SELECT id FROM tenants`).all() as { id: string }[];
+    return tenants.length === 1 ? tenants[0]?.id : undefined;
+  }
+
+  function wasRemovedFromTenant(userId: string): boolean {
+    const row = deps.db
+      .prepare(
+        `SELECT 1 AS hit FROM identity_audit
+         WHERE action = 'remove-member' AND target_user_id = ? LIMIT 1`,
+      )
+      .get(userId) as { hit: number } | undefined;
+    return row !== undefined;
+  }
+
+  function attachToSoleTenant(userId: string): void {
+    if (membership(userId) || wasRemovedFromTenant(userId)) return;
+    const tenantId = soleTenantId();
+    if (!tenantId) return;
+    const user = deps.db
+      .prepare(`SELECT id, email, email_verified FROM users WHERE id = ?`)
+      .get(userId) as { id: string; email: string | null; email_verified: number } | undefined;
+    if (!user || user.email_verified !== 1) return;
+    const invite = user.email
+      ? (deps.db
+          .prepare(
+            `SELECT id, role, quota_class, invited_by FROM invites
+             WHERE tenant_id = ? AND email = ? AND accepted_at IS NULL AND revoked_at IS NULL
+               AND expires_at > ?`,
+          )
+          .get(tenantId, user.email, now()) as
+          { id: string; role: Role; quota_class: string; invited_by: string } | undefined)
+      : undefined;
+    deps.db
+      .prepare(
+        `INSERT INTO memberships (user_id, tenant_id, role, quota_class, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(userId, tenantId, invite?.role ?? 'member', invite?.quota_class || 'default', now());
+    if (invite) {
+      deps.db.prepare(`UPDATE invites SET accepted_at = ? WHERE id = ?`).run(now(), invite.id);
+      recordAudit(invite.invited_by, 'add-member', { targetUserId: userId });
+    }
+  }
+
+  function attachVerifiedUsers(): void {
+    if (!soleTenantId()) return;
+    const rows = deps.db
+      .prepare(
+        `SELECT u.id FROM users u
+         WHERE u.email_verified = 1
+           AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
+           AND NOT EXISTS (
+             SELECT 1 FROM identity_audit a
+             WHERE a.action = 'remove-member' AND a.target_user_id = u.id
+           )`,
+      )
+      .all() as { id: string }[];
+    for (const row of rows) attachToSoleTenant(row.id);
+  }
+
+  function sessionMembership(userId: string): MembershipRow | undefined {
+    attachToSoleTenant(userId);
+    return membership(userId);
+  }
+
   function effectiveQuota(userId: string): { used: number; limit: number } | undefined {
     const mem = membership(userId);
     if (!mem) return undefined;
@@ -553,7 +626,7 @@ export function createIdentity(deps: IdentityDeps) {
     deps.db
       .prepare(`INSERT INTO login_attempts (identifier, at, ok) VALUES (?, ?, 1)`)
       .run(normalizeIdentifier(input.identifier), now());
-    const mem = membership(user.id);
+    const mem = sessionMembership(user.id);
     const role: Role = mem?.role ?? 'member';
     const tenantId = mem?.tenant_id ?? null;
     touchDevice(user.id, input.deviceId, {
@@ -774,6 +847,7 @@ export function createIdentity(deps: IdentityDeps) {
       if (row.expires_at < now()) throw new IdentityError('expired', '验证链接已过期。');
       deps.db.prepare(`UPDATE email_tokens SET consumed_at = ? WHERE id = ?`).run(now(), row.id);
       deps.db.prepare(`UPDATE users SET email_verified = 1 WHERE id = ?`).run(row.user_id);
+      attachToSoleTenant(row.user_id);
     },
 
     requestPasswordReset(email: string, continuation?: string): void {
@@ -861,7 +935,7 @@ export function createIdentity(deps: IdentityDeps) {
       const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
         UserRow | undefined;
       if (!user) throw new IdentityError('not-found', '账号不存在。');
-      const mem = membership(user.id);
+      const mem = sessionMembership(user.id);
       touchDevice(user.id, deviceId, {});
       return {
         accessToken: issueAccess(user, deviceId, mem?.role ?? 'member', mem?.tenant_id ?? 'none'),
@@ -1022,7 +1096,7 @@ export function createIdentity(deps: IdentityDeps) {
       const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(row.user_id) as
         UserRow | undefined;
       if (!user) throw new IdentityError('not-found', '账号不存在。');
-      const mem = membership(user.id);
+      const mem = sessionMembership(user.id);
       touchDevice(user.id, input.deviceId, {});
       return {
         accessToken: issueAccess(
@@ -1079,7 +1153,7 @@ export function createIdentity(deps: IdentityDeps) {
           '登录已过期，请重新登录。这台电脑上的任务和产物不受影响。',
         );
       }
-      const mem = membership(user.id);
+      const mem = sessionMembership(user.id);
       touchDevice(user.id, row.device_id, {});
       return {
         accessToken: issueAccess(
@@ -1448,6 +1522,7 @@ export function createIdentity(deps: IdentityDeps) {
     listMembers(actorId: string): readonly AdminMember[] {
       const actor = membership(actorId);
       if (actor?.role !== 'admin') throw new IdentityError('forbidden', '只有管理员能看成员。');
+      attachVerifiedUsers();
       const rows = deps.db
         .prepare(
           `SELECT u.id, u.email, u.phone, m.role, m.quota_class
@@ -1803,7 +1878,7 @@ export function createIdentity(deps: IdentityDeps) {
       const user = deps.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as
         UserRow | undefined;
       if (!user) throw new IdentityError('not-found', '账号不存在。');
-      const mem = membership(userId);
+      const mem = sessionMembership(userId);
       return {
         id: user.id,
         ...(user.email ? { email: user.email } : {}),

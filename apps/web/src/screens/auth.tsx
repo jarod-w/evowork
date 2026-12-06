@@ -256,8 +256,7 @@ export function SignInPage(props: {
             用邮箱注册
           </Button>
           <p className="ew-muted">
-            注册只创建一个账号，不会自动加入任何租户。没被管理员加入之前，你仍然可以用自己的模型密钥使用
-            EvoWork。
+            用邮箱注册并完成验证后，你会加入这个部署的租户，登录就能用管理员配的默认模型。自己的模型密钥仍然可以用。
           </p>
         </section>
       </main>
@@ -320,7 +319,10 @@ export function SignUpPage(props: {
   }
 
   return (
-    <AuthCard title="注册" lede="用邮箱注册。我们会发一封验证邮件，不发短信。">
+    <AuthCard
+      title="注册"
+      lede="用邮箱注册。验证通过后你会成为本租户的成员。我们会发一封验证邮件，不发短信。"
+    >
       <form onSubmit={(e) => void onSubmit(e)}>
         <Field label="邮箱" name="email" type="email" autoComplete="email" required />
         <NewPasswordFields
@@ -424,7 +426,7 @@ export function VerifyPage(props: {
         <>
           <Banner tone="success">{message}</Banner>
           <p className="ew-muted">
-            你还没有加入任何租户 —— 在被管理员加入之前，用自己的模型密钥也能使用 EvoWork。
+            你已经加入这个部署的租户。登录后就能用管理员配的默认模型，自己的模型密钥也仍然可以用。
           </p>
           <Button variant="primary" size="lg" block onClick={() => props.onGo('/signin')}>
             去登录

@@ -80,25 +80,102 @@ describe('Q38 种子管理员', () => {
   });
 });
 
-describe('注册不自动开租户', () => {
-  it('自助注册的人没有默认模型，只能等被加入租户', () => {
+describe('自助注册加入种子租户', () => {
+  it('邮箱还没验证时不进成员列表；验证通过后是成员，但不是管理员', () => {
     const { identity, mail } = id();
-    identity.bootstrap({
+    const boot = identity.bootstrap({
       email: 'admin@example.com',
       password: 'change-me',
       tenantName: 'default',
     });
+    const admin = identity.login({
+      identifier: 'admin@example.com',
+      password: 'change-me',
+      deviceId: 'dev_a',
+    });
     const { userId } = identity.signup({ email: 'user@example.com', password: 'user-pass-1234' });
     expect(mail.sent[0]?.template).toBe('verify');
+    expect(identity.listMembers(admin.userId).some((m) => m.id === userId)).toBe(false);
+
     identity.verifyEmail(mailToken(mail.sent[0]));
     const login = identity.login({
       identifier: 'user@example.com',
       password: 'user-pass-1234',
       deviceId: 'dev_u',
     });
-    expect(login.tenantId).toBeNull();
-    expect(identity.publicCatalog('none')).toEqual([]);
+    expect(login.tenantId).toBe(boot.tenantId);
+    expect(login.role).toBe('member');
     expect(identity.me(userId).role).toBe('member');
+    expect(identity.listMembers(admin.userId).map((m) => m.id)).toContain(userId);
+  });
+
+  it('已经验证、但还没有成员关系的旧账号，打开成员列表时补进租户', () => {
+    const { identity, mail, db } = id();
+    identity.bootstrap({
+      email: 'admin@example.com',
+      password: 'change-me',
+      tenantName: 'default',
+    });
+    const admin = identity.login({
+      identifier: 'admin@example.com',
+      password: 'change-me',
+      deviceId: 'dev_a',
+    });
+    const { userId } = identity.signup({ email: 'old@example.com', password: 'old-pass-12345' });
+    identity.verifyEmail(mailToken(mail.sent.find((m) => m.to === 'old@example.com')));
+    db.prepare(`DELETE FROM memberships WHERE user_id = ?`).run(userId);
+
+    expect(identity.listMembers(admin.userId).map((m) => m.id)).toContain(userId);
+    expect(identity.me(userId).role).toBe('member');
+  });
+
+  it('被移出的人不会因为再次登录或刷新成员列表回到租户', () => {
+    const { identity, mail } = id();
+    identity.bootstrap({
+      email: 'admin@example.com',
+      password: 'change-me',
+      tenantName: 'default',
+    });
+    const admin = identity.login({
+      identifier: 'admin@example.com',
+      password: 'change-me',
+      deviceId: 'dev_a',
+    });
+    const { userId } = identity.signup({ email: 'gone@example.com', password: 'gone-pass-1234' });
+    identity.verifyEmail(mailToken(mail.sent.find((m) => m.to === 'gone@example.com')));
+    identity.removeMember(admin.userId, userId);
+
+    expect(identity.listMembers(admin.userId).some((m) => m.id === userId)).toBe(false);
+    const again = identity.login({
+      identifier: 'gone@example.com',
+      password: 'gone-pass-1234',
+      deviceId: 'dev_g',
+    });
+    expect(again.tenantId).toBeNull();
+    expect(identity.listMembers(admin.userId).some((m) => m.id === userId)).toBe(false);
+  });
+
+  it('验证时若有未接受的邀请，沿用邀请的角色并结束邀请', () => {
+    const { identity, mail } = id();
+    identity.bootstrap({
+      email: 'admin@example.com',
+      password: 'change-me',
+      tenantName: 'default',
+    });
+    const admin = identity.login({
+      identifier: 'admin@example.com',
+      password: 'change-me',
+      deviceId: 'dev_a',
+    });
+    identity.createInvite(admin.userId, { email: 'lead@example.com', role: 'admin' });
+    identity.signup({ email: 'lead@example.com', password: 'lead-pass-1234' });
+    const verify = mail.sent.find((m) => m.to === 'lead@example.com' && m.template === 'verify');
+    identity.verifyEmail(mailToken(verify));
+
+    expect(
+      identity.listMembers(admin.userId).find((m) => m.email === 'lead@example.com')?.role,
+    ).toBe('admin');
+    expect(identity.listInvites(admin.userId)).toHaveLength(0);
   });
 });
 

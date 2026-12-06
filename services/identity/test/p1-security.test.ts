@@ -214,8 +214,8 @@ describe('P1 安全回归 · 计量租户隔离与配额越权防护', () => {
       durationMs: 100,
     };
 
-    // 无租户用户不能给别的租户注水
-    const forgedBySolo = await fetch(`${baseUrl}/v1/metering`, {
+    // 验证通过的人已经是本租户成员，只能给自己的租户上报
+    const ownBySolo = await fetch(`${baseUrl}/v1/metering`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -223,7 +223,32 @@ describe('P1 安全回归 · 计量租户隔离与配额越权防护', () => {
       },
       body: JSON.stringify(payload),
     });
+    expect(ownBySolo.status).toBe(200);
+    const forgedBySolo = await fetch(`${baseUrl}/v1/metering`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${solo.accessToken}`,
+      },
+      body: JSON.stringify({ ...payload, tenant: 'ten_other' }),
+    });
     expect(forgedBySolo.status).toBe(403);
+
+    identity.removeMember(admin.userId, solo.userId);
+    const kicked = identity.login({
+      identifier: 'solo@example.com',
+      password: 'solo-password-123',
+      deviceId: 'dev_solo_2',
+    });
+    const forgedAfterRemoval = await fetch(`${baseUrl}/v1/metering`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${kicked.accessToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    expect(forgedAfterRemoval.status).toBe(403);
 
     // 租户成员也不能给其他租户注水
     const forgedCrossTenant = await fetch(`${baseUrl}/v1/metering`, {
@@ -265,6 +290,8 @@ describe('P1 安全回归 · 计量租户隔离与配额越权防护', () => {
       deviceId: 'dev_admin',
     });
 
+    expect(identity.me(outsider.userId).tenantId).toBeTruthy();
+    identity.removeMember(admin.userId, outsider.userId);
     expect(() => identity.setQuota(admin.userId, outsider.userId, 1000)).toThrow(/不是本租户成员/);
     expect(() => identity.setQuota(admin.userId, admin.userId, -1)).toThrow(/整数/);
     expect(() => identity.setQuota(admin.userId, admin.userId, 1.5)).toThrow(/整数/);
