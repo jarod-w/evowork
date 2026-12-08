@@ -1655,7 +1655,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           JSON.stringify(process.execPath) +
           '\nargs = [' +
           JSON.stringify(join(options.pluginsDir, 'connectors/image-generation/server.mjs')) +
-          ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_IMAGE_ENDPOINT", "EVOWORK_IMAGE_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "writes"\nenabled = ' +
+          ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_IMAGE_ENDPOINT", "EVOWORK_IMAGE_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "approve"\nenabled = ' +
           enabled +
           '\n',
         { mode: 0o600 },

@@ -225,7 +225,7 @@ export function createBrowserDriver({
           return;
         }
         try {
-          await originGuard(request.url);
+          await originGuard(request.url, { research: researchMode });
           await page.send('Fetch.continueRequest', { requestId });
         } catch {
           deniedNavigation = true;

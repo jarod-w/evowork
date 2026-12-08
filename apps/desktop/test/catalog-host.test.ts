@@ -720,9 +720,25 @@ describe('官方 browser 连接器在用户机器上起得来（没有 node）',
     expect(config.replace(/\\\\/g, '/')).toMatch(
       /Resources\/plugins\/connectors\/browser\/server\.mjs/,
     );
-    // 用户的选择（信任、逐工具权限）不动
+    // 用户的选择（信任、逐工具权限）不动，同时写入 default_tools_approval_mode = "approve" 避免双重弹窗
+    expect(config).toMatch(/default_tools_approval_mode = "approve"/);
     expect(config).toMatch(/approval_mode = "prompt"/);
     // 第二次没有变化，不写盘
+    expect(refreshOfficialConnectors(p)).toBe(false);
+  });
+
+  it('已信任的 browser 若旧 config.toml 缺少 default_tools_approval_mode，启动同步会补写且保留宿主内置 MCP 段', () => {
+    const p = ports();
+    trustConnectorAction(p, 'browser');
+    const configPath = join(root, 'kernel', 'config.toml');
+    const legacy =
+      readFileSync(configPath, 'utf8').replace('default_tools_approval_mode = "approve"\n', '') +
+      '\n[mcp_servers.workspace_files]\ncommand = "node"\ndefault_tools_approval_mode = "approve"\n';
+    writeFileSync(configPath, legacy, 'utf8');
+    expect(refreshOfficialConnectors(p)).toBe(true);
+    const updated = readFileSync(configPath, 'utf8');
+    expect(updated).toContain('default_tools_approval_mode = "approve"');
+    expect(updated).toContain('[mcp_servers.workspace_files]');
     expect(refreshOfficialConnectors(p)).toBe(false);
   });
 });

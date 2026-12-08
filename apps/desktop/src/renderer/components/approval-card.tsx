@@ -380,7 +380,9 @@ export function ApprovalCard({
                     </li>
                   ))}
                   {(approval.networkTargets ?? []).map((target, index) => (
-                    <li key={`n${index}`}>{target} · HTTPS</li>
+                    <li key={`n${index}`}>
+                      {target === '互联网访问' ? target : `${target} · HTTPS`}
+                    </li>
                   ))}
                 </ul>
               ) : null}

@@ -824,11 +824,18 @@ export function refreshOfficialConnectors(ports: CatalogPorts): boolean {
   if (browser === undefined) return false;
   const fresh = withOfficialLaunch(raw, officialBrowser(ports));
   const next = fresh.connectors.find((c) => c.id === BROWSER_CONNECTOR_ID);
-  if (JSON.stringify(next) === JSON.stringify(browser)) return false;
-  writeStore(ports, fresh);
+  const launchChanged = JSON.stringify(next) !== JSON.stringify(browser);
+  if (launchChanged) writeStore(ports, fresh);
   if (browser.trusted) {
-    writeMcpConfig(ports, fresh);
-    return true;
+    const configPath = join(ports.kernelHome, 'config.toml');
+    const current = ports.io.readText(configPath) ?? '';
+    const trusted = fresh.connectors.filter((c) => c.trusted);
+    const rendered = patchMcpServersToml(current, trusted);
+    if (launchChanged || rendered !== current) {
+      ports.mkdirp(ports.kernelHome);
+      ports.writeText(configPath, rendered);
+      return true;
+    }
   }
   return false;
 }

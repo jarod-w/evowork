@@ -14,7 +14,7 @@ let session,
 function send(value) {
   process.stdout.write(`${JSON.stringify(value)}\n`);
 }
-function ask(message) {
+function ask(message, choices = ['confirm', 'deny']) {
   const id = `browser_${randomUUID()}`;
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -23,7 +23,14 @@ function ask(message) {
     }, 120000);
     pending.set(id, (reply) => {
       clearTimeout(timer);
-      resolve(reply?.action === 'accept' && reply.content?.scope === 'confirm');
+      const scope = reply?.content?.scope;
+      resolve(
+        reply?.action === 'accept' && typeof scope === 'string' && choices.includes(scope)
+          ? scope === 'deny'
+            ? false
+            : scope
+          : false,
+      );
     });
     send({
       jsonrpc: '2.0',
@@ -34,7 +41,7 @@ function ask(message) {
         message,
         requestedSchema: {
           type: 'object',
-          properties: { scope: { type: 'string', enum: ['confirm', 'deny'] } },
+          properties: { scope: { type: 'string', enum: choices } },
           required: ['scope'],
         },
       },

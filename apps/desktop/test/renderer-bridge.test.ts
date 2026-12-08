@@ -3679,6 +3679,55 @@ describe('审批卡视图对得上内核的字段名', () => {
     expect(view.questions?.[0]?.question).toBe('收件人是谁？');
     expect(view.questions?.[0]?.options).toBeUndefined();
   });
+
+  it('权限提升卡映射路径与网络范围，且连接器公开研究选项带中文标签', () => {
+    const permView = toApprovalView(
+      {
+        ...base,
+        kind: 'permissions',
+        params: {
+          threadId: 't1',
+          reason: '读取下载目录里的发票并访问接口',
+          permissions: {
+            fileSystem: { read: ['~/Downloads/invoices'], write: ['~/Desktop/out'] },
+            network: { enabled: true },
+          },
+        },
+      },
+      true,
+      0,
+    );
+    expect(permView.paths).toEqual([
+      { path: '~/Downloads/invoices', access: '读取' },
+      { path: '~/Desktop/out', access: '写入' },
+    ]);
+    expect(permView.networkTargets).toEqual(['互联网访问']);
+    expect(permView.allowAcceptForSession).toBe(true);
+
+    const mcpView = toApprovalView(
+      {
+        ...base,
+        kind: 'mcp',
+        params: {
+          mode: 'form',
+          serverName: 'browser',
+          message: '允许读取和操作网站 https://www.bing.com？',
+          requestedSchema: {
+            type: 'object',
+            properties: { scope: { type: 'string', enum: ['research_task', 'confirm', 'deny'] } },
+            required: ['scope'],
+          },
+        },
+      },
+      false,
+      0,
+    );
+    expect(mcpView.options).toEqual([
+      { id: 'research_task', label: '本任务允许公开网页研究' },
+      { id: 'confirm', label: '确认本次动作' },
+      { id: 'deny', label: '不允许' },
+    ]);
+  });
 });
 
 describe('选择文件夹创建/复用项目', () => {

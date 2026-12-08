@@ -231,7 +231,7 @@ export function slugConnectorName(name: string): string {
   return slug === '' ? 'connector' : slug;
 }
 
-/** 信任后写入内核 config.toml 的 mcp_servers 段。已有同名段则替换。 */
+/** 信任后写入内核 config.toml 的 mcp_servers 段。已有同名段则替换，不碰宿主自管的 MCP 段。 */
 export function patchMcpServersToml(
   toml: string,
   servers: readonly {
@@ -241,18 +241,46 @@ export function patchMcpServersToml(
     readonly url?: string | undefined;
     readonly env?: Readonly<Record<string, string>> | undefined;
     readonly transport: ConnectorTransport;
+    readonly toolPolicy?: Readonly<Record<string, ToolPolicy>>;
   }[],
 ): string {
-  const body = stripMcpServerSections(toml).trimEnd();
   const trusted = servers.filter((s) => s.command !== undefined || s.url !== undefined);
-  if (trusted.length === 0) return body === '' ? '' : `${body}\n`;
-  const blocks = trusted.map((s) => renderMcpBlock(s));
-  return `${body}\n\n# evowork-mcp-begin\n${blocks.join('\n\n')}\n# evowork-mcp-end\n`;
+  const managedIds = new Set(trusted.map((s) => escapeTomlKey(s.id)));
+  const block =
+    trusted.length > 0
+      ? `# evowork-mcp-begin\n${trusted.map((s) => renderMcpBlock(s)).join('\n\n')}\n# evowork-mcp-end`
+      : '';
+  const MARKED_BLOCK = /# evowork-mcp-begin[\s\S]*?# evowork-mcp-end/;
+  if (MARKED_BLOCK.test(toml)) {
+    if (block === '') {
+      const stripped = toml.replace(/\n?# evowork-mcp-begin[\s\S]*?# evowork-mcp-end\n?/g, '\n');
+      const trimmed = stripped.trimEnd();
+      return trimmed === '' ? '' : `${trimmed}\n`;
+    }
+    const replaced = toml.replace(MARKED_BLOCK, block);
+    return replaced.endsWith('\n') ? replaced : `${replaced}\n`;
+  }
+  const body = stripLegacyManagedSections(toml, managedIds).trimEnd();
+  if (block === '') return body === '' ? '' : `${body}\n`;
+  return body === '' ? `${block}\n` : `${body}\n\n${block}\n`;
 }
 
-function stripMcpServerSections(toml: string): string {
-  const marked = toml.replace(/\n?# evowork-mcp-begin[\s\S]*?# evowork-mcp-end\n?/g, '\n');
-  return marked.replace(/\n\[mcp_servers\.[^\]]+\][\s\S]*?(?=\n\[|\n*$)/g, '\n');
+/** 仅清理无标记时代遗留的、属于本次受管列表的 `[mcp_servers.<id>]` 段，保留宿主自管 MCP 段。 */
+function stripLegacyManagedSections(toml: string, managedIds: ReadonlySet<string>): string {
+  if (managedIds.size === 0) return toml;
+  const lines = toml.split('\n');
+  const kept: string[] = [];
+  let skipping = false;
+  for (const line of lines) {
+    const section = /^\s*\[([^\]]+)\]\s*(?:#.*)?$/.exec(line)?.[1]?.trim();
+    if (section) {
+      skipping = [...managedIds].some(
+        (key) => section === `mcp_servers.${key}` || section.startsWith(`mcp_servers.${key}.`),
+      );
+    }
+    if (!skipping) kept.push(line);
+  }
+  return kept.join('\n');
 }
 
 function renderMcpBlock(s: {
@@ -276,6 +304,11 @@ function renderMcpBlock(s: {
     }
   } else if (s.url !== undefined) {
     lines.push(`url = ${tomlString(s.url)}`);
+  }
+  if (s.id === BROWSER_CONNECTOR_ID) {
+    // 浏览器连接器由自身 elicitation 负责网站准入、敏感动作与下载确认，跳过内核重复审批；
+    // 用户在 toolPolicy 中显式设置的单工具 approval_mode 仍优先生效。
+    lines.push('default_tools_approval_mode = "approve"');
   }
   for (const [tool, policy] of Object.entries(s.toolPolicy ?? {}).sort(([a], [b]) =>
     a.localeCompare(b),

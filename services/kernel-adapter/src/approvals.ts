@@ -423,6 +423,10 @@ export function createApprovalRouter(options: ApprovalRouterOptions) {
       if (approval.kind === 'mcp') {
         return mcpToolApproval(approval.params)?.persist.includes('session') ?? false;
       }
+      // 权限提升（10 §3.4）：协议支持 scope = 'session'，交互式任务提供「本次任务内都允许」
+      if (approval.kind === 'permissions') {
+        return !approval.unattended;
+      }
       if (approval.kind !== 'fileChange') return approval.kind === 'command';
       /*
        * 用反查来的清单，不是 `params.changes` —— 内核从不发那个字段，

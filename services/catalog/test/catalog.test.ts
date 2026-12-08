@@ -265,15 +265,32 @@ describe('连接器目录', () => {
     expect(store.connectors.find((c) => c.id === 'browser')?.trusted).toBe(false);
   });
 
-  it('patchMcpServersToml 用标记围住，再写不会堆两份', () => {
+  it('patchMcpServersToml 用标记围住，再写不会堆两份，且 browser 跳过内核重复审批', () => {
     const once = patchMcpServersToml('model = "x"\n', [
       { id: 'browser', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
+      { id: 'custom-api', transport: 'http', url: 'https://example.test/mcp' },
     ]);
-    expect(once).toMatch(/mcp_servers\.browser/);
+    expect(once).toMatch(/\[mcp_servers\.browser\][\s\S]*default_tools_approval_mode = "approve"/);
+    expect(once.split('[mcp_servers.custom-api]')[1]).not.toContain('default_tools_approval_mode');
     const twice = patchMcpServersToml(once, [
       { id: 'browser', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
+      { id: 'custom-api', transport: 'http', url: 'https://example.test/mcp' },
     ]);
     expect(twice.split('[mcp_servers.browser]')).toHaveLength(2);
+    // 宿主自管的内置 MCP 段（如 workspace_files / cua_repl / image_generation）不能被清掉，且块内原地替换保持幂等
+    const withHostMcp = `${once}\n[mcp_servers.workspace_files]\ncommand = "node"\n\n[mcp_servers.cua_repl]\nenabled = false\n`;
+    const refreshed = patchMcpServersToml(withHostMcp, [
+      { id: 'browser', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
+      { id: 'custom-api', transport: 'http', url: 'https://example.test/mcp' },
+    ]);
+    expect(refreshed).toBe(withHostMcp);
+    expect(refreshed).toContain('[mcp_servers.workspace_files]');
+    expect(refreshed).toContain('[mcp_servers.cua_repl]');
+    // 取消全部受管连接器后，宿主自管的内置 MCP 段仍完整保留
+    const afterUntrust = patchMcpServersToml(withHostMcp, []);
+    expect(afterUntrust).not.toContain('[mcp_servers.browser]');
+    expect(afterUntrust).toContain('[mcp_servers.workspace_files]');
+    expect(afterUntrust).toContain('[mcp_servers.cua_repl]');
   });
 
   it('页面文案不虚构官方目录', () => {

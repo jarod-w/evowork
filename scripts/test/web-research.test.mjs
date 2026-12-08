@@ -208,4 +208,46 @@ describe('真实工具入口的来源与授权生命周期', () => {
     await expect(call).rejects.toThrow('USER_STOPPED');
     expect(s.driver.close).toHaveBeenCalled();
   });
+  it('选择「本任务允许公开网页研究」后，跨站搜索跳转与多源只读阅读不再逐域名弹窗，但交互与已拒网站仍拦截', async () => {
+    const ask = vi.fn(async (_message, choices) =>
+      choices?.includes('research_task') ? 'research_task' : 'confirm',
+    );
+    const s = setup(ask);
+    // 先拒绝一个域名，验证即使后续开启了本任务公开研究，已拒绝域名依然保持拦截
+    ask.mockResolvedValueOnce(false);
+    await expect(
+      s.session.call('browser_read_page', { url: 'https://blocked.test/secret' }),
+    ).rejects.toThrow('APP_DENIED');
+
+    // 搜索 + 地域跳转（cn.bing.com）+ 读两个不同外站：只问 1 次
+    s.driver.research.mockResolvedValueOnce({
+      url: 'https://cn.bing.com/search?q=fixture',
+      results: [{ url: 'https://example.test/report', title: '报告', excerpt: '摘要' }],
+    });
+    const search = body(await s.session.call('browser_search', { query: '公开报告' }));
+    expect(search.sources).toHaveLength(1);
+    const read1 = body(
+      await s.session.call('browser_read_page', { source_id: search.sources[0].id }),
+    );
+    expect(read1.sources[0].url).toBe('https://example.test/report');
+    const read2 = body(
+      await s.session.call('browser_read_page', { url: 'https://another.test/doc' }),
+    );
+    expect(read2.sources[0].url).toBe('https://another.test/doc');
+    // 总计：1 次被拒域名 + 1 次本任务公开研究授权 = 2 次（不再为 cn.bing.com / example.test / another.test 弹窗）
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask.mock.calls[1][1]).toEqual(['research_task', 'confirm', 'deny']);
+
+    // 已拒绝域名依然拦截
+    await expect(
+      s.session.call('browser_read_page', { url: 'https://blocked.test/other' }),
+    ).rejects.toThrow('POLICY_DENIED');
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    // 交互式导航不能复用只读研究授权（即使是首次触发研究授权的域名），仍需逐网站确认
+    await s.session.call('browser_navigate', { url: 'https://www.bing.com/settings' });
+    expect(ask).toHaveBeenCalledTimes(3);
+    await s.session.call('browser_navigate', { url: 'https://another.test/login' });
+    expect(ask).toHaveBeenCalledTimes(4);
+  });
 });
