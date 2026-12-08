@@ -569,7 +569,7 @@ export function removeConnectorAction(ports: CatalogPorts, id: string): CatalogM
   }
   store = removeConnector(store, id);
   writeStore(ports, store);
-  writeMcpConfig(ports, store);
+  writeMcpConfig(ports, store, [id]);
   return mutation(ports, true);
 }
 
@@ -853,11 +853,15 @@ function writeStore(ports: CatalogPorts, store: ConnectorStore): void {
   ports.writeText(storePath(ports), serializeConnectorStore(store));
 }
 
-function writeMcpConfig(ports: CatalogPorts, store: ConnectorStore): void {
+function writeMcpConfig(
+  ports: CatalogPorts,
+  store: ConnectorStore,
+  removedIds: readonly string[] = [],
+): void {
   const configPath = join(ports.kernelHome, 'config.toml');
   const current = ports.io.readText(configPath) ?? '';
   const trusted = store.connectors.filter((c) => c.trusted);
-  const next = patchMcpServersToml(current, trusted);
+  const next = patchMcpServersToml(current, trusted, removedIds);
   ports.mkdirp(ports.kernelHome);
   ports.writeText(configPath, next);
 }

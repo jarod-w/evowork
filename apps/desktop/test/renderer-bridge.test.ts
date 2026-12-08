@@ -3680,6 +3680,39 @@ describe('审批卡视图对得上内核的字段名', () => {
     expect(view.questions?.[0]?.options).toBeUndefined();
   });
 
+  it('审批范围按内核 entries 展示普通路径、特殊目录、子路径和排除项', () => {
+    const view = toApprovalView(
+      {
+        ...base,
+        kind: 'permissions',
+        params: {
+          permissions: {
+            fileSystem: {
+              read: ['/旧清单'],
+              entries: [
+                { access: 'read', path: { type: 'path', path: '/data' } },
+                {
+                  access: 'write',
+                  path: { type: 'special', value: { kind: 'project_roots', subpath: 'out' } },
+                },
+                { access: 'write', path: { type: 'special', value: { kind: 'tmpdir' } } },
+                { access: 'deny', path: { type: 'glob_pattern', pattern: '**/.git' } },
+              ],
+            },
+          },
+        },
+      },
+      true,
+      0,
+    );
+    expect(view.paths).toEqual([
+      { path: '/data', access: '读取' },
+      { path: '项目根目录 / out', access: '写入' },
+      { path: '系统临时目录', access: '写入' },
+      { path: '**/.git', access: '禁止' },
+    ]);
+  });
+
   it('权限提升卡映射路径与网络范围，且连接器公开研究选项带中文标签', () => {
     const permView = toApprovalView(
       {

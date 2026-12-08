@@ -985,6 +985,7 @@ async function writeConnector(
 async function syncMcp(
   ports: HubHostPorts,
   store: ReturnType<typeof parseConnectorStore>,
+  removedIds: readonly string[] = [],
 ): Promise<void> {
   const c = ports.catalog;
   const configPath = join(c.kernelHome, 'config.toml');
@@ -997,6 +998,7 @@ async function syncMcp(
     patchMcpServersToml(
       current,
       fresh.connectors.filter((x) => x.trusted),
+      removedIds,
     ),
   );
   await ports.reloadMcp?.().catch(() => undefined);
@@ -1047,7 +1049,7 @@ async function revoke(
         disabledReason: `已吊销：${reason}`,
       });
       c.writeText(storePath, serializeConnectorStore(store));
-      await syncMcp(ports, store);
+      await syncMcp(ports, store, [installed.id]);
     }
   }
   writeHubState(
@@ -1079,7 +1081,7 @@ export async function uninstallHubItem(ports: HubHostPorts, ref: HubItemRef): Pr
       const store = parseConnectorStore(c.io.readText(storePath));
       const next = { connectors: store.connectors.filter((x) => x.id !== ref.id) };
       c.writeText(storePath, serializeConnectorStore(next));
-      await syncMcp(ports, next);
+      await syncMcp(ports, next, [ref.id]);
       const code = join(hubDir(ports), 'connectors', ref.id);
       if (c.exists(code)) c.removePath(code);
     }
@@ -1134,7 +1136,7 @@ export async function rollbackHubItem(ports: HubHostPorts, ref: HubItemRef): Pro
       const storePath = join(c.userRoot, 'connectors.json');
       const store = upsertConnector(parseConnectorStore(c.io.readText(storePath)), prev);
       c.writeText(storePath, serializeConnectorStore(store));
-      await syncMcp(ports, store);
+      await syncMcp(ports, store, prev.trusted ? [] : [prev.id]);
     }
     c.removePath(keep);
   } catch (error: unknown) {

@@ -243,22 +243,24 @@ export function patchMcpServersToml(
     readonly transport: ConnectorTransport;
     readonly toolPolicy?: Readonly<Record<string, ToolPolicy>>;
   }[],
+  removedIds: readonly string[] = [],
 ): string {
   const trusted = servers.filter((s) => s.command !== undefined || s.url !== undefined);
-  const managedIds = new Set(trusted.map((s) => escapeTomlKey(s.id)));
+  const managedIds = new Set([...trusted.map((s) => s.id), ...removedIds].map(escapeTomlKey));
   const block =
     trusted.length > 0
       ? `# evowork-mcp-begin\n${trusted.map((s) => renderMcpBlock(s)).join('\n\n')}\n# evowork-mcp-end`
       : '';
-  const MARKED_BLOCK = /# evowork-mcp-begin[\s\S]*?# evowork-mcp-end/;
-  if (MARKED_BLOCK.test(toml)) {
-    if (block === '') {
-      const stripped = toml.replace(/\n?# evowork-mcp-begin[\s\S]*?# evowork-mcp-end\n?/g, '\n');
-      const trimmed = stripped.trimEnd();
-      return trimmed === '' ? '' : `${trimmed}\n`;
-    }
-    const replaced = toml.replace(MARKED_BLOCK, block);
-    return replaced.endsWith('\n') ? replaced : `${replaced}\n`;
+  const marked = /^# evowork-mcp-begin[^\S\n]*$[\s\S]*?^# evowork-mcp-end[^\S\n]*$/m.exec(toml);
+  if (marked) {
+    const before = stripLegacyManagedSections(toml.slice(0, marked.index), managedIds);
+    const after = stripLegacyManagedSections(
+      toml.slice(marked.index + marked[0].length),
+      managedIds,
+    );
+    // Keep the marked block in place. TOML values (including dollar signs) are literal text.
+    const replaced = before + (before && !before.endsWith('\n') ? '\n' : '') + block + after;
+    return replaced.trimEnd() ? `${replaced.trimEnd()}\n` : '';
   }
   const body = stripLegacyManagedSections(toml, managedIds).trimEnd();
   if (block === '') return body === '' ? '' : `${body}\n`;
@@ -272,7 +274,7 @@ function stripLegacyManagedSections(toml: string, managedIds: ReadonlySet<string
   const kept: string[] = [];
   let skipping = false;
   for (const line of lines) {
-    const section = /^\s*\[([^\]]+)\]\s*(?:#.*)?$/.exec(line)?.[1]?.trim();
+    const section = /^\s*\[\[?([^\]]+)\]\]?\s*(?:#.*)?$/.exec(line)?.[1]?.trim();
     if (section) {
       skipping = [...managedIds].some(
         (key) => section === `mcp_servers.${key}` || section.startsWith(`mcp_servers.${key}.`),

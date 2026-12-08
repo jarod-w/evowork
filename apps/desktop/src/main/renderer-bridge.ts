@@ -4488,6 +4488,30 @@ function toUserInputQuestionView(params: Record<string, unknown>): {
   return questions.length > 0 ? { questions } : {};
 }
 
+function permissionPathLabel(raw: unknown): string | undefined {
+  if (typeof raw === 'string') return raw;
+  if (!raw || typeof raw !== 'object') return undefined;
+  const path = raw as Record<string, unknown>;
+  if (typeof path.path === 'string') return path.path;
+  if (path.type === 'glob_pattern' && typeof path.pattern === 'string') return path.pattern;
+  if (path.type !== 'special' || !path.value || typeof path.value !== 'object') return undefined;
+  const value = path.value as Record<string, unknown>;
+  if (typeof value.kind !== 'string') return undefined;
+  const labels: Record<string, string> = {
+    root: '文件系统根目录',
+    minimal: '最小系统路径集',
+    project_roots: '项目根目录',
+    current_working_directory: '项目根目录',
+    tmpdir: '系统临时目录',
+    slash_tmp: '/tmp',
+  };
+  const base =
+    value.kind === 'unknown' && typeof value.path === 'string'
+      ? value.path
+      : (labels[value.kind] ?? value.kind);
+  return value.subpath ? `${base} / ${value.subpath}` : base;
+}
+
 function extractPermissionsScope(params: Record<string, unknown>): {
   readonly paths?: readonly { readonly path: string; readonly access: string }[];
   readonly networkTargets?: readonly string[];
@@ -4506,25 +4530,20 @@ function extractPermissionsScope(params: Record<string, unknown>): {
   const fs = profile.fileSystem;
   if (fs && typeof fs === 'object' && !Array.isArray(fs)) {
     const fsObj = fs as Record<string, unknown>;
-    if (Array.isArray(fsObj.read)) {
-      for (const item of fsObj.read) if (typeof item === 'string') pushPath(item, '读取');
-    }
-    if (Array.isArray(fsObj.write)) {
-      for (const item of fsObj.write) if (typeof item === 'string') pushPath(item, '写入');
-    }
-    if (paths.length === 0 && Array.isArray(fsObj.entries)) {
+    if (Array.isArray(fsObj.entries)) {
       for (const rawEntry of fsObj.entries) {
         if (!rawEntry || typeof rawEntry !== 'object') continue;
         const entry = rawEntry as Record<string, unknown>;
-        const access =
-          entry.access === 'write' ? '写入' : entry.access === 'read' ? '读取' : undefined;
-        if (!access) continue;
-        const rawPath = entry.path;
-        if (typeof rawPath === 'string') pushPath(rawPath, access);
-        else if (rawPath && typeof rawPath === 'object') {
-          const p = (rawPath as Record<string, unknown>).path;
-          if (typeof p === 'string') pushPath(p, access);
-        }
+        const access = { read: '读取', write: '写入', deny: '禁止' }[String(entry.access)];
+        const path = permissionPathLabel(entry.path);
+        if (path && access) pushPath(path, access);
+      }
+    } else {
+      if (Array.isArray(fsObj.read)) {
+        for (const item of fsObj.read) if (typeof item === 'string') pushPath(item, '读取');
+      }
+      if (Array.isArray(fsObj.write)) {
+        for (const item of fsObj.write) if (typeof item === 'string') pushPath(item, '写入');
       }
     }
   }

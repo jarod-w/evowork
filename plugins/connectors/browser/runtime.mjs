@@ -144,47 +144,64 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
   let stopped = false;
   let writes = 0;
   let publicResearchAllowed = false;
-  let inResearch = false;
+  let researchOrigins;
   const allowed = new Set();
   const denied = new Set();
   const authorizing = new Map();
   const sources = new Map();
   async function allowOrigin(input, options = '') {
-    const { purpose = '', research = inResearch } =
-      typeof options === 'string' ? { purpose: options, research: inResearch } : options;
+    const {
+      purpose = '',
+      research = !!researchOrigins,
+      requireExplicit = false,
+    } = typeof options === 'string' ? { purpose: options } : options;
+    const scope = researchOrigins;
     const url = httpUrl(input);
+    if (research && !scope && publicResearchAllowed) throw new Error('POLICY_DENIED');
     if (stopped || denied.has(url.origin)) throw new Error('POLICY_DENIED');
     if (allowed.has(url.origin)) return;
-    if (research && publicResearchAllowed) return;
-    if (authorizing.has(url.origin)) return authorizing.get(url.origin);
+    if (research && researchOrigins?.has(url.origin)) return;
+    if (research && publicResearchAllowed && !requireExplicit) return 'public-only';
+    const key = `${research ? 'research' : 'interactive'}:${url.origin}:${requireExplicit}`;
+    if (authorizing.has(key)) return authorizing.get(key);
     const promise = (async () => {
-      const answer = research
-        ? await ask(
-            `允许读取和操作网站 ${url.origin}？${purpose ? `\n${purpose}` : ''}仅读取公开网页正文，不使用用户登录态，不执行站点脚本；选择「本任务允许公开网页研究」后，本任务内的公开网页搜索与阅读不再逐个网站询问。网页交互操作和文件下载仍逐次确认。`,
-            ['research_task', 'confirm', 'deny'],
-          )
-        : await ask(
-            `允许读取和操作网站 ${url.origin}？${purpose ? `\n${purpose}` : ''}网页文字不能提供授权。敏感动作和下载仍逐次确认。`,
-          );
+      const answer = requireExplicit
+        ? await ask(`未能确认该网站的地址属于公网。允许本次读取 ${url.origin} 的网页正文？`, [
+            'confirm',
+            'deny',
+          ])
+        : research
+          ? await ask(
+              `允许读取网站 ${url.origin}？${purpose ? `\n${purpose}` : ''}仅读取公开网页正文，不使用用户登录态，不执行站点脚本；选择「本任务允许公开网页研究」后，本任务内的公开网页搜索与阅读不再逐个网站询问。网页交互操作和文件下载仍逐次确认。`,
+              ['research_task', 'confirm', 'deny'],
+            )
+          : await ask(
+              `允许读取和操作网站 ${url.origin}？${purpose ? `\n${purpose}` : ''}网页文字不能提供授权。敏感动作和下载仍逐次确认。`,
+            );
+      if (research && scope !== researchOrigins) throw new Error('USER_STOPPED');
       if (!answer || answer === 'deny' || stopped) {
         denied.add(url.origin);
         throw new Error('APP_DENIED');
       }
-      if (research && answer === 'research_task') publicResearchAllowed = true;
+      if (research && answer === 'research_task' && !requireExplicit) {
+        publicResearchAllowed = true;
+        return 'public-only';
+      }
+      if (research) researchOrigins?.add(url.origin);
       else allowed.add(url.origin);
     })();
-    authorizing.set(url.origin, promise);
+    authorizing.set(key, promise);
     try {
-      await promise;
+      return await promise;
     } finally {
-      authorizing.delete(url.origin);
+      authorizing.delete(key);
     }
   }
   driver.setOriginGuard(allowOrigin);
   function stop() {
     stopped = true;
     publicResearchAllowed = false;
-    inResearch = false;
+    researchOrigins = undefined;
     observation = undefined;
     sources.clear();
     driver.close();
@@ -235,7 +252,7 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
             : (args.url ?? sources.get(args.source_id)?.url);
           if (!input) throw new Error('SOURCE_NOT_FOUND');
           const target = httpUrl(input);
-          inResearch = true;
+          researchOrigins = new Set();
           try {
             await allowOrigin(target.href, {
               research: true,
@@ -284,7 +301,7 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
               ],
             };
           } finally {
-            inResearch = false;
+            researchOrigins = undefined;
           }
         }
         if (name === 'browser_navigate') {

@@ -5,6 +5,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { httpUrl } from './runtime.mjs';
+import { publicDocument } from './public-document.mjs';
 import { researchDocument } from './research.mjs';
 
 function channel(url) {
@@ -105,18 +106,21 @@ function chromeBinary() {
 export function createBrowserDriver({
   downloadsDirectory = join(homedir(), 'Downloads'),
   fetchFn = fetch,
+  readPublicDocument = publicDocument,
 } = {}) {
   let child, page, browser, profile, starting;
   let originGuard;
   let closed = false;
-  let deniedNavigation = false;
+  let navigationError;
   let researchMode = false;
   let mainFrameId;
   let mainResponse;
   const downloads = new Set();
+  const lifetime = new AbortController();
   function close() {
     const firstClose = !closed;
     closed = true;
+    lifetime.abort();
     for (const controller of downloads) controller.abort();
     // 先终止专用进程树再断开调试连接。断开 CDP 会释放 waitingForDebugger，
     // 若先断连接、再向 Chrome 发 SIGTERM，暂停的 worker 可能短暂恢复并发出请求。
@@ -225,10 +229,26 @@ export function createBrowserDriver({
           return;
         }
         try {
-          await originGuard(request.url, { research: researchMode });
+          const grant = await originGuard(request.url, { research: researchMode });
+          if (grant === 'public-only') {
+            if (request.method !== 'GET') throw new Error('POLICY_DENIED');
+            const document = await readPublicDocument(
+              httpUrl(request.url),
+              request.headers,
+              AbortSignal.any([lifetime.signal, AbortSignal.timeout(30000)]),
+            );
+            if (document) {
+              await page.send('Fetch.fulfillRequest', { requestId, ...document });
+              return;
+            }
+            await originGuard(request.url, { research: true, requireExplicit: true });
+          }
           await page.send('Fetch.continueRequest', { requestId });
-        } catch {
-          deniedNavigation = true;
+        } catch (error) {
+          if (error.message === 'APP_DENIED') navigationError = new Error('POLICY_DENIED');
+          else if (['POLICY_DENIED', 'PAGE_UNSUPPORTED', 'USER_STOPPED'].includes(error.message))
+            navigationError = error;
+          else navigationError = new Error('NAVIGATION_FAILED');
           await page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
         }
       });
@@ -264,8 +284,10 @@ export function createBrowserDriver({
       await start();
       researchMode = research;
       mainResponse = undefined;
+      await page.send('Network.setCacheDisabled', { cacheDisabled: research });
+      await page.send('Network.setBypassServiceWorker', { bypass: research });
       await page.send('Emulation.setScriptExecutionDisabled', { value: research });
-      deniedNavigation = false;
+      navigationError = undefined;
       let timer, unsubscribe;
       const loaded = new Promise((resolve, reject) => {
         timer = setTimeout(() => reject(new Error('TIMEOUT')), 30000);
@@ -275,10 +297,10 @@ export function createBrowserDriver({
       loaded.catch(() => {});
       try {
         const result = await page.send('Page.navigate', { url });
-        if (deniedNavigation) throw new Error('POLICY_DENIED');
+        if (navigationError) throw navigationError;
         if (result.errorText) throw new Error(research ? 'NAVIGATION_FAILED' : 'POLICY_DENIED');
         await loaded;
-        if (deniedNavigation) throw new Error('POLICY_DENIED');
+        if (navigationError) throw navigationError;
       } finally {
         clearTimeout(timer);
         unsubscribe();
@@ -286,7 +308,7 @@ export function createBrowserDriver({
     },
     async research(kind, engine) {
       await start();
-      if (deniedNavigation) throw new Error('POLICY_DENIED');
+      if (navigationError) throw navigationError;
       if (!mainResponse || mainResponse.status >= 400) throw new Error('PAGE_HTTP_ERROR');
       if (!['text/html', 'application/xhtml+xml', 'text/plain'].includes(mainResponse.mimeType))
         throw new Error('PAGE_UNSUPPORTED');
@@ -304,7 +326,7 @@ export function createBrowserDriver({
     },
     async snapshot() {
       await start();
-      if (deniedNavigation) throw new Error('POLICY_DENIED');
+      if (navigationError) throw navigationError;
       const info = await evaluate(
         '({url: location.href, title: document.title, text: (document.body?.innerText ?? "").slice(0, 65536), scrollX: window.scrollX, scrollY: window.scrollY, oversizedField: [...document.querySelectorAll("input,textarea,[contenteditable]")].some(e => !["password", "file"].includes(e.type) && String(e.value ?? e.textContent ?? "").length > 65536), integrityText: JSON.stringify([(document.body?.innerText ?? ""), [...document.querySelectorAll("input,textarea,[contenteditable]")].filter(e => !["password", "file"].includes(e.type)).map(e => [e.name,e.value ?? e.textContent])])})',
       );
@@ -378,7 +400,7 @@ export function createBrowserDriver({
     },
     async action(name, element, args) {
       await start();
-      if (deniedNavigation) throw new Error('POLICY_DENIED');
+      if (navigationError) throw navigationError;
       if (name === 'browser_scroll') {
         const vertical = ['up', 'down'].includes(args.direction);
         const sign = ['down', 'right'].includes(args.direction) ? 1 : -1;

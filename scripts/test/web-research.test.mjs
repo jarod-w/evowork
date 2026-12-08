@@ -1,3 +1,6 @@
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import { publicDocument } from '../../plugins/connectors/browser/public-document.mjs';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { createBrowserSession, validate } from '../../plugins/connectors/browser/runtime.mjs';
@@ -208,6 +211,16 @@ describe('真实工具入口的来源与授权生命周期', () => {
     await expect(call).rejects.toThrow('USER_STOPPED');
     expect(s.driver.close).toHaveBeenCalled();
   });
+  it('单次研究许可只覆盖当前导航，不能复用到下一次读取或交互', async () => {
+    const s = setup(vi.fn(async () => 'confirm'));
+    const url = 'https://example.test/report';
+    await s.session.call('browser_read_page', { url });
+    expect(s.ask).toHaveBeenCalledTimes(1);
+    await s.session.call('browser_read_page', { url });
+    expect(s.ask).toHaveBeenCalledTimes(2);
+    await s.session.call('browser_navigate', { url });
+    expect(s.ask).toHaveBeenCalledTimes(3);
+  });
   it('选择「本任务允许公开网页研究」后，跨站搜索跳转与多源只读阅读不再逐域名弹窗，但交互与已拒网站仍拦截', async () => {
     const ask = vi.fn(async (_message, choices) =>
       choices?.includes('research_task') ? 'research_task' : 'confirm',
@@ -249,5 +262,57 @@ describe('真实工具入口的来源与授权生命周期', () => {
     expect(ask).toHaveBeenCalledTimes(3);
     await s.session.call('browser_navigate', { url: 'https://another.test/login' });
     expect(ask).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('任务级研究的网络目的地', () => {
+  const signal = new AbortController().signal;
+  it.each([
+    ['http://localhost/', []],
+    ['http://127.0.0.1/', []],
+    ['http://[::ffff:127.0.0.1]/', []],
+    ['http://service.internal/', []],
+    ['https://records.test/', [{ address: '10.1.2.3', family: 4 }]],
+    [
+      'https://mixed.test/',
+      [
+        { address: '1.1.1.1', family: 4 },
+        { address: 'fd00::1', family: 6 },
+      ],
+    ],
+  ])('对非公网目的地 %s 不发出文档请求', async (href, records) => {
+    const get = vi.fn();
+    expect(
+      await publicDocument(new URL(href), {}, signal, { resolve: async () => records, get }),
+    ).toBeUndefined();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('连接时沿用已检查的 DNS 结果和 TLS 主机名，重定向交回浏览器逐跳准入', async () => {
+    const records = [{ family: 4, address: '1.1.1.1' }];
+    const resolve = vi.fn(async () => records);
+    const get = vi.fn((url, options, accept) => {
+      expect(url.hostname).toBe('public.test');
+      options.lookup(url.hostname, { all: true }, (error, actual) => {
+        expect(error).toBeNull();
+        expect(actual).toEqual(records);
+      });
+      const response = Object.assign(Readable.from([]), {
+        statusCode: 302,
+        headers: { location: '/next' },
+      });
+      accept(response);
+      return new EventEmitter();
+    });
+    const result = await publicDocument(new URL('https://public.test/doc'), {}, signal, {
+      resolve,
+      get,
+    });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      responseCode: 302,
+      responseHeaders: [{ name: 'location', value: '/next' }],
+    });
   });
 });

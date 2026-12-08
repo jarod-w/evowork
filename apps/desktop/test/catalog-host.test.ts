@@ -587,6 +587,21 @@ describe('连接器信任只落配置、不启动进程', () => {
     expect(twice.split('# evowork-mcp-begin')).toHaveLength(2);
   });
 
+  it.each(['browser', 'demo'])('移除无标记旧配置中的 %s，保留宿主管理的服务和数组表', (id) => {
+    const p = ports();
+    if (id === 'demo') addConnector(p, { name: id, transport: 'stdio', command: 'node' });
+    trustConnectorAction(p, id);
+    const path = join(root, 'kernel', 'config.toml');
+    const retained =
+      '[[skills.config]]\npath = "/demo/SKILL.md"\nenabled = false\n\n[mcp_servers.workspace_files]\ncommand = "files"\n';
+    writeFileSync(
+      path,
+      `[mcp_servers.${id}]\ncommand = "old"\n[mcp_servers.${id}.tools.read]\napproval_mode = "prompt"\n${retained}`,
+    );
+    expect(removeConnectorAction(p, id).ok).toBe(true);
+    expect(readFileSync(path, 'utf8')).toBe(retained);
+  });
+
   it('官方 browser 不能删掉，取消信任后不再写进 mcp_servers', () => {
     const p = ports();
     const trusted = trustConnectorAction(p, 'browser');

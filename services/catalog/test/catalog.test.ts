@@ -293,6 +293,27 @@ describe('连接器目录', () => {
     expect(afterUntrust).toContain('[mcp_servers.cua_repl]');
   });
 
+  it('迁移部分完成时，撤销受管块外的旧服务仍生效', () => {
+    const browser = [{ id: 'browser', command: 'node', transport: 'stdio' as const }];
+    const marked = patchMcpServersToml('', browser);
+    const skill = '[[skills.config]]\npath = "/demo"\nenabled = false\n';
+    const old = '[mcp_servers.removed]\ncommand = "old"\n';
+    for (const config of [old + skill + marked, marked + old + skill]) {
+      const next = patchMcpServersToml(config, browser, ['removed']);
+      expect(next).not.toContain('[mcp_servers.removed]');
+      expect(next).toContain(skill);
+      expect(next).toContain(marked);
+    }
+  });
+  it('原地刷新逐字保留参数，重复刷新得到相同配置', () => {
+    const servers = [
+      { id: 'demo', transport: 'stdio' as const, command: 'node', args: ['$$', '$&', "$'"] },
+    ];
+    const config = patchMcpServersToml('', servers);
+    expect(config).toContain('$$');
+    expect(patchMcpServersToml(config, servers)).toBe(config);
+  });
+
   it('页面文案不虚构官方目录', () => {
     expect(CONNECTOR_CAPTION).toMatch(/官方连接器目录将在后续版本提供/);
   });
