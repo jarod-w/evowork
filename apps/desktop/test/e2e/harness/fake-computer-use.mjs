@@ -184,7 +184,7 @@ export const cuaScript = {
    * 工具结果在请求里是字符串里套 JSON，引号被转义的层数不定，所以正则容忍任意个反斜杠。
    */
   latestStateId(body) {
-    const all = [...body.matchAll(/state_id\\*"\s*:\s*\\*"([0-9a-f-]{36})/g)];
+    const all = [...body.matchAll(/(?<![A-Za-z0-9_])state_id\\*"\s*:\s*\\*"([0-9a-f-]{36})/g)];
     return all.at(-1)?.[1];
   },
 };

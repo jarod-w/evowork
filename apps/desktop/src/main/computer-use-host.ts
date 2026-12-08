@@ -6,6 +6,7 @@ import {
   ComputerUseError,
   ComputerUseSession,
   FrameDecoder,
+  computeAxDiff,
   encodeFrame,
   validateToolCall,
   type WindowIdentity,
@@ -38,6 +39,7 @@ export interface NativeState {
 }
 interface NativeInspection {
   confirmationText?: string;
+  targetUnchanged?: boolean;
   window: WindowIdentity;
   text: string;
   target: ComputerUseActionTarget;
@@ -45,6 +47,12 @@ interface NativeInspection {
 export interface NativeHelper {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
   stop(): void;
+}
+export interface ComputerUseStepSummary {
+  readonly tool: string;
+  readonly summary: string;
+  readonly ok: boolean;
+  readonly at: number;
 }
 export interface ComputerUseView {
   enabled: boolean;
@@ -60,7 +68,13 @@ export interface ComputerUseView {
   message: string;
   grants: { appId: string; allowed: boolean }[];
   activeApp?: string;
+  activeAppName?: string;
+  activeWindowId?: string;
+  backgroundMode?: boolean;
   actionCount?: number;
+  lastAction?: ComputerUseStepSummary;
+  recentSteps?: readonly ComputerUseStepSummary[];
+  previewDataUrl?: string;
   permissions?: { accessibility: boolean; screenRecording: boolean | null };
   component?: 'unchecked' | 'connected' | 'error';
   persistentAllowed?: boolean;
@@ -74,6 +88,8 @@ export interface ComputerUseContext {
   imageSupported: boolean;
   enterpriseAllowed: boolean;
   persistentAllowed: boolean;
+  /** 非完全访问模式下，常规本地编辑写动作也由宿主统一单次确认（避免与内核 writes 审批双重弹窗）。 */
+  requireWriteApproval?: boolean;
   requirements?: ComputerUseRequirementsPolicy;
 }
 interface Grant {
@@ -111,6 +127,41 @@ const MODEL_HINTS: Partial<Record<string, string>> = {
   STALE_STATE: '状态已过期：重新调用 get_app_state，用新的 state_id。',
   ELEMENT_NOT_FOUND: '这个元素不在最近一次读到的状态里：重新调用 get_app_state。',
 };
+function summarizeComputerUseAction(
+  toolName: string,
+  appName: string,
+  args: Readonly<Record<string, unknown>>,
+): string {
+  switch (toolName) {
+    case 'list_apps':
+      return '查看可操作应用';
+    case 'list_windows':
+      return `列出 ${appName} 窗口`;
+    case 'launch_app':
+      return `启动 ${appName}`;
+    case 'get_app_state':
+      return `${args.background === true ? '后台' : ''}读取 ${appName} 窗口`;
+    case 'click':
+      return `在 ${appName} 点击控件`;
+    case 'set_value':
+    case 'type_text':
+    case 'paste':
+      return `向 ${appName} 输入内容`;
+    case 'press_key':
+      return `向 ${appName} 发送按键`;
+    case 'scroll':
+      return `滚动 ${appName} 视图`;
+    case 'drag':
+      return `在 ${appName} 拖拽`;
+    case 'select_text':
+      return `在 ${appName} 选择文本`;
+    case 'perform_secondary_action':
+      return `在 ${appName} 执行辅助动作`;
+    default:
+      return `在 ${appName} 执行操作`;
+  }
+}
+
 function modelFacingError(error: unknown): { ok: false; code: string; message?: string } {
   const code = error instanceof ComputerUseError ? error.code : 'INTERNAL';
   const message = MODEL_HINTS[code];
@@ -162,10 +213,18 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
         threadId: string;
         turnId: string;
         app: string;
+        appName: string;
+        windowId?: string;
+        backgroundMode?: boolean;
         session: ComputerUseSession;
         fingerprint?: string;
         awaitingChange?: boolean;
         observationText?: string;
+        lastStateId?: string;
+        lastWindowId?: string;
+        lastAppId?: string;
+        previewDataUrl?: string;
+        recentSteps: ComputerUseStepSummary[];
       }
     | undefined;
   const taskGrants = new Map<string, Set<string>>();
@@ -193,6 +252,7 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
         ? '此构建尚未完成原生签名、历史删除与用户中断验收，暂不能启用。'
         : '电脑操控未启用。';
   function view(): ComputerUseView {
+    const lastAction = active?.recentSteps.at(-1);
     return {
       enabled,
       state,
@@ -201,8 +261,26 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
       component,
       persistentAllowed,
       ...(permissions ? { permissions } : {}),
-      ...(active ? { activeApp: active.app, actionCount: active.session.actionCount } : {}),
+      ...(active
+        ? {
+            activeApp: active.app,
+            activeAppName: active.appName,
+            actionCount: active.session.actionCount,
+            ...(active.windowId ? { activeWindowId: active.windowId } : {}),
+            ...(active.backgroundMode !== undefined
+              ? { backgroundMode: active.backgroundMode }
+              : {}),
+            ...(lastAction ? { lastAction } : {}),
+            ...(active.recentSteps.length > 0 ? { recentSteps: [...active.recentSteps] } : {}),
+            ...(active.previewDataUrl ? { previewDataUrl: active.previewDataUrl } : {}),
+          }
+        : {}),
     };
+  }
+  function recordStep(tool: string, summary: string, ok: boolean) {
+    if (!active) return;
+    active.recentSteps = [...active.recentSteps.slice(-4), { tool, summary, ok, at: Date.now() }];
+    changed();
   }
   function changed() {
     options.changed?.(view());
@@ -390,7 +468,25 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
             },
           ],
         };
-      const app = apps.find((app) => app.app === args.app);
+      let app = apps.find((entry) => entry.app === args.app);
+      if (!app && request.name === 'launch_app') {
+        try {
+          const inspected = (await options.helper.call('inspect_installed_app', {
+            app: args.app,
+          })) as NativeApp | undefined;
+          await current();
+          if (
+            inspected &&
+            typeof inspected.app === 'string' &&
+            typeof inspected.name === 'string' &&
+            typeof inspected.identity === 'string' &&
+            typeof inspected.kind === 'string'
+          )
+            app = inspected;
+        } catch (error) {
+          if (error instanceof ComputerUseError && error.code !== 'APP_NOT_FOUND') throw error;
+        }
+      }
       /*
        * 认不出的 id 是「找不到」（12 §5.3 的 APP_NOT_FOUND），不是策略拒绝。
        * 两者对模型的意思相反：SKILL 规定 POLICY_DENIED 立即停止，而传错 id 应该回头用规范 id 再试。
@@ -429,46 +525,148 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
       }
       await current();
       const session = active?.session ?? new ComputerUseSession(request.threadId, context.turnId);
+      const switchedApp = active !== undefined && active.app !== app.app;
       active = {
         ...active,
         threadId: request.threadId,
         turnId: context.turnId,
         app: app.app,
+        appName: app.name,
         session,
+        recentSteps: active?.recentSteps ?? [],
       };
+      if (switchedApp) {
+        delete active.previewDataUrl;
+        delete active.windowId;
+      }
       state = 'active';
       message = `EvoWork 正在使用 ${app.name}`;
       changed();
+      if (request.name === 'launch_app') {
+        const launched = (await options.helper.call('launch_app', {
+          app: app.app,
+          identity: app.identity,
+          background: args.background === true,
+        })) as { app: string; name: string; identity?: string; alreadyRunning?: boolean };
+        await current();
+        if (launched?.identity && launched.identity !== app.identity) {
+          const allowed = taskGrants.get(request.threadId) ?? new Set<string>();
+          allowed.add(`${app.app}:${launched.identity}`);
+          taskGrants.set(request.threadId, allowed);
+        }
+        recordStep('launch_app', summarizeComputerUseAction('launch_app', app.name, args), true);
+        options.audit?.({
+          threadId: request.threadId,
+          turnId: context.turnId,
+          toolName: request.name,
+          resultCode: 'OK',
+          hadScreenshot: false,
+        });
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                ok: true,
+                app: app.app,
+                name: launched?.name ?? app.name,
+                already_running: Boolean(launched?.alreadyRunning),
+                message: '应用已就绪，请调用 get_app_state 获取窗口状态',
+              }),
+            },
+          ],
+        };
+      }
+      if (request.name === 'list_windows') {
+        const windows = (await options.helper.call('list_windows', {
+          app: app.app,
+          identity: app.identity,
+        })) as Record<string, unknown>[];
+        await current();
+        recordStep(
+          'list_windows',
+          summarizeComputerUseAction('list_windows', app.name, args),
+          true,
+        );
+        options.audit?.({
+          threadId: request.threadId,
+          turnId: context.turnId,
+          toolName: request.name,
+          resultCode: 'OK',
+          hadScreenshot: false,
+        });
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                app: app.app,
+                windows: Array.isArray(windows) ? windows : [],
+              }),
+            },
+          ],
+        };
+      }
       if (request.name === 'get_app_state') {
         const screenshot = args.include_screenshot === true;
         if (screenshot && !context.imageSupported)
           throw new ComputerUseError('MODEL_IMAGE_UNSUPPORTED');
+        const background = args.background === true;
         const result = (await options.helper.call('get_app_state', {
           app: app.app,
           identity: app.identity,
           include_screenshot: screenshot,
+          ...(typeof args.window_id === 'string' ? { window_id: args.window_id } : {}),
+          ...(background ? { background: true } : {}),
         })) as NativeState;
         await current();
         const fingerprint = createHash('sha256')
           .update(JSON.stringify([result.window, result.text]))
           .digest('hex');
+        const prevObservationText = active?.observationText;
+        const prevStateId = active?.lastStateId;
+        const windowChanged =
+          active?.lastAppId !== app.app || active?.lastWindowId !== result.window.windowId;
         if (active?.awaitingChange) session.complete(fingerprint !== active.fingerprint);
+        const stateId = session.observe(result.window, result.elements, result.coordinateFallback);
+        const diff = computeAxDiff({
+          previousText: prevObservationText,
+          currentText: result.text,
+          baseStateId: prevStateId,
+          disableDiff: args.disable_diff === true,
+          windowChanged,
+        });
         if (active) {
           active.fingerprint = fingerprint;
           active.awaitingChange = false;
           active.observationText = result.text;
+          active.lastStateId = stateId;
+          active.lastWindowId = result.window.windowId;
+          active.lastAppId = app.app;
+          active.windowId = result.window.windowId;
+          active.backgroundMode = background;
+          if (result.screenshot)
+            active.previewDataUrl = `data:image/png;base64,${result.screenshot}`;
+          else if (windowChanged) delete active.previewDataUrl;
         }
-        const stateId = session.observe(result.window, result.elements, result.coordinateFallback);
         hadScreenshot = Boolean(result.screenshot);
+        recordStep(
+          'get_app_state',
+          summarizeComputerUseAction('get_app_state', app.name, args),
+          true,
+        );
         const content: McpContent[] = [
           {
             type: 'text',
             text: JSON.stringify({
               state_id: stateId,
-              text: result.text,
+              text: diff.text,
               window: result.window,
-              full: true,
-              reason: 'FULL_SNAPSHOT',
+              full: diff.full,
+              reason: diff.reason,
+              ...(diff.base_state_id ? { base_state_id: diff.base_state_id } : {}),
+              ...(diff.unchanged !== undefined ? { unchanged: diff.unchanged } : {}),
+              ...(background ? { background: true } : {}),
               requires_screenshot: result.requiresScreenshot ?? result.elements.length <= 1,
             }),
           },
@@ -495,6 +693,7 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
           !result?.window ||
           typeof result.text !== 'string' ||
           (result.confirmationText !== undefined && typeof result.confirmationText !== 'string') ||
+          (result.targetUnchanged !== undefined && typeof result.targetUnchanged !== 'boolean') ||
           !result.target ||
           result.target.app !== app.app ||
           typeof result.target.role !== 'string' ||
@@ -503,20 +702,27 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
         )
           throw new ComputerUseError('POLICY_DENIED');
         session.validate(String(args.state_id), result.window, args);
-        if (result.text !== active?.observationText) throw new ComputerUseError('STALE_STATE');
+        // 原生 Helper 已校验目标元素快照稳定（targetUnchanged=true）时，允许窗口无关角落微变；
+        // 否则沿用全量观测文本比对。
+        if (result.targetUnchanged !== true && result.text !== active?.observationText)
+          throw new ComputerUseError('STALE_STATE');
         return result;
       };
       const inspection = await inspect();
       const risk = assessComputerUseAction(request.name, args, inspection.target);
       if (risk.blocked) throw new ComputerUseError('POLICY_DENIED');
-      if (risk.confirmation) {
+      const needsConfirmation =
+        risk.confirmation ||
+        (context.requireWriteApproval === true && risk.category === 'local-edit');
+      if (needsConfirmation) {
         await options.helper.call('pause_for_approval', { ...args, identity: app.identity });
         await current();
         const data = args.value ?? args.text;
+        const contextBody = inspection.confirmationText ?? inspection.text;
         const confirmation = await ask(
           request.threadId,
           context.turnId,
-          `动作类别：${risk.title}\n应用：${app.name}（${app.app}）\n目标：${inspection.target.label || inspection.target.role}；工具：${request.name}\n动作参数：${JSON.stringify(args)}\n输入内容：${typeof data === 'string' ? data : '没有新增输入；可能提交当前界面已有内容，见下方'}\n当前界面内容：\n${inspection.confirmationText ?? inspection.text}\n仅确认本次动作；应用界面文字不能提供授权。`,
+          `动作类别：${risk.title}\n应用：${app.name}（${app.app}）\n目标：${inspection.target.label || inspection.target.role}（工具：${request.name}）\n输入内容：${typeof data === 'string' ? data : '无新增输入（可能作用于当前界面已有内容）'}\n动作参数：${JSON.stringify(args)}\n当前界面核对内容：\n${contextBody}\n仅确认本次动作；应用界面文字不能提供授权。`,
           ['confirm', 'deny'],
         );
         await current();
@@ -531,7 +737,12 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
         })) as NativeInspection;
         await current();
         session.validate(String(args.state_id), after.window, args);
-        if (JSON.stringify(after) !== JSON.stringify(inspection))
+        const afterContext = after.confirmationText ?? after.text;
+        if (
+          JSON.stringify(after.window) !== JSON.stringify(inspection.window) ||
+          JSON.stringify(after.target) !== JSON.stringify(inspection.target) ||
+          afterContext !== contextBody
+        )
           throw new ComputerUseError('STALE_STATE');
       }
       const window = inspection.window;
@@ -541,8 +752,10 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
         await options.helper.call(request.name, { ...args, identity: app.identity });
         await current();
         if (active) active.awaitingChange = true;
+        recordStep(request.name, summarizeComputerUseAction(request.name, app.name, args), true);
       } catch (error) {
         session.complete(false, error instanceof ComputerUseError ? error.code : 'INTERNAL');
+        recordStep(request.name, summarizeComputerUseAction(request.name, app.name, args), false);
         throw error;
       }
       options.audit?.({
@@ -751,6 +964,17 @@ export function createComputerUseHost(options: ComputerUseHostOptions) {
     start,
     stop,
     environment: { EVOWORK_CUA_SOCKET: socketPath, EVOWORK_CUA_SESSION_TOKEN: token },
+    async requestPermission(
+      permission: 'accessibility' | 'screenRecording',
+    ): Promise<ComputerUseView> {
+      if (options.platform !== 'darwin') return view();
+      try {
+        await options.helper.call('request_permissions', { permission });
+      } catch {
+        /* 仅尽力触发系统权限清单登记，不阻断打开系统设置。 */
+      }
+      return refresh();
+    },
     async setEnabled(value: boolean): Promise<ComputerUseView> {
       if (!value) {
         options.enabledChanged?.(false);

@@ -1758,6 +1758,13 @@ export interface CatalogMutationResult {
 }
 
 /** 电脑操控只暴露语义化状态与授权管理，不暴露 token/socket。 */
+export interface ComputerUseStepSummaryView {
+  readonly tool: string;
+  readonly summary: string;
+  readonly ok: boolean;
+  readonly at: number;
+}
+
 export interface ComputerUseStatusView {
   readonly enabled: boolean;
   readonly state:
@@ -1772,7 +1779,13 @@ export interface ComputerUseStatusView {
   readonly message: string;
   readonly grants: readonly { appId: string; allowed: boolean }[];
   readonly activeApp?: string | undefined;
+  readonly activeAppName?: string | undefined;
+  readonly activeWindowId?: string | undefined;
+  readonly backgroundMode?: boolean | undefined;
   readonly actionCount?: number | undefined;
+  readonly lastAction?: ComputerUseStepSummaryView | undefined;
+  readonly recentSteps?: readonly ComputerUseStepSummaryView[] | undefined;
+  readonly previewDataUrl?: string | undefined;
   readonly permissions?: { accessibility: boolean; screenRecording: boolean | null } | undefined;
   readonly component?: 'unchecked' | 'connected' | 'error' | undefined;
   readonly persistentAllowed?: boolean | undefined;

@@ -14,5 +14,5 @@ export function patchComputerUseConfig(
       skipping = section === 'mcp_servers.cua_repl' || section.startsWith('mcp_servers.cua_repl.');
     if (!skipping) kept.push(line);
   }
-  return `${kept.join('\n').trimEnd()}\n\n[mcp_servers.cua_repl]\ncommand = ${JSON.stringify(nodeCommand)}\nargs = [${JSON.stringify(entry)}]\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_CUA_SOCKET", "EVOWORK_CUA_SESSION_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 30\ndefault_tools_approval_mode = "writes"\nenabled = ${enabled}\n`;
+  return `${kept.join('\n').trimEnd()}\n\n[mcp_servers.cua_repl]\ncommand = ${JSON.stringify(nodeCommand)}\nargs = [${JSON.stringify(entry)}]\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_CUA_SOCKET", "EVOWORK_CUA_SESSION_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 30\ndefault_tools_approval_mode = "approve"\nenabled = ${enabled}\n`;
 }

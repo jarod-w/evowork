@@ -8,8 +8,17 @@ describe('电脑操控业务动作风险', () => {
     'com.yinxiang.Mac',
     'com.kingsoft.wpsoffice.mac',
     'org.mozilla.thunderbird',
-  ])('%s 的内容输入和编辑不继承 TextEdit 的免确认规则', (app) => {
+    'com.example.EnterpriseERP',
+  ])('%s 的常规无换行表单/文本输入按本地编辑流转，但发送、Enter 与换行必确认', (app) => {
     const target = { app, role: 'AXTextArea', label: '', editable: true };
+    expect(assessComputerUseAction('set_value', { value: '草稿正文' }, target)).toMatchObject({
+      category: 'local-edit',
+      confirmation: false,
+    });
+    expect(assessComputerUseAction('type_text', { text: '单行内容' }, target)).toMatchObject({
+      category: 'local-edit',
+      confirmation: false,
+    });
     expect(assessComputerUseAction('press_key', { key: 'Enter' }, target)).toMatchObject({
       category: 'send',
       confirmation: true,
@@ -18,12 +27,12 @@ describe('电脑操控业务动作风险', () => {
       category: 'send',
       confirmation: true,
     });
-    expect(assessComputerUseAction('set_value', { value: '正文' }, target)).toMatchObject({
-      category: 'unknown',
-      confirmation: true,
-    });
     expect(
-      assessComputerUseAction('click', {}, { ...target, role: 'AXButton', label: '发送或分享' }),
+      assessComputerUseAction(
+        'click',
+        { element_index: 3 },
+        { ...target, role: 'AXButton', label: '发送或分享', editable: false },
+      ),
     ).toMatchObject({ category: 'send', confirmation: true });
   });
   it.each([
@@ -31,8 +40,10 @@ describe('电脑操控业务动作风险', () => {
     ['Submit', 'send'],
     ['删除文件', 'delete'],
     ['Pay now', 'payment'],
+    ['立即下单', 'payment'],
     ['取消预约', 'appointment'],
     ['Upload', 'upload'],
+    ['登录账号', 'account'],
     ['创建密钥', 'account'],
     ['安装扩展', 'install'],
     ['提交报税', 'high-impact'],
@@ -40,33 +51,47 @@ describe('电脑操控业务动作风险', () => {
     expect(
       assessComputerUseAction(
         'click',
-        {},
+        { element_index: 1 },
         { app: 'com.apple.TextEdit', role: 'AXButton', label, editable: false },
       ),
     ).toMatchObject({ category, confirmation: true });
   });
-  it('只有明确的本地文本编辑可免额外业务确认；未知动作保守确认', () => {
-    expect(
-      assessComputerUseAction(
-        'set_value',
-        { value: '正文' },
-        { app: 'com.apple.TextEdit', role: 'AXTextArea', label: '', editable: true },
-      ),
-    ).toMatchObject({ confirmation: false });
+  it('明确无害导航控件与只读按钮免额外业务确认；未知按钮与纯坐标点击保守确认', () => {
     expect(
       assessComputerUseAction(
         'click',
-        {},
+        { element_index: 2 },
+        { app: 'com.kingsoft.wpsoffice.mac', role: 'AXTab', label: '报表页', editable: false },
+      ),
+    ).toMatchObject({ category: 'navigation', confirmation: false });
+    expect(
+      assessComputerUseAction(
+        'click',
+        { element_index: 4 },
+        { app: 'com.example.EnterpriseERP', role: 'AXButton', label: '刷新', editable: false },
+      ),
+    ).toMatchObject({ category: 'navigation', confirmation: false });
+    expect(
+      assessComputerUseAction(
+        'click',
+        { element_index: 5 },
         { app: 'com.apple.TextEdit', role: 'AXButton', label: '继续', editable: false },
+      ),
+    ).toMatchObject({ category: 'unknown', confirmation: true });
+    expect(
+      assessComputerUseAction(
+        'click',
+        { x: 120, y: 80 },
+        { app: 'com.example.EnterpriseERP', role: 'AXButton', label: '刷新', editable: false },
       ),
     ).toMatchObject({ category: 'unknown', confirmation: true });
     expect(
       assessComputerUseAction(
         'set_value',
         { value: '正文' },
-        { app: 'other', role: 'AXTextArea', label: '', editable: true },
+        { app: 'other', role: 'AXButton', label: '', editable: false },
       ),
-    ).toMatchObject({ confirmation: true });
+    ).toMatchObject({ category: 'unknown', confirmation: true });
   });
   it('换行、提交键、剪切与验证码不能被普通编辑规则放行', () => {
     const target = { app: 'com.apple.TextEdit', role: 'AXTextArea', label: '', editable: true };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ComputerUseSession, TOOLS, validateToolCall } from '../src/index.js';
+import { ComputerUseSession, TOOLS, computeAxDiff, validateToolCall } from '../src/index.js';
 
 const window = {
   app: 'com.apple.TextEdit',
@@ -14,6 +14,8 @@ const window = {
 const base = { app: window.app, state_id: 's1' };
 const valid: Record<string, Record<string, unknown>> = {
   list_apps: {},
+  list_windows: { app: window.app },
+  launch_app: { app: window.app },
   get_app_state: { app: window.app },
   click: { ...base, element_index: 0 },
   drag: { ...base, from_x: 0, from_y: 0, to_x: 20, to_y: 20 },
@@ -26,15 +28,16 @@ const valid: Record<string, Record<string, unknown>> = {
   type_text: { ...base, text: 'hello' },
 };
 describe('固定工具协议', () => {
-  it('11 个工具只有两个只读；所有写操作要求 state_id', () => {
-    expect(TOOLS).toHaveLength(11);
+  it('13 个工具只有三个只读；除 launch_app 外所有写操作要求 state_id', () => {
+    expect(TOOLS).toHaveLength(13);
     expect(TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual([
       'list_apps',
+      'list_windows',
       'get_app_state',
     ]);
     for (const tool of TOOLS) {
       expect(validateToolCall(tool.name, valid[tool.name])).toEqual(valid[tool.name]);
-      if (!tool.annotations.readOnlyHint) {
+      if (!tool.annotations.readOnlyHint && tool.name !== 'launch_app') {
         const args = { ...valid[tool.name] };
         delete args.state_id;
         expect(() => validateToolCall(tool.name, args)).toThrow('POLICY_DENIED');
@@ -43,6 +46,23 @@ describe('固定工具协议', () => {
         validateToolCall(tool.name, { ...valid[tool.name], session_token: 'secret' }),
       ).toThrow('POLICY_DENIED');
     }
+    expect(
+      validateToolCall('get_app_state', {
+        app: window.app,
+        window_id: '42',
+        background: true,
+        disable_diff: true,
+      }),
+    ).toEqual({
+      app: window.app,
+      window_id: '42',
+      background: true,
+      disable_diff: true,
+    });
+    expect(validateToolCall('launch_app', { app: window.app, background: true })).toEqual({
+      app: window.app,
+      background: true,
+    });
   });
   it.each([
     ['click', {}],
@@ -78,11 +98,87 @@ describe('给模型看的工具说明', () => {
       }
     }
   });
-  it('写动作的说明都提醒带最新 state_id、动作后重读', () => {
-    for (const tool of TOOLS.filter((t) => !t.annotations.readOnlyHint)) {
+  it('窗口内写动作的说明都提醒带最新 state_id、动作后重读', () => {
+    for (const tool of TOOLS.filter(
+      (t) => !t.annotations.readOnlyHint && t.name !== 'launch_app',
+    )) {
       expect(tool.description, tool.name).toContain('state_id');
       expect(tool.description, tool.name).toContain('重新 get_app_state');
     }
+    const launch = TOOLS.find((t) => t.name === 'launch_app')!;
+    expect(launch.description).toContain('get_app_state');
+  });
+});
+
+describe('AX 增量 Diff', () => {
+  const baseline = [
+    '[1] depth=0 AXWindow 主窗口 value=',
+    '[2] depth=1 AXToolbar 工具栏 value=',
+    '[3] depth=1 AXTextField 单号 value=SO-001',
+    '[4] depth=1 AXButton 查询 value=',
+    '[5] depth=1 AXStaticText 状态 value=待查询',
+  ].join('\n');
+
+  it('无基线、切窗口或显式关闭 diff 时返回全量快照', () => {
+    expect(computeAxDiff({ currentText: baseline })).toEqual({
+      full: true,
+      reason: 'NO_BASELINE',
+      text: baseline,
+    });
+    expect(
+      computeAxDiff({
+        previousText: baseline,
+        currentText: baseline,
+        baseStateId: 's1',
+        windowChanged: true,
+      }),
+    ).toEqual({ full: true, reason: 'WINDOW_CHANGED', text: baseline });
+    expect(
+      computeAxDiff({
+        previousText: baseline,
+        currentText: baseline,
+        baseStateId: 's1',
+        disableDiff: true,
+      }),
+    ).toEqual({ full: true, reason: 'DIFF_DISABLED', text: baseline });
+  });
+
+  it('画面无变化返回紧凑 UNCHANGED，局部变化仅返回增量差异行', () => {
+    expect(
+      computeAxDiff({ previousText: baseline, currentText: baseline, baseStateId: 's1' }),
+    ).toEqual({
+      full: false,
+      unchanged: true,
+      base_state_id: 's1',
+      reason: 'UNCHANGED',
+      text: '(画面元素未变化)',
+    });
+    const updated = baseline.replace('value=待查询', 'value=已完成');
+    const diff = computeAxDiff({
+      previousText: baseline,
+      currentText: updated,
+      baseStateId: 's1',
+    });
+    expect(diff.full).toBe(false);
+    expect(diff.reason).toBe('DIFF');
+    expect(diff.base_state_id).toBe('s1');
+    expect(diff.text).toContain('- [5] depth=1 AXStaticText 状态 value=待查询');
+    expect(diff.text).toContain('+ [5] depth=1 AXStaticText 状态 value=已完成');
+    expect(diff.text).not.toContain('AXToolbar');
+  });
+
+  it('差异过大时自动回退全量快照', () => {
+    const totallyDifferent = '[1] depth=0 AXWindow 全新页面 value=完全不同';
+    const diff = computeAxDiff({
+      previousText: baseline,
+      currentText: totallyDifferent,
+      baseStateId: 's1',
+    });
+    expect(diff).toEqual({
+      full: true,
+      reason: 'DIFF_TOO_LARGE',
+      text: totallyDifferent,
+    });
   });
 });
 

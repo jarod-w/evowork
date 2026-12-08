@@ -42,8 +42,10 @@ const choice = (...values: string[]): Field => ({ type: 'string', enum: values }
 const APP = 'app 填 list_apps 返回的 app 字段（bundle id），不是显示名。';
 const ACT = `${APP}state_id 用最近一次 get_app_state 返回的；动作后必须重新 get_app_state。`;
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
-  list_apps: '列出用户允许、可以操作的桌面应用（app = bundle id，name = 显示名）。',
-  get_app_state: `读取应用当前窗口：返回 state_id、可访问元素的扁平文本（[n] 是 element_index）与窗口信息。${APP}`,
+  list_apps: '列出用户允许、可以操作的正在运行的桌面应用（app = bundle id，name = 显示名）。',
+  list_windows: `列出目标应用当前可见的普通窗口（window_id、位置、是否聚焦），用于多窗口切换。${APP}`,
+  launch_app: `启动或唤醒已安装的桌面应用；仅支持通过签名校验且允许准入的应用，不用于终端或系统设置。启动后请调用 get_app_state。${APP}`,
+  get_app_state: `读取应用窗口：返回 state_id、可访问元素（默认相对上次返回增量 diff，disable_diff=true 返回全量）与窗口信息；可指定 window_id 切换窗口，或设置 background=true 在不抢前台的情况下读取。${APP}`,
   click: `点击一个元素（element_index）或窗口坐标（x, y，二选一）。${ACT}`,
   drag: `在窗口坐标间拖拽。${ACT}`,
   paste: `把一段文字粘贴到当前焦点。${ACT}`,
@@ -93,9 +95,17 @@ function tool(
 const base = { app: id, state_id: id };
 export const TOOLS = [
   tool('list_apps', {}, [], false),
+  tool('list_windows', { app: id }, ['app'], false),
+  tool('launch_app', { app: id, background: { type: 'boolean' } }, ['app'], true),
   tool(
     'get_app_state',
-    { app: id, disable_diff: { type: 'boolean' }, include_screenshot: { type: 'boolean' } },
+    {
+      app: id,
+      window_id: id,
+      background: { type: 'boolean' },
+      disable_diff: { type: 'boolean' },
+      include_screenshot: { type: 'boolean' },
+    },
     ['app'],
     false,
   ),

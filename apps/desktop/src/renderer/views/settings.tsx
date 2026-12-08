@@ -1703,7 +1703,11 @@ function SecuritySection(props: SettingsPageProps) {
           <div className="ew-settings-subrows">
             <SettingsRow
               label={`辅助功能：${cu.permissions.accessibility ? '已授权' : '未授权'}`}
-              description={!cu.permissions.accessibility ? '授权后可操作应用界面。' : undefined}
+              description={
+                !cu.permissions.accessibility
+                  ? '点击右侧按钮将先向系统登记组件并打开「辅助功能」，请勾选「EvoWork Computer Use」（勿只勾选 EvoWork 主程序）。'
+                  : undefined
+              }
             >
               {!cu.permissions.accessibility ? (
                 <PillButton
@@ -1716,6 +1720,11 @@ function SecuritySection(props: SettingsPageProps) {
             </SettingsRow>
             <SettingsRow
               label={`屏幕录制：${cu.permissions.screenRecording === true ? '已授权' : cu.permissions.screenRecording === false ? '未授权（可使用辅助功能模式）' : '状态未知，尚未检查'}`}
+              description={
+                cu.permissions.screenRecording !== true
+                  ? '如需窗口截图与画中画预览，请在「录屏与系统录音」中勾选「EvoWork Computer Use」；首次授权后如状态未更新，请重新检查或重启 EvoWork。'
+                  : undefined
+              }
             >
               {cu.permissions.screenRecording !== true ? (
                 <PillButton

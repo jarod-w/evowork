@@ -6,6 +6,7 @@ import type {
   SaveImageSettingsInput,
   ImageOperationView,
 } from '../shared/ipc.js';
+import { ComputerUsePip } from './components/computer-use-pip.js';
 import type { ComputerUseStatusView } from '../shared/ipc.js';
 /**
  * 渲染进程的外壳：把首页、任务工作台、侧边栏接到主进程推来的事件上。
@@ -4129,19 +4130,27 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
       {showWindowTopbar ? <div className="ew-window-topbar" aria-hidden="true" /> : null}
 
       {computerUse?.state === 'active' ? (
-        <div className="ew-approval-bar" role="status">
-          <span>
-            {computerUse.message} · 已尝试 {computerUse.actionCount ?? 0} / 100 次动作
-          </span>
-          <button
-            type="button"
-            onClick={() => {
+        <>
+          <div className="ew-approval-bar" role="status">
+            <span>
+              {computerUse.message} · 已尝试 {computerUse.actionCount ?? 0} / 100 次动作
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void bridge.stopComputerUse?.().then(setComputerUse);
+              }}
+            >
+              停止控制
+            </button>
+          </div>
+          <ComputerUsePip
+            status={computerUse}
+            onStop={() => {
               void bridge.stopComputerUse?.().then(setComputerUse);
             }}
-          >
-            停止控制
-          </button>
-        </div>
+          />
+        </>
       ) : null}
       {view !== 'task' ? (
         <MainPage

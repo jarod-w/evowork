@@ -30,9 +30,12 @@ describe('电脑操控准入', () => {
     'com.apple.Terminal',
     'com.googlecode.iterm2',
     'dev.warp.Warp-Stable',
+    'com.github.wez.wezterm',
     'com.apple.systempreferences',
     'com.evowork.desktop',
     'com.apple.Passwords',
+    'com.bitwarden.desktop',
+    'com.youqu.todesk.mac',
   ])('硬禁止优先于所有 allow：%s', (appId) => {
     expect(
       decideComputerUseAccess({

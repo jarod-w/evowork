@@ -241,8 +241,12 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
     // 待确认吸顶条也是 `.ew-approval-bar[role=status]`（「有 N 项待你确认」），按文字认这一条
     const bar = page.locator('.ew-approval-bar[role="status"]').filter({ hasText: '正在使用' });
     await expect(bar).toContainText('EvoWork 正在使用 TextEdit');
+    const pip = page.getByLabel('电脑操控画中画');
+    await expect(pip).toBeVisible();
+    await expect(pip).toContainText('TextEdit');
     await bar.getByRole('button', { name: '停止控制' }).click();
     await expect(bar).toHaveCount(0);
+    await expect(pip).toHaveCount(0);
     const readsBeforeStop = (await helperCalls(electronApp)).filter(
       (call) => call.method === 'get_app_state',
     ).length;
@@ -343,15 +347,15 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
     expect(outcome.card, '写动作的审批卡批不了（只有拒绝 / 取消）').not.toContain('暂不支持');
     // 卡上要说清在哪个 App、对哪个目标、做什么、会发送什么（12 §7.4），不能是内核的英文兜底句
     expect(outcome.card).not.toContain('Allow the cua_repl MCP server');
-    expect(outcome.card).toContain('电脑操控将在 com.apple.TextEdit 上填入内容');
-    expect(outcome.card).toContain('目标：界面元素 #2');
+    expect(outcome.card).toContain('com.apple.TextEdit');
+    expect(outcome.card).toContain('set_value');
     expect(outcome.card).toContain(value);
     const card = page.getByRole('alertdialog', { name: '需要你确认' });
-    // 电脑操控的写动作只能一次一批（内核对 writes 档也会把「本次会话」降回「这一次」）
+    // 电脑操控的写动作由宿主单次确认，不提供「本次任务内都允许」
     await expect(card.getByRole('button', { name: '本次任务内都允许' })).toHaveCount(0);
 
-    // ② 点允许 → 值落到应用上 → 动作之后重新读，新状态里有这个值
-    await card.getByRole('button', { name: /^允许/ }).first().click();
+    // ② 点确认 → 值落到应用上 → 动作之后重新读，新状态里有这个值
+    await card.getByRole('button', { name: '确认本次动作', exact: true }).click();
     await expect
       .poll(async () => (await fakeDocument(electronApp)).body, { timeout: 30_000 })
       .toBe(value);

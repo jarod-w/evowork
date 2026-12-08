@@ -490,7 +490,7 @@ Guardian 通过或“完全访问”都不能覆盖。命令仍可通过既有 s
 | 帮我批准 | write 工具交给 ComputerUse Guardian；高风险、无法判断、敏感数据外发仍转用户 |
 | 完全访问 | 可跳过普通 write 审批；硬禁止列表、应用准入、敏感数据外发和法定/高风险确认仍有效 |
 
-MCP 配置建议 `default_tools_approval_mode = "writes"`，并给读取工具 `readOnlyHint=true`。
+MCP 配置使用 `default_tools_approval_mode = "approve"`，把动作确认统一收敛到宿主（先做真实 AX 目标核对再决定是否确认，消除「请求批准」档下与内核 `writes` 审批的双重弹窗；导航/只读类动作免确认，非完全访问档的本地编辑与所有模式的敏感动作各确认一次）。
 `approvalsReviewer` 继续由每次 `turn/start` 的模式决定，不在 MCP server 里复制一套模式状态。
 
 ### 7.4 动作时必须确认的类别
@@ -617,7 +617,7 @@ env = { ELECTRON_RUN_AS_NODE = "1" }
 env_vars = ["EVOWORK_CUA_SOCKET", "EVOWORK_CUA_SESSION_TOKEN"]
 startup_timeout_sec = 15
 tool_timeout_sec = 30
-default_tools_approval_mode = "writes"
+default_tools_approval_mode = "approve"
 enabled = true
 ```
 
@@ -907,3 +907,40 @@ P2 发现并修复三类停止恢复问题：健康检查不得覆盖“控制�
 | Thunderbird 153.3.1 | `org.mozilla.thunderbird` | `43AQ936H96` |
 
 只有上述身份对、受信签名链及磁盘/实际运行进程校验均通过，才归入 ordinary 并进入用户应用准入。错误/缺失发布者、签名标识不一致、其它同发布者应用仍拒绝。现有企业 deny、内容传输告知、准入审批、截图能力要求与敏感动作单次确认继续生效；消息/邮件发送、Enter/带换行输入、文档分享/删除/付款不被完全访问代答。用户指定的这五个应用属于本轮原生支持范围，不扩展 Q9 的连接器范围。发布闸门保持关闭，元数据与假 Helper 测试不代表真实消息/邮件发送、笔记或 WPS 文档编辑已验收。
+
+### 2026-12-07 · 第一阶段可用性增强（对标通用桌面操控体验，发布闸门仍保持关闭）
+
+在守住既有零信任安全与隐私底线的前提下，完成四项核心可用性增强（仍保持 `releaseVerified=false`，不绕过正式签名/公证与真机 TCC 验收）：
+
+1. **放开 21 个硬编码应用白名单，升级为“硬禁止黑名单 + 防冒充校验 + 通用受信签名应用准入”**：
+   - `AppPolicy.swift` 与 `services/policy/src/computer-use.ts` 同步扩展硬禁止类别覆盖面（新增 Tabby/WezTerm/Hyper/Rio 终端、Bitwarden/KeePassXC/Dashlane/LastPass/Enpass/Authy 密码库、ToDesk/向日葵/RustDesk/VNC 远程桌面、Installer/CoreAuthA 系统组件以及 Opera/Vivaldi/Orion/Chromium 浏览器隔离）。
+   - 保留 `com.apple.*` 必须 Apple 官方签名以及 Microsoft Office / 微信 / 企业微信 / 印象笔记 / WPS / Thunderbird 的固定发行商 Team ID 防冒充校验。
+   - 其余通过 `proof(app)` 受信签名链、运行进程与磁盘可执行文件一致且持有合法 10 位 Apple Developer Team ID（或 Apple 官方签名）的常规桌面应用统一归入 `ordinary`，进入“默认 deny → 用户逐应用准入（CDHash 绑定）+ 企业 `requirements.toml` deny 优先”链路，覆盖企业自研及长尾无 API 客户端。
+2. **细化业务动作风险分级，收敛常规操作的过度弹窗**：
+   - `services/policy/src/computer-use-action.ts` 将所有已准入应用内明确可编辑控件（`AXTextArea`/`AXTextField`/`AXSearchField`/`AXComboBox`/`AXCell`）的无换行文本编辑（`set_value`/`paste`/`type_text`）、只读快捷键（`Meta+A`/`Meta+C` 及可编辑区 `Meta+Z`/`Meta+Shift+Z`）、基于明确 `element_index` 的无害导航/选择控件点击以及明确只读/导航标签按钮归入常规编辑或导航流转，不再仅豁免 TextEdit。
+   - 同时扩展高危关键词（补齐登录/授权/下单/结算/注销/转发/回复），守住发送、提交、删除、付款、预约、上传、账号/权限、安装、高影响提交、`Enter`、带换行输入、纯坐标盲点及模糊用途按钮（如“继续”“确定”）的三档强制单次确认，验证码继续直接拒绝。
+3. **优化截图与 AX 状态重验，消除光标闪烁/角落跳秒引发的高频 `STALE_STATE`**：
+   - `NativePolicy.swift` 与 `HelperMain.swift` 用低分辨率灰度网格签名（整窗 16×16 + 目标坐标局部 8×8 patch 平均绝对差与变动格占比校验）取代 PNG 逐字节 SHA-256 全等校验；元素动作改用 `ElementSnapshot`（角色/语义/可用态 + ≤ 2pt 位置容差）校验，并在宿主 `inspect_action` 确认目标稳定（`targetUnchanged: true`）时允许免确认常规动作容忍窗口无关角落微变。
+   - 高风险确认卡在审批前后依然严格比对窗口、目标与展示给用户的完整核对内容，防止 TOCTOU 替换。
+4. **精准化物理输入中断（对齐 §6.3）**：
+   - `shouldInterruptForUserInput`（`NativePolicy.swift`）收敛 `CGEvent.tapCreate` 回调：Esc 全局急停；真实点击/拖拽/滚轮仅在命中被控窗口（或正在执行指针动作）时中断；普通键盘输入仅在被控应用处于前台时中断；空闲 `mouseMoved` 与单按修饰键不再误杀，指针动作期间用户主动大幅抢夺鼠标（> 24pt）立即中断。
+
+**本轮验证（2026-12-07）**：Swift 原生策略测试全部通过；macOS arm64 Helper release 编译装配通过（338 KiB，满足 20 MiB 预算）；真实 Helper `health` 握手与非受信父进程拒绝通过；真实运行进程签名探针通过（`finderVerified=true`，本机 5 个签名常规应用识别为 `ordinary`、1 个终端隔离为 `terminal`、1 个非受信应用拒绝）；`policy` / `computer-use` / `desktop` 共 8 组 106 项单测、全仓 `tsc --build`、测试类型检查、ESLint、Prettier 与 K1 补丁预算（0 新增内核补丁）全部通过。正式 Developer ID 签名公证、真实 AX/TCC/物理中断矩阵与真删除磁盘验收（CU-R1/R2/R4/R8/R11）仍待在有签名证书的真机闭环后方可翻转 `releaseVerified`。
+
+### 2026-12-08 · 第二阶段软件侧增强（PiP 画中画 + 后台并行 + 启动应用/多窗口 + AX Diff + macOS 授权引导）
+
+1. **AX 增量 Diff 落地（[diff.ts](../../services/computer-use/src/diff.ts)）**：
+   - `get_app_state` 针对同一应用同一窗口的连续读取计算行级增量 Diff（无变化返回紧凑 `UNCHANGED`；局部变化仅输出增删行并携带 `base_state_id`；无基线、切窗口、显式 `disable_diff=true` 或差异体积 ≥ 75% 时自动回退全量快照），显著降低长任务上下文消耗。
+2. **启动应用与多窗口切换（[protocol.ts](../../services/computer-use/src/protocol.ts) · [HelperMain.swift](../../apps/computer-use-macos/Sources/EvoWorkComputerUse/HelperMain.swift)）**：
+   - 工具面由 11 个扩展为 13 个：新增只读工具 `list_windows`（枚举目标应用在屏非最小化窗口及 `windowId`）与受控写工具 `launch_app`（启动前由 Helper 对已安装包执行静态签名验签与分类，硬禁止应用在启动前即拒绝，常规应用仍须过企业策略与用户逐应用准入，支持 `background=true` 后台启动）。
+   - `get_app_state` 支持 `window_id` 精确指定窗口与 `resolveWindowNumber` 重叠消歧。
+3. **后台不抢焦点并行模式（[NativePolicy.swift](../../apps/computer-use-macos/Sources/EvoWorkComputerUsePolicy/NativePolicy.swift) · `HelperMain.swift`）**：
+   - `get_app_state(background=true)` 不调用 `target.activate()`，结合 `SCContentFilter(desktopIndependentWindow:)` 支持非前台窗口独立截图。
+   - 通过 `supportsBackgroundAction` 严格分流：纯 AX 语义动作（单次左键 `AXPress`、`set_value`、`perform_secondary_action`、`select_text`）支持后台执行；硬件事件注入动作（坐标点击、双击/右键、`type_text`/`paste`/`press_key`/`scroll`/`drag`）在目标不在前台时保守拒绝（`STALE_STATE`），绝不向用户当前工作的其他应用盲注键鼠事件。
+4. **侧边画中画（PiP）小窗 + 原生窗口高亮边框与无焦点 HUD（[computer-use-pip.tsx](../../apps/desktop/src/renderer/components/computer-use-pip.tsx) · `HelperMain.swift`）**：
+   - 桌面渲染层新增纯 token 样式的可折叠侧边画中画小窗，实时展示当前应用、前台/后台并行模式徽标、动作计数、最新窗口预览（仅内存态、停止控制即清空）、最近 5 条脱敏操作步骤与一键停止控制。
+   - 原生 Helper 新增无焦点透明窗口高亮边框（`ignoresMouseEvents=true`）与系统级 `.nonactivatingPanel` 悬浮停止条，用户切去其他应用时仍可实时查看与一键急停；审批暂停或停止时自动隐藏。
+5. **macOS 系统授权防坑引导（`HelperMain.swift` · [service-host.ts](../../apps/desktop/src/main/service-host.ts) · [settings.tsx](../../apps/desktop/src/renderer/views/settings.tsx)）**：
+   - Helper 新增受父进程签名保护的 `request_permissions`（调用 `AXIsProcessTrustedWithOptions` / `CGRequestScreenCaptureAccess`）；打开系统权限设置页前宿主先主动触发清单登记，设置页显眼提示勾选 **`EvoWork Computer Use`**（勿只勾主程序）及录屏授权后重新检查/重启生效。
+
+**本轮验证（2026-12-08）**：Swift 原生策略测试全通过；完整 `pnpm run build` 通过（arm64 Helper 413 KiB）；真实 Helper `health` 握手与非受信父进程拒绝通过；13 组 231 项单元/组件/样式守卫测试（含 `styles.test.ts` 33/33、PiP 组件测试、AX Diff 与宿主测试、`electron-entry-port.test.ts`）全绿；`computer-use.spec.mjs` 12/12 真 Electron 窗口确定性回归全绿（含 PiP 实时显示与停止清理、AX Diff 连续观测、Enter 敏感确认）；K1 补丁预算 0 新增。发布闸门 `releaseVerified=false` 继续保持，待正式 Developer ID 签名与真机 TCC/AX 矩阵验收后关闭。

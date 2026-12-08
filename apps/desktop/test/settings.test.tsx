@@ -1093,6 +1093,7 @@ describe('电脑操控权限状态与恢复', () => {
     });
     expect(screen.getByText(/辅助功能：已授权/)).toBeTruthy();
     expect(screen.getByText(/未授权（可使用辅助功能模式）/)).toBeTruthy();
+    expect(screen.getByText(/EvoWork Computer Use/)).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: '电脑操控' }));
     expect(onEnabled).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole('button', { name: '打开屏幕录制设置' }));

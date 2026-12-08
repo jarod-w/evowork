@@ -15,7 +15,7 @@ describe('MCP 固定入口', () => {
       params: { protocolVersion: '2024-11-05' },
     });
     const list = await server({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(11);
+    expect((list?.result as { tools: unknown[] }).tools).toHaveLength(13);
     const request = {
       jsonrpc: '2.0',
       id: 4,

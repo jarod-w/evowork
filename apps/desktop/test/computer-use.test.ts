@@ -247,6 +247,42 @@ describe('电脑操控宿主边界', () => {
       await s.host.close();
     }
   });
+  it('原生已确认目标元素稳定时，窗口无关角落文案微变不阻断常规编辑', async () => {
+    const s = setup(true, '', undefined, 'com.example.EnterpriseERP');
+    const original = s.helper.call;
+    s.helper.call = vi.fn(async (method, params) =>
+      method === 'inspect_action'
+        ? {
+            window: await original('window_identity'),
+            text: 'PRIVATE_SCREEN 12:00:01',
+            targetUnchanged: true,
+            target: {
+              app: 'com.example.EnterpriseERP',
+              role: 'AXTextField',
+              label: '单号',
+              editable: true,
+            },
+          }
+        : original(method, params),
+    );
+    try {
+      await s.host.setEnabled(true);
+      const read = await s.call('get_app_state', { app: 'com.example.EnterpriseERP' });
+      const askCountBeforeWrite = s.ask.mock.calls.length;
+      await expect(
+        s.call('set_value', {
+          app: 'com.example.EnterpriseERP',
+          state_id: JSON.parse(read.content[0]!.text!).state_id,
+          element_index: 1,
+          value: 'SO-20261207-001',
+        }),
+      ).resolves.toMatchObject({ content: expect.any(Array) });
+      // 免额外业务弹窗，直接完成常规单号填写
+      expect(s.ask.mock.calls.length).toBe(askCountBeforeWrite);
+    } finally {
+      await s.host.close();
+    }
+  });
   it('默认关闭；未验证构建不能启用且不启动 Helper', async () => {
     const s = setup(false);
     expect((await s.host.setEnabled(true)).state).toBe('unverified');
@@ -389,7 +425,47 @@ describe('电脑操控宿主边界', () => {
       await s.host.close();
     }
   });
-  it('配置只写变量名、保留其它 MCP，重复写幂等', () => {
+  it('非完全访问模式（requireWriteApproval=true）下本地编辑确认一次，导航免确认，敏感动作仍只确认一次', async () => {
+    const s = setup();
+    s.change({ requireWriteApproval: true });
+    try {
+      await s.host.setEnabled(true);
+      const read1 = await s.call('get_app_state', { app: 'com.apple.TextEdit' });
+      const asksAfterGrant = s.ask.mock.calls.length;
+      // 导航类动作（scroll）即使在请求批准档也免确认
+      await s.call('scroll', {
+        app: 'com.apple.TextEdit',
+        state_id: JSON.parse(read1.content[0]!.text!).state_id,
+        element_index: 1,
+        direction: 'down',
+        pages: 1,
+      });
+      expect(s.ask.mock.calls.length).toBe(asksAfterGrant);
+      // 本地编辑（set_value）由宿主统一确认一次
+      const read2 = await s.call('get_app_state', { app: 'com.apple.TextEdit' });
+      await s.call('set_value', {
+        app: 'com.apple.TextEdit',
+        state_id: JSON.parse(read2.content[0]!.text!).state_id,
+        element_index: 1,
+        value: '周报正文',
+      });
+      expect(s.ask.mock.calls.length).toBe(asksAfterGrant + 1);
+      expect(s.ask.mock.calls.at(-1)?.[0].params.message).toContain('本地文本或表单编辑');
+      expect(s.ask.mock.calls.at(-1)?.[0].params.message).toContain('周报正文');
+      // 敏感动作（Enter 提交）同样仅由宿主确认一次，不会双重弹窗
+      const read3 = await s.call('get_app_state', { app: 'com.apple.TextEdit' });
+      await s.call('press_key', {
+        app: 'com.apple.TextEdit',
+        state_id: JSON.parse(read3.content[0]!.text!).state_id,
+        key: 'Enter',
+      });
+      expect(s.ask.mock.calls.length).toBe(asksAfterGrant + 2);
+      expect(s.ask.mock.calls.at(-1)?.[0].params.message).toContain('可能提交内容');
+    } finally {
+      await s.host.close();
+    }
+  });
+  it('配置只写变量名、保留其它 MCP，重复写幂等，且由宿主统一审批避免双重弹窗', () => {
     const config = patchComputerUseConfig(
       '[mcp_servers.browser]\nenabled = true\n',
       '/App/EvoWork',
@@ -398,6 +474,7 @@ describe('电脑操控宿主边界', () => {
     );
     expect(config).toContain('EVOWORK_CUA_SESSION_TOKEN');
     expect(config).toContain('[mcp_servers.browser]');
+    expect(config).toContain('default_tools_approval_mode = "approve"');
     expect(config).toContain('enabled = false');
     expect(patchComputerUseConfig(config, '/App/EvoWork', '/App/server.mjs', false)).toBe(config);
   });
@@ -627,6 +704,155 @@ describe('权限重新检查的并发', () => {
       expect(views.every((view) => view.component === 'connected')).toBe(true);
     } finally {
       release();
+      await s.host.close();
+    }
+  });
+});
+
+describe('第二阶段：AX 增量 Diff、多窗口/后台模式、启动应用与 PiP 状态', () => {
+  it('同一窗口连续读取返回增量 diff/UNCHANGED，切窗口或 disable_diff 返回全量，并推送脱敏 PiP 预览', async () => {
+    const s = setup();
+    s.change({ imageSupported: true });
+    let screenText =
+      '[1] depth=0 AXWindow 主窗口 value=\n[2] depth=1 AXToolbar 工具栏 value=\n[3] depth=1 AXStaticText 状态 value=待处理\n[4] depth=1 AXButton 刷新 value=';
+    let windowId = 'w1';
+    const original = s.helper.call;
+    s.helper.call = vi.fn(async (method, params) => {
+      if (method === 'get_app_state')
+        return {
+          window: {
+            app: 'com.apple.TextEdit',
+            processId: 10,
+            windowId: String(params?.window_id ?? windowId),
+            x: 0,
+            y: 0,
+            width: 800,
+            height: 600,
+            scale: 2,
+          },
+          elements: [1, 2, 3, 4],
+          text: screenText,
+          coordinateFallback: Boolean(params?.include_screenshot),
+          ...(params?.include_screenshot ? { screenshot: 'iVBORw0KGgo=' } : {}),
+        };
+      if (method === 'list_windows')
+        return [
+          { windowId: 'w1', title: '窗口一', focused: true },
+          { windowId: 'w2', title: '窗口二', focused: false },
+        ];
+      return original(method, params);
+    });
+    try {
+      await s.host.setEnabled(true);
+      const listed = await s.call('list_windows', { app: 'com.apple.TextEdit' });
+      expect(JSON.parse(listed.content[0]!.text!).windows).toHaveLength(2);
+
+      const first = JSON.parse(
+        (
+          await s.call('get_app_state', {
+            app: 'com.apple.TextEdit',
+            window_id: 'w1',
+            background: true,
+            include_screenshot: true,
+          })
+        ).content[0]!.text!,
+      );
+      expect(first.full).toBe(true);
+      expect(first.reason).toBe('NO_BASELINE');
+      expect(first.background).toBe(true);
+      expect(s.host.view().backgroundMode).toBe(true);
+      expect(s.host.view().activeWindowId).toBe('w1');
+      expect(s.host.view().previewDataUrl).toBe('data:image/png;base64,iVBORw0KGgo=');
+      expect(s.host.view().recentSteps?.at(-1)?.summary).toContain('后台读取');
+
+      const second = JSON.parse(
+        (await s.call('get_app_state', { app: 'com.apple.TextEdit', window_id: 'w1' })).content[0]!
+          .text!,
+      );
+      expect(second.full).toBe(false);
+      expect(second.reason).toBe('UNCHANGED');
+      expect(second.base_state_id).toBe(first.state_id);
+
+      screenText = screenText.replace('value=待处理', 'value=已入库');
+      const third = JSON.parse(
+        (await s.call('get_app_state', { app: 'com.apple.TextEdit', window_id: 'w1' })).content[0]!
+          .text!,
+      );
+      expect(third.full).toBe(false);
+      expect(third.reason).toBe('DIFF');
+      expect(third.text).toContain('+ [3] depth=1 AXStaticText 状态 value=已入库');
+
+      windowId = 'w2';
+      const switched = JSON.parse(
+        (await s.call('get_app_state', { app: 'com.apple.TextEdit', window_id: 'w2' })).content[0]!
+          .text!,
+      );
+      expect(switched.full).toBe(true);
+      expect(switched.reason).toBe('WINDOW_CHANGED');
+      expect(s.host.view().previewDataUrl).toBeUndefined();
+
+      s.host.stop('user');
+      expect(s.host.view().previewDataUrl).toBeUndefined();
+      expect(s.host.view().recentSteps).toBeUndefined();
+    } finally {
+      await s.host.close();
+    }
+  });
+
+  it('launch_app 允许受控启动已安装常规应用，但启动前硬拦截终端；requestPermission 主动触发 TCC 登记', async () => {
+    const s = setup();
+    const original = s.helper.call;
+    s.helper.call = vi.fn(async (method, params) => {
+      if (method === 'inspect_installed_app') {
+        if (params?.app === 'com.example.EnterpriseERP')
+          return {
+            app: 'com.example.EnterpriseERP',
+            name: '企业 ERP',
+            identity: 'erp-sig',
+            kind: 'ordinary',
+          };
+        if (params?.app === 'com.apple.Terminal')
+          return {
+            app: 'com.apple.Terminal',
+            name: 'Terminal',
+            identity: 'term-sig',
+            kind: 'terminal',
+          };
+      }
+      if (method === 'launch_app')
+        return {
+          app: params?.app,
+          name: '企业 ERP',
+          identity: 'erp-sig',
+          alreadyRunning: false,
+        };
+      if (method === 'request_permissions') return { accessibility: true, screenRecording: false };
+      return original(method, params);
+    });
+    try {
+      await s.host.setEnabled(true);
+      await expect(s.call('launch_app', { app: 'com.apple.Terminal' })).rejects.toThrow(
+        'POLICY_DENIED',
+      );
+      expect(vi.mocked(s.helper.call).mock.calls.some(([method]) => method === 'launch_app')).toBe(
+        false,
+      );
+
+      const launched = await s.call('launch_app', {
+        app: 'com.example.EnterpriseERP',
+        background: true,
+      });
+      expect(JSON.parse(launched.content[0]!.text!)).toMatchObject({
+        ok: true,
+        app: 'com.example.EnterpriseERP',
+        already_running: false,
+      });
+
+      await s.host.requestPermission('accessibility');
+      expect(s.helper.call).toHaveBeenCalledWith('request_permissions', {
+        permission: 'accessibility',
+      });
+    } finally {
       await s.host.close();
     }
   });

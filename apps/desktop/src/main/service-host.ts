@@ -1593,6 +1593,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         root: !row.parent_thread_id,
         enterpriseAllowed: requirements.enabled,
         persistentAllowed: requirements.persistentAllowed,
+        requireWriteApproval: row.mode_id !== 'full-access',
       };
     },
     ask: (approval) => adapter.requestComputerUseConsent(approval),
@@ -2822,6 +2823,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     openComputerUseSettings: async (permission = 'accessibility') => {
       if (process.platform !== 'darwin' || !options.openExternal)
         throw new Error('当前平台不能打开此权限设置。');
+      // 先主动触发一次系统 TCC 清单登记，避免用户在系统设置列表中找不到 EvoWork Computer Use。
+      await computerUse.requestPermission(permission);
       await options.openExternal(
         permission === 'screenRecording'
           ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
