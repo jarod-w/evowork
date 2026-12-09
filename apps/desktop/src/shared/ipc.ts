@@ -928,6 +928,8 @@ export interface RowActionInput {
 
 /** 审批卡的视图模型（10 §3.2）。适配层的 `params` 在主进程里被翻译成这些字段。 */
 export interface ApprovalView {
+  readonly paths?: readonly { readonly path: string; readonly access: string }[] | undefined;
+  readonly networkTargets?: readonly string[] | undefined;
   readonly id: string;
   readonly kind: 'command' | 'fileChange' | 'permissions' | 'userInput' | 'mcp';
   readonly options?: readonly { readonly id: string; readonly label?: string }[] | undefined;

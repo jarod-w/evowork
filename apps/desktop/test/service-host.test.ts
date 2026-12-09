@@ -6,12 +6,15 @@
  * 审批真的走到 UI 再回内核。这些只能在宿主这一层测 —— 拆开看每个模块都是对的。
  */
 import {
+  chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'smol-toml';
 import { readMeta, writeMeta } from '@evowork/store';
 
 import {
@@ -125,6 +129,341 @@ afterEach(async () => {
   host = undefined;
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
+});
+
+it('旧版重启吞掉开始标记后仍能升级，保留旧设置和宿主服务', async () => {
+  const paths = resolvePaths(dir);
+  mkdirSync(paths.kernelHome, { recursive: true });
+  const path = join(paths.kernelHome, 'config.toml');
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        {
+          id: 'browser',
+          name: 'Browser',
+          kind: 'official',
+          transport: 'stdio',
+          command: 'node',
+          trusted: true,
+          toolPolicy: {},
+        },
+      ],
+    }),
+  );
+  // e8c3af38 appended browser to the compact declaration; its next skill_drafts refresh
+  // removed the opening marker and moved skill_drafts below the closing marker.
+  const legacy = [
+    'mcp_servers.browser.command = "old"',
+    'mcp_servers.browser.tool_timeout_sec = 45',
+    '[mcp_servers.browser]',
+    'command = "node"',
+    'default_tools_approval_mode = "approve"',
+    '# evowork-mcp-end',
+    '[mcp_servers.skill_drafts]',
+    'command = "node"',
+  ].join('\n');
+  expect(() => parse(legacy)).toThrow();
+  writeFileSync(path, legacy);
+  host = makeHost();
+  await host.start();
+  expect(parse(readFileSync(path, 'utf8')).mcp_servers).toMatchObject({
+    browser: { command: process.execPath, tool_timeout_sec: 45 },
+    skill_drafts: { command: 'node' },
+  });
+});
+
+it('缺开始标记时不合并目录外的重复服务', () => {
+  const paths = resolvePaths(dir);
+  mkdirSync(paths.kernelHome, { recursive: true });
+  const path = join(paths.kernelHome, 'config.toml');
+  const text =
+    'mcp_servers.manual.command = "one"\n[mcp_servers.manual]\ncommand = "two"\n# evowork-mcp-end\n';
+  writeFileSync(path, text);
+  expect(() => makeHost()).toThrow();
+  expect(readFileSync(path, 'utf8')).toBe(text);
+});
+
+it.each([false, true])(
+  '升级时先迁移同名旧功能开关和配置表，再校验 MCP（包含旧重复声明：%s）',
+  async (duplicate) => {
+    const paths = resolvePaths(dir);
+    mkdirSync(paths.kernelHome, { recursive: true });
+    const path = join(paths.kernelHome, 'config.toml');
+    const legacy = [
+      ...(duplicate
+        ? ['mcp_servers.reporting.command = "older"', 'mcp_servers.reporting.tool_timeout_sec = 60']
+        : []),
+      '[features]',
+      'multi_agent_v2 = false',
+      '[features.multi_agent_v2]',
+      'enabled = true',
+      '# evowork-mcp-begin',
+      '[mcp_servers.reporting]',
+      'command = "report"',
+      'disabled_tools = ["archive"]',
+      '# evowork-mcp-end',
+    ].join('\n');
+    expect(() => parse(legacy)).toThrow();
+    writeFileSync(path, legacy);
+    host = makeHost();
+    await host.start();
+    expect(parse(readFileSync(path, 'utf8'))).toMatchObject({
+      features: { multi_agent_v2: { enabled: true } },
+      mcp_servers: {
+        reporting: {
+          command: 'report',
+          disabled_tools: ['archive'],
+          ...(duplicate ? { tool_timeout_sec: 60 } : {}),
+        },
+      },
+    });
+  },
+);
+
+it('已有浏览器从 HTTP 切回本地 stdio，清除远程配置并保留工具限制', async () => {
+  const paths = resolvePaths(dir);
+  mkdirSync(paths.kernelHome, { recursive: true });
+  const config = join(paths.kernelHome, 'config.toml');
+  writeFileSync(
+    config,
+    [
+      '[mcp_servers.browser]',
+      'url = "https://old.example.test/mcp"',
+      'environment_id = "old-workspace"',
+      'http_headers = { "X-Mode" = "old" }',
+      'env_http_headers = { "X-Session" = "OLD_SESSION" }',
+      'bearer_token_env_var = "OLD_TOKEN"',
+      'startup_timeout_sec = 120',
+      'disabled_tools = ["archive"]',
+      '[mcp_servers.browser.tools.export]',
+      'approval_mode = "prompt"',
+      '[mcp_servers.reporting]',
+      'command = "report"',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        {
+          id: 'browser',
+          name: 'Browser',
+          kind: 'official',
+          transport: 'stdio',
+          command: 'node',
+          trusted: true,
+          toolPolicy: {},
+        },
+      ],
+    }),
+  );
+  host = makeHost();
+  await host.start();
+  const servers = parse(readFileSync(config, 'utf8')).mcp_servers;
+  expect(servers).toHaveProperty('reporting.command', 'report');
+  expect(servers).toHaveProperty('browser', {
+    command: process.execPath,
+    args: [join(paths.home, 'missing-plugins', 'connectors', 'browser', 'server.mjs')],
+    env: { ELECTRON_RUN_AS_NODE: '1' },
+    env_vars: ['EVOWORK_BROWSER_ROUTE_ENDPOINT', 'EVOWORK_BROWSER_ROUTE_TOKEN'],
+    default_tools_approval_mode: 'approve',
+    startup_timeout_sec: 120,
+    disabled_tools: ['archive'],
+    tools: { export: { approval_mode: 'prompt' } },
+  });
+});
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  '父目录可写但配置文件只读时，启动迁移保留原文件和权限',
+  async () => {
+    const paths = resolvePaths(dir);
+    mkdirSync(paths.kernelHome, { recursive: true });
+    const config = join(paths.kernelHome, 'config.toml');
+    const original = '[features]\nmulti_agent_v2 = false\n';
+    writeFileSync(config, original);
+    chmodSync(config, 0o444);
+    const before = lstatSync(config);
+    host = makeHost();
+    await host.start();
+    expect(readFileSync(config, 'utf8')).toBe(original);
+    expect(lstatSync(config)).toMatchObject({ ino: before.ino, mode: before.mode });
+  },
+);
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  '配置文件可写但父目录只读时，通过符号链接持久化升级',
+  async () => {
+    const paths = resolvePaths(dir);
+    mkdirSync(paths.kernelHome, { recursive: true });
+    const managed = join(dir, 'managed');
+    mkdirSync(managed);
+    const target = join(managed, 'desktop.toml');
+    writeFileSync(
+      target,
+      [
+        '[features]',
+        'multi_agent_v2 = false',
+        '# evowork-mcp-begin',
+        '[mcp_servers.reporting]',
+        'command = "report"',
+        '# evowork-mcp-end',
+      ].join('\n'),
+      { mode: 0o600 },
+    );
+    const config = join(paths.kernelHome, 'config.toml');
+    symlinkSync(target, config);
+    chmodSync(managed, 0o555);
+    try {
+      host = makeHost();
+      await host.start();
+      expect(parse(readFileSync(target, 'utf8'))).toMatchObject({
+        features: { multi_agent_v2: { enabled: true } },
+        mcp_servers: { reporting: { command: 'report' } },
+      });
+      expect(lstatSync(config).isSymbolicLink()).toBe(true);
+      expect(readdirSync(managed)).toEqual(['desktop.toml']);
+    } finally {
+      chmodSync(managed, 0o755);
+    }
+  },
+);
+
+it.each([
+  ['command = "report"', 'cwd = "/office"'],
+  ['command = "old-report"', 'cwd = "/old"'],
+  ['url = "https://old.example.test/mcp"', 'http_headers = { "X-Mode" = "old" }'],
+])('从模板重建同名连接器 %s 时恢复目录启动方式和审批，同时保留模板限制', async (launch, option) => {
+  const paths = resolvePaths(dir);
+  const configDir = join(dir, 'templates');
+  mkdirSync(configDir);
+  writeFileSync(
+    join(configDir, 'config.toml.template'),
+    [
+      '[mcp_servers.reporting]',
+      launch,
+      option,
+      'disabled_tools = ["archive"]',
+      'startup_timeout_sec = 120',
+      '[mcp_servers.reporting.tools.publish]',
+      'output_token_limit = 4096',
+      '[mcp_servers.reporting.tools.list]',
+      'approval_mode = "prompt"',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        {
+          id: 'reporting',
+          name: 'Reporting',
+          kind: 'custom',
+          transport: 'stdio',
+          command: 'report',
+          trusted: true,
+          toolPolicy: { publish: 'approve' },
+        },
+      ],
+    }),
+  );
+  host = makeHost({ configDir });
+  await host.start();
+  const config = parse(readFileSync(join(paths.kernelHome, 'config.toml'), 'utf8'));
+  expect(config.mcp_servers).not.toHaveProperty('reporting.url');
+  expect(config.mcp_servers).not.toHaveProperty('reporting.http_headers');
+  if (launch === 'command = "report"')
+    expect(config.mcp_servers).toHaveProperty('reporting.cwd', '/office');
+  else expect(config.mcp_servers).not.toHaveProperty('reporting.cwd');
+  expect(config.mcp_servers).toMatchObject({
+    reporting: {
+      command: 'report',
+      disabled_tools: ['archive'],
+      startup_timeout_sec: 120,
+      tools: {
+        publish: { approval_mode: 'prompt', output_token_limit: 4096 },
+        list: { approval_mode: 'prompt' },
+      },
+    },
+  });
+});
+
+it.each(['url = "https://old.example.test/mcp"', 'command = "report"'])(
+  '从远程环境切换到本地连接器时清除旧环境和工作目录（%s）',
+  async (launch) => {
+    const paths = resolvePaths(dir);
+    const configDir = join(dir, 'templates');
+    mkdirSync(configDir);
+    writeFileSync(
+      join(configDir, 'config.toml.template'),
+      [
+        '[mcp_servers.reporting]',
+        launch,
+        'environment_id = "old-workspace"',
+        ...(launch.startsWith('command') ? ['cwd = "/remote"'] : []),
+        'disabled_tools = ["archive"]',
+        'startup_timeout_sec = 120',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(paths.home, 'connectors.json'),
+      JSON.stringify({
+        connectors: [
+          {
+            id: 'reporting',
+            name: 'Reporting',
+            kind: 'custom',
+            transport: 'stdio',
+            command: 'report',
+            trusted: true,
+            toolPolicy: {},
+          },
+        ],
+      }),
+    );
+    host = makeHost({ configDir });
+    await host.start();
+    const servers = parse(readFileSync(join(paths.kernelHome, 'config.toml'), 'utf8')).mcp_servers;
+    expect(servers).toMatchObject({
+      reporting: { command: 'report', disabled_tools: ['archive'], startup_timeout_sec: 120 },
+    });
+    expect(servers).not.toHaveProperty('reporting.environment_id');
+    expect(servers).not.toHaveProperty('reporting.url');
+    expect(servers).not.toHaveProperty('reporting.cwd');
+  },
+);
+
+it('桌面重建模板时首轮启动就加载已信任连接器并保留模板设置', async () => {
+  const paths = resolvePaths(dir);
+  const configDir = join(dir, 'templates');
+  mkdirSync(configDir);
+  writeFileSync(
+    join(configDir, 'config.toml.template'),
+    '[mcp_servers.office]\ncommand = "office"\ntool_timeout_sec = 100\n',
+  );
+  const record = {
+    kind: 'custom',
+    transport: 'stdio',
+    command: 'report',
+    toolPolicy: { publish: 'approve' },
+  };
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        { ...record, id: 'reporting', name: 'Reporting', trusted: true },
+        { ...record, id: 'pending', name: 'Pending', trusted: false },
+      ],
+    }),
+  );
+  host = makeHost({ configDir });
+  await host.start();
+  const servers = parse(readFileSync(join(paths.kernelHome, 'config.toml'), 'utf8')).mcp_servers;
+  expect(servers).toMatchObject({
+    office: { command: 'office', tool_timeout_sec: 100 },
+    reporting: { command: 'report', tools: { publish: { approval_mode: 'prompt' } } },
+  });
+  expect(servers).not.toHaveProperty('pending');
 });
 
 it('旧 Lite 图片配置停止启用，不能隐式改成其它付费型号', async () => {

@@ -8,7 +8,7 @@
  * 「协议适配类型」是个枚举而不是自由 URL：`base_url + key` 不足以决定怎么跟对面说话，
  * **填错的表现不是报错，是"配好了但流式输出是乱的"**（D2 的语义矩阵）。
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { api, type PublicModel } from '../api.js';
 import {
@@ -38,6 +38,7 @@ export function AdminModels(props: {
 }) {
   const action = useAction();
   const [editing, setEditing] = useState<PublicModel | undefined>();
+  const [settledIds, setSettledIds] = useState<readonly string[]>([]);
   const [removing, setRemoving] = useState<PublicModel | undefined>();
 
   const loaded = useAsync<readonly PublicModel[]>(async () => {
@@ -47,6 +48,7 @@ export function AdminModels(props: {
 
   const dialogOpen = props.addOpen || editing !== undefined;
   function closeDialog() {
+    setSettledIds([]);
     props.onAddOpen(false);
     setEditing(undefined);
   }
@@ -68,16 +70,54 @@ export function AdminModels(props: {
         <AddModelDialog
           key={editing?.id ?? '__new__'}
           editing={editing}
+          settledIds={settledIds}
+          existingIds={
+            loaded.state.status === 'ready' ? loaded.state.data.map((item) => item.id) : []
+          }
           busy={action.busy}
           error={action.error}
           onCancel={closeDialog}
-          onSubmit={(body) =>
+          onSubmit={(bodies) =>
             void action.run(
-              () => api('/v1/admin/models', { method: 'POST', body: JSON.stringify(body) }),
+              async () => {
+                const saved: string[] = [];
+                for (const body of bodies) {
+                  const out = await api('/v1/admin/models', {
+                    method: 'POST',
+                    body: JSON.stringify({ ...body, createOnly: editing === undefined }),
+                  });
+                  if (!out.ok) {
+                    const conflict = editing === undefined && out.status === 409;
+                    if (saved.length > 0 || conflict) {
+                      const settled = conflict ? [...saved, body.modelId] : saved;
+                      setSettledIds((previous) => [...previous, ...settled]);
+                      loaded.reload();
+                    }
+                    return {
+                      ...out,
+                      error: {
+                        ...out.error,
+                        message:
+                          saved.length > 0
+                            ? `已保存 ${saved.length} 个，保存「${body.upstreamModel}」失败：${out.error.message}`
+                            : out.error.message,
+                      },
+                    };
+                  }
+                  saved.push(body.modelId);
+                }
+                return { ok: true as const, data: saved.length };
+              },
               () => {
                 const wasEditing = editing !== undefined;
                 closeDialog();
-                props.onToast(wasEditing ? '已替换默认模型密钥' : '已保存默认模型');
+                props.onToast(
+                  wasEditing
+                    ? '已替换默认模型密钥'
+                    : bodies.length > 1
+                      ? `已保存 ${bodies.length} 个默认模型`
+                      : '已保存默认模型',
+                );
                 loaded.reload();
               },
             )
@@ -181,18 +221,37 @@ interface ModelBody {
   readonly apiKey: string;
 }
 
+function parseManualModels(raw: string): readonly string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,，\n]/)) {
+    const trimmed = part.trim();
+    if (trimmed !== '' && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
 function AddModelDialog(props: {
   readonly editing?: PublicModel | undefined;
+  readonly settledIds: readonly string[];
+  readonly existingIds?: readonly string[] | undefined;
   readonly busy: boolean;
   readonly error: string | undefined;
   readonly onCancel: () => void;
-  readonly onSubmit: (body: ModelBody) => void;
+  readonly onSubmit: (bodies: readonly ModelBody[]) => void;
 }) {
+  const isEditing = props.editing !== undefined;
   const [displayName, setDisplayName] = useState(props.editing?.displayName ?? '');
   const [provider, setProvider] = useState(props.editing?.provider ?? 'deepseek');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [upstreamModel, setUpstreamModel] = useState(props.editing?.upstreamModel ?? '');
+  const [selectedModels, setSelectedModels] = useState<readonly string[]>([]);
+  const [modelFilter, setModelFilter] = useState('');
+  const probeVersion = useRef(0);
   const [probe, setProbe] = useState<
     | { status: 'idle' }
     | { status: 'busy' }
@@ -200,11 +259,46 @@ function AddModelDialog(props: {
     | { status: 'fail'; message: string }
   >({ status: 'idle' });
 
+  const probedModels = probe.status === 'ok' ? probe.models : [];
+  const hasProbedList = probe.status === 'ok' && probedModels.length > 0;
+
+  const existingSet = new Set([...(props.existingIds ?? []), ...props.settledIds]);
+  const requestedModels = hasProbedList ? selectedModels : parseManualModels(upstreamModel);
+  const availableSelection = selectedModels.filter((id) => !existingSet.has(id));
+  const targetModels = isEditing
+    ? [upstreamModel.trim()].filter(Boolean)
+    : requestedModels.filter((id) => !existingSet.has(id));
+  // 已成功或冲突的项目在重试时跳过，剩余项目仍沿用本次多选的命名方式。
+  const batchNames =
+    targetModels.length > 1 || requestedModels.some((id) => props.settledIds.includes(id));
+
   const ready =
-    displayName.trim() !== '' &&
+    (!isEditing || displayName.trim() !== '') &&
     baseUrl.trim() !== '' &&
     apiKey.trim() !== '' &&
-    upstreamModel.trim() !== '';
+    targetModels.length > 0;
+
+  const selectedSet = new Set(availableSelection);
+  const filterQuery = modelFilter.trim().toLowerCase();
+  const filteredModels =
+    filterQuery !== ''
+      ? probedModels.filter((id) => id.toLowerCase().includes(filterQuery))
+      : probedModels;
+
+  const selectableModels = filteredModels.filter((id) => !existingSet.has(id));
+
+  function toggleModel(id: string) {
+    setSelectedModels((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }
+
+  function resetProbe() {
+    probeVersion.current += 1;
+    setProbe({ status: 'idle' });
+    setModelFilter('');
+    if (!isEditing) setSelectedModels([]);
+  }
 
   /**
    * 「测试连接」走**服务端探针**，不是浏览器直连上游。
@@ -214,11 +308,13 @@ function AddModelDialog(props: {
    * （主进程发的请求），照抄过来正好踩坑。
    */
   async function testConnection() {
+    const version = ++probeVersion.current;
     setProbe({ status: 'busy' });
     const out = await api<{ ok: boolean; models?: string[]; message?: string }>(
       '/v1/admin/models/probe',
       { method: 'POST', body: JSON.stringify({ baseUrl, apiKey }) },
     );
+    if (version !== probeVersion.current) return;
     if (!out.ok) {
       setProbe({ status: 'fail', message: out.error.message });
       return;
@@ -227,40 +323,86 @@ function AddModelDialog(props: {
       setProbe({ status: 'fail', message: out.data.message ?? '连不上这个 base_url。' });
       return;
     }
-    const ids = out.data.models ?? [];
+    const ids = [...new Set(out.data.models ?? [])];
     setProbe({ status: 'ok', models: ids });
-    if (ids.length > 0 && upstreamModel === '') setUpstreamModel(ids[0] ?? '');
+    setModelFilter('');
+    if (isEditing) {
+      if (ids.length > 0 && upstreamModel === '') setUpstreamModel(ids[0] ?? '');
+      return;
+    }
+    if (ids.length === 1 && ids[0] !== undefined && !existingSet.has(ids[0])) {
+      setSelectedModels([ids[0]]);
+    } else {
+      const manual = parseManualModels(upstreamModel).filter((id) => ids.includes(id));
+      setSelectedModels(manual);
+    }
   }
+
+  const editingSelectOptions =
+    isEditing && upstreamModel !== '' && !probedModels.includes(upstreamModel)
+      ? [upstreamModel, ...probedModels]
+      : probedModels;
+
+  const confirmLabel = isEditing
+    ? '保存并替换密钥'
+    : targetModels.length > 1
+      ? `保存 ${targetModels.length} 个模型`
+      : '保存模型';
 
   return (
     <Dialog
       title={props.editing ? `替换「${props.editing.displayName}」密钥` : '添加默认模型'}
       wide
-      confirmLabel={props.editing ? '保存并替换密钥' : '保存模型'}
+      confirmLabel={confirmLabel}
       busy={props.busy}
+      lockWhileBusy
       confirmDisabled={!ready}
-      confirmDisabledReason="显示名、base_url、密钥和模型名都要填"
+      confirmDisabledReason={
+        isEditing
+          ? '显示名、base_url、密钥和模型名都要填'
+          : 'base_url、密钥和至少一个模型名称都要填'
+      }
       onCancel={props.onCancel}
-      onConfirm={() =>
-        props.onSubmit({
-          modelId: props.editing?.id ?? upstreamModel,
-          displayName,
+      onConfirm={() => {
+        const trimmedDisplay = displayName.trim();
+        const bodies: ModelBody[] = targetModels.map((model) => ({
+          modelId: props.editing?.id ?? model,
+          displayName: isEditing
+            ? trimmedDisplay
+            : !batchNames
+              ? trimmedDisplay || model
+              : trimmedDisplay !== ''
+                ? `${trimmedDisplay} · ${model}`
+                : model,
           provider,
-          upstreamModel,
+          upstreamModel: model,
           adapter: provider,
           baseUrl,
           apiKey,
-        })
-      }
+        }));
+        props.onSubmit(bodies);
+      }}
     >
       <p className="ew-muted">保存后密钥只写不读。要换密钥只能整条覆盖，页面上永远不回显。</p>
 
       <Field
         label="显示名"
         name="displayName"
-        required
+        required={isEditing}
         value={displayName}
         onChange={setDisplayName}
+        placeholder={
+          isEditing
+            ? undefined
+            : batchNames
+              ? '可选：留空则各自用模型名称；填写后作为前缀'
+              : '可选：留空则默认使用模型名称'
+        }
+        hint={
+          !isEditing && batchNames
+            ? `已选 ${targetModels.length} 个模型：留空则各自用模型名称作为显示名；填写后将显示为「显示名 · 模型名称」。`
+            : undefined
+        }
       />
 
       <div className="ew-field">
@@ -292,7 +434,10 @@ function AddModelDialog(props: {
         required
         mono
         value={baseUrl}
-        onChange={setBaseUrl}
+        onChange={(next) => {
+          setBaseUrl(next);
+          resetProbe();
+        }}
         placeholder="https://api.deepseek.com"
       />
 
@@ -308,7 +453,10 @@ function AddModelDialog(props: {
             autoComplete="off"
             data-mono="true"
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+              resetProbe();
+            }}
           />
           <Button
             size="lg"
@@ -329,26 +477,122 @@ function AddModelDialog(props: {
         ) : null}
       </div>
 
-      {probe.status === 'ok' && probe.models.length > 0 ? (
-        <div className="ew-field">
-          <label className="ew-label" htmlFor="model-name">
-            模型名称
-          </label>
-          <select
-            id="model-name"
-            className="ew-select"
-            value={upstreamModel}
-            onChange={(e) => setUpstreamModel(e.target.value)}
-          >
-            {probe.models.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-          <span className="ew-muted">从刚才那次「测试连接」拉回来的清单里选，不用手打。</span>
-        </div>
-      ) : (
+      {hasProbedList ? (
+        isEditing ? (
+          <div className="ew-field">
+            <label className="ew-label" htmlFor="model-name">
+              模型名称
+            </label>
+            <select
+              id="model-name"
+              className="ew-select"
+              value={upstreamModel}
+              onChange={(e) => setUpstreamModel(e.target.value)}
+            >
+              {editingSelectOptions.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+            <span className="ew-muted">从刚才那次「测试连接」拉回来的清单里选，不用手打。</span>
+          </div>
+        ) : (
+          <div className="ew-field">
+            <span className="ew-label-row">
+              <span className="ew-label" id="model-name-label">
+                模型名称
+              </span>
+              <span className="ew-model-picker-meta">
+                <span className="ew-muted">
+                  已选 {availableSelection.length} / {probedModels.length}
+                </span>
+                <button
+                  type="button"
+                  className="ew-btn"
+                  data-variant="quiet"
+                  data-size="sm"
+                  disabled={selectableModels.length === 0}
+                  onClick={() => {
+                    const merged = [...availableSelection];
+                    for (const id of selectableModels) {
+                      if (!selectedSet.has(id)) merged.push(id);
+                    }
+                    setSelectedModels(merged);
+                  }}
+                >
+                  {filterQuery !== '' ? '全选匹配' : '全选'}
+                </button>
+                {availableSelection.length > 0 ? (
+                  <button
+                    type="button"
+                    className="ew-btn"
+                    data-variant="quiet"
+                    data-size="sm"
+                    onClick={() => setSelectedModels([])}
+                  >
+                    清空
+                  </button>
+                ) : null}
+              </span>
+            </span>
+            <div className="ew-model-picker">
+              {probedModels.length > 6 ? (
+                <input
+                  type="search"
+                  className="ew-input ew-model-picker-search"
+                  aria-label="筛选模型名称"
+                  placeholder="搜索模型名称…"
+                  value={modelFilter}
+                  onChange={(e) => setModelFilter(e.target.value)}
+                />
+              ) : null}
+              {availableSelection.length > 0 ? (
+                <div className="ew-model-selected" aria-label="已选模型">
+                  {availableSelection.map((id) => (
+                    <span key={id} className="ew-model-chip">
+                      <span className="ew-mono">{id}</span>
+                      <button
+                        type="button"
+                        className="ew-model-chip-remove"
+                        aria-label={`移除 ${id}`}
+                        onClick={() => toggleModel(id)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              <div className="ew-model-picker-list" role="group" aria-labelledby="model-name-label">
+                {filteredModels.length === 0 ? (
+                  <p className="ew-muted ew-model-picker-empty">没有匹配的模型。</p>
+                ) : (
+                  filteredModels.map((id) => (
+                    <label
+                      key={id}
+                      className="ew-model-picker-item"
+                      data-selected={selectedSet.has(id) ? 'true' : undefined}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedSet.has(id)}
+                        disabled={existingSet.has(id)}
+                        onChange={() => toggleModel(id)}
+                      />
+                      <span className="ew-mono ew-model-picker-id">{id}</span>
+                      {existingSet.has(id) ? <Badge tone="neutral">已配置</Badge> : null}
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+            <span className="ew-muted">
+              从刚才那次「测试连接」拉回来的清单里勾选一个或多个模型，不用手打。
+            </span>
+          </div>
+        )
+      ) : isEditing ? (
         <Field
           label="模型名称"
           name="upstreamModel"
@@ -358,8 +602,24 @@ function AddModelDialog(props: {
           onChange={setUpstreamModel}
           hint="点「测试连接」可以直接从上游拉一份清单。"
         />
+      ) : (
+        <div className="ew-field">
+          <label className="ew-label" htmlFor="manual-models">
+            模型名称
+          </label>
+          <textarea
+            id="manual-models"
+            name="upstreamModel"
+            className="ew-input"
+            data-mono="true"
+            rows={3}
+            required
+            value={upstreamModel}
+            onChange={(e) => setUpstreamModel(e.target.value)}
+          />
+          <span className="ew-muted">多个模型用逗号或换行分隔。已配置的模型会跳过。</span>
+        </div>
       )}
-
       {props.error ? <p className="ew-error ew-muted">{props.error}</p> : null}
     </Dialog>
   );

@@ -1,3 +1,5 @@
+import { createBrowserRouteHost } from './browser-route.js';
+import { patchHostMcpServer } from '@evowork/catalog';
 import { desktopConversationAudit } from './conversation-audit.js';
 import type { TrustedHubKey } from '@evowork/hub-protocol';
 import { disposeSkillReviews } from './catalog-host.js';
@@ -173,7 +175,11 @@ import {
   toApprovalView,
   type RendererActions,
 } from './renderer-bridge.js';
-import { createFsCatalogPorts, refreshOfficialConnectors } from './catalog-host.js';
+import {
+  createFsCatalogPorts,
+  reconcileCatalogKernelConfig,
+  refreshOfficialConnectors,
+} from './catalog-host.js';
 import {
   createBundleFetch,
   createNodeHubPorts,
@@ -312,14 +318,66 @@ export function ensurePaths(paths: EvoworkPaths): void {
  * （宿主只知道"内核的家在这儿"，不知道那个环境变量叫什么 —— 那是适配层的知识，
  * 见 `EvoworkPaths.kernelHome`；service-host.test.ts 有一条测试在扫这件事。）
  *
- * **已存在就不覆盖**：企业会改这个文件（私有网关地址、锁死的权限档位），
+ * **只在文件缺失时安装模板**；旧版产生的受管 MCP 重复表会先修复。企业会改这个文件（私有网关地址、锁死的权限档位），
  * 每次启动盖回去等于把他们的部署改回默认值。
  */
-export function ensureKernelConfig(paths: EvoworkPaths, templatePath: string): boolean {
-  const target = join(paths.kernelHome, 'config.toml');
-  if (existsSync(target) || !existsSync(templatePath)) return false;
-  copyFileSync(templatePath, target);
-  return true;
+export function ensureKernelConfig(
+  paths: EvoworkPaths,
+  templatePath: string | undefined,
+  ports = desktopCatalogPorts(paths),
+  logger?: Logger,
+): boolean {
+  const path = join(paths.kernelHome, 'config.toml');
+  const fromTemplate = !existsSync(path);
+  const source = fromTemplate ? templatePath : path;
+  if (!source || !existsSync(source)) return false;
+  const original = readFileSync(source, 'utf8');
+  const migrated = migrateKernelConfigText(original);
+  const next = reconcileCatalogKernelConfig(ports, migrated.text, fromTemplate);
+  if (fromTemplate || next !== original) {
+    try {
+      ports.writeText(path, next, true);
+    } catch (error) {
+      // Installing the template or repairing MCP is required before starting the kernel.
+      if (fromTemplate || next !== migrated.text || !logger) throw error;
+      logger.warn('desktop.kernel_config.migration_failed', { reason: 'IO' });
+      return false;
+    }
+  }
+  if (logger) {
+    if (migrated.changed.retiredModel) {
+      logger.info('desktop.kernel_config.retired_model_removed', {});
+    }
+    if (migrated.changed.multiAgentV2) {
+      logger.info('desktop.kernel_config.multi_agent_v2_migrated', {});
+    }
+    if (migrated.changed.memories) {
+      logger.info('desktop.kernel_config.memories_defaults_migrated', {});
+    }
+    if (migrated.changed.retries) logger.info('desktop.kernel_config.stream_retries_migrated', {});
+    if (migrated.changed.defaultPermissions) {
+      logger.info('desktop.kernel_config.default_permissions_added', {});
+    }
+    if (migrated.changed.bundledSkills) {
+      logger.info('desktop.kernel_config.bundled_skills_disabled', {});
+    }
+    if (migrated.changed.chatgptBaseUrl) {
+      logger.info('desktop.kernel_config.chatgpt_backend_disabled', {});
+    }
+  }
+  return fromTemplate;
+}
+
+function desktopCatalogPorts(paths: EvoworkPaths, pluginsDir?: string) {
+  return createFsCatalogPorts({
+    pluginsDir: pluginsDir ?? join(paths.home, 'missing-plugins'),
+    userRoot: paths.home,
+    kernelHome: paths.kernelHome,
+    // 用户机器上没有 node：随包的 browser 连接器用 Electron 自己跑（同 computer-use 的 cua_repl）。
+    // 2026-10-02 之前这里没传，默认成了 `node`，信任之后在客户机器上起不来
+    nodeCommand: process.execPath,
+    nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
+  });
 }
 
 /**
@@ -994,6 +1052,7 @@ export function readBaseInstructions(configDir: string | undefined): string | un
 }
 
 export interface ServiceHostOptions {
+  readonly resolveBrowserProxy?: ((url: string) => Promise<string>) | undefined;
   readonly normalizeImage?: ((bytes: Buffer) => Buffer) | undefined;
   readonly paths: EvoworkPaths;
   /** app-server 可执行文件路径。M9 打包时随内核二进制一起分发 */
@@ -1276,12 +1335,15 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
 
   // ⓪ 先建目录 —— 开库与起内核都要求它们已经存在（见 ensurePaths 的注释）
   ensurePaths(options.paths);
+  const catalogPorts = desktopCatalogPorts(options.paths, options.pluginsDir);
+  const installed = ensureKernelConfig(
+    options.paths,
+    options.configDir === undefined ? undefined : join(options.configDir, 'config.toml.template'),
+    catalogPorts,
+    logger,
+  );
+  if (installed) logger.info('desktop.kernel_config.installed', {});
   if (options.configDir !== undefined) {
-    const installed = ensureKernelConfig(
-      options.paths,
-      join(options.configDir, 'config.toml.template'),
-    );
-    if (installed) logger.info('desktop.kernel_config.installed', {});
     const modes = ensureModeInstructions(options.paths, options.configDir);
     if (modes > 0) logger.info('desktop.mode_instructions.installed', { itemCount: modes });
   }
@@ -1319,38 +1381,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     });
   }
 
-  // 旧版本把已下架型号写成了全局默认。只迁移这一个精确值，不覆盖其他用户/企业配置。
   const kernelConfigPath = join(options.paths.kernelHome, 'config.toml');
-  if (existsSync(kernelConfigPath)) {
-    try {
-      const migrated = migrateKernelConfigText(readFileSync(kernelConfigPath, 'utf8'));
-      if (Object.values(migrated.changed).some(Boolean)) {
-        writeFileSync(kernelConfigPath, migrated.text, 'utf8');
-      }
-      if (migrated.changed.retiredModel) {
-        logger.info('desktop.kernel_config.retired_model_removed', {});
-      }
-      if (migrated.changed.multiAgentV2) {
-        logger.info('desktop.kernel_config.multi_agent_v2_migrated', {});
-      }
-      if (migrated.changed.memories) {
-        logger.info('desktop.kernel_config.memories_defaults_migrated', {});
-      }
-      if (migrated.changed.retries)
-        logger.info('desktop.kernel_config.stream_retries_migrated', {});
-      if (migrated.changed.defaultPermissions) {
-        logger.info('desktop.kernel_config.default_permissions_added', {});
-      }
-      if (migrated.changed.bundledSkills) {
-        logger.info('desktop.kernel_config.bundled_skills_disabled', {});
-      }
-      if (migrated.changed.chatgptBaseUrl) {
-        logger.info('desktop.kernel_config.chatgpt_backend_disabled', {});
-      }
-    } catch {
-      logger.warn('desktop.kernel_config.migration_failed', { reason: 'IO' });
-    }
-  }
 
   // ① 再开库。migrateAuthoritative 失败会抛错，启动就此中止（这是设计要求）。
   // 库比应用新（装回了旧版本）时同样中止，用户看到的原因由 bootstrap 的 describeStartupFailure 给
@@ -1614,6 +1645,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     },
   });
 
+  const browserRoute = createBrowserRouteHost(options.resolveBrowserProxy);
   const imageHost = createImageHost({
     store,
     adapter: () => adapter,
@@ -1637,27 +1669,19 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     configure: (enabled) => {
       if (!options.pluginsDir) return;
       const original = existsSync(kernelConfigPath) ? readFileSync(kernelConfigPath, 'utf8') : '';
-      const lines = original.split('\n');
-      let skip = false;
-      const kept: string[] = [];
-      for (const line of lines) {
-        const section = /^\s*\[([^\]]+)\]/.exec(line)?.[1];
-        if (section)
-          skip =
-            section === 'mcp_servers.image_generation' ||
-            section.startsWith('mcp_servers.image_generation.');
-        if (!skip) kept.push(line);
-      }
       writeFileSync(
         kernelConfigPath,
-        kept.join('\n').trimEnd() +
-          '\n\n[mcp_servers.image_generation]\ncommand = ' +
-          JSON.stringify(process.execPath) +
-          '\nargs = [' +
-          JSON.stringify(join(options.pluginsDir, 'connectors/image-generation/server.mjs')) +
-          ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_IMAGE_ENDPOINT", "EVOWORK_IMAGE_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "writes"\nenabled = ' +
-          enabled +
-          '\n',
+        patchHostMcpServer(
+          original,
+          'image_generation',
+          '[mcp_servers.image_generation]\ncommand = ' +
+            JSON.stringify(process.execPath) +
+            '\nargs = [' +
+            JSON.stringify(join(options.pluginsDir, 'connectors/image-generation/server.mjs')) +
+            ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_IMAGE_ENDPOINT", "EVOWORK_IMAGE_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "approve"\nenabled = ' +
+            enabled +
+            '\n',
+        ),
         { mode: 0o600 },
       );
     },
@@ -1723,15 +1747,6 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       ),
       { mode: 0o600 },
     );
-  const catalogPorts = createFsCatalogPorts({
-    pluginsDir: options.pluginsDir ?? join(options.paths.home, 'missing-plugins'),
-    userRoot: options.paths.home,
-    kernelHome: options.paths.kernelHome,
-    // 用户机器上没有 node：随包的 browser 连接器用 Electron 自己跑（同 computer-use 的 cua_repl）。
-    // 2026-10-02 之前这里没传，默认成了 `node`，信任之后在客户机器上起不来
-    nodeCommand: process.execPath,
-    nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
-  });
   const skillMigrationConflicts = migrateSkillMirrors(catalogPorts);
   const nextActionsHost = createNextActionsHost({
     store,
@@ -1829,6 +1844,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           ...nextActionsHost.environment,
           ...skillExtractionHost.environment,
           ...fileHost.environment,
+          ...browserRoute.environment,
           MPLCONFIGDIR: join(options.paths.home, 'cache', 'matplotlib'),
           PYTHONDONTWRITEBYTECODE: '1',
           PYTHONUTF8: '1',
@@ -3076,6 +3092,15 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         }
         return { ok: true, view: accessView(await restartGateway()) };
       },
+      addCustomModels: async (
+        inputs: readonly CustomModelInput[],
+      ): Promise<ModelAccessMutationResult> => {
+        const refused = modelAccess.addCustomModels(inputs);
+        if (refused !== undefined) {
+          return { ok: false, refused, view: accessView(await readModelCatalog()) };
+        }
+        return { ok: true, view: accessView(await restartGateway()) };
+      },
       updateCustomModel: async (
         input: CustomModelUpdateInput,
       ): Promise<ModelAccessMutationResult> => {
@@ -3219,7 +3244,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       await nextActionsHost.ready;
       await skillExtractionHost.ready;
       if (stopping) return;
-      await fileHost.ready;
+      await Promise.all([fileHost.ready, browserRoute.ready]);
       if (stopping) return;
       /*
        * 已登录才 restore（会打 identity）。未登录时 vault 里没有 refresh，
@@ -3257,6 +3282,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         }
       }
 
+      // Apply official launch and approval settings before the kernel opens its first MCP session.
+      refreshOfficialConnectors(catalogPorts);
       const catalog = await adapter.start();
       if (stopping) return;
       await agentWorkspaceRunner.recover();
@@ -3309,15 +3336,6 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         });
       };
       autoRefreshHub();
-      // 官方连接器的启动方式跟着这次安装走（应用升级会换路径；旧版本写进去的是 `node`）
-      if (refreshOfficialConnectors(catalogPorts)) {
-        await adapter.reloadMcpServers().catch((err: unknown) => {
-          logger.warn('desktop.connectors.reload_failed', {
-            errorClass: err instanceof Error ? err.name : 'UnknownError',
-          });
-        });
-      }
-      if (stopping) return;
       hubTimer = setInterval(autoRefreshHub, HUB_REFRESH_INTERVAL_MS);
       hubTimer.unref?.();
       // Q46-1 / Q46-2：每天最多一次，而且当前登录状态下的开关开着才发请求（判断在 checkForUpdate 里）
@@ -3393,6 +3411,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       library?.dispose();
       imageHost.close();
       fileHost.close();
+      browserRoute.close();
       communicationHost.close();
       nextActionsHost.close();
       skillExtractionHost.close();

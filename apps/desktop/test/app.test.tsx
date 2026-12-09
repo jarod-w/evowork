@@ -451,6 +451,7 @@ function fakeBridge(over: Partial<EvoworkBridge> = {}) {
     saveProviderKey: vi.fn(async () => ({ ok: true, view: ACCESS })),
     clearProviderKey: vi.fn(async () => ({ ok: true, view: ACCESS })),
     addCustomModel: vi.fn(async () => ({ ok: true, view: ACCESS })),
+    addCustomModels: vi.fn(async () => ({ ok: true, view: ACCESS })),
     updateCustomModel: vi.fn(async () => ({ ok: true, view: ACCESS })),
     removeCustomModel: vi.fn(async () => ({ ok: true, view: ACCESS })),
     testCustomModel: vi.fn(async () => ({ ok: true, message: '通了：这把密钥能调用这个模型。' })),

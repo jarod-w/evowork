@@ -1548,6 +1548,7 @@ export function createIdentity(deps: IdentityDeps) {
     upsertHostedModel(
       actorId: string,
       input: {
+        createOnly?: boolean;
         modelId: string;
         displayName: string;
         provider: string;
@@ -1562,6 +1563,12 @@ export function createIdentity(deps: IdentityDeps) {
       const existing = deps.db
         .prepare(`SELECT id FROM hosted_models WHERE tenant_id = ? AND model_id = ?`)
         .get(actor.tenant_id, input.modelId) as { id: string } | undefined;
+      if (existing && input.createOnly) {
+        throw new IdentityError(
+          'conflict',
+          '这个模型已经配置过了。要更换密钥，请使用「替换密钥」。',
+        );
+      }
       const enc = encryptSecret(deps.masterKey, input.apiKey);
       if (existing) {
         deps.db

@@ -4782,6 +4782,93 @@ html[data-platform='macos'] .ew-sidebar-titlebar::before {
 .ew-field .ew-field-combo input:focus {
   box-shadow: none;
 }
+.ew-field-combo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.ew-field-combo .ew-popover {
+  width: var(--ew-popover-anchor-width);
+}
+.ew-field-combo .ew-menu {
+  width: 100%;
+}
+.ew-model-combo-panel {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.ew-model-combo-panel .ew-menu {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  max-height: var(--layout-model-menu-max-height);
+  overflow-y: auto;
+}
+.ew-model-combo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-12);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-sunken);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+}
+.ew-model-combo-count {
+  color: var(--text-secondary);
+}
+.ew-model-combo-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.ew-model-selected-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  max-height: var(--layout-memo-min-height);
+  overflow-y: auto;
+}
+.ew-model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-8);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-full);
+  background: var(--bg-sunken);
+  color: var(--text-primary);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+}
+.ew-model-chip > .ew-mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ew-model-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.ew-model-chip-remove:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
 .ew-dialog-head {
   display: flex;
   align-items: flex-start;

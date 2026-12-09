@@ -10,10 +10,14 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
+  closeSync,
+  constants,
   cpSync,
   existsSync,
+  ftruncateSync,
   mkdirSync,
   lstatSync,
+  openSync,
   symlinkSync,
   readdirSync,
   readFileSync,
@@ -22,6 +26,7 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -38,7 +43,12 @@ import {
   parseFrontmatter,
   skillAllowsImplicit,
   patchSkillInvocation,
+  patchConnectorToml,
+  patchConnectorToolPolicyToml,
+  repairLegacyMcpConfig,
+  restoreTemplateMcpServers,
   patchMcpServersToml,
+  refreshBrowserToml,
   removeConnector,
   renderAgentToml,
   riskLabel,
@@ -95,7 +105,7 @@ export interface CatalogPorts {
   readonly linkDir: (target: string, path: string) => void;
   readonly removePath: (path: string) => void;
   readonly renamePath: (from: string, to: string) => void;
-  readonly writeText: (path: string, content: string) => void;
+  readonly writeText: (path: string, content: string, atomic?: boolean) => void;
   readonly writeBytes: (path: string, content: Uint8Array) => void;
   readonly mkdtemp: (prefix: string) => string;
   readonly gitClone: (
@@ -557,8 +567,7 @@ export function trustConnectorAction(ports: CatalogPorts, id: string): CatalogMu
   if (trusted === undefined || !trusted.trusted) {
     return mutation(ports, false, '没有这个连接器。');
   }
-  writeStore(ports, store);
-  writeMcpConfig(ports, store);
+  persistConnectorConfig(ports, store, id);
   return mutation(ports, true);
 }
 
@@ -568,8 +577,8 @@ export function removeConnectorAction(ports: CatalogPorts, id: string): CatalogM
     return mutation(ports, false, '没有这个连接器。');
   }
   store = removeConnector(store, id);
-  writeStore(ports, store);
-  writeMcpConfig(ports, store);
+  // Keep the directory record available for retry until the kernel configuration is updated.
+  persistConnectorConfig(ports, store, id);
   return mutation(ports, true);
 }
 
@@ -589,8 +598,7 @@ export function setConnectorToolPolicyAction(
     tool,
     input.policy === 'default' ? undefined : input.policy,
   );
-  writeStore(ports, store);
-  writeMcpConfig(ports, store);
+  persistConnectorConfig(ports, store, input.id, tool);
   return mutation(ports, true);
 }
 
@@ -644,6 +652,32 @@ export function missingPortsResult(): CatalogMutationResult {
   return { ok: false, refused: NO_PORTS, catalog: emptyCatalog() };
 }
 
+// A managed config can grant write access to the file but deny sibling creation.
+// Keep the same inode and restore the original bytes if an in-place update fails.
+function updateExistingConfig(target: string, content: string): void {
+  const fd = openSync(target, 'r+');
+  function replaceBytes(bytes: Buffer): void {
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = writeSync(fd, bytes, offset, bytes.length - offset, offset);
+      if (written === 0) throw new Error('Could not finish writing kernel config');
+      offset += written;
+    }
+    ftruncateSync(fd, bytes.length);
+  }
+  try {
+    const previous = readFileSync(fd);
+    try {
+      replaceBytes(Buffer.from(content));
+    } catch (error) {
+      replaceBytes(previous);
+      throw error;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function createFsCatalogPorts(input: {
   readonly pluginsDir: string;
   readonly userRoot: string;
@@ -683,8 +717,39 @@ export function createFsCatalogPorts(input: {
       rmSync(path, { recursive: true, force: true });
     },
     renamePath: (from, to) => renameSync(from, to),
-    writeText: (path, content) => {
-      writeFileSync(path, content, 'utf8');
+    writeText: (path, content, atomic = false) => {
+      if (!atomic) return writeFileSync(path, content, 'utf8');
+      const existing = existsSync(path);
+      const target = existing ? realpathSync(path) : path;
+      const temporary = target + '.' + randomUUID() + '.tmp';
+      let fd: number;
+      try {
+        fd = openSync(temporary, 'wx', 0o600);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (
+          existing &&
+          path === join(input.kernelHome, 'config.toml') &&
+          (code === 'EACCES' || code === 'EPERM' || code === 'EROFS')
+        ) {
+          return updateExistingConfig(target, content);
+        }
+        throw error;
+      }
+      try {
+        try {
+          writeFileSync(fd, content, 'utf8');
+        } finally {
+          closeSync(fd);
+        }
+        if (existing && path === join(input.kernelHome, 'config.toml')) {
+          // Rename checks directory permissions. Honor write access to the managed file too.
+          closeSync(openSync(target, constants.O_WRONLY));
+        }
+        renameSync(temporary, target);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
     },
     writeBytes: (path, content) => {
       writeFileSync(path, content);
@@ -824,11 +889,17 @@ export function refreshOfficialConnectors(ports: CatalogPorts): boolean {
   if (browser === undefined) return false;
   const fresh = withOfficialLaunch(raw, officialBrowser(ports));
   const next = fresh.connectors.find((c) => c.id === BROWSER_CONNECTOR_ID);
-  if (JSON.stringify(next) === JSON.stringify(browser)) return false;
-  writeStore(ports, fresh);
-  if (browser.trusted) {
-    writeMcpConfig(ports, fresh);
-    return true;
+  const launchChanged = JSON.stringify(next) !== JSON.stringify(browser);
+  if (launchChanged) writeStore(ports, fresh);
+  if (browser.trusted && next) {
+    const configPath = join(ports.kernelHome, 'config.toml');
+    const current = ports.io.readText(configPath) ?? '';
+    const rendered = refreshBrowserToml(current, next);
+    if (launchChanged || rendered !== current) {
+      ports.mkdirp(ports.kernelHome);
+      ports.writeText(configPath, rendered, true);
+      return true;
+    }
   }
   return false;
 }
@@ -843,16 +914,63 @@ function readStore(ports: CatalogPorts): ConnectorStore {
 
 function writeStore(ports: CatalogPorts, store: ConnectorStore): void {
   ports.mkdirp(ports.userRoot);
-  ports.writeText(storePath(ports), serializeConnectorStore(store));
+  ports.writeText(storePath(ports), serializeConnectorStore(store), true);
 }
 
-function writeMcpConfig(ports: CatalogPorts, store: ConnectorStore): void {
+/** Reconcile the catalog after the host has migrated legacy kernel settings in memory. */
+export function reconcileCatalogKernelConfig(
+  ports: CatalogPorts,
+  text: string,
+  fromTemplate: boolean,
+): string {
+  const store = readStore(ports);
+  if (fromTemplate) {
+    const fresh = withOfficialLaunch(store, officialBrowser(ports));
+    return restoreTemplateMcpServers(
+      text,
+      fresh.connectors.filter((c) => c.trusted),
+    );
+  }
+  return repairLegacyMcpConfig(
+    text,
+    new Set(store.connectors.filter((c) => c.trusted).map((c) => c.id)),
+  );
+}
+
+export function persistConnectorConfig(
+  ports: CatalogPorts,
+  store: ConnectorStore,
+  id: string | undefined,
+  tool?: string,
+): void {
   const configPath = join(ports.kernelHome, 'config.toml');
-  const current = ports.io.readText(configPath) ?? '';
-  const trusted = store.connectors.filter((c) => c.trusted);
-  const next = patchMcpServersToml(current, trusted);
+  const current = ports.io.readText(configPath);
+  const fresh = withOfficialLaunch(store, officialBrowser(ports));
+  const server = fresh.connectors.find((c) => c.id === id && c.trusted);
+  // A missing file needs all trusted servers. Otherwise only this mutation owns a section.
+  let next = current ?? '';
+  if (current === undefined) {
+    next = patchMcpServersToml(
+      '',
+      fresh.connectors.filter((c) => c.trusted),
+    );
+  } else if (id !== undefined) {
+    next =
+      tool !== undefined && server
+        ? patchConnectorToolPolicyToml(current, server, tool)
+        : patchConnectorToml(current, id, server);
+  }
   ports.mkdirp(ports.kernelHome);
-  ports.writeText(configPath, next);
+  if (current !== next) ports.writeText(configPath, next, true);
+  try {
+    writeStore(ports, fresh);
+  } catch (error) {
+    if (current !== next) {
+      if (current === undefined) ports.removePath(configPath);
+      else ports.writeText(configPath, current, true);
+    }
+    throw error;
+  }
 }
 
 function mutation(ports: CatalogPorts, ok: boolean, refused?: string): CatalogMutationResult {

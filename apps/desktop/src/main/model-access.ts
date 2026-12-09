@@ -69,6 +69,7 @@ import {
 } from './custom-models.js';
 import { isLocalGateway } from './gateway-process.js';
 import { parseGatewayEnv } from './gateway-env.js';
+import { InvalidPrivateFileLink } from './private-file.js';
 import {
   createSecretStore,
   migratePlaintextSecrets,
@@ -211,6 +212,8 @@ export interface ModelAccess {
   saveProviderKey(input: SaveProviderKeyInput): boolean;
   clearProviderKey(providerId: string): boolean;
   addCustomModel(input: CustomModelInput): string | undefined;
+  /** 批量添加自定义模型（全量校验后再落盘，网关只重起一次）。返回拒绝理由，`undefined` = 成功 */
+  addCustomModels(inputs: readonly CustomModelInput[]): string | undefined;
   /** 改一条已存在的。返回拒绝的理由（一句给用户看的话），`undefined` = 改成功了 */
   updateCustomModel(input: CustomModelUpdateInput): string | undefined;
   removeCustomModel(id: string): boolean;
@@ -471,48 +474,68 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
 
     /** 返回**拒绝的理由**（一句给用户看的话），`undefined` = 加成功了。 */
     addCustomModel(input) {
+      return this.addCustomModels([input]);
+    },
+
+    addCustomModels(inputs) {
+      if (inputs.length === 0) return '至少填一个模型名称。';
       const policy = readPolicy();
       if (!policy.allowCustomModels) {
         return policy.reason ?? '你所在组织要求使用统一配置的模型，这台电脑上不能自己添加模型。';
       }
-      const refusal = validateCustomModel(input) ?? contextRefusal(input.maxContextTokens);
-      if (refusal) return refusal;
-      if (models.models.some((m) => m.id === input.id)) {
-        return `已经有一个叫「${input.id}」的模型了，换个 id 或先删掉它。`;
+      const existingIds = new Set(models.models.map((m) => m.id));
+      const batchIds = new Set<string>();
+      for (const input of inputs) {
+        const refusal = validateCustomModel(input) ?? contextRefusal(input.maxContextTokens);
+        if (refusal) return refusal;
+        if (existingIds.has(input.id)) {
+          return `已经有一个叫「${input.id}」的模型了，换个 id 或先删掉它。`;
+        }
+        if (batchIds.has(input.id)) {
+          return `列表里有重复的模型「${input.id}」。`;
+        }
+        batchIds.add(input.id);
+        if (input.apiKey.trim() === '') return '填上这个 endpoint 的 API 密钥。';
       }
-      if (input.apiKey.trim() === '') return '填上这个 endpoint 的 API 密钥。';
       if (!store.available) return NO_KEYRING_NOTICE;
 
-      const keyEnv = assignKeyEnv(models.models);
-      const record: CustomModelRecord = {
-        id: input.id,
-        displayName: (input.displayName ?? '').trim() || input.id,
-        provider: input.provider as ProviderId,
-        upstreamModel: input.upstreamModel,
-        baseUrl: input.baseUrl,
-        keyEnv,
-        // 认得出来的型号按能力表，认不出来的才落到保守默认 + 调用方声明
-        capabilities: capabilitiesFor(input.provider, input.upstreamModel, {
-          ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
-          ...(input.imageInput !== undefined ? { imageInput: input.imageInput } : {}),
-          ...(input.parallelToolCalls !== undefined
-            ? { parallelToolCalls: input.parallelToolCalls }
-            : {}),
-          ...(input.promptCache !== undefined ? { promptCache: input.promptCache } : {}),
-          ...(input.maxContextTokens !== undefined && input.maxContextTokens > 0
-            ? { maxContextTokens: Math.floor(input.maxContextTokens) }
-            : {}),
-        }),
-      };
-      /*
-       * **先存密钥再写文件。** 反过来的话，密钥存失败会留下一条"有模型没密钥"的记录，
-       * 而它在设置页看起来是正常的一条、发过去却 401 —— 而那种状态用户无法自己修
-       * （他会以为密钥填过了）。
-       */
-      if (!store.set(keyEnv, input.apiKey)) return NO_KEYRING_NOTICE;
-      const next = [...models.models, record];
-      writeModelsFile(deps.paths.modelsFile, next);
-      models = { models: next, dropped: 0 };
+      const working: CustomModelRecord[] = [...models.models];
+      const keys: Record<string, string> = {};
+      for (const input of inputs) {
+        const keyEnv = assignKeyEnv(working);
+        const record: CustomModelRecord = {
+          id: input.id,
+          displayName: (input.displayName ?? '').trim() || input.id,
+          provider: input.provider as ProviderId,
+          upstreamModel: input.upstreamModel,
+          baseUrl: input.baseUrl,
+          keyEnv,
+          // 认得出来的型号按能力表，认不出来的才落到保守默认 + 调用方声明
+          capabilities: capabilitiesFor(input.provider, input.upstreamModel, {
+            ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
+            ...(input.imageInput !== undefined ? { imageInput: input.imageInput } : {}),
+            ...(input.parallelToolCalls !== undefined
+              ? { parallelToolCalls: input.parallelToolCalls }
+              : {}),
+            ...(input.promptCache !== undefined ? { promptCache: input.promptCache } : {}),
+            ...(input.maxContextTokens !== undefined && input.maxContextTokens > 0
+              ? { maxContextTokens: Math.floor(input.maxContextTokens) }
+              : {}),
+          }),
+        };
+        working.push(record);
+        keys[keyEnv] = input.apiKey.trim();
+      }
+
+      try {
+        if (!store.setManyWithCommit(keys, () => writeModelsFile(deps.paths.modelsFile, working))) {
+          return NO_KEYRING_NOTICE;
+        }
+      } catch (error) {
+        if (error instanceof InvalidPrivateFileLink) return error.message;
+        return '保存失败，请检查系统密钥库和配置目录的写入权限后重试。';
+      }
+      models = { models: working, dropped: 0 };
       return undefined;
     },
 

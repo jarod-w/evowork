@@ -1394,6 +1394,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         res,
         200,
         identity.upsertHostedModel(actorId, {
+          createOnly: body.createOnly === true,
           modelId,
           displayName,
           provider,

@@ -1,3 +1,9 @@
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import {
+  planPublicResearchHop,
+  publicDocument,
+} from '../../plugins/connectors/browser/public-document.mjs';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { createBrowserSession, validate } from '../../plugins/connectors/browser/runtime.mjs';
@@ -158,6 +164,15 @@ describe('真实工具入口的来源与授权生命周期', () => {
     expect(read.sources[0].id).toBe(search.sources[0].id);
     expect(s.ask).toHaveBeenCalledTimes(2);
   });
+  it('审批超时或取消不记住拒绝，同一个网站可以再问一次', async () => {
+    const ask = vi.fn().mockResolvedValueOnce('cancel').mockResolvedValueOnce('confirm');
+    const s = setup(ask);
+    const url = 'https://example.test/report';
+    await expect(s.session.call('browser_read_page', { url })).rejects.toThrow('APP_DENIED');
+    expect(s.driver.navigate).not.toHaveBeenCalled();
+    expect(body(await s.session.call('browser_read_page', { url })).sources).toHaveLength(1);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
   it('拒绝 origin 后零导航，后续调用不再索取同样授权', async () => {
     const s = setup(vi.fn(async () => false));
     await expect(s.session.call('browser_search', { query: '公开报告' })).rejects.toThrow(
@@ -207,5 +222,207 @@ describe('真实工具入口的来源与授权生命周期', () => {
     finish({ url: 'https://example.test/report', title: '标题', excerpt: '正文' });
     await expect(call).rejects.toThrow('USER_STOPPED');
     expect(s.driver.close).toHaveBeenCalled();
+  });
+  it('单次研究许可只覆盖当前导航，不能复用到下一次读取或交互', async () => {
+    const s = setup(vi.fn(async () => 'confirm'));
+    const url = 'https://example.test/report';
+    await s.session.call('browser_read_page', { url });
+    expect(s.ask).toHaveBeenCalledTimes(1);
+    await s.session.call('browser_read_page', { url });
+    expect(s.ask).toHaveBeenCalledTimes(2);
+    await s.session.call('browser_navigate', { url });
+    expect(s.ask).toHaveBeenCalledTimes(3);
+  });
+  it('选择「本任务允许公开网页研究」后，跨站搜索跳转与多源只读阅读不再逐域名弹窗，但交互与已拒网站仍拦截', async () => {
+    const ask = vi.fn(async (_message, choices) =>
+      choices?.includes('research_task') ? 'research_task' : 'confirm',
+    );
+    const s = setup(ask);
+    // 先拒绝一个域名，验证即使后续开启了本任务公开研究，已拒绝域名依然保持拦截
+    ask.mockResolvedValueOnce(false);
+    await expect(
+      s.session.call('browser_read_page', { url: 'https://blocked.test/secret' }),
+    ).rejects.toThrow('APP_DENIED');
+
+    // 搜索 + 地域跳转（cn.bing.com）+ 读两个不同外站：只问 1 次
+    s.driver.research.mockResolvedValueOnce({
+      url: 'https://cn.bing.com/search?q=fixture',
+      results: [{ url: 'https://example.test/report', title: '报告', excerpt: '摘要' }],
+    });
+    const search = body(await s.session.call('browser_search', { query: '公开报告' }));
+    expect(search.sources).toHaveLength(1);
+    const read1 = body(
+      await s.session.call('browser_read_page', { source_id: search.sources[0].id }),
+    );
+    expect(read1.sources[0].url).toBe('https://example.test/report');
+    const read2 = body(
+      await s.session.call('browser_read_page', { url: 'https://another.test/doc' }),
+    );
+    expect(read2.sources[0].url).toBe('https://another.test/doc');
+    // 总计：1 次被拒域名 + 1 次本任务公开研究授权 = 2 次（不再为 cn.bing.com / example.test / another.test 弹窗）
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask.mock.calls[1][1]).toEqual(['research_task', 'confirm', 'deny']);
+
+    // 已拒绝域名依然拦截
+    await expect(
+      s.session.call('browser_read_page', { url: 'https://blocked.test/other' }),
+    ).rejects.toThrow('POLICY_DENIED');
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    // 交互式导航不能复用只读研究授权（即使是首次触发研究授权的域名），仍需逐网站确认
+    await s.session.call('browser_navigate', { url: 'https://www.bing.com/settings' });
+    expect(ask).toHaveBeenCalledTimes(3);
+    await s.session.call('browser_navigate', { url: 'https://another.test/login' });
+    expect(ask).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('任务级研究的网络目的地', () => {
+  it('只有明确的系统代理可以交给浏览器，其余情况只展示并拒绝', () => {
+    const publicHop = { kind: 'public', addresses: ['1.1.1.1'] };
+    const document = { responseCode: 200 };
+    expect(planPublicResearchHop(publicHop, 'direct', document)).toEqual({ action: 'fulfill' });
+    expect(planPublicResearchHop(publicHop, 'direct')).toEqual({
+      action: 'block',
+      reason: 'direct-failed',
+      addresses: ['1.1.1.1'],
+    });
+    expect(planPublicResearchHop(publicHop, 'proxy')).toEqual({
+      action: 'proxy',
+      addresses: ['1.1.1.1'],
+    });
+    expect(planPublicResearchHop(publicHop, 'unknown')).toEqual({
+      action: 'block',
+      reason: 'unknown-route',
+      addresses: ['1.1.1.1'],
+    });
+    expect(planPublicResearchHop({ kind: 'unresolved', addresses: [] }, 'proxy')).toEqual({
+      action: 'proxy',
+      addresses: [],
+    });
+    expect(planPublicResearchHop({ kind: 'unresolved', addresses: [] }, 'direct')).toEqual({
+      action: 'block',
+      reason: 'unresolved',
+      addresses: [],
+    });
+    expect(planPublicResearchHop({ kind: 'private', addresses: ['10.0.0.1'] }, 'proxy')).toEqual({
+      action: 'block',
+      reason: 'private',
+      addresses: ['10.0.0.1'],
+    });
+    expect(planPublicResearchHop({ kind: 'local-name', addresses: [] }, 'proxy')).toEqual({
+      action: 'block',
+      reason: 'local-name',
+      addresses: [],
+    });
+  });
+
+  const signal = new AbortController().signal;
+  it.each([
+    ['http://localhost/', []],
+    ['http://127.0.0.1/', []],
+    ['http://[::ffff:127.0.0.1]/', []],
+    ['http://service.internal/', []],
+    ['https://records.test/', [{ address: '10.1.2.3', family: 4 }]],
+    [
+      'https://mixed.test/',
+      [
+        { address: '1.1.1.1', family: 4 },
+        { address: 'fd00::1', family: 6 },
+      ],
+    ],
+  ])('对非公网目的地 %s 不发出文档请求', async (href, records) => {
+    const get = vi.fn();
+    expect(
+      await publicDocument(new URL(href), {}, signal, { resolve: async () => records, get }),
+    ).toBeUndefined();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['http://8.8.8.8/', []],
+    ['http://[2606:4700::1111]/', []],
+    [
+      'https://mixed.test/',
+      [
+        { address: '1.1.1.1', family: 4 },
+        { address: '8.8.8.8', family: 4 },
+      ],
+    ],
+  ])('本机接口上的公网地址仍需单次授权 %s', async (href, records) => {
+    const get = vi.fn();
+    const interfaces = () => ({
+      en0: [{ address: '8.8.8.8' }, { address: '2606:4700:0:0:0:0:0:1111' }],
+    });
+    expect(
+      await publicDocument(new URL(href), {}, signal, {
+        resolve: async () => records,
+        get,
+        interfaces,
+      }),
+    ).toBeUndefined();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('取消解析后，迟到的 DNS 结果不会发出请求或申请回退', async () => {
+    const controller = new AbortController();
+    let finish;
+    const resolve = () =>
+      new Promise((done) => {
+        finish = done;
+      });
+    const get = vi.fn();
+    const pending = publicDocument(new URL('https://pending.test'), {}, controller.signal, {
+      resolve,
+      get,
+    });
+    controller.abort(new Error('USER_STOPPED'));
+    await expect(pending).rejects.toThrow('USER_STOPPED');
+    finish([{ address: '1.1.1.1', family: 4 }]);
+    await Promise.resolve();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('直连失败不返回正文，证书错误仍返回失败', async () => {
+    const get = (code) => () => {
+      const request = new EventEmitter();
+      queueMicrotask(() => request.emit('error', Object.assign(new Error(code), { code })));
+      return request;
+    };
+    const url = new URL('https://1.1.1.1/');
+    await expect(
+      publicDocument(url, {}, signal, { get: get('ECONNREFUSED'), interfaces: () => ({}) }),
+    ).resolves.toBeUndefined();
+    await expect(
+      publicDocument(url, {}, signal, { get: get('CERT_HAS_EXPIRED'), interfaces: () => ({}) }),
+    ).rejects.toThrow('CERT_HAS_EXPIRED');
+  });
+
+  it('连接时沿用已检查的 DNS 结果和 TLS 主机名，重定向交回浏览器逐跳准入', async () => {
+    const records = [{ family: 4, address: '1.1.1.1' }];
+    const resolve = vi.fn(async () => records);
+    const get = vi.fn((url, options, accept) => {
+      expect(url.hostname).toBe('public.test');
+      options.lookup(url.hostname, { all: true }, (error, actual) => {
+        expect(error).toBeNull();
+        expect(actual).toEqual(records);
+      });
+      const response = Object.assign(Readable.from([]), {
+        statusCode: 302,
+        headers: { location: '/next' },
+      });
+      accept(response);
+      return new EventEmitter();
+    });
+    const result = await publicDocument(new URL('https://public.test/doc'), {}, signal, {
+      resolve,
+      get,
+    });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      responseCode: 302,
+      responseHeaders: [{ name: 'location', value: '/next' }],
+    });
   });
 });

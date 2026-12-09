@@ -7,7 +7,7 @@
  *
  * 剩下的守的是"升级不能让用户静默失去密钥"这件事（迁移 + 改名）。
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -96,6 +96,28 @@ describe('钥匙串可用时', () => {
     const s = store();
     expect(s.describe()).toEqual([]);
     expect(s.toEnv()).toEqual({});
+  });
+
+  it('旧密文解不开时，setManyWithCommit 仍允许重新写入恢复；commit 失败则原样回滚', () => {
+    const file = join(dir, 'secrets.bin');
+    writeFileSync(file, '别人的密文');
+    const s = store();
+
+    expect(() =>
+      s.setManyWithCommit({ K1: 'sk-new-1' }, () => {
+        throw new Error('commit failed');
+      }),
+    ).toThrow('commit failed');
+    expect(readFileSync(file, 'utf8')).toBe('别人的密文');
+
+    expect(s.setManyWithCommit({ K1: 'sk-new-1', K2: 'sk-new-2' }, () => undefined)).toBe(true);
+    expect(s.toEnv()).toEqual({ K1: 'sk-new-1', K2: 'sk-new-2' });
+  });
+
+  it('密钥文件本身读取 I/O 失败时仍直接抛出，不当成空库覆盖', () => {
+    mkdirSync(join(dir, 'secrets.bin'));
+    const s = store();
+    expect(() => s.setManyWithCommit({ K1: 'sk-new-1' }, () => undefined)).toThrow();
   });
 });
 

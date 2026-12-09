@@ -20,7 +20,7 @@
  * `[[models]]` 表的几个字符串字段。引一棵依赖树的代价还包括 K5 的
  * `THIRD_PARTY_NOTICES`（企业合规要逐个过），而这里的语法面窄到可以枚举。
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import {
   CUSTOM_KEY_ENV_PREFIX,
@@ -29,6 +29,8 @@ import {
   type CustomModelSpec,
 } from '@evowork/gateway';
 import type { ModelCapabilities } from '@evowork/gateway';
+
+import { writePrivateFile } from './private-file.js';
 
 /**
  * **不在能力表里的**自定义模型的能力位默认值：只承诺最基本的两项。
@@ -242,7 +244,7 @@ export function readModelsFile(path: string): {
 }
 
 export function writeModelsFile(path: string, models: readonly CustomModelRecord[]): void {
-  writeFileSync(path, serializeModelsToml(models), { encoding: 'utf8', mode: 0o600 });
+  writePrivateFile(path, serializeModelsToml(models));
 }
 
 /**

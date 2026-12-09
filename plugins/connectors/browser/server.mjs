@@ -14,17 +14,30 @@ let session,
 function send(value) {
   process.stdout.write(`${JSON.stringify(value)}\n`);
 }
-function ask(message) {
+function ask(message, choices = ['confirm', 'deny'], signal) {
+  signal?.throwIfAborted();
   const id = `browser_${randomUUID()}`;
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
+    const cancel = () => {
+      send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
+      finish();
+    };
+    const timer = setTimeout(cancel, 120000);
+    function finish(reply) {
+      if (!pending.has(id)) return;
       pending.delete(id);
-      resolve(false);
-    }, 120000);
-    pending.set(id, (reply) => {
       clearTimeout(timer);
-      resolve(reply?.action === 'accept' && reply.content?.scope === 'confirm');
-    });
+      signal?.removeEventListener('abort', cancel);
+      const scope = reply?.content?.scope;
+      if (reply?.action === 'accept' && typeof scope === 'string' && choices.includes(scope)) {
+        resolve(scope === 'deny' ? 'deny' : scope);
+        return;
+      }
+      // 拒绝会记住这个来源。超时、取消和缺回复可以重试。
+      resolve(reply?.action === 'decline' ? 'deny' : 'cancel');
+    }
+    pending.set(id, { finish, cancel });
+    signal?.addEventListener('abort', cancel, { once: true });
     send({
       jsonrpc: '2.0',
       id,
@@ -34,7 +47,7 @@ function ask(message) {
         message,
         requestedSchema: {
           type: 'object',
-          properties: { scope: { type: 'string', enum: ['confirm', 'deny'] } },
+          properties: { scope: { type: 'string', enum: choices } },
           required: ['scope'],
         },
       },
@@ -43,14 +56,13 @@ function ask(message) {
 }
 function stop() {
   session?.stop();
-  for (const resolve of pending.values()) resolve(undefined);
-  pending.clear();
+  for (const request of pending.values()) request.cancel();
 }
 async function handle(message) {
   if (message.jsonrpc !== '2.0') return;
-  if (pending.has(message.id) && !message.method) {
-    pending.get(message.id)(message.result);
-    pending.delete(message.id);
+  if (message.method === undefined) {
+    // A reply may arrive after its approval was cancelled. JSON-RPC replies get no reply.
+    pending.get(message.id)?.finish(message.result);
     return;
   }
   if (message.method === 'notifications/cancelled') {
