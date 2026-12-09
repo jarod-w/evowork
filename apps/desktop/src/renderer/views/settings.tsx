@@ -1015,6 +1015,17 @@ function CustomModelDialog({
   /** 点「测试连接」之后上游返回的名单。换供应商 / 密钥 / 地址就作废。 */
   const [fetchedModels, setFetchedModels] = useState<readonly string[]>([]);
   const [testing, setTesting] = useState(false);
+  const probeVersion = useRef(0);
+  function resetConnection() {
+    probeVersion.current += 1;
+    setTesting(false);
+    setTestMessage(undefined);
+    setFetchedModels([]);
+    if (isAdding) {
+      if (fetchedModels.length > 0) setModelName('');
+      setSelectedModels([]);
+    }
+  }
   const defaultContext = contextPolicy?.defaultTokens ?? FALLBACK_DEFAULT_CONTEXT;
   /*
    * 改一条来自能力表的模型时不沿用表里的值：用户把它改成表外型号的那一刻，
@@ -1199,9 +1210,7 @@ function CustomModelDialog({
               setProvider(next);
               // 换供应商就换地址：留着上一家的地址是"看着填对了、发过去 404"
               setBaseUrl(PROVIDER_BASE_URL[next] ?? '');
-              setTestMessage(undefined);
-              setFetchedModels([]);
-              if (isAdding) setSelectedModels([]);
+              resetConnection();
             }}
           />
         </div>
@@ -1223,8 +1232,7 @@ function CustomModelDialog({
                 }
                 onChange={(event) => {
                   setApiKey(event.target.value);
-                  setTestMessage(undefined);
-                  setFetchedModels([]);
+                  resetConnection();
                 }}
               />
               <IconButton
@@ -1238,6 +1246,7 @@ function CustomModelDialog({
               disabledReason={testRefusal}
               onClick={() => {
                 if (!canTest || provider === undefined || onTest === undefined) return;
+                const version = ++probeVersion.current;
                 setTesting(true);
                 setTestMessage('正在拉取上游模型列表…');
                 void onTest({
@@ -1248,6 +1257,7 @@ function CustomModelDialog({
                   ...(model ? { modelId: model.id } : {}),
                 })
                   .then((result) => {
+                    if (version !== probeVersion.current) return;
                     const names = result.models ?? [];
                     setFetchedModels(names);
                     if (isAdding) {
@@ -1265,8 +1275,12 @@ function CustomModelDialog({
                     }
                     setTestMessage(result.message);
                   })
-                  .catch(() => setTestMessage('测试没跑起来。'))
-                  .finally(() => setTesting(false));
+                  .catch(() => {
+                    if (version === probeVersion.current) setTestMessage('测试没跑起来。');
+                  })
+                  .finally(() => {
+                    if (version === probeVersion.current) setTesting(false);
+                  });
               }}
             >
               测试连接
@@ -1303,8 +1317,7 @@ function CustomModelDialog({
               placeholder="https://example.com/v1"
               onChange={(event) => {
                 setBaseUrl(event.target.value);
-                setTestMessage(undefined);
-                setFetchedModels([]);
+                resetConnection();
               }}
             />
           </label>
@@ -1518,6 +1531,14 @@ function ModelNameCombo({
     !suggestions.includes(trimmedValue) &&
     !selectedSet.has(trimmedValue);
 
+  const addTypedNames = (): void => {
+    const names = parseManualModelNames(value).filter(
+      (name) => !selectedSet.has(name) && !disabledSuggestions?.has(name),
+    );
+    if (names.length > 0) onSelectedChange?.([...selected, ...names]);
+    onChange('');
+  };
+
   const toggleModel = (name: string): void => {
     if (!onSelectedChange) return;
     if (selectedSet.has(name)) {
@@ -1549,14 +1570,15 @@ function ModelNameCombo({
             if (multiple && suggestions.length > 0) setOpen(true);
           }}
           onKeyDown={(event) => {
-            if (!multiple || event.key !== 'Enter') return;
-            const candidate = value.trim();
-            if (candidate === '' || !onSelectedChange) return;
+            if (
+              !multiple ||
+              event.key !== 'Enter' ||
+              event.nativeEvent.isComposing ||
+              !trimmedValue
+            )
+              return;
             event.preventDefault();
-            if (!selectedSet.has(candidate) && !disabledSuggestions?.has(candidate)) {
-              onSelectedChange([...selected, candidate]);
-            }
-            onChange('');
+            addTypedNames();
           }}
           onFocus={showSuggestions}
         />
@@ -1627,12 +1649,8 @@ function ModelNameCombo({
                     : []),
                 ]}
                 onSelect={(id) => {
-                  if (id.startsWith(CUSTOM_MODEL_ADD_PREFIX)) {
-                    const custom = id.slice(CUSTOM_MODEL_ADD_PREFIX.length);
-                    if (!selectedSet.has(custom)) {
-                      onSelectedChange?.([...selected, custom]);
-                    }
-                    onChange('');
+                  if (showCustomAdd && id === `${CUSTOM_MODEL_ADD_PREFIX}${trimmedValue}`) {
+                    addTypedNames();
                     return;
                   }
                   toggleModel(id);

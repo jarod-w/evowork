@@ -635,6 +635,7 @@ describe('添加模型', () => {
   }
 
   interface ModelPost {
+    displayName: string;
     modelId: string;
     createOnly: boolean;
     baseUrl: string;
@@ -675,6 +676,113 @@ describe('添加模型', () => {
     await waitFor(() =>
       expect(postedModels().map((model) => model.modelId)).toEqual(['alpha', 'beta']),
     );
+  });
+
+  async function prepareTwoModels() {
+    writeSession(ADMIN_SESSION);
+    const requests = mockApi({});
+    await openAddDialog();
+    fireEvent.change(screen.getByLabelText('模型名称'), { target: { value: 'model-a,model-b' } });
+    return requests;
+  }
+
+  function jsonResponse(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), { status });
+  }
+
+  it('保存期间取消和 Esc 都不能关闭弹窗，完成后可以重新填表', async () => {
+    const requests = await prepareTwoModels();
+    let finish!: (response: Response) => void;
+    requests.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a']);
+    await act(async () => finish(jsonResponse({ id: 'model-a' })));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a', 'model-b']);
+    fireEvent.click(screen.getAllByText('添加模型')[0]!);
+    expect((screen.getByLabelText('模型名称') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('保存响应中途断开后允许关闭弹窗', async () => {
+    const requests = await prepareTwoModels();
+    requests.mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error('connection reset'));
+          },
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await screen.findAllByText('连不上账号服务');
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a']);
+  });
+
+  it('首项创建冲突后刷新目录，重试从未保存的模型继续', async () => {
+    const requests = await prepareTwoModels();
+    requests
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { message: '模型已存在', code: 'conflict' } }, 409),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          models: [
+            {
+              id: 'model-a',
+              displayName: '其他管理员的模型',
+              provider: 'private',
+              upstreamModel: 'model-a',
+            },
+          ],
+        }),
+      );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await screen.findByText('其他管理员的模型');
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a', 'model-b']);
+  });
+
+  it('部分成功后即使只剩一个模型也沿用批次显示名前缀', async () => {
+    const requests = await prepareTwoModels();
+    fireEvent.change(screen.getByLabelText('显示名'), { target: { value: 'Team' } });
+    requests
+      .mockResolvedValueOnce(jsonResponse({ id: 'model-a' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { message: '请重试', code: 'unavailable' } }, 503),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          models: [
+            {
+              id: 'model-a',
+              displayName: 'Team · model-a',
+              provider: 'private',
+              upstreamModel: 'model-a',
+            },
+          ],
+        }),
+      );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await screen.findByText('Team · model-a');
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(postedModels().map((model) => model.displayName)).toEqual([
+      'Team · model-a',
+      'Team · model-b',
+      'Team · model-b',
+    ]);
   });
 
   it('旧地址的探测最后返回时仍使用新地址的模型', async () => {

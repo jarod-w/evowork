@@ -14,6 +14,7 @@ import { SecretInput } from '../src/renderer/components/primitives.js';
 import { SettingsPage, type SettingsPageProps } from '../src/renderer/views/settings.js';
 import type {
   CustomModelView,
+  ModelProbeResult,
   MemorySettingsView,
   ModelAccessView,
   ModelOptionView,
@@ -593,6 +594,76 @@ describe('模型', () => {
         upstreamModel: 'deepseek-v4-flash',
       }),
     );
+  });
+
+  function openPrivateModelDialog(
+    onTestCustomModel: NonNullable<SettingsPageProps['onTestCustomModel']>,
+  ) {
+    const onAddCustomModels = vi.fn();
+    const props = page({ onTestCustomModel, onAddCustomModels });
+    fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '其他 OpenAI 兼容 API' }));
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'test-key' } });
+    fireEvent.change(screen.getByLabelText('endpoint 地址'), {
+      target: { value: 'https://a.example/v1' },
+    });
+    return props;
+  }
+
+  it('改地址后忽略旧连接迟到的单模型结果', async () => {
+    let resolveOld!: (result: ModelProbeResult) => void;
+    const props = openPrivateModelDialog(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByText('测试连接'));
+    fireEvent.change(screen.getByLabelText('endpoint 地址'), {
+      target: { value: 'https://b.example/v1' },
+    });
+    await act(async () => resolveOld({ ok: true, message: '旧连接完成', models: ['model-a'] }));
+    const save = within(screen.getByRole('dialog')).getByRole('button', {
+      name: '保存',
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByText('旧连接完成')).toBeNull();
+    fireEvent.click(save);
+    expect(props.onAddCustomModel).not.toHaveBeenCalled();
+  });
+
+  it('换地址重新测试后只向新地址保存新模型', async () => {
+    const probe = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, message: '连接 A 完成', models: ['model-a'] })
+      .mockResolvedValueOnce({ ok: true, message: '连接 B 完成', models: ['model-b'] });
+    const props = openPrivateModelDialog(probe);
+    fireEvent.click(screen.getByText('测试连接'));
+    await screen.findByText('连接 A 完成');
+    fireEvent.change(screen.getByLabelText('endpoint 地址'), {
+      target: { value: 'https://b.example/v1' },
+    });
+    fireEvent.click(screen.getByText('测试连接'));
+    await screen.findByText('连接 B 完成');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }));
+    expect(props.onAddCustomModel).toHaveBeenCalledWith(
+      expect.objectContaining({ upstreamModel: 'model-b', baseUrl: 'https://b.example/v1' }),
+    );
+  });
+
+  it('手填多个模型按回车后仍分别保存并去重', () => {
+    const props = openPrivateModelDialog(vi.fn());
+    const input = screen.getByLabelText('模型名称');
+    fireEvent.change(input, { target: { value: 'model-a,model-b，model-a' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '保存 2 个模型' }),
+    );
+    expect(props.onAddCustomModels).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'private/model-a' }),
+      expect.objectContaining({ id: 'private/model-b' }),
+    ]);
   });
 
   it('已添加过的上游型号在多选下拉里禁用并标出「已添加」', async () => {

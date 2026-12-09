@@ -38,6 +38,7 @@ export function AdminModels(props: {
 }) {
   const action = useAction();
   const [editing, setEditing] = useState<PublicModel | undefined>();
+  const [settledIds, setSettledIds] = useState<readonly string[]>([]);
   const [removing, setRemoving] = useState<PublicModel | undefined>();
 
   const loaded = useAsync<readonly PublicModel[]>(async () => {
@@ -47,6 +48,7 @@ export function AdminModels(props: {
 
   const dialogOpen = props.addOpen || editing !== undefined;
   function closeDialog() {
+    setSettledIds([]);
     props.onAddOpen(false);
     setEditing(undefined);
   }
@@ -68,6 +70,7 @@ export function AdminModels(props: {
         <AddModelDialog
           key={editing?.id ?? '__new__'}
           editing={editing}
+          settledIds={settledIds}
           existingIds={
             loaded.state.status === 'ready' ? loaded.state.data.map((item) => item.id) : []
           }
@@ -77,28 +80,33 @@ export function AdminModels(props: {
           onSubmit={(bodies) =>
             void action.run(
               async () => {
-                let saved = 0;
+                const saved: string[] = [];
                 for (const body of bodies) {
                   const out = await api('/v1/admin/models', {
                     method: 'POST',
                     body: JSON.stringify({ ...body, createOnly: editing === undefined }),
                   });
                   if (!out.ok) {
-                    if (saved > 0) loaded.reload();
+                    const conflict = editing === undefined && out.status === 409;
+                    if (saved.length > 0 || conflict) {
+                      const settled = conflict ? [...saved, body.modelId] : saved;
+                      setSettledIds((previous) => [...previous, ...settled]);
+                      loaded.reload();
+                    }
                     return {
                       ...out,
                       error: {
                         ...out.error,
                         message:
-                          saved > 0
-                            ? `已保存 ${saved} 个，保存「${body.upstreamModel}」失败：${out.error.message}`
+                          saved.length > 0
+                            ? `已保存 ${saved.length} 个，保存「${body.upstreamModel}」失败：${out.error.message}`
                             : out.error.message,
                       },
                     };
                   }
-                  saved += 1;
+                  saved.push(body.modelId);
                 }
-                return { ok: true as const, data: saved };
+                return { ok: true as const, data: saved.length };
               },
               () => {
                 const wasEditing = editing !== undefined;
@@ -228,6 +236,7 @@ function parseManualModels(raw: string): readonly string[] {
 
 function AddModelDialog(props: {
   readonly editing?: PublicModel | undefined;
+  readonly settledIds: readonly string[];
   readonly existingIds?: readonly string[] | undefined;
   readonly busy: boolean;
   readonly error: string | undefined;
@@ -253,15 +262,15 @@ function AddModelDialog(props: {
   const probedModels = probe.status === 'ok' ? probe.models : [];
   const hasProbedList = probe.status === 'ok' && probedModels.length > 0;
 
-  const existingSet = new Set(props.existingIds ?? []);
+  const existingSet = new Set([...(props.existingIds ?? []), ...props.settledIds]);
+  const requestedModels = hasProbedList ? selectedModels : parseManualModels(upstreamModel);
   const availableSelection = selectedModels.filter((id) => !existingSet.has(id));
-  const targetModels: readonly string[] = isEditing
-    ? upstreamModel.trim() !== ''
-      ? [upstreamModel.trim()]
-      : []
-    : hasProbedList
-      ? availableSelection
-      : parseManualModels(upstreamModel).filter((id) => !existingSet.has(id));
+  const targetModels = isEditing
+    ? [upstreamModel.trim()].filter(Boolean)
+    : requestedModels.filter((id) => !existingSet.has(id));
+  // 已成功或冲突的项目在重试时跳过，剩余项目仍沿用本次多选的命名方式。
+  const batchNames =
+    targetModels.length > 1 || requestedModels.some((id) => props.settledIds.includes(id));
 
   const ready =
     (!isEditing || displayName.trim() !== '') &&
@@ -346,6 +355,7 @@ function AddModelDialog(props: {
       wide
       confirmLabel={confirmLabel}
       busy={props.busy}
+      lockWhileBusy
       confirmDisabled={!ready}
       confirmDisabledReason={
         isEditing
@@ -359,7 +369,7 @@ function AddModelDialog(props: {
           modelId: props.editing?.id ?? model,
           displayName: isEditing
             ? trimmedDisplay
-            : targetModels.length === 1
+            : !batchNames
               ? trimmedDisplay || model
               : trimmedDisplay !== ''
                 ? `${trimmedDisplay} · ${model}`
@@ -384,12 +394,12 @@ function AddModelDialog(props: {
         placeholder={
           isEditing
             ? undefined
-            : targetModels.length > 1
+            : batchNames
               ? '可选：留空则各自用模型名称；填写后作为前缀'
               : '可选：留空则默认使用模型名称'
         }
         hint={
-          !isEditing && targetModels.length > 1
+          !isEditing && batchNames
             ? `已选 ${targetModels.length} 个模型：留空则各自用模型名称作为显示名；填写后将显示为「显示名 · 模型名称」。`
             : undefined
         }
@@ -610,7 +620,6 @@ function AddModelDialog(props: {
           <span className="ew-muted">多个模型用逗号或换行分隔。已配置的模型会跳过。</span>
         </div>
       )}
-
       {props.error ? <p className="ew-error ew-muted">{props.error}</p> : null}
     </Dialog>
   );

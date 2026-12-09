@@ -593,15 +593,17 @@ export function Dialog(props: {
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly cancelLabel?: string | undefined;
+  readonly lockWhileBusy?: boolean | undefined;
 }) {
   const titleId = useId();
+  const locked = props.lockWhileBusy === true && props.busy === true;
   useEffect(() => {
     function onEsc(event: KeyboardEvent) {
-      if (event.key === 'Escape') props.onCancel();
+      if (event.key === 'Escape' && !locked) props.onCancel();
     }
     document.addEventListener('keydown', onEsc);
     return () => document.removeEventListener('keydown', onEsc);
-  }, [props]);
+  }, [props, locked]);
 
   return (
     <div className="ew-scrim">
@@ -613,9 +615,17 @@ export function Dialog(props: {
         data-wide={props.wide === true ? 'true' : undefined}
       >
         <h2 id={titleId}>{props.title}</h2>
-        {props.children}
+        {props.lockWhileBusy ? (
+          <fieldset className="ew-dialog-fields" disabled={locked}>
+            {props.children}
+          </fieldset>
+        ) : (
+          props.children
+        )}
         <div className="ew-actions" data-align="end">
-          <Button onClick={props.onCancel}>{props.cancelLabel ?? '取消'}</Button>
+          <Button onClick={props.onCancel} disabled={locked} disabledReason="正在保存，请稍候。">
+            {props.cancelLabel ?? '取消'}
+          </Button>
           <Button
             variant={props.confirmVariant ?? 'primary'}
             disabled={props.confirmDisabled}
