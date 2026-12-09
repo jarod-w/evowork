@@ -324,6 +324,26 @@ describe('自定义模型（第③层）', () => {
     ).toEqual(['existing', 'first', 'second']);
   });
 
+  it('旧机器遗留的不可解密 secrets.bin 不应锁死新增模型，可用当前钥匙串重建并保存', () => {
+    writeFileSync(join(dir, 'secrets.bin'), '别人的密文');
+    const m = access();
+    expect(
+      m.addCustomModel({
+        id: 'private/recovered',
+        provider: 'private',
+        upstreamModel: 'recovered',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      }),
+    ).toBeUndefined();
+    const specs = JSON.parse(m.env()[CUSTOM_MODELS_ENV] as string) as {
+      id: string;
+      keyEnv: string;
+    }[];
+    expect(specs.map((item) => item.id)).toEqual(['private/recovered']);
+    expect(m.env()[specs[0]!.keyEnv]).toBe(SECRET);
+  });
+
   it('批量添加只要其中一条冲突或重复，整批拒绝且不落盘', () => {
     const m = access();
     expect(
