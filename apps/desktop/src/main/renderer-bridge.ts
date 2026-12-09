@@ -624,6 +624,7 @@ export interface RendererBridgeOptions {
         saveProviderKey(input: SaveProviderKeyInput): Promise<ModelAccessMutationResult>;
         clearProviderKey(providerId: string): Promise<ModelAccessMutationResult>;
         addCustomModel(input: CustomModelInput): Promise<ModelAccessMutationResult>;
+        addCustomModels(inputs: readonly CustomModelInput[]): Promise<ModelAccessMutationResult>;
         updateCustomModel(input: CustomModelUpdateInput): Promise<ModelAccessMutationResult>;
         removeCustomModel(id: string): Promise<ModelAccessMutationResult>;
         setPlaintextFallback(accept: boolean): Promise<ModelAccessMutationResult>;
@@ -2194,6 +2195,14 @@ export function createRendererActions(options: RendererBridgeOptions) {
       return options.modelAccessPorts
         ? options.modelAccessPorts.addCustomModel(input)
         : unavailableModelAccess('这个版本还不能添加自定义模型。');
+    },
+
+    async addCustomModels(input: {
+      readonly models: readonly CustomModelInput[];
+    }): Promise<ModelAccessMutationResult> {
+      return options.modelAccessPorts
+        ? options.modelAccessPorts.addCustomModels(input.models)
+        : unavailableModelAccess('这个版本还不能批量添加自定义模型。');
     },
 
     async updateCustomModel(input: CustomModelUpdateInput): Promise<ModelAccessMutationResult> {

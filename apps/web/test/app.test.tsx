@@ -518,6 +518,104 @@ describe('添加模型', () => {
     expect(hosts).not.toContain('api.deepseek.com');
   });
 
+  it('测试连接拉回多个模型后支持多选勾选并逐条保存（留空显示名用各自模型名，填了作前缀）', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/admin/models/probe': {
+        ok: true,
+        models: ['deepseek/v4-flash', 'openai/gpt-5', 'anthropic/claude-4'],
+      },
+      '/v1/admin/models': { id: 'mdl_1', models: [] },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(await screen.findByLabelText('上游 base_url'), {
+      target: { value: 'https://api.lyrouter.com' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'sk-multi' } });
+    fireEvent.click(screen.getByText('测试连接'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/拉到 3 个模型/)).toBeTruthy();
+    });
+
+    // 多选之前保存按钮禁用，勾选两个模型后可保存
+    const saveBefore = screen.getByRole('button', { name: '保存模型' }) as HTMLButtonElement;
+    expect(saveBefore.disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText('deepseek/v4-flash'));
+    fireEvent.click(screen.getByLabelText('openai/gpt-5'));
+
+    const saveMulti = screen.getByRole('button', { name: '保存 2 个模型' }) as HTMLButtonElement;
+    expect(saveMulti.disabled).toBe(false);
+    fireEvent.click(saveMulti);
+
+    await waitFor(() => {
+      const postBodies = fetchMock.mock.calls
+        .filter(
+          ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(postBodies).toHaveLength(2);
+      expect(postBodies[0]).toMatchObject({
+        modelId: 'deepseek/v4-flash',
+        displayName: 'deepseek/v4-flash',
+        upstreamModel: 'deepseek/v4-flash',
+      });
+      expect(postBodies[1]).toMatchObject({
+        modelId: 'openai/gpt-5',
+        displayName: 'openai/gpt-5',
+        upstreamModel: 'openai/gpt-5',
+      });
+    });
+  });
+
+  it('多选时填写显示名作为前缀，且列表超过 6 个模型时提供搜索筛选与全选匹配', async () => {
+    writeSession(ADMIN_SESSION);
+    const models = [
+      'deepseek/v4-flash',
+      'deepseek/r1',
+      'openai/gpt-5',
+      'openai/o3',
+      'anthropic/claude-4',
+      'zhipu/glm-5',
+      'moonshot/kimi-k3',
+    ];
+    const fetchMock = mockApi({
+      '/v1/admin/models/probe': { ok: true, models },
+      '/v1/admin/models': { id: 'mdl_1', models: [] },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(await screen.findByLabelText('显示名'), { target: { value: 'LyRouter' } });
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://api.lyrouter.com' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'sk-multi' } });
+    fireEvent.click(screen.getByText('测试连接'));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('筛选模型名称')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('筛选模型名称'), { target: { value: 'deepseek' } });
+    fireEvent.click(screen.getByRole('button', { name: '全选匹配' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+
+    await waitFor(() => {
+      const postBodies = fetchMock.mock.calls
+        .filter(
+          ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(postBodies).toHaveLength(2);
+      expect(postBodies.map((b) => b.displayName)).toEqual([
+        'LyRouter · deepseek/v4-flash',
+        'LyRouter · deepseek/r1',
+      ]);
+    });
+  });
+
   it('「替换密钥…」会回填既有模型名与上游模型，保存时沿用原 modelId', async () => {
     writeSession(ADMIN_SESSION);
     mockApi({

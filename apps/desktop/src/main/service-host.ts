@@ -3076,6 +3076,15 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         }
         return { ok: true, view: accessView(await restartGateway()) };
       },
+      addCustomModels: async (
+        inputs: readonly CustomModelInput[],
+      ): Promise<ModelAccessMutationResult> => {
+        const refused = modelAccess.addCustomModels(inputs);
+        if (refused !== undefined) {
+          return { ok: false, refused, view: accessView(await readModelCatalog()) };
+        }
+        return { ok: true, view: accessView(await restartGateway()) };
+      },
       updateCustomModel: async (
         input: CustomModelUpdateInput,
       ): Promise<ModelAccessMutationResult> => {

@@ -507,13 +507,94 @@ describe('模型', () => {
     expect(button.disabled).toBe(false);
   });
 
-  it('测试连接拉回的名单填进「模型名称」下拉', async () => {
+  it('测试连接拉回的名单支持多选并一次批量保存', async () => {
+    const onAddCustomModels = vi.fn();
+    const onTestCustomModel = vi.fn(async () => ({
+      ok: true,
+      message: '通了：上游返回了 3 个模型。',
+      models: ['deepseek-v4-flash', 'deepseek-chat', 'deepseek-r1'],
+    }));
+    page({ onTestCustomModel, onAddCustomModels });
+    fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'DeepSeek API' }));
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-x' } });
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
+    expect(
+      await within(screen.getByRole('dialog')).findByText('通了：上游返回了 3 个模型。'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '选择上游返回的模型名' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-chat' }));
+    // 点选后下拉保持展开，方便继续勾选多个模型
+    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-r1' }));
+
+    const selected = within(screen.getByLabelText('已选模型'));
+    expect(selected.getByText('deepseek-chat')).toBeTruthy();
+    expect(selected.getByText('deepseek-r1')).toBeTruthy();
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '保存 2 个模型' }),
+    );
+    expect(onAddCustomModels).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: 'deepseek/deepseek-chat',
+        upstreamModel: 'deepseek-chat',
+        provider: 'deepseek',
+        apiKey: 'sk-x',
+      }),
+      expect.objectContaining({
+        id: 'deepseek/deepseek-r1',
+        upstreamModel: 'deepseek-r1',
+        provider: 'deepseek',
+        apiKey: 'sk-x',
+      }),
+    ]);
+  });
+
+  it('测完之后点模型名称输入框也能打开上游名单、按关键词筛选并移除已选项', async () => {
     const onTestCustomModel = vi.fn(async () => ({
       ok: true,
       message: '通了：上游返回了 2 个模型。',
       models: ['deepseek-v4-flash', 'deepseek-chat'],
     }));
-    page({ onTestCustomModel });
+    const props = page({ onTestCustomModel });
+    fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'DeepSeek API' }));
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-x' } });
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
+    expect(
+      await within(screen.getByRole('dialog')).findByText('通了：上游返回了 2 个模型。'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('模型名称'));
+    fireEvent.change(screen.getByLabelText('模型名称'), { target: { value: 'flash' } });
+    expect(screen.queryByRole('menuitem', { name: 'deepseek-chat' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-v4-flash' }));
+    expect(within(screen.getByLabelText('已选模型')).getByText('deepseek-v4-flash')).toBeTruthy();
+
+    // 即使筛选框里还留着关键词，保存时只提交已勾选的模型，不会把关键词当成模型名
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }));
+    expect(props.onAddCustomModel).toHaveBeenCalledTimes(1);
+    expect(props.onAddCustomModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'deepseek/deepseek-v4-flash',
+        upstreamModel: 'deepseek-v4-flash',
+      }),
+    );
+  });
+
+  it('已添加过的上游型号在多选下拉里禁用并标出「已添加」', async () => {
+    const onTestCustomModel = vi.fn(async () => ({
+      ok: true,
+      message: '通了：上游返回了 2 个模型。',
+      models: ['deepseek-v4-flash-0731', 'deepseek-chat'],
+    }));
+    page({
+      onTestCustomModel,
+      access: { ...ACCESS, customModels: [custom()] },
+    });
     fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
     fireEvent.click(screen.getByRole('button', { name: '供应商' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'DeepSeek API' }));
@@ -523,28 +604,11 @@ describe('模型', () => {
       await within(screen.getByRole('dialog')).findByText('通了：上游返回了 2 个模型。'),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '选择上游返回的模型名' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-chat' }));
-    expect((screen.getByLabelText('模型名称') as HTMLInputElement).value).toBe('deepseek-chat');
-  });
-
-  it('测完之后点模型名称输入框也能打开上游名单，不必点右侧箭头', async () => {
-    const onTestCustomModel = vi.fn(async () => ({
-      ok: true,
-      message: '通了：上游返回了 2 个模型。',
-      models: ['deepseek-v4-flash', 'deepseek-chat'],
-    }));
-    page({ onTestCustomModel });
-    fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
-    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'DeepSeek API' }));
-    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-x' } });
-    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
-    expect(
-      await within(screen.getByRole('dialog')).findByText('通了：上游返回了 2 个模型。'),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('模型名称'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-v4-flash' }));
-    expect((screen.getByLabelText('模型名称') as HTMLInputElement).value).toBe('deepseek-v4-flash');
+    const existingItem = screen.getByRole('menuitem', {
+      name: /deepseek-v4-flash-0731/,
+    }) as HTMLButtonElement;
+    expect(existingItem.disabled).toBe(true);
+    expect(existingItem.title).toContain('已添加');
   });
 
   it('「查看文档」按供应商跳；没选供应商时禁用并说原因', () => {
@@ -715,6 +779,40 @@ describe('添加模型：上下文大小', () => {
     expect(vi.mocked(props.onAddCustomModel).mock.calls[0]?.[0]).not.toHaveProperty(
       'maxContextTokens',
     );
+  });
+
+  it('多选同时包含能力表内与表外型号时：表内型号不发上下文，表外型号带用户选的值', async () => {
+    const onAddCustomModels = vi.fn();
+    const onTestCustomModel = vi.fn(async () => ({
+      ok: true,
+      message: '通了：上游返回了 2 个模型。',
+      models: ['deepseek-flash', 'deepseek-custom'],
+    }));
+    page({ access: CONTEXT_ACCESS, onTestCustomModel, onAddCustomModels });
+    fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'DeepSeek API' }));
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-x' } });
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
+    await within(screen.getByRole('dialog')).findByText('通了：上游返回了 2 个模型。');
+
+    fireEvent.click(screen.getByRole('button', { name: '选择上游返回的模型名' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-flash' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-custom' }));
+
+    expect(screen.getByText(/能力表里已有的型号仍按表里的值/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '上下文大小' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '64K' }));
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '保存 2 个模型' }),
+    );
+    expect(onAddCustomModels).toHaveBeenCalledTimes(1);
+    const batch = onAddCustomModels.mock.calls[0]?.[0] as Record<string, unknown>[];
+    expect(batch).toHaveLength(2);
+    expect(batch[0]).toMatchObject({ id: 'deepseek/deepseek-flash' });
+    expect(batch[0]).not.toHaveProperty('maxContextTokens');
+    expect(batch[1]).toMatchObject({ id: 'deepseek/deepseek-custom', maxContextTokens: 64_000 });
   });
 
   it('修改：预填已存的那个数，保存时带上它', () => {

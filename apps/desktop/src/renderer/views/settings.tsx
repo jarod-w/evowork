@@ -106,6 +106,9 @@ export interface SettingsPageProps {
   readonly refusal?: string | undefined;
   readonly probeResult?: string | undefined;
   readonly onAddCustomModel: (input: CustomModelInput) => void | Promise<void>;
+  /** 批量添加自定义模型（缺席时由设置页退回逐条调用 `onAddCustomModel`） */
+  readonly onAddCustomModels?:
+    ((inputs: readonly CustomModelInput[]) => void | Promise<void>) | undefined;
   /** 改一条已存在的（行内铅笔）。留空的密钥字段 = 不动已存的那把 */
   readonly onUpdateCustomModel: (input: CustomModelUpdateInput) => void | Promise<void>;
   readonly onRemoveCustomModel: (id: string) => void | Promise<void>;
@@ -875,15 +878,24 @@ function ModelsSection(props: SettingsPageProps) {
           model={editing === 'new' ? undefined : editing}
           busy={action.busy}
           saveError={action.feedback?.error ? action.feedback.text : undefined}
+          existingIds={access.customModels.map((item) => item.id)}
           onCancel={() => {
             if (!action.busy) setEditing(undefined);
           }}
-          onAdd={(input) => {
-            void action
-              .run(() => props.onAddCustomModel(input), '模型已保存。')
-              .then((ok) => {
-                if (ok) setEditing(undefined);
-              });
+          onAddBatch={(inputs) => {
+            const runAdd =
+              inputs.length === 1
+                ? () => props.onAddCustomModel(inputs[0]!)
+                : props.onAddCustomModels
+                  ? () => props.onAddCustomModels!(inputs)
+                  : async () => {
+                      for (const item of inputs) await props.onAddCustomModel(item);
+                    };
+            const successText =
+              inputs.length > 1 ? `已保存 ${inputs.length} 个模型。` : '模型已保存。';
+            void action.run(runAdd, successText).then((ok) => {
+              if (ok) setEditing(undefined);
+            });
           }}
           onUpdate={(input) => {
             void action
@@ -951,12 +963,26 @@ const MODE_LABEL: Readonly<Record<string, string>> = Object.freeze({
  * 这个框里的明文是用户此刻正在打的字，本来就在渲染层 —— 开关默认关，只为让人确认
  * 自己粘对了。改模型时留空 = 沿用已存的那把，我们仍然只显示后四位。
  */
+function parseManualModelNames(raw: string): readonly string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,，\n]/)) {
+    const trimmed = part.trim();
+    if (trimmed !== '' && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
 function CustomModelDialog({
   model,
   busy = false,
   saveError,
+  existingIds = [],
   onCancel,
-  onAdd,
+  onAddBatch,
   onUpdate,
   onTest,
   onOpenDocs,
@@ -967,18 +993,23 @@ function CustomModelDialog({
   readonly model?: CustomModelView | undefined;
   readonly busy?: boolean | undefined;
   readonly saveError?: string | undefined;
+  /** 已配置的模型 id（添加态用来标出哪些上游型号已经加过） */
+  readonly existingIds?: readonly string[] | undefined;
   readonly knownContexts: readonly KnownContextView[];
   readonly contextPolicy?: ContextPolicyView | undefined;
   readonly onCancel: () => void;
-  readonly onAdd: (input: CustomModelInput) => void;
+  readonly onAddBatch: (inputs: readonly CustomModelInput[]) => void;
   readonly onUpdate: (input: CustomModelUpdateInput) => void;
   readonly onTest?: ((input: CustomModelTestInput) => Promise<ModelProbeResult>) | undefined;
   readonly onOpenDocs?: ((provider: string) => void) | undefined;
 }) {
+  const isAdding = model === undefined;
   const [provider, setProvider] = useState<string | undefined>(model?.provider);
   const [apiKey, setApiKey] = useState('');
   const [revealKey, setRevealKey] = useState(false);
   const [modelName, setModelName] = useState(model?.upstreamModel ?? '');
+  /** 添加态下勾选的多个上游模型名；编辑态始终单选，不使用此数组。 */
+  const [selectedModels, setSelectedModels] = useState<readonly string[]>([]);
   const [baseUrl, setBaseUrl] = useState(model?.baseUrl ?? '');
   const [testMessage, setTestMessage] = useState<string | undefined>(undefined);
   /** 点「测试连接」之后上游返回的名单。换供应商 / 密钥 / 地址就作废。 */
@@ -1014,13 +1045,35 @@ function CustomModelDialog({
     provider === 'private' ||
     (provider !== undefined && trimmedUrl !== '' && trimmedUrl !== PROVIDER_BASE_URL[provider]);
 
-  const knownContext =
+  /*
+   * 添加态：已勾选过模型时，输入框用于搜索筛选，保存只提交已勾选的名单（避免把筛选关键词当成模型名保存）；
+   * 还没勾选时，输入框支持手填单个或逗号分隔的多个模型名。
+   */
+  const targetModels: readonly string[] = isAdding
+    ? selectedModels.length > 0
+      ? selectedModels
+      : parseManualModelNames(modelName)
+    : trimmedName !== ''
+      ? [trimmedName]
+      : [];
+
+  const existingIdSet = new Set(existingIds);
+  const existingModelNames = new Set(
+    provider === undefined
+      ? []
+      : fetchedModels.filter((name) => existingIdSet.has(`${provider}/${name}`)),
+  );
+
+  const knownMatches = targetModels.map((name) =>
     provider === undefined
       ? undefined
       : knownContexts.find(
-          (entry) =>
-            entry.provider === provider && entry.upstreamModel === trimmedName.toLowerCase(),
-        );
+          (entry) => entry.provider === provider && entry.upstreamModel === name.toLowerCase(),
+        ),
+  );
+  const knownContext = targetModels.length === 1 ? knownMatches[0] : undefined;
+  const allKnown = targetModels.length > 0 && knownMatches.every((entry) => entry !== undefined);
+  const someKnown = knownMatches.some((entry) => entry !== undefined);
   const minContext = contextPolicy?.minTokens ?? FALLBACK_MIN_CONTEXT;
   const chosenContext =
     contextChoice === CUSTOM_CONTEXT
@@ -1028,17 +1081,12 @@ function CustomModelDialog({
       : Number(contextChoice);
   const ready =
     provider !== undefined &&
-    trimmedName !== '' &&
+    targetModels.length > 0 &&
     trimmedUrl !== '' &&
     // 改的时候不要求重填密钥（留空 = 沿用已存的那把）
     (trimmedKey !== '' || keyOnFile) &&
-    // 认得出的型号按表走，不看这一项；认不出的必须是一个进得了内核目录的数
-    (knownContext !== undefined || chosenContext !== undefined);
-  // 认得出的型号不发：主进程按表覆盖，发了也只是噪音
-  const contextField =
-    knownContext === undefined && chosenContext !== undefined
-      ? { maxContextTokens: chosenContext }
-      : {};
+    // 认得出的型号按表走，不看这一项；有认不出的型号时必须是一个进得了内核目录的数
+    (allKnown || chosenContext !== undefined);
   const hasKey = trimmedKey !== '' || keyOnFile;
   const canTest =
     onTest !== undefined && provider !== undefined && hasKey && trimmedUrl !== '' && !testing;
@@ -1064,23 +1112,31 @@ function CustomModelDialog({
           ? '这是你自己的 endpoint，我们没有它的文档。'
           : undefined;
 
+  const confirmLabel =
+    isAdding && targetModels.length > 1 ? `保存 ${targetModels.length} 个模型` : '保存';
+
   return (
     <Dialog
       title={model ? '修改模型' : '添加模型'}
-      confirmLabel="保存"
+      confirmLabel={confirmLabel}
       confirmDisabled={!ready || busy}
       closable
       onCancel={onCancel}
       onConfirm={() => {
-        if (!ready) return;
-        const id = `${provider}/${trimmedName}`;
+        if (!ready || provider === undefined) return;
         if (model) {
+          const single = targetModels[0]!;
+          const id = `${provider}/${single}`;
+          const contextField =
+            knownContext === undefined && chosenContext !== undefined
+              ? { maxContextTokens: chosenContext }
+              : {};
           onUpdate({
             previousId: model.id,
             id,
-            displayName: trimmedName,
+            displayName: single,
             provider,
-            upstreamModel: trimmedName,
+            upstreamModel: single,
             baseUrl: trimmedUrl,
             // 留空 = 不动已存的那把（协议里就是这个语义）
             ...(trimmedKey !== '' ? { apiKey: trimmedKey } : {}),
@@ -1088,15 +1144,19 @@ function CustomModelDialog({
           });
           return;
         }
-        onAdd({
-          id,
-          displayName: trimmedName,
+        const inputs: CustomModelInput[] = targetModels.map((name, index) => ({
+          id: `${provider}/${name}`,
+          displayName: name,
           provider,
-          upstreamModel: trimmedName,
+          upstreamModel: name,
           baseUrl: trimmedUrl,
           apiKey: trimmedKey,
-          ...contextField,
-        });
+          // 认得出的型号不发：主进程按表覆盖，发了也只是噪音
+          ...(knownMatches[index] === undefined && chosenContext !== undefined
+            ? { maxContextTokens: chosenContext }
+            : {}),
+        }));
+        onAddBatch(inputs);
       }}
     >
       <fieldset className="ew-settings-dialog-fields" disabled={busy}>
@@ -1141,6 +1201,7 @@ function CustomModelDialog({
               setBaseUrl(PROVIDER_BASE_URL[next] ?? '');
               setTestMessage(undefined);
               setFetchedModels([]);
+              if (isAdding) setSelectedModels([]);
             }}
           />
         </div>
@@ -1189,7 +1250,17 @@ function CustomModelDialog({
                   .then((result) => {
                     const names = result.models ?? [];
                     setFetchedModels(names);
-                    if (modelName.trim() === '' && names.length === 1) {
+                    if (isAdding) {
+                      if (
+                        selectedModels.length === 0 &&
+                        modelName.trim() === '' &&
+                        names.length === 1 &&
+                        names[0] !== undefined &&
+                        !existingIdSet.has(`${provider}/${names[0]}`)
+                      ) {
+                        setSelectedModels([names[0]]);
+                      }
+                    } else if (modelName.trim() === '' && names.length === 1) {
                       setModelName(names[0] ?? '');
                     }
                     setTestMessage(result.message);
@@ -1210,8 +1281,15 @@ function CustomModelDialog({
           <ModelNameCombo
             value={modelName}
             suggestions={fetchedModels}
+            multiple={isAdding}
+            selected={selectedModels}
+            disabledSuggestions={isAdding ? existingModelNames : undefined}
             onChange={(next) => {
               setModelName(next);
+              setTestMessage(undefined);
+            }}
+            onSelectedChange={(next) => {
+              setSelectedModels(next);
               setTestMessage(undefined);
             }}
           />
@@ -1234,6 +1312,8 @@ function CustomModelDialog({
 
         <ContextSizeField
           known={knownContext}
+          allKnown={allKnown && targetModels.length > 1}
+          partialKnown={someKnown && !allKnown && targetModels.length > 1}
           choice={contextChoice}
           custom={contextCustom}
           chosen={chosenContext}
@@ -1282,6 +1362,8 @@ function shortTokens(tokens: number): string {
  */
 function ContextSizeField({
   known,
+  allKnown = false,
+  partialKnown = false,
   choice,
   custom,
   chosen,
@@ -1291,6 +1373,8 @@ function ContextSizeField({
   onCustom,
 }: {
   readonly known: KnownContextView | undefined;
+  readonly allKnown?: boolean | undefined;
+  readonly partialKnown?: boolean | undefined;
   readonly choice: string;
   readonly custom: string;
   readonly chosen: number | undefined;
@@ -1321,6 +1405,25 @@ function ContextSizeField({
         <p className="ew-field-hint">
           上下文到约 {shortTokens(compactAt(known.maxContextTokens))} 时自动压缩早期对话。
         </p>
+      </div>
+    );
+  }
+
+  if (allKnown) {
+    return (
+      <div className="ew-field">
+        <span>上下文大小</span>
+        <InlineSelect
+          field
+          ariaLabel="上下文大小"
+          placeholder="均按能力表配置"
+          value="table"
+          options={[{ id: 'table', label: '均按能力表配置' }]}
+          disabled
+          disabledReason="所选型号均在能力表里，上下文按各自表里的值。"
+          onChange={() => undefined}
+        />
+        <p className="ew-field-hint">所选型号均按能力表里的上下文自动压缩早期对话。</p>
       </div>
     );
   }
@@ -1364,14 +1467,17 @@ function ContextSizeField({
         <p className="ew-field-hint">
           上下文到约 {shortTokens(compactAt(chosen))}{' '}
           时自动压缩早期对话。填得比模型实际上限大，长任务会在压缩之前被上游拒绝；拿不准就选小一档。
+          {partialKnown ? '能力表里已有的型号仍按表里的值；此处设置用于其余型号。' : ''}
         </p>
       )}
     </div>
   );
 }
 
+const CUSTOM_MODEL_ADD_PREFIX = '__custom_add__:';
+
 /**
- * 模型名称：可输入 + 可从上游 `/models` 名单里挑（见 `CustomModelDialog` 头注释第 1 条）。
+ * 模型名称：可输入 + 可从上游 `/models` 名单里挑（添加态支持多选，编辑态单选）。
  *
  * 还没测过、或上游没返回名单时 chevron **禁用并给原因**（01 §5.19 / §6.3），
  * 而不是给一个点开是空盒子的下拉。测完之后点输入框本身也展开名单 —— 组合框的
@@ -1380,51 +1486,189 @@ function ContextSizeField({
 function ModelNameCombo({
   value,
   suggestions,
+  multiple = false,
+  selected = [],
+  disabledSuggestions,
   onChange,
+  onSelectedChange,
 }: {
   readonly value: string;
   readonly suggestions: readonly string[];
+  readonly multiple?: boolean | undefined;
+  readonly selected?: readonly string[] | undefined;
+  readonly disabledSuggestions?: ReadonlySet<string> | undefined;
   readonly onChange: (next: string) => void;
+  readonly onSelectedChange?: ((next: readonly string[]) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const showSuggestions = (): void => {
     if (suggestions.length > 0) setOpen(true);
   };
+  const selectedSet = new Set(selected);
+  const query = value.trim().toLowerCase();
+  const filteredSuggestions =
+    multiple && query !== ''
+      ? suggestions.filter((name) => name.toLowerCase().includes(query))
+      : suggestions;
+  const selectableFiltered = filteredSuggestions.filter((name) => !disabledSuggestions?.has(name));
+  const trimmedValue = value.trim();
+  const showCustomAdd =
+    multiple &&
+    trimmedValue !== '' &&
+    !suggestions.includes(trimmedValue) &&
+    !selectedSet.has(trimmedValue);
+
+  const toggleModel = (name: string): void => {
+    if (!onSelectedChange) return;
+    if (selectedSet.has(name)) {
+      onSelectedChange(selected.filter((item) => item !== name));
+    } else {
+      onSelectedChange([...selected, name]);
+    }
+  };
+
   return (
-    <span
-      className="ew-field-combo"
-      onClick={(event) => {
-        // 箭头自己 toggle；点输入区 / 外壳才展开。冒泡到这里会把「点箭头关闭」抵消掉。
-        if ((event.target as HTMLElement).closest('button')) return;
-        showSuggestions();
-      }}
-    >
-      <input
-        aria-label="模型名称"
-        value={value}
-        spellCheck={false}
-        placeholder="上游真实的模型名"
-        onChange={(event) => onChange(event.target.value)}
-        onFocus={showSuggestions}
-      />
-      <IconButton
-        label="选择上游返回的模型名"
-        icon={renderIcon('chevron-down')}
-        disabled={suggestions.length === 0}
-        disabledReason="先测试连接，从上游拉取模型名。"
-        onClick={() => setOpen((next) => !next)}
-      />
-      <Popover open={open} onClose={() => setOpen(false)} align="end">
-        <Menu
-          ariaLabel="上游返回的模型名"
-          items={suggestions.map((name) => ({ id: name, label: name }))}
-          onSelect={(name) => {
-            setOpen(false);
-            onChange(name);
+    <div className="ew-field-combo-wrap">
+      <span
+        className="ew-field-combo"
+        onClick={(event) => {
+          // 箭头自己 toggle；点输入区 / 外壳才展开。冒泡到这里会把「点箭头关闭」抵消掉。
+          if ((event.target as HTMLElement).closest('button')) return;
+          showSuggestions();
+        }}
+      >
+        <input
+          aria-label="模型名称"
+          value={value}
+          spellCheck={false}
+          placeholder={
+            multiple && suggestions.length > 0 ? '搜索或选择上游模型（可多选）' : '上游真实的模型名'
+          }
+          onChange={(event) => {
+            onChange(event.target.value);
+            if (multiple && suggestions.length > 0) setOpen(true);
           }}
+          onKeyDown={(event) => {
+            if (!multiple || event.key !== 'Enter') return;
+            const candidate = value.trim();
+            if (candidate === '' || !onSelectedChange) return;
+            event.preventDefault();
+            if (!selectedSet.has(candidate) && !disabledSuggestions?.has(candidate)) {
+              onSelectedChange([...selected, candidate]);
+            }
+            onChange('');
+          }}
+          onFocus={showSuggestions}
         />
-      </Popover>
-    </span>
+        <IconButton
+          label="选择上游返回的模型名"
+          icon={renderIcon('chevron-down')}
+          disabled={suggestions.length === 0}
+          disabledReason="先测试连接，从上游拉取模型名。"
+          onClick={() => setOpen((next) => !next)}
+        />
+        <Popover open={open} onClose={() => setOpen(false)} align="end">
+          {multiple ? (
+            <div className="ew-model-combo-panel">
+              {suggestions.length > 1 ? (
+                <div className="ew-model-combo-bar">
+                  <span className="ew-model-combo-count">
+                    已选 {selected.length} / {suggestions.length}
+                  </span>
+                  <span className="ew-model-combo-actions">
+                    <button
+                      type="button"
+                      className="ew-inline-link"
+                      disabled={selectableFiltered.length === 0}
+                      onClick={() => {
+                        if (!onSelectedChange) return;
+                        const merged = [...selected];
+                        for (const name of selectableFiltered) {
+                          if (!selectedSet.has(name)) merged.push(name);
+                        }
+                        onSelectedChange(merged);
+                      }}
+                    >
+                      {query !== '' ? '全选匹配' : '全选'}
+                    </button>
+                    {selected.length > 0 ? (
+                      <button
+                        type="button"
+                        className="ew-inline-link"
+                        onClick={() => onSelectedChange?.([])}
+                      >
+                        清空
+                      </button>
+                    ) : null}
+                  </span>
+                </div>
+              ) : null}
+              <Menu
+                ariaLabel="上游返回的模型名"
+                emptyHint="没有匹配的模型，按回车可直接添加。"
+                items={[
+                  ...filteredSuggestions.map((name) => {
+                    const exists = disabledSuggestions?.has(name) ?? false;
+                    return {
+                      id: name,
+                      label: name,
+                      checked: selectedSet.has(name),
+                      ...(exists ? { disabled: true, disabledReason: '已添加' } : {}),
+                    };
+                  }),
+                  ...(showCustomAdd
+                    ? [
+                        {
+                          id: `${CUSTOM_MODEL_ADD_PREFIX}${trimmedValue}`,
+                          label: `添加「${trimmedValue}」`,
+                          group: 'custom',
+                        },
+                      ]
+                    : []),
+                ]}
+                onSelect={(id) => {
+                  if (id.startsWith(CUSTOM_MODEL_ADD_PREFIX)) {
+                    const custom = id.slice(CUSTOM_MODEL_ADD_PREFIX.length);
+                    if (!selectedSet.has(custom)) {
+                      onSelectedChange?.([...selected, custom]);
+                    }
+                    onChange('');
+                    return;
+                  }
+                  toggleModel(id);
+                }}
+              />
+            </div>
+          ) : (
+            <Menu
+              ariaLabel="上游返回的模型名"
+              items={suggestions.map((name) => ({ id: name, label: name }))}
+              onSelect={(name) => {
+                setOpen(false);
+                onChange(name);
+              }}
+            />
+          )}
+        </Popover>
+      </span>
+      {multiple && selected.length > 0 ? (
+        <div className="ew-model-selected-list" aria-label="已选模型">
+          {selected.map((name) => (
+            <span key={name} className="ew-model-chip">
+              <span className="ew-mono">{name}</span>
+              <button
+                type="button"
+                className="ew-model-chip-remove"
+                aria-label={`移除 ${name}`}
+                onClick={() => toggleModel(name)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

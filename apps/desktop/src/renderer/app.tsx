@@ -315,6 +315,9 @@ export interface EvoworkBridge
   }): Promise<ModelAccessMutationResult>;
   clearProviderKey(input: { providerId: string }): Promise<ModelAccessMutationResult>;
   addCustomModel(input: CustomModelInput): Promise<ModelAccessMutationResult>;
+  addCustomModels?(input: {
+    readonly models: readonly CustomModelInput[];
+  }): Promise<ModelAccessMutationResult>;
   updateCustomModel(input: CustomModelUpdateInput): Promise<ModelAccessMutationResult>;
   removeCustomModel(input: { id: string }): Promise<ModelAccessMutationResult>;
   /** 保存之前的「测试连接」。不改本机状态，所以**不返回 view** */
@@ -5289,6 +5292,17 @@ function MainPage(props: {
           {...(props.settingsRefusal !== undefined ? { refusal: props.settingsRefusal } : {})}
           {...(props.probeResult !== undefined ? { probeResult: props.probeResult } : {})}
           onAddCustomModel={(input) => props.onModelAccessAction((b) => b.addCustomModel(input))}
+          onAddCustomModels={(inputs) =>
+            props.onModelAccessAction(async (b) => {
+              if (b.addCustomModels) return b.addCustomModels({ models: inputs });
+              let last: ModelAccessMutationResult | undefined;
+              for (const item of inputs) {
+                last = await b.addCustomModel(item);
+                if (!last.ok) return last;
+              }
+              return last ?? (await b.getModelAccess());
+            })
+          }
           onUpdateCustomModel={(input) =>
             props.onModelAccessAction((b) => b.updateCustomModel(input))
           }

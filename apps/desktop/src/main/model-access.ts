@@ -211,6 +211,8 @@ export interface ModelAccess {
   saveProviderKey(input: SaveProviderKeyInput): boolean;
   clearProviderKey(providerId: string): boolean;
   addCustomModel(input: CustomModelInput): string | undefined;
+  /** 批量添加自定义模型（全量校验后再落盘，网关只重起一次）。返回拒绝理由，`undefined` = 成功 */
+  addCustomModels(inputs: readonly CustomModelInput[]): string | undefined;
   /** 改一条已存在的。返回拒绝的理由（一句给用户看的话），`undefined` = 改成功了 */
   updateCustomModel(input: CustomModelUpdateInput): string | undefined;
   removeCustomModel(id: string): boolean;
@@ -471,48 +473,75 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
 
     /** 返回**拒绝的理由**（一句给用户看的话），`undefined` = 加成功了。 */
     addCustomModel(input) {
+      return this.addCustomModels([input]);
+    },
+
+    addCustomModels(inputs) {
+      if (inputs.length === 0) return '至少填一个模型名称。';
       const policy = readPolicy();
       if (!policy.allowCustomModels) {
         return policy.reason ?? '你所在组织要求使用统一配置的模型，这台电脑上不能自己添加模型。';
       }
-      const refusal = validateCustomModel(input) ?? contextRefusal(input.maxContextTokens);
-      if (refusal) return refusal;
-      if (models.models.some((m) => m.id === input.id)) {
-        return `已经有一个叫「${input.id}」的模型了，换个 id 或先删掉它。`;
+      const existingIds = new Set(models.models.map((m) => m.id));
+      const batchIds = new Set<string>();
+      for (const input of inputs) {
+        const refusal = validateCustomModel(input) ?? contextRefusal(input.maxContextTokens);
+        if (refusal) return refusal;
+        if (existingIds.has(input.id)) {
+          return `已经有一个叫「${input.id}」的模型了，换个 id 或先删掉它。`;
+        }
+        if (batchIds.has(input.id)) {
+          return `列表里有重复的模型「${input.id}」。`;
+        }
+        batchIds.add(input.id);
+        if (input.apiKey.trim() === '') return '填上这个 endpoint 的 API 密钥。';
       }
-      if (input.apiKey.trim() === '') return '填上这个 endpoint 的 API 密钥。';
       if (!store.available) return NO_KEYRING_NOTICE;
 
-      const keyEnv = assignKeyEnv(models.models);
-      const record: CustomModelRecord = {
-        id: input.id,
-        displayName: (input.displayName ?? '').trim() || input.id,
-        provider: input.provider as ProviderId,
-        upstreamModel: input.upstreamModel,
-        baseUrl: input.baseUrl,
-        keyEnv,
-        // 认得出来的型号按能力表，认不出来的才落到保守默认 + 调用方声明
-        capabilities: capabilitiesFor(input.provider, input.upstreamModel, {
-          ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
-          ...(input.imageInput !== undefined ? { imageInput: input.imageInput } : {}),
-          ...(input.parallelToolCalls !== undefined
-            ? { parallelToolCalls: input.parallelToolCalls }
-            : {}),
-          ...(input.promptCache !== undefined ? { promptCache: input.promptCache } : {}),
-          ...(input.maxContextTokens !== undefined && input.maxContextTokens > 0
-            ? { maxContextTokens: Math.floor(input.maxContextTokens) }
-            : {}),
-        }),
-      };
+      const working: CustomModelRecord[] = [...models.models];
+      const staged: { readonly record: CustomModelRecord; readonly apiKey: string }[] = [];
+      for (const input of inputs) {
+        const keyEnv = assignKeyEnv(working);
+        const record: CustomModelRecord = {
+          id: input.id,
+          displayName: (input.displayName ?? '').trim() || input.id,
+          provider: input.provider as ProviderId,
+          upstreamModel: input.upstreamModel,
+          baseUrl: input.baseUrl,
+          keyEnv,
+          // 认得出来的型号按能力表，认不出来的才落到保守默认 + 调用方声明
+          capabilities: capabilitiesFor(input.provider, input.upstreamModel, {
+            ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
+            ...(input.imageInput !== undefined ? { imageInput: input.imageInput } : {}),
+            ...(input.parallelToolCalls !== undefined
+              ? { parallelToolCalls: input.parallelToolCalls }
+              : {}),
+            ...(input.promptCache !== undefined ? { promptCache: input.promptCache } : {}),
+            ...(input.maxContextTokens !== undefined && input.maxContextTokens > 0
+              ? { maxContextTokens: Math.floor(input.maxContextTokens) }
+              : {}),
+          }),
+        };
+        working.push(record);
+        staged.push({ record, apiKey: input.apiKey });
+      }
+
       /*
        * **先存密钥再写文件。** 反过来的话，密钥存失败会留下一条"有模型没密钥"的记录，
        * 而它在设置页看起来是正常的一条、发过去却 401 —— 而那种状态用户无法自己修
-       * （他会以为密钥填过了）。
+       * （他会以为密钥填过了）。批量里中途失败时，把本批已写入的槽位一并回滚。
        */
-      if (!store.set(keyEnv, input.apiKey)) return NO_KEYRING_NOTICE;
-      const next = [...models.models, record];
-      writeModelsFile(deps.paths.modelsFile, next);
-      models = { models: next, dropped: 0 };
+      const writtenKeys: string[] = [];
+      for (const item of staged) {
+        if (!store.set(item.record.keyEnv, item.apiKey)) {
+          for (const keyEnv of writtenKeys) store.remove(keyEnv);
+          return NO_KEYRING_NOTICE;
+        }
+        writtenKeys.push(item.record.keyEnv);
+      }
+
+      writeModelsFile(deps.paths.modelsFile, working);
+      models = { models: working, dropped: 0 };
       return undefined;
     },
 

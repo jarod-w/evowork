@@ -189,6 +189,89 @@ describe('自定义模型（第③层）', () => {
     expect(refusal).toContain('系统密钥库');
     expect(existsSync(join(dir, 'models.toml'))).toBe(false);
   });
+
+  it('批量添加多个自定义模型：各自获得独立密钥槽位并一次落盘', () => {
+    const m = access();
+    const refusal = m.addCustomModels([
+      {
+        id: 'private/model-a',
+        displayName: 'model-a',
+        provider: 'private',
+        upstreamModel: 'model-a',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+      {
+        id: 'private/model-b',
+        displayName: 'model-b',
+        provider: 'private',
+        upstreamModel: 'model-b',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+    ]);
+    expect(refusal).toBeUndefined();
+    const specs = JSON.parse(m.env()[CUSTOM_MODELS_ENV] as string) as {
+      id: string;
+      keyEnv: string;
+    }[];
+    expect(specs.map((item) => item.id)).toEqual(['private/model-a', 'private/model-b']);
+    expect(new Set(specs.map((item) => item.keyEnv)).size).toBe(2);
+    for (const spec of specs) {
+      expect(m.env()[spec.keyEnv]).toBe(SECRET);
+    }
+  });
+
+  it('批量添加只要其中一条冲突或重复，整批拒绝且不落盘', () => {
+    const m = access();
+    expect(
+      m.addCustomModel({
+        id: 'private/existing',
+        provider: 'private',
+        upstreamModel: 'existing',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      }),
+    ).toBeUndefined();
+
+    const conflict = m.addCustomModels([
+      {
+        id: 'private/fresh',
+        provider: 'private',
+        upstreamModel: 'fresh',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+      {
+        id: 'private/existing',
+        provider: 'private',
+        upstreamModel: 'existing',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+    ]);
+    expect(conflict).toContain('已经有一个');
+    expect(m.view(EMPTY_CATALOG).customModels.map((item) => item.id)).toEqual(['private/existing']);
+
+    const dup = m.addCustomModels([
+      {
+        id: 'private/dup',
+        provider: 'private',
+        upstreamModel: 'dup',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+      {
+        id: 'private/dup',
+        provider: 'private',
+        upstreamModel: 'dup',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+    ]);
+    expect(dup).toContain('重复');
+    expect(m.view(EMPTY_CATALOG).customModels.map((item) => item.id)).toEqual(['private/existing']);
+  });
 });
 
 /**
