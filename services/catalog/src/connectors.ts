@@ -247,7 +247,7 @@ export function patchMcpServersToml(
   const block = trusted.length
     ? [mcpBegin, trusted.map(renderMcpBlock).join('\n\n'), mcpEnd].join('\n')
     : '';
-  return rewriteMcpSections(toml, managedIds, block, true);
+  return rewriteMcpSections(repairLegacyMcpConfig(toml), managedIds, block, 'bulk');
 }
 
 type McpServer = Pick<StoredConnector, 'id' | 'transport' | 'command' | 'args' | 'env' | 'url'> &
@@ -259,11 +259,22 @@ const parseConfig = (text: string) => parse(text, { integersAsBigInt: 'asNeeded'
 
 /** Replace a single host-owned server without consuming adjacent catalog markers. */
 export function patchHostMcpServer(toml: string, id: string, block: string): string {
-  return rewriteMcpSections(toml, new Set([id]), block.trim(), false);
+  return rewriteMcpSections(repairLegacyMcpConfig(toml), new Set([id]), block.trim(), 'host');
+}
+
+/** Apply a catalog mutation to one connector, including trust removal. */
+export function patchConnectorToml(toml: string, id: string, server?: McpServer): string {
+  toml = repairLegacyMcpConfig(toml);
+  const block =
+    server && (server.command !== undefined || server.url !== undefined)
+      ? renderMcpBlock(server)
+      : '';
+  return rewriteMcpSections(toml, new Set([id]), block, 'connector');
 }
 
 /** Refresh only the browser's launch fields. Keep user settings and every other server intact. */
 export function refreshBrowserToml(toml: string, browser: StoredConnector): string {
+  toml = repairLegacyMcpConfig(toml);
   const servers = parseConfig(toml).mcp_servers as TomlTable | undefined;
   const existing = servers?.[browser.id] as TomlTable | undefined;
   const desired = renderMcpBlock(browser);
@@ -311,24 +322,120 @@ function* tomlStatements(toml: string) {
   if (lines.length) throw new Error('Incomplete TOML configuration');
 }
 
+/** Classify headers and compact server assignments in their original table scope. */
+function* mcpStatements(toml: string) {
+  let table: 'root' | 'servers' | 'other' = 'root';
+  for (const statement of tomlStatements(toml)) {
+    const token = statement.trim();
+    let headerIds: string[] | undefined;
+    let compact: { qualified: string; ids: string[]; inlineRoot: boolean } | undefined;
+    if (token.startsWith('[')) {
+      const servers = parseConfig(token).mcp_servers;
+      headerIds = servers && typeof servers === 'object' ? Object.keys(servers) : [];
+      table = servers && !headerIds.length ? 'servers' : 'other';
+    } else if (table !== 'other' && token && !token.startsWith('#')) {
+      const qualified = table === 'servers' ? 'mcp_servers.' + token : token;
+      const servers = parseConfig(qualified).mcp_servers;
+      if (servers && typeof servers === 'object') {
+        // A root inline table is sealed, even when adding an unrelated server.
+        const inlineRoot =
+          table === 'root' && /^(?:[\w-]+|'[^']*'|"(?:\\.|[^"\\])*")\s*=/.test(token);
+        compact = { qualified, ids: Object.keys(servers), inlineRoot };
+      }
+    }
+    yield { statement, token, headerIds, compact };
+  }
+}
+
+function isParsedTable(value: unknown): value is TomlTable {
+  return typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === null;
+}
+
+// Keep nested tool options from both representations; the generated block owns conflicting keys.
+function mergeLegacyTables(legacy: TomlTable, generated: TomlTable): TomlTable {
+  const merged = { ...legacy, ...generated };
+  for (const [key, value] of Object.entries(generated)) {
+    const prior = legacy[key];
+    if (isParsedTable(prior) && isParsedTable(value)) merged[key] = mergeLegacyTables(prior, value);
+  }
+  return merged;
+}
+
+/** The old writer left compact declarations in place when appending its marked tables.
+ * Parse the two representations separately and reconcile only collisions with a marked server.
+ * An unrelated syntax error or duplicate still fails validation before anything is written.
+ */
+function repairLegacyMcpConfig(toml: string): string {
+  if (!toml.includes(mcpEnd)) return toml;
+  try {
+    parseConfig(toml);
+    return toml;
+  } catch (error) {
+    const entries = [...mcpStatements(toml)];
+    const managed = new Set<string>();
+    let marked = false;
+    for (const { token, headerIds } of entries) {
+      if (token === mcpBegin) marked = true;
+      if (token === mcpEnd) marked = false;
+      if (marked && headerIds) {
+        for (const id of headerIds) managed.add(id);
+      }
+    }
+    if (!managed.size) throw error;
+    const declarations: string[] = [];
+    const kept: string[] = [];
+    for (const { statement, compact } of entries) {
+      if (compact && (compact.inlineRoot || compact.ids.some((id) => managed.has(id)))) {
+        declarations.push(compact.qualified);
+      } else kept.push(statement);
+    }
+    if (!declarations.length) throw error;
+    const compact = parseConfig(declarations.join('\n')).mcp_servers as TomlTable;
+    let body = kept.join('\n');
+    const sections = parseConfig(body).mcp_servers as TomlTable;
+    for (const [id, settings] of Object.entries(compact)) {
+      if (!Object.hasOwn(sections, id)) continue;
+      const generated = sections[id];
+      if (!managed.has(id) || !isParsedTable(settings) || !isParsedTable(generated)) throw error;
+      const extras = { ...settings };
+      // The marked launch is authoritative, including omitted arguments and transport changes.
+      for (const key of ['command', 'args', 'env', 'url']) delete extras[key];
+      const merged = mergeLegacyTables(extras, generated);
+      body = rewriteMcpSections(
+        body,
+        new Set([id]),
+        stringify({ mcp_servers: { [id]: merged } }).trimEnd(),
+        'host',
+      );
+      delete compact[id];
+    }
+    if (Object.keys(compact).length) body += '\n' + stringify({ mcp_servers: compact });
+    parseConfig(body);
+    return body;
+  }
+}
+
 function rewriteMcpSections(
   toml: string,
   ids: ReadonlySet<string>,
   block: string,
-  replaceMarkedBlock: boolean,
+  mode: 'bulk' | 'host' | 'connector',
 ): string {
   const kept: string[] = [];
   const compact: string[] = [];
-  let table: 'root' | 'servers' | 'other' = 'root';
+  const replaceMarkedBlock = mode === 'bulk';
   let marked = false;
   let skipping = false;
   let inserted = false;
-  for (const statement of tomlStatements(toml)) {
-    const token = statement.trim();
+  for (const { statement, token, headerIds, compact: declaration } of mcpStatements(toml)) {
     if (token === mcpBegin || token === mcpEnd) {
       const begin = token === mcpBegin;
       if (begin && marked) throw new Error('Unpaired MCP configuration marker');
       // Older host writers could eat the opening marker. Discard an orphan ending.
+      if (mode === 'connector' && !begin && marked && block && !inserted) {
+        kept.push(block);
+        inserted = true;
+      }
       if (!replaceMarkedBlock && (begin || marked)) kept.push(statement);
       if (replaceMarkedBlock && begin && !inserted) {
         if (block) kept.push(block);
@@ -338,31 +445,18 @@ function rewriteMcpSections(
       skipping = false;
       continue;
     }
-    if (token.startsWith('[')) {
-      const servers = parseConfig(token).mcp_servers;
-      const keys = servers && typeof servers === 'object' ? Object.keys(servers) : [];
-      table = servers && !keys.length ? 'servers' : 'other';
-      skipping = keys.some((id) => ids.has(id));
+    if (headerIds) {
+      skipping = headerIds.some((id) => ids.has(id));
       if (!replaceMarkedBlock && skipping && !inserted) {
         if (block) kept.push(block);
         inserted = true;
       }
     }
     if (skipping || (marked && replaceMarkedBlock)) continue;
-    if (table !== 'other' && token && !token.startsWith('#') && !token.startsWith('[')) {
-      const qualified = table === 'servers' ? 'mcp_servers.' + token : token;
-      const servers = parseConfig(qualified).mcp_servers;
-      if (
-        servers &&
-        typeof servers === 'object' &&
-        (Object.keys(servers).some((id) => ids.has(id)) ||
-          (table === 'root' && /^\s*(?:[\w-]+|'[^']*'|"(?:\\.|[^"\\])*")\s*=/.test(qualified)))
-      ) {
-        // Expand compact declarations at the end, so subsequent root keys keep their scope.
-        // Collect all fields before stringifying to avoid creating duplicate tables.
-        compact.push(qualified);
-        continue;
-      }
+    if (declaration && (declaration.inlineRoot || declaration.ids.some((id) => ids.has(id)))) {
+      // Expand compact declarations at the end, so subsequent root keys keep their scope.
+      compact.push(declaration.qualified);
+      continue;
     }
     kept.push(statement);
   }
@@ -373,7 +467,8 @@ function rewriteMcpSections(
     if (Object.keys(servers).length) kept.push(stringify({ mcp_servers: servers }).trimEnd());
   }
   const body = kept.join('\n').trimEnd();
-  const next = !inserted && block ? [body, block].filter(Boolean).join('\n\n') : body;
+  const addition = mode === 'connector' && block ? [mcpBegin, block, mcpEnd].join('\n') : block;
+  const next = !inserted && addition ? [body, addition].filter(Boolean).join('\n\n') : body;
   parseConfig(next);
   return next ? next + '\n' : '';
 }

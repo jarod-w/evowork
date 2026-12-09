@@ -977,16 +977,16 @@ async function writeConnector(
     };
   }
   store = upsertConnector(store, next);
-  await syncMcp(ports, store);
+  await syncMcp(ports, store, next.trusted ? item.id : undefined);
   return { ok: true };
 }
 
 async function syncMcp(
   ports: HubHostPorts,
   store: ReturnType<typeof parseConnectorStore>,
-  removedIds: readonly string[] = [],
+  id: string | undefined,
 ): Promise<void> {
-  persistConnectorConfig(ports.catalog, store, removedIds);
+  persistConnectorConfig(ports.catalog, store, id);
   await ports.reloadMcp?.().catch(() => undefined);
 }
 
@@ -1034,7 +1034,7 @@ async function revoke(
         trusted: false,
         disabledReason: `已吊销：${reason}`,
       });
-      await syncMcp(ports, store, [installed.id]);
+      await syncMcp(ports, store, installed.id);
     }
   }
   writeHubState(
@@ -1065,7 +1065,7 @@ export async function uninstallHubItem(ports: HubHostPorts, ref: HubItemRef): Pr
       const storePath = join(c.userRoot, 'connectors.json');
       const store = parseConnectorStore(c.io.readText(storePath));
       const next = { connectors: store.connectors.filter((x) => x.id !== ref.id) };
-      await syncMcp(ports, next, [ref.id]);
+      await syncMcp(ports, next, ref.id);
       const code = join(hubDir(ports), 'connectors', ref.id);
       if (c.exists(code)) c.removePath(code);
     }
@@ -1119,7 +1119,7 @@ export async function rollbackHubItem(ports: HubHostPorts, ref: HubItemRef): Pro
       if (prev === undefined) return { ok: false, refused: '上一版的记录读不出来，没法回滚。' };
       const storePath = join(c.userRoot, 'connectors.json');
       const store = upsertConnector(parseConnectorStore(c.io.readText(storePath)), prev);
-      await syncMcp(ports, store, prev.trusted ? [] : [prev.id]);
+      await syncMcp(ports, store, prev.id);
     }
     c.removePath(keep);
   } catch (error: unknown) {

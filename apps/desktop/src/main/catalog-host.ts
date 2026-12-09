@@ -38,6 +38,7 @@ import {
   parseFrontmatter,
   skillAllowsImplicit,
   patchSkillInvocation,
+  patchConnectorToml,
   patchMcpServersToml,
   refreshBrowserToml,
   removeConnector,
@@ -558,7 +559,7 @@ export function trustConnectorAction(ports: CatalogPorts, id: string): CatalogMu
   if (trusted === undefined || !trusted.trusted) {
     return mutation(ports, false, '没有这个连接器。');
   }
-  persistConnectorConfig(ports, store);
+  persistConnectorConfig(ports, store, id);
   return mutation(ports, true);
 }
 
@@ -569,7 +570,7 @@ export function removeConnectorAction(ports: CatalogPorts, id: string): CatalogM
   }
   store = removeConnector(store, id);
   // Keep the directory record available for retry until the kernel configuration is updated.
-  persistConnectorConfig(ports, store, [id]);
+  persistConnectorConfig(ports, store, id);
   return mutation(ports, true);
 }
 
@@ -589,7 +590,7 @@ export function setConnectorToolPolicyAction(
     tool,
     input.policy === 'default' ? undefined : input.policy,
   );
-  persistConnectorConfig(ports, store);
+  persistConnectorConfig(ports, store, input.id);
   return mutation(ports, true);
 }
 
@@ -862,16 +863,22 @@ function writeStore(ports: CatalogPorts, store: ConnectorStore): void {
 export function persistConnectorConfig(
   ports: CatalogPorts,
   store: ConnectorStore,
-  removedIds: readonly string[] = [],
+  id: string | undefined,
 ): void {
   const configPath = join(ports.kernelHome, 'config.toml');
   const current = ports.io.readText(configPath);
   const fresh = withOfficialLaunch(store, officialBrowser(ports));
-  const next = patchMcpServersToml(
-    current ?? '',
-    fresh.connectors.filter((c) => c.trusted),
-    removedIds,
-  );
+  const server = fresh.connectors.find((c) => c.id === id && c.trusted);
+  // A missing file needs all trusted servers. Otherwise only this mutation owns a section.
+  let next = current ?? '';
+  if (current === undefined) {
+    next = patchMcpServersToml(
+      '',
+      fresh.connectors.filter((c) => c.trusted),
+    );
+  } else if (id !== undefined) {
+    next = patchConnectorToml(current, id, server);
+  }
   ports.mkdirp(ports.kernelHome);
   if (current !== next) ports.writeText(configPath, next, true);
   try {

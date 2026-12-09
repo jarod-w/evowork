@@ -167,7 +167,7 @@ export function createBrowserDriver(options = {}) {
     screenshot: () => current.screenshot(),
     research: (...args) => current.research(...args),
     action: (...args) => current.action(...args),
-    download: (...args) => current.download(...args),
+    download: (...args) => interactive.download(...args),
     close() {
       closed = true;
       if (current !== interactive) current.close();

@@ -30,6 +30,7 @@ export {
   mergeConnectors,
   parseConnectorStore,
   patchMcpServersToml,
+  patchConnectorToml,
   patchHostMcpServer,
   refreshBrowserToml,
   removeConnector,

@@ -1,5 +1,8 @@
 /** 真实 Chrome + 合成公网响应，验证公开研究授权的逐跳边界。 */
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { EventEmitter } from 'node:events';
 import { createBrowserDriver } from '../plugins/connectors/browser/cdp.mjs';
@@ -15,6 +18,12 @@ const blocked = createServer((req, res) => {
   if (req.url.startsWith('/cookie/')) {
     cookies.push([req.url, req.headers.cookie ?? '']);
     if (req.url === '/cookie/start') res.setHeader('Set-Cookie', 'fixture=interactive; Path=/');
+    if (req.url === '/cookie/report') {
+      res
+        .writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+        .end(req.headers.cookie === 'fixture=interactive' ? '中文报表' : 'English report');
+      return;
+    }
     if (req.url === '/cookie/read') {
       res
         .writeHead(302, { location: '/cookie/article', 'set-cookie': 'redirect=research; Path=/' })
@@ -112,8 +121,10 @@ try {
   // Both routes are reachable. PAC selects the browser route: no pinned direct request is allowed.
   let directRequests = 0;
   let explicit = 0;
+  const downloadsDirectory = mkdtempSync(join(tmpdir(), 'evowork-research-download-'));
   const isolated = createBrowserSession({
     driver: createBrowserDriver({
+      downloadsDirectory,
       canConnectDirect: async () => false,
       readPublicDocument: async () => {
         directRequests++;
@@ -137,6 +148,10 @@ try {
     await isolated.call('browser_navigate', { url: blockedUrl + '/cookie/before' });
     const result = await isolated.call('browser_read_page', { url: blockedUrl + '/cookie/read' });
     assert.match(result.content[0].text, /经单次确认读取的正文/);
+    const download = await isolated.call('browser_download', {
+      url: blockedUrl + '/cookie/report',
+    });
+    assert.equal(readFileSync(JSON.parse(download.content[0].text).path, 'utf8'), '中文报表');
     await isolated.call('browser_navigate', { url: blockedUrl + '/cookie/after' });
     assert.equal(directRequests, 0);
     assert.equal(explicit, 1);
@@ -145,10 +160,12 @@ try {
       ['/cookie/before', 'fixture=interactive'],
       ['/cookie/read', ''],
       ['/cookie/article', ''],
+      ['/cookie/report', 'fixture=interactive'],
       ['/cookie/after', 'fixture=interactive'],
     ]);
   } finally {
     isolated.stop();
+    rmSync(downloadsDirectory, { recursive: true, force: true });
   }
 
   const slow = createBrowserSession({
