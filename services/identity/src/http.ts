@@ -54,6 +54,8 @@ export interface IdentityServerOptions {
   readonly dnsResolve?: DnsResolver | undefined;
   /** 单用户同时进行中的 /v1/responses 流式请求上限（默认 8；设为 0 关闭）。 */
   readonly maxConcurrentResponsesPerUser?: number | undefined;
+  /** /v1/responses 请求体上限字节数（默认 64MB，与本机网关一致）。 */
+  readonly maxResponsesBodyBytes?: number | undefined;
 }
 
 const DEFAULT_MAX_CONCURRENT_RESPONSES = 8;
@@ -62,8 +64,8 @@ const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as co
 
 /** 普通 JSON 接口（登录、注册、管理端）的默认请求体上限，防止 OOM DoS。 */
 const DEFAULT_JSON_LIMIT = 64 * 1024;
-/** 托管模型转发请求体上限（允许较长上下文 / 多模态输入）。 */
-const RESPONSES_JSON_LIMIT = 16 * 1024 * 1024;
+/** 托管模型转发请求体上限（64MB，与本机网关一致，允许较长上下文 / 多模态图文输入）。 */
+const RESPONSES_JSON_LIMIT = 64 * 1024 * 1024;
 
 const DEFAULT_RATE_LIMITS: Required<IdentityRateLimits> = {
   auth: { limit: 30, windowMs: 15 * 60 * 1000 },
@@ -263,6 +265,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   const allowPrivateUpstreams = options.allowPrivateUpstreams === true;
   const maxConcurrentResponses =
     options.maxConcurrentResponsesPerUser ?? DEFAULT_MAX_CONCURRENT_RESPONSES;
+  const responsesJsonLimit = options.maxResponsesBodyBytes ?? RESPONSES_JSON_LIMIT;
   const activeResponses = new Map<string, number>();
   const expectedWebOrigin = (() => {
     if (!options.webOrigin) return undefined;
@@ -920,7 +923,16 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     res: ServerResponse,
     actor: { sub: string; tenant: string },
   ): Promise<void> {
-    const raw = await readJson(req, RESPONSES_JSON_LIMIT);
+    let raw: Record<string, unknown>;
+    try {
+      raw = await readJson(req, responsesJsonLimit);
+    } catch (err) {
+      if (err instanceof HttpBodyError && err.status === 413 && wantsEventStream(req)) {
+        writeContextLengthExceededSse(res, '本轮请求体过大，超出了单次请求上限。', !req.complete);
+        return;
+      }
+      throw err;
+    }
     const model = str(raw.model);
     if (!model) {
       json(res, 400, { error: { message: '需要 model', code: 'bad-request' } });
@@ -1072,6 +1084,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
 
       if (clientAbort.signal.aborted || res.destroyed) {
         await upstream.body?.cancel().catch(() => undefined);
+        return;
+      }
+
+      if (upstream.status === 413 && wantsEventStream(req)) {
+        await upstream.body?.cancel().catch(() => undefined);
+        writeContextLengthExceededSse(res, '本轮请求体过大，超出了单次请求上限。', false);
         return;
       }
 
@@ -1521,6 +1539,37 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, JSON_HEADERS);
   res.end(JSON.stringify(body));
+}
+
+function wantsEventStream(req: IncomingMessage): boolean {
+  const accept = req.headers.accept;
+  return typeof accept === 'string' && accept.toLowerCase().includes('text/event-stream');
+}
+
+function writeContextLengthExceededSse(
+  res: ServerResponse,
+  message: string,
+  closeConnection: boolean,
+): void {
+  const failEvent = {
+    type: 'response.failed',
+    response: {
+      id: `resp_limit_${Date.now()}`,
+      status: 'failed',
+      error: {
+        code: 'context_length_exceeded',
+        type: 'invalid_request_error',
+        message,
+      },
+    },
+  };
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    'x-accel-buffering': 'no',
+    ...(closeConnection ? { connection: 'close' } : {}),
+  });
+  res.end(`event: response.failed\ndata: ${JSON.stringify(failEvent)}\n\ndata: [DONE]\n\n`);
 }
 
 function str(value: unknown): string | undefined {

@@ -39,6 +39,7 @@ async function startIdentity(opts: {
   shareInternal?: IdentityServerOptions['shareInternal'];
   allowPrivateUpstreams?: boolean;
   maxConcurrentResponsesPerUser?: number;
+  maxResponsesBodyBytes?: number;
   now?: () => number;
 }) {
   const db = openIdentityDb(':memory:');
@@ -69,6 +70,9 @@ async function startIdentity(opts: {
     ...(opts.allowPrivateUpstreams ? { allowPrivateUpstreams: true } : {}),
     ...(opts.maxConcurrentResponsesPerUser !== undefined
       ? { maxConcurrentResponsesPerUser: opts.maxConcurrentResponsesPerUser }
+      : {}),
+    ...(opts.maxResponsesBodyBytes !== undefined
+      ? { maxResponsesBodyBytes: opts.maxResponsesBodyBytes }
       : {}),
   });
   const baseUrl = await listenServer(server);
@@ -597,6 +601,39 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
       body: JSON.stringify({ model: 'slow-model', input: 'three' }),
     });
     expect(r3.status).toBe(200);
+  });
+
+  it('/v1/responses 超过请求体上限：非 SSE 返回 413，SSE 返回 context_length_exceeded 以便内核压缩', async () => {
+    const { baseUrl, adminToken } = await startIdentity({
+      maxResponsesBodyBytes: 128,
+    });
+    const payload = JSON.stringify({ model: 'any-model', input: 'x'.repeat(512) });
+
+    const jsonRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(jsonRes.status).toBe(413);
+
+    const sseRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const body = await sseRes.text();
+    expect(body).toContain('"type":"response.failed"');
+    expect(body).toContain('"code":"context_length_exceeded"');
+    expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
   });
 
   it('配额班级删除保护 default 与被引用班级，空班级可正常删除', async () => {

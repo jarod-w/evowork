@@ -325,6 +325,30 @@ describe('POST /v1/responses —— 内核唯一会调的端点', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
+  it('内核 SSE 请求体超限时返回 context_length_exceeded 事件，避免 413 卡死线程无法压缩', async () => {
+    const server = createGatewayServer({
+      models: registry(MODEL),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'x', apiKey: 'y' }),
+      authenticate: () => true,
+      maxBodyBytes: 64,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { accept: 'text/event-stream' },
+      body: JSON.stringify({ model: MODEL.id, input: [], padding: 'x'.repeat(500) }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const text = await res.text();
+    expect(text).toContain('"type":"response.failed"');
+    expect(text).toContain('"code":"context_length_exceeded"');
+    expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
   it('HTTP 层的日志里也没有正文（Q14 覆盖到端点，不只是管道）', async () => {
     const secret = '把 data/ 下的三张表合并，重点讲鹏程公司的欠款风险';
     await start({
@@ -657,6 +681,47 @@ describe('hosted 转发（D11）', () => {
     // 终止且能显示给用户的那条通道（见 pipeline.ts 的长注释）
     expect(text).toContain('invalid_prompt');
     expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('云端托管网关返回 413 时，转发层面向内核 SSE 改写为 context_length_exceeded 以触发压缩', async () => {
+    const server = createGatewayServer({
+      models: hostedLookup(),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+      authenticate: () => true,
+      hostedForward: {
+        upstreamBaseUrl: 'https://account.evowork.example/v1',
+        accessJwt: 'jwt',
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ error: { message: '请求体过大', code: 'too-large' } }), {
+            status: 413,
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+          })) as typeof fetch,
+      },
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+
+    const sseRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+      body: JSON.stringify({ model: HOSTED.id, input: [], stream: true }),
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const sseText = await sseRes.text();
+    expect(sseText).toContain('"type":"response.failed"');
+    expect(sseText).toContain('"code":"context_length_exceeded"');
+    expect(sseText.endsWith('data: [DONE]\n\n')).toBe(true);
+
+    // 非 SSE 调方仍保留 HTTP 413 状态码
+    const jsonRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token' },
+      body: JSON.stringify({ model: HOSTED.id, input: [] }),
+    });
+    expect(jsonRes.status).toBe(413);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 

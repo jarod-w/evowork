@@ -234,6 +234,7 @@ export function main(): void {
    */
   const heartbeatMs = numberEnv('GATEWAY_SSE_HEARTBEAT_MS');
   const upstreamIdleMs = numberEnv('GATEWAY_UPSTREAM_IDLE_MS');
+  const maxBodyBytes = numberEnv('GATEWAY_MAX_BODY_BYTES');
 
   const hostedForward = upstreamBaseUrl ? { upstreamBaseUrl, accessJwt } : undefined;
   // 只有持有父进程 IPC 通道的桌面宿主能更新；不增加 HTTP 密钥入口。
@@ -277,6 +278,7 @@ export function main(): void {
     logger,
     ...(heartbeatMs !== undefined ? { heartbeatMs } : {}),
     ...(upstreamIdleMs !== undefined ? { upstreamIdleMs } : {}),
+    ...(maxBodyBytes !== undefined && maxBodyBytes > 0 ? { maxBodyBytes } : {}),
     authenticate:
       authMode === 'hosted' && jwtPem ? jwtAuth({ publicPem: jwtPem }) : staticTokenAuth(tokens),
     ...(hostedForward ? { hostedForward } : {}),

@@ -76,7 +76,7 @@ export interface ServerOptions extends PipelineDeps {
    */
   readonly models: CapabilityLookup<ResolvedModel>;
   readonly logger?: Logger;
-  /** 请求体上限。默认 32MB —— 上下文可以很大，但不该无上限 */
+  /** 请求体上限。默认 64MB —— 覆盖多轮图文/PPT 任务，同时保留硬上限防 OOM */
   readonly maxBodyBytes?: number;
   /**
    * 鉴权：校验 `Authorization` 头。
@@ -106,6 +106,9 @@ export interface ServerOptions extends PipelineDeps {
    */
   readonly heartbeatMs?: number;
 }
+
+/** 默认单次 Responses 请求体上限（64MB），与云端 identity 保持一致。 */
+export const DEFAULT_MAX_BODY_BYTES = 64 * 1024 * 1024;
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
 
@@ -202,7 +205,7 @@ function startSseStream(
 
 export function createGatewayServer(options: ServerOptions): Server {
   const logger = options.logger;
-  const maxBodyBytes = options.maxBodyBytes ?? 32 * 1024 * 1024;
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const authenticate = options.authenticate ?? (() => false);
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
 
@@ -358,6 +361,21 @@ export function createGatewayServer(options: ServerOptions): Server {
         ...(safeToken(model) ? { model: safeToken(model) } : {}),
         ...(fwd.fetchImpl ? { fetchImpl: fwd.fetchImpl } : {}),
       });
+      if (out.status === 413 && wantsEventStream(req)) {
+        void out.body?.cancel().catch(() => undefined);
+        logger?.warn('gateway.forward.body_rejected', {
+          statusCode: 413,
+          errorCode: 'context_length_exceeded',
+          credentialSource: 'hosted',
+        });
+        writeContextLengthExceededSse(
+          res,
+          `resp_fwd_${requestId}`,
+          '本轮请求体过大，超出了单次请求上限。',
+          false,
+        );
+        return;
+      }
       res.writeHead(out.status, {
         'content-type': out.contentType,
         'cache-control': 'no-cache, no-transform',
@@ -466,10 +484,28 @@ export function createGatewayServer(options: ServerOptions): Server {
     try {
       raw = await readBody(req, maxBodyBytes);
     } catch (err) {
-      logger?.warn('gateway.http.body_rejected', errorFields(err));
-      res.writeHead(413, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: '请求体过大' } }));
-      return;
+      if (err instanceof BodyTooLargeError) {
+        logger?.warn('gateway.http.body_rejected', {
+          ...errorFields(err),
+          statusCode: 413,
+          errorCode: 'context_length_exceeded',
+          byteSize: err.byteSize,
+        });
+        if (wantsEventStream(req)) {
+          writeContextLengthExceededSse(
+            res,
+            requestId,
+            '本轮请求体过大，超出了单次请求上限。',
+            !req.complete,
+          );
+          return;
+        }
+        res.writeHead(413, req.complete ? JSON_HEADERS : { ...JSON_HEADERS, connection: 'close' });
+        res.end(JSON.stringify({ error: { message: '请求体过大' } }));
+        return;
+      }
+      if (req.aborted || res.destroyed) return;
+      throw err;
     }
 
     let request: ResponsesRequest;
@@ -675,13 +711,59 @@ function safeToken(value: string): string | undefined {
   return /^[A-Za-z][A-Za-z0-9_./:-]{0,63}$/.test(value) ? value : undefined;
 }
 
+/**
+ * 内核调 `/v1/responses` 时恒带 `Accept: text/event-stream`（`codex-api/src/endpoint/responses.rs`）。
+ * 请求体超限时若直接回 HTTP 413，内核只当成普通 `UnexpectedStatus`，既不标满上下文也不压缩，
+ * 后续点击「重试 / 继续任务」会原样重发同一份超大历史导致永久卡死。
+ * 改为回 SSE `response.failed` + `context_length_exceeded`（F47 / F48），内核才会标满用量并在下一轮
+ * 自动压缩（压缩请求本身超限时还会逐条裁掉最早历史重试，见 `core/src/compact.rs`）。
+ */
+function wantsEventStream(req: IncomingMessage): boolean {
+  const accept = req.headers.accept;
+  return typeof accept === 'string' && accept.toLowerCase().includes('text/event-stream');
+}
+
+function writeContextLengthExceededSse(
+  res: ServerResponse,
+  responseId: string,
+  message: string,
+  closeConnection: boolean,
+): void {
+  res.writeHead(200, closeConnection ? { ...SSE_HEADERS, connection: 'close' } : SSE_HEADERS);
+  res.write(
+    toSseData({
+      type: EVENT.failed,
+      response: {
+        id: responseId,
+        status: 'failed',
+        error: {
+          code: 'context_length_exceeded',
+          type: 'invalid_request_error',
+          message,
+        },
+      },
+    }),
+  );
+  res.end('data: [DONE]\n\n');
+}
+
+class BodyTooLargeError extends Error {
+  override readonly name = 'BodyTooLargeError';
+  constructor(
+    readonly maxBytes: number,
+    readonly byteSize: number,
+  ) {
+    super(`请求体超过 ${maxBytes} 字节`);
+  }
+}
+
 async function readBody(req: IncomingMessage, maxBytes: number): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     const buf = chunk as Buffer;
     size += buf.length;
-    if (size > maxBytes) throw new Error(`请求体超过 ${maxBytes} 字节`);
+    if (size > maxBytes) throw new BodyTooLargeError(maxBytes, size);
     chunks.push(buf);
   }
   return Buffer.concat(chunks).toString('utf8');

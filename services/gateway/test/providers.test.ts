@@ -181,6 +181,15 @@ describe('上下文超长：按报错原文认', () => {
     expect(DEEPSEEK.mapError(429, textOnly).code).toBe('rate_limit_exceeded');
     expect(DEEPSEEK.mapError(503, textOnly).code).toBe(UPSTREAM_DISCONNECTED);
   });
+
+  it('上游或反代直接返回 HTTP 413（不含特定英文原文）也映射到 context_length_exceeded，不盲目重试', () => {
+    expect(PRIVATE.mapError(413, { error: { message: 'Payload Too Large' } }).code).toBe(
+      'context_length_exceeded',
+    );
+    expect(DEEPSEEK.mapError(413, '413 Request Entity Too Large').code).toBe(
+      'context_length_exceeded',
+    );
+  });
 });
 
 describe('流内 HTTP 错误码（MiMo 503 现场）', () => {
