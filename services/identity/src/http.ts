@@ -66,6 +66,11 @@ export interface IdentityServerOptions {
   readonly maxConcurrentResponsesPerUser?: number | undefined;
   /** /v1/responses 请求体上限字节数（默认 64MB，与本机网关一致）。 */
   readonly maxResponsesBodyBytes?: number | undefined;
+  /**
+   * 所有用户在途 `/v1/responses` 原始请求体之和的上限（默认 128MB；设为 0 关闭）。
+   * 超限按「稍后再试」拒绝，不标成上下文已满。见 #32。
+   */
+  readonly maxInflightResponsesBytes?: number | undefined;
   /** 读取上游 4xx/5xx 错误体的上限时间（默认 15s，防慢流占死并发槽位）。 */
   readonly errorBodyTimeoutMs?: number | undefined;
 }
@@ -80,6 +85,31 @@ const DEFAULT_JSON_LIMIT = 64 * 1024;
 const RESPONSES_JSON_LIMIT = 64 * 1024 * 1024;
 /** Responses 超限时额外允许 O(1) 内存排空的窗口，避免本机网关 `fetch` 转发大包时收到 `write EPIPE`。 */
 const RESPONSES_DRAIN_OVERHEAD_BYTES = 64 * 1024 * 1024;
+/**
+ * 全部在途 `/v1/responses` 原始请求体之和（#32）。默认两个满额请求。
+ * 解析副本和发给上游的字符串在回合结束前都还在，所以名额要留到请求结束。
+ */
+const DEFAULT_MAX_INFLIGHT_RESPONSES_BYTES = 128 * 1024 * 1024;
+const INFLIGHT_BODY_LIMIT_MESSAGE = '当前同时处理的请求体已达上限，请稍后再试。';
+
+/** 进程内的在途请求体字节账。`limit <= 0` 关闭，不记账。 */
+class InflightResponsesBytes {
+  private used = 0;
+
+  constructor(private readonly limit: number) {}
+
+  tryAdd(n: number): boolean {
+    if (this.limit <= 0) return true;
+    if (n < 0 || this.used + n > this.limit) return false;
+    this.used += n;
+    return true;
+  }
+
+  release(n: number): void {
+    if (this.limit <= 0 || n <= 0) return;
+    this.used = Math.max(0, this.used - n);
+  }
+}
 
 const DEFAULT_RATE_LIMITS: Required<IdentityRateLimits> = {
   auth: { limit: 30, windowMs: 15 * 60 * 1000 },
@@ -284,6 +314,9 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   const maxConcurrentResponses =
     options.maxConcurrentResponsesPerUser ?? DEFAULT_MAX_CONCURRENT_RESPONSES;
   const responsesJsonLimit = options.maxResponsesBodyBytes ?? RESPONSES_JSON_LIMIT;
+  const inflightBodyBytes = new InflightResponsesBytes(
+    options.maxInflightResponsesBytes ?? DEFAULT_MAX_INFLIGHT_RESPONSES_BYTES,
+  );
   const errorBodyTimeoutMs = options.errorBodyTimeoutMs ?? DEFAULT_ERROR_BODY_TIMEOUT_MS;
   const activeResponses = new Map<string, number>();
   const expectedWebOrigin = (() => {
@@ -950,12 +983,16 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     actor: { sub: string; tenant: string },
   ): Promise<void> {
     let raw: Record<string, unknown>;
+    let reserved = 0;
     try {
-      raw = await readJson(
+      const held = await readResponsesJson(
         req,
         responsesJsonLimit,
         responsesJsonLimit + RESPONSES_DRAIN_OVERHEAD_BYTES,
+        inflightBodyBytes,
       );
+      reserved = held.reserved;
+      raw = held.value;
     } catch (err) {
       if (err instanceof HttpBodyError && acceptsEventStream(req.headers.accept)) {
         writeResponsesError(req, res, err.status, err.code, err.message, !req.complete);
@@ -963,225 +1000,230 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       }
       throw err;
     }
-    const model = str(raw.model);
-    if (!model) {
-      writeResponsesError(req, res, 400, 'bad-request', '需要 model');
-      return;
-    }
-    if (actor.tenant === 'none') {
-      writeResponsesError(req, res, 404, 'not-found', '没有这个模型');
-      return;
-    }
-    const up = identity.hostedModelConfig(actor.tenant, model);
-    if (!up) {
-      writeResponsesError(req, res, 404, 'not-found', '没有这个模型');
-      return;
-    }
-    const provider = up.provider || 'private';
-    const audit = options.auditGateway?.tenants.has(actor.tenant)
-      ? options.auditGateway
-      : undefined;
-    if (audit && !bearer(req.headers.authorization)) {
-      writeResponsesError(req, res, 401, 'audit_identity_required', '审计模式需要登录令牌');
-      return;
-    }
-    const useChatFirst = !audit && prefersChatCompletions(up.baseUrl, up.adapter);
-    const target = audit
-      ? new URL('/v1/responses', audit.origin).href
-      : useChatFirst
-        ? chatCompletionsTargetUrl(up.baseUrl)
-        : responsesTargetUrl(up.baseUrl);
-
-    if (!audit) {
-      const safeTarget = await assertUpstreamSafe(target, {
-        allowPrivate: allowPrivateUpstreams,
-        resolve: options.dnsResolve,
-      });
-      if (!safeTarget.ok) {
-        writeResponsesError(req, res, 400, 'bad-request', safeTarget.message);
-        return;
-      }
-    }
-
-    // 方案 C（26 §3.3 / SD-Q9=A）：
-    // 若租户启用了企业审计网关，由 auditGateway 单一执行「先审计再仿真、先还原再审计」；
-    // 否则由 identity 在发往上游前完成仿真并在响应流中还原。
-    let outboundPayload: Record<string, unknown> = raw;
-    let restorer: StreamRestorer | undefined;
-    let summaryHeader: string | undefined;
-
-    if (!audit) {
-      const outcome = await sensitiveStage.maskRequest(raw, {
-        tenant: actor.tenant,
-        subject: actor.sub,
-      });
-      if (outcome.blocked) {
-        logger?.info('identity.sensitive.blocked', {
-          tenantId: actor.tenant,
-          sensitiveAction: outcome.reason,
-          sensitiveHits: Object.values(outcome.summary.blocked ?? {}).reduce((a, b) => a + b, 0),
-        });
-        const failEvent = {
-          type: 'response.failed',
-          response: {
-            id: `resp_sensitive_${Date.now()}`,
-            status: 'failed',
-            error: {
-              code: outcome.errorCode,
-              type: 'invalid_request_error',
-              message: outcome.message,
-            },
-          },
-        };
-        res.writeHead(200, {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache, no-transform',
-          'x-accel-buffering': 'no',
-        });
-        res.end(`event: response.failed\ndata: ${JSON.stringify(failEvent)}\n\n`);
-        return;
-      }
-      outboundPayload = outcome.request;
-      summaryHeader = encodeSensitiveSummaryHeader(outcome.summary);
-      if (outcome.reverseMap.size > 0) {
-        restorer = sensitiveStage.createRestorer(outcome.reverseMap);
-      }
-      if (outcome.summary.totalProtected > 0 || Object.keys(outcome.summary.logged).length > 0) {
-        logger?.info('identity.sensitive.applied', {
-          tenantId: actor.tenant,
-          sensitiveHits: outcome.summary.totalProtected,
-          sensitiveSessionEphemeral: outcome.sessionEphemeral,
-        });
-      }
-    }
-
-    const started = Date.now();
-    // 客户端断开时立即取消上游请求，避免已取消的回合继续消耗上游 token
-    const clientAbort = new AbortController();
-    const onAbort = () => clientAbort.abort();
-    const onClose = () => {
-      if (!res.writableEnded) clientAbort.abort();
-    };
-    req.once('aborted', onAbort);
-    res.once('close', onClose);
-
-    const fetchWithHeadersTimeout = async (url: string, payload: unknown): Promise<Response> => {
-      const headersAbort = new AbortController();
-      const headersTimer = setTimeout(() => headersAbort.abort(), UPSTREAM_HEADERS_TIMEOUT_MS);
-      headersTimer.unref?.();
-      try {
-        return await fetch(url, {
-          method: 'POST',
-          redirect: 'error',
-          headers: {
-            authorization: audit ? req.headers.authorization! : `Bearer ${up.apiKey}`,
-            ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.any([clientAbort.signal, headersAbort.signal]),
-        });
-      } finally {
-        clearTimeout(headersTimer);
-      }
-    };
-
     try {
-      let usingChat = useChatFirst;
-      const firstBody = audit
-        ? outboundPayload
-        : usingChat
-          ? responsesToChatRequest(outboundPayload, up.upstreamModel)
-          : { ...outboundPayload, model: up.upstreamModel };
-      let upstream = await fetchWithHeadersTimeout(target, firstBody);
+      const model = str(raw.model);
+      if (!model) {
+        writeResponsesError(req, res, 400, 'bad-request', '需要 model');
+        return;
+      }
+      if (actor.tenant === 'none') {
+        writeResponsesError(req, res, 404, 'not-found', '没有这个模型');
+        return;
+      }
+      const up = identity.hostedModelConfig(actor.tenant, model);
+      if (!up) {
+        writeResponsesError(req, res, 404, 'not-found', '没有这个模型');
+        return;
+      }
+      const provider = up.provider || 'private';
+      const audit = options.auditGateway?.tenants.has(actor.tenant)
+        ? options.auditGateway
+        : undefined;
+      if (audit && !bearer(req.headers.authorization)) {
+        writeResponsesError(req, res, 401, 'audit_identity_required', '审计模式需要登录令牌');
+        return;
+      }
+      const useChatFirst = !audit && prefersChatCompletions(up.baseUrl, up.adapter);
+      const target = audit
+        ? new URL('/v1/responses', audit.origin).href
+        : useChatFirst
+          ? chatCompletionsTargetUrl(up.baseUrl)
+          : responsesTargetUrl(up.baseUrl);
 
-      // 通用私有部署端点若不支持 /v1/responses（返回 404/405），自动回退到 /chat/completions
-      if (!audit && !usingChat && (upstream.status === 404 || upstream.status === 405)) {
-        await upstream.body?.cancel().catch(() => undefined);
-        const chatUrl = chatCompletionsTargetUrl(up.baseUrl);
-        const safeChat = await assertUpstreamSafe(chatUrl, {
+      if (!audit) {
+        const safeTarget = await assertUpstreamSafe(target, {
           allowPrivate: allowPrivateUpstreams,
           resolve: options.dnsResolve,
         });
-        if (safeChat.ok) {
-          usingChat = true;
-          upstream = await fetchWithHeadersTimeout(
-            chatUrl,
-            responsesToChatRequest(outboundPayload, up.upstreamModel),
-          );
+        if (!safeTarget.ok) {
+          writeResponsesError(req, res, 400, 'bad-request', safeTarget.message);
+          return;
         }
       }
 
-      if (clientAbort.signal.aborted || res.destroyed) {
-        await upstream.body?.cancel().catch(() => undefined);
-        return;
+      // 方案 C（26 §3.3 / SD-Q9=A）：
+      // 若租户启用了企业审计网关，由 auditGateway 单一执行「先审计再仿真、先还原再审计」；
+      // 否则由 identity 在发往上游前完成仿真并在响应流中还原。
+      let outboundPayload: Record<string, unknown> = raw;
+      let restorer: StreamRestorer | undefined;
+      let summaryHeader: string | undefined;
+
+      if (!audit) {
+        const outcome = await sensitiveStage.maskRequest(raw, {
+          tenant: actor.tenant,
+          subject: actor.sub,
+        });
+        if (outcome.blocked) {
+          logger?.info('identity.sensitive.blocked', {
+            tenantId: actor.tenant,
+            sensitiveAction: outcome.reason,
+            sensitiveHits: Object.values(outcome.summary.blocked ?? {}).reduce((a, b) => a + b, 0),
+          });
+          const failEvent = {
+            type: 'response.failed',
+            response: {
+              id: `resp_sensitive_${Date.now()}`,
+              status: 'failed',
+              error: {
+                code: outcome.errorCode,
+                type: 'invalid_request_error',
+                message: outcome.message,
+              },
+            },
+          };
+          res.writeHead(200, {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'no-cache, no-transform',
+            'x-accel-buffering': 'no',
+          });
+          res.end(`event: response.failed\ndata: ${JSON.stringify(failEvent)}\n\n`);
+          return;
+        }
+        outboundPayload = outcome.request;
+        summaryHeader = encodeSensitiveSummaryHeader(outcome.summary);
+        if (outcome.reverseMap.size > 0) {
+          restorer = sensitiveStage.createRestorer(outcome.reverseMap);
+        }
+        if (outcome.summary.totalProtected > 0 || Object.keys(outcome.summary.logged).length > 0) {
+          logger?.info('identity.sensitive.applied', {
+            tenantId: actor.tenant,
+            sensitiveHits: outcome.summary.totalProtected,
+            sensitiveSessionEphemeral: outcome.sessionEphemeral,
+          });
+        }
       }
 
-      const upstreamSummary = upstream.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
-      const effectiveSummary = summaryHeader ?? upstreamSummary;
-      if (effectiveSummary) res.setHeader(SENSITIVE_SUMMARY_HEADER, effectiveSummary);
+      const started = Date.now();
+      // 客户端断开时立即取消上游请求，避免已取消的回合继续消耗上游 token
+      const clientAbort = new AbortController();
+      const onAbort = () => clientAbort.abort();
+      const onClose = () => {
+        if (!res.writableEnded) clientAbort.abort();
+      };
+      req.once('aborted', onAbort);
+      res.once('close', onClose);
 
-      if (upstream.status >= 400 && acceptsEventStream(req.headers.accept)) {
-        const errorText = await readBoundedResponseText(
-          upstream.body,
-          MAX_ERROR_BODY_BYTES,
-          errorBodyTimeoutMs,
-          clientAbort.signal,
-        );
+      const fetchWithHeadersTimeout = async (url: string, payload: unknown): Promise<Response> => {
+        const headersAbort = new AbortController();
+        const headersTimer = setTimeout(() => headersAbort.abort(), UPSTREAM_HEADERS_TIMEOUT_MS);
+        headersTimer.unref?.();
+        try {
+          return await fetch(url, {
+            method: 'POST',
+            redirect: 'error',
+            headers: {
+              authorization: audit ? req.headers.authorization! : `Bearer ${up.apiKey}`,
+              ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.any([clientAbort.signal, headersAbort.signal]),
+          });
+        } finally {
+          clearTimeout(headersTimer);
+        }
+      };
+
+      try {
+        let usingChat = useChatFirst;
+        const firstBody = audit
+          ? outboundPayload
+          : usingChat
+            ? responsesToChatRequest(outboundPayload, up.upstreamModel)
+            : { ...outboundPayload, model: up.upstreamModel };
+        let upstream = await fetchWithHeadersTimeout(target, firstBody);
+
+        // 通用私有部署端点若不支持 /v1/responses（返回 404/405），自动回退到 /chat/completions
+        if (!audit && !usingChat && (upstream.status === 404 || upstream.status === 405)) {
+          await upstream.body?.cancel().catch(() => undefined);
+          const chatUrl = chatCompletionsTargetUrl(up.baseUrl);
+          const safeChat = await assertUpstreamSafe(chatUrl, {
+            allowPrivate: allowPrivateUpstreams,
+            resolve: options.dnsResolve,
+          });
+          if (safeChat.ok) {
+            usingChat = true;
+            upstream = await fetchWithHeadersTimeout(
+              chatUrl,
+              responsesToChatRequest(outboundPayload, up.upstreamModel),
+            );
+          }
+        }
+
+        if (clientAbort.signal.aborted || res.destroyed) {
+          await upstream.body?.cancel().catch(() => undefined);
+          return;
+        }
+
+        const upstreamSummary = upstream.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
+        const effectiveSummary = summaryHeader ?? upstreamSummary;
+        if (effectiveSummary) res.setHeader(SENSITIVE_SUMMARY_HEADER, effectiveSummary);
+
+        if (upstream.status >= 400 && acceptsEventStream(req.headers.accept)) {
+          const errorText = await readBoundedResponseText(
+            upstream.body,
+            MAX_ERROR_BODY_BYTES,
+            errorBodyTimeoutMs,
+            clientAbort.signal,
+          );
+          if (clientAbort.signal.aborted || res.destroyed) return;
+          const mapped = mapResponsesHttpError(upstream.status, parseResponsesErrorBody(errorText));
+          writeResponsesFailedSse(res, mapped, false);
+          return;
+        }
+
+        const contentType = upstream.headers.get('content-type') ?? 'application/json';
+
+        let usage: RelayUsage;
+        if (usingChat && upstream.ok) {
+          res.writeHead(200, {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'no-cache, no-transform',
+            'x-accel-buffering': 'no',
+          });
+          usage = await relayChatAsResponses(upstream, res, restorer);
+        } else {
+          res.writeHead(upstream.status, {
+            'content-type': contentType,
+            'cache-control': 'no-cache, no-transform',
+            'x-accel-buffering': 'no',
+          });
+          usage = await relayUpstream(upstream, res, contentType, restorer);
+        }
+
+        identity.recordMetering({
+          day: meteringDayUtc(Date.now()),
+          tenant: actor.tenant,
+          model,
+          provider,
+          tokensIn: usage.tokensIn,
+          tokensOut: usage.tokensOut,
+          tokensCached: 0,
+          durationMs: Date.now() - started,
+        });
+        identity.addQuotaUsage(actor.sub, usage.tokensIn + usage.tokensOut);
+        if (!res.writableEnded) res.end();
+      } catch (err) {
         if (clientAbort.signal.aborted || res.destroyed) return;
-        const mapped = mapResponsesHttpError(upstream.status, parseResponsesErrorBody(errorText));
-        writeResponsesFailedSse(res, mapped, false);
-        return;
-      }
-
-      const contentType = upstream.headers.get('content-type') ?? 'application/json';
-
-      let usage: RelayUsage;
-      if (usingChat && upstream.ok) {
-        res.writeHead(200, {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache, no-transform',
-          'x-accel-buffering': 'no',
-        });
-        usage = await relayChatAsResponses(upstream, res, restorer);
-      } else {
-        res.writeHead(upstream.status, {
-          'content-type': contentType,
-          'cache-control': 'no-cache, no-transform',
-          'x-accel-buffering': 'no',
-        });
-        usage = await relayUpstream(upstream, res, contentType, restorer);
-      }
-
-      identity.recordMetering({
-        day: meteringDayUtc(Date.now()),
-        tenant: actor.tenant,
-        model,
-        provider,
-        tokensIn: usage.tokensIn,
-        tokensOut: usage.tokensOut,
-        tokensCached: 0,
-        durationMs: Date.now() - started,
-      });
-      identity.addQuotaUsage(actor.sub, usage.tokensIn + usage.tokensOut);
-      if (!res.writableEnded) res.end();
-    } catch (err) {
-      if (clientAbort.signal.aborted || res.destroyed) return;
-      logger?.error('identity.responses.upstream_failed', errorFields(err));
-      if (!res.headersSent) {
-        writeResponsesError(
-          req,
-          res,
-          502,
-          'upstream_disconnected',
-          '连不上上游模型服务，重试多次仍未成功，请稍后再试。',
-        );
-      } else {
-        res.end();
+        logger?.error('identity.responses.upstream_failed', errorFields(err));
+        if (!res.headersSent) {
+          writeResponsesError(
+            req,
+            res,
+            502,
+            'upstream_disconnected',
+            '连不上上游模型服务，重试多次仍未成功，请稍后再试。',
+          );
+        } else {
+          res.end();
+        }
+      } finally {
+        req.removeListener('aborted', onAbort);
+        res.removeListener('close', onClose);
       }
     } finally {
-      req.removeListener('aborted', onAbort);
-      res.removeListener('close', onClose);
+      // 解析副本和上游请求体都随这次调用结束才释放，名额留到这里（#32）。
+      inflightBodyBytes.release(reserved);
     }
   }
 
@@ -1691,12 +1733,56 @@ function strList(value: unknown): readonly string[] | undefined {
   return out;
 }
 
-function readRawBody(req: IncomingMessage, limit: number, maxDrainBytes: number): Promise<Buffer> {
+function declaredContentLength(req: IncomingMessage): number {
+  const raw = req.headers['content-length'];
+  if (typeof raw !== 'string') return 0;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
+interface RawBody {
+  readonly buf: Buffer;
+  /** 仍记在全局账上的字节。调用方用完解析副本后归还；没有预算时为 0。 */
+  readonly reserved: number;
+}
+
+function readRawBody(
+  req: IncomingMessage,
+  limit: number,
+  maxDrainBytes: number,
+  budget?: InflightResponsesBytes,
+): Promise<RawBody> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let bytes = 0;
+    let reserved = 0;
     let tooLarge = false;
+    let overBudget = false;
     let settled = false;
+    const declared = declaredContentLength(req);
+
+    // 有 Content-Length 时先占整段名额：放不下就一个字节都不缓冲。
+    if (budget && declared > 0 && declared <= limit && !budget.tryAdd(declared)) {
+      overBudget = true;
+    } else if (budget && declared > 0 && declared <= limit) {
+      reserved = declared;
+    }
+
+    const releaseHeld = () => {
+      if (reserved > 0) {
+        budget?.release(reserved);
+        reserved = 0;
+      }
+    };
+
+    const rejectOver = () => {
+      releaseHeld();
+      reject(
+        overBudget
+          ? new HttpBodyError(429, 'responses_inflight_limit', INFLIGHT_BODY_LIMIT_MESSAGE)
+          : new HttpBodyError(413, 'too-large', '请求体过大'),
+      );
+    };
 
     const cleanup = () => {
       req.off('data', onData);
@@ -1716,38 +1802,59 @@ function readRawBody(req: IncomingMessage, limit: number, maxDrainBytes: number)
     const onData = (chunk: Buffer | string) => {
       const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
       bytes += buf.length;
-      if (bytes > limit) {
-        if (!tooLarge) {
-          tooLarge = true;
-          chunks.length = 0;
-        }
+      if (overBudget || bytes > limit) {
+        if (!tooLarge && !overBudget) releaseHeld();
+        tooLarge = true;
+        chunks.length = 0;
         if (bytes > maxDrainBytes) {
           req.pause();
-          done(() => reject(new HttpBodyError(413, 'too-large', '请求体过大')));
+          done(rejectOver);
         }
         return;
       }
+      // 没有 Content-Length 时按片占名额；这一片放不下就丢掉已占的并拒绝。
+      if (budget && declared === 0 && !budget.tryAdd(buf.length)) {
+        overBudget = true;
+        tooLarge = true;
+        chunks.length = 0;
+        releaseHeld();
+        if (bytes > maxDrainBytes) done(rejectOver);
+        return;
+      }
+      if (declared === 0) reserved += buf.length;
       chunks.push(buf);
     };
 
     const onEnd = () => {
-      if (tooLarge) {
-        done(() => reject(new HttpBodyError(413, 'too-large', '请求体过大')));
+      if (overBudget || tooLarge) {
+        done(rejectOver);
         return;
       }
-      done(() => resolve(chunks.length === 0 ? Buffer.alloc(0) : Buffer.concat(chunks)));
+      if (reserved > bytes) {
+        budget?.release(reserved - bytes);
+        reserved = bytes;
+      }
+      done(() =>
+        resolve({
+          buf: chunks.length === 0 ? Buffer.alloc(0) : Buffer.concat(chunks),
+          reserved,
+        }),
+      );
     };
 
     const onError = (err: Error) => {
+      releaseHeld();
       done(() => reject(err));
     };
 
     const onAborted = () => {
+      releaseHeld();
       done(() => reject(new Error('request_aborted')));
     };
 
     const onClose = () => {
       if (!req.complete) {
+        releaseHeld();
         done(() => reject(new Error('request_aborted')));
       }
     };
@@ -1760,12 +1867,7 @@ function readRawBody(req: IncomingMessage, limit: number, maxDrainBytes: number)
   });
 }
 
-async function readJson(
-  req: IncomingMessage,
-  limit = DEFAULT_JSON_LIMIT,
-  maxDrainBytes = Math.max(limit * 4, 256 * 1024),
-): Promise<Record<string, unknown>> {
-  const buf = await readRawBody(req, limit, maxDrainBytes);
+function parseJsonObject(buf: Buffer): Record<string, unknown> {
   if (buf.length === 0) return {};
   let parsed: unknown;
   try {
@@ -1775,6 +1877,30 @@ async function readJson(
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   return parsed as Record<string, unknown>;
+}
+
+async function readJson(
+  req: IncomingMessage,
+  limit = DEFAULT_JSON_LIMIT,
+  maxDrainBytes = Math.max(limit * 4, 256 * 1024),
+): Promise<Record<string, unknown>> {
+  const { buf } = await readRawBody(req, limit, maxDrainBytes);
+  return parseJsonObject(buf);
+}
+
+async function readResponsesJson(
+  req: IncomingMessage,
+  limit: number,
+  maxDrainBytes: number,
+  budget: InflightResponsesBytes,
+): Promise<{ readonly value: Record<string, unknown>; readonly reserved: number }> {
+  const { buf, reserved } = await readRawBody(req, limit, maxDrainBytes, budget);
+  try {
+    return { value: parseJsonObject(buf), reserved };
+  } catch (err) {
+    budget.release(reserved);
+    throw err;
+  }
 }
 
 function statusOf(code: IdentityError['code']): number {

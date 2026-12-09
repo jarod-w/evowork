@@ -66,6 +66,7 @@ export function main(): void {
   const shareInternalOrigin = env('EVOWORK_SHARE_INTERNAL_ORIGIN');
   const maxConcurrentResponsesPerUser = numberEnv('EVOWORK_MAX_CONCURRENT_RESPONSES_PER_USER');
   const maxResponsesBodyBytes = numberEnv('EVOWORK_MAX_RESPONSES_BODY_BYTES');
+  const maxInflightResponsesBytes = numberEnv('EVOWORK_MAX_INFLIGHT_RESPONSES_BYTES');
   const server = createIdentityServer({
     ...(auditTenants && auditOrigin
       ? {
@@ -92,6 +93,7 @@ export function main(): void {
     ...(maxResponsesBodyBytes !== undefined && maxResponsesBodyBytes > 0
       ? { maxResponsesBodyBytes }
       : {}),
+    ...(maxInflightResponsesBytes !== undefined ? { maxInflightResponsesBytes } : {}),
     allowPrivateUpstreams: env('EVOWORK_ALLOW_PRIVATE_UPSTREAMS') === '1',
   });
   const sweepTimer = setInterval(

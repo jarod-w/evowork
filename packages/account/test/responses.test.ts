@@ -138,6 +138,16 @@ describe('mapResponsesHttpError', () => {
     expect(rateLimited.code).toBe('rate_limit_exceeded');
     expect(rateLimited.message).toBe('Rate limit exceeded');
 
+    // 在途请求体总量超限不是上下文满，也不是可退避的限流：重试只会把大包再传一遍
+    const inflight = mapResponsesHttpError(429, {
+      error: {
+        code: 'responses_inflight_limit',
+        message: '当前同时处理的请求体已达上限，请稍后再试。',
+      },
+    });
+    expect(inflight.code).toBe('invalid_prompt');
+    expect(inflight.message).toContain('请求体已达上限');
+
     // 含 rate 字母组合的普通错误码（如 generate / federated / migrate）不得误判为限流
     expect(
       mapResponsesHttpError(401, {

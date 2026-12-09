@@ -183,7 +183,7 @@ function defaultMessageForStatus(status: number): string {
  * 将 HTTP / 流内错误映射为内核认识的 Responses `response.failed` 错误语义：
  * - 413 / 上下文超长（含 400/422/流内 200，只认精确码与原话）→ `context_length_exceeded`（触发下一轮自动压缩）
  * - 内核已认识的额度 / 策略 / 限流 / 过载码 → 原样透传（先于 429 判定，`429 + insufficient_quota` 不重试）
- * - 并发上限（`too_many_concurrent_requests`）→ `invalid_prompt`（立即展示中文，不无效重试）
+ * - 并发上限（`too_many_concurrent_requests`）与在途请求体总量上限（`responses_inflight_limit`）→ `invalid_prompt`（立即展示中文，不重试、不触发压缩）
  * - 429 / 限流 → `rate_limit_exceeded`（保留退避与可读 message，不走内核 HTTP 429 丢文案路径）
  * - 402 / 额度不足 → `invalid_prompt`（不重试，完整保留中文额度原因，不退回内核写死英文）
  * - 5xx / 网关反代故障（自动屏蔽 HTML）→ `upstream_disconnected`（保留重试并在耗尽后展示中文）
@@ -224,7 +224,7 @@ export function mapResponsesHttpError(
     };
   }
 
-  if (lowerCode === 'too_many_concurrent_requests') {
+  if (lowerCode === 'too_many_concurrent_requests' || lowerCode === 'responses_inflight_limit') {
     return {
       code: 'invalid_prompt',
       type: 'invalid_request_error',

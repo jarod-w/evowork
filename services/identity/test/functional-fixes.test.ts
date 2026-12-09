@@ -40,6 +40,7 @@ async function startIdentity(opts: {
   allowPrivateUpstreams?: boolean;
   maxConcurrentResponsesPerUser?: number;
   maxResponsesBodyBytes?: number;
+  maxInflightResponsesBytes?: number;
   errorBodyTimeoutMs?: number;
   now?: () => number;
 }) {
@@ -74,6 +75,9 @@ async function startIdentity(opts: {
       : {}),
     ...(opts.maxResponsesBodyBytes !== undefined
       ? { maxResponsesBodyBytes: opts.maxResponsesBodyBytes }
+      : {}),
+    ...(opts.maxInflightResponsesBytes !== undefined
+      ? { maxInflightResponsesBytes: opts.maxInflightResponsesBytes }
       : {}),
     ...(opts.errorBodyTimeoutMs !== undefined
       ? { errorBodyTimeoutMs: opts.errorBodyTimeoutMs }
@@ -682,6 +686,86 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
     const body = await sseRes.text();
     expect(body).toContain('"code":"context_length_exceeded"');
     expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
+  });
+
+  it('在途请求体总量超限时拒绝且不触发压缩；请求结束后名额归还', async () => {
+    let releaseFirst: (() => void) | undefined;
+    let notifyArrived: () => void = () => undefined;
+    const arrived = new Promise<void>((resolve) => {
+      notifyArrived = resolve;
+    });
+    const upstream = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        if (!releaseFirst) {
+          releaseFirst = () => {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ id: 'r1', usage: { input_tokens: 1, output_tokens: 1 } }));
+          };
+          notifyArrived();
+        } else {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ id: 'r2', usage: { input_tokens: 1, output_tokens: 1 } }));
+        }
+      });
+    });
+    const upstreamUrl = await listenServer(upstream);
+    const payload = JSON.stringify({ model: 'slow-model', input: 'x'.repeat(200) });
+    const { baseUrl, adminToken } = await startIdentity({
+      allowPrivateUpstreams: true,
+      maxInflightResponsesBytes: Buffer.byteLength(payload),
+    });
+    await fetch(`${baseUrl}/v1/admin/models`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        modelId: 'slow-model',
+        displayName: '慢模型',
+        provider: 'private',
+        upstreamModel: 'slow-model',
+        adapter: 'responses',
+        baseUrl: `${upstreamUrl}/v1`,
+        apiKey: 'sk-slow',
+      }),
+    });
+
+    const headers = {
+      'content-type': 'application/json',
+      authorization: `Bearer ${adminToken}`,
+    };
+    const first = fetch(`${baseUrl}/v1/responses`, { method: 'POST', headers, body: payload });
+    await arrived;
+
+    const blocked = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers,
+      body: payload,
+    });
+    expect(blocked.status).toBe(429);
+    expect(((await blocked.json()) as { error: { code: string } }).error.code).toBe(
+      'responses_inflight_limit',
+    );
+
+    const blockedSse = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: { ...headers, accept: 'text/event-stream' },
+      body: payload,
+    });
+    expect(blockedSse.status).toBe(200);
+    const blockedBody = await blockedSse.text();
+    expect(blockedBody).toContain('"code":"invalid_prompt"');
+    expect(blockedBody).toContain('请求体已达上限');
+    expect(blockedBody).not.toContain('context_length_exceeded');
+
+    releaseFirst?.();
+    expect((await first).status).toBe(200);
+
+    const again = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers,
+      body: payload,
+    });
+    expect(again.status).toBe(200);
   });
 
   it('托管上游 400 超长 / 504 HTML / 200 Chat 流内错误（含无末尾换行）与卡死错误体均能安全收敛', async () => {
