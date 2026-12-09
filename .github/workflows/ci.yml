@@ -38,6 +38,24 @@ jobs:
       - name: 类型检查
         run: pnpm run typecheck
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: services/runtime-installer/src/manifest.ts
+
+      - name: 安装办公技能测试依赖
+        shell: bash
+        run: |
+          office="$RUNNER_TEMP/office"
+          python -m venv "$office"
+          node --input-type=module -e "import { REQUIREMENTS } from './services/runtime-installer/dist/manifest.js'; console.log(REQUIREMENTS.join('\n'))" |
+            "$office/bin/python" -m pip install -r /dev/stdin
+          mkdir -p "$office/fonts"
+          "$office/bin/python" -m fontTools.varLib.instancer build/office/NotoSansSC.ttf wght=400 -o "$office/fonts/NotoSansSC-Regular.ttf"
+          echo "$office/bin" >> "$GITHUB_PATH"
+          echo "EVOWORK_OFFICE_PYTHON=$office/bin/python3" >> "$GITHUB_ENV"
+
       - name: 测试
         run: pnpm run test
 
