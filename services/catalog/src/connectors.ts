@@ -293,11 +293,7 @@ export function restoreTemplateMcpServers(
         isDeepStrictEqual(prior.args ?? [], launch.args ?? []);
       // Runtime limits and tool policy apply across upgrades. Connection details and
       // credentials belong only to the process or endpoint named by the template.
-      const settings = sameLaunch
-        ? prior
-        : Object.fromEntries(
-            Object.entries(prior).filter(([key]) => sharedServerSettings.has(key)),
-          );
+      const settings = sameLaunch ? prior : portableServerSettings(prior);
       const merged = mergeTomlTables(settings, launch);
       if (sameLaunch && Array.isArray(prior.env_vars) && Array.isArray(launch.env_vars)) {
         merged.env_vars = [...new Set([...prior.env_vars, ...launch.env_vars])];
@@ -323,6 +319,12 @@ const sharedServerSettings = new Set([
   'omit_tools_from',
   'name',
 ]);
+
+function portableServerSettings(server: TomlTable): TomlTable {
+  return Object.fromEntries(
+    Object.entries(server).filter(([key]) => sharedServerSettings.has(key)),
+  );
+}
 
 /** Change only the named tool's approval. Other settings can be managed directly in TOML. */
 export function patchConnectorToolPolicyToml(
@@ -357,20 +359,23 @@ export function refreshBrowserToml(toml: string, browser: StoredConnector): stri
   const desired = renderMcpBlock(browser);
   if (!existing) return patchHostMcpServer(toml, browser.id, desired);
   const fields = (parseConfig(desired).mcp_servers as TomlTable)[browser.id] as TomlTable;
-  const updated = { ...existing };
+  let updated = { ...existing };
   if (browser.kind === 'official') {
-    for (const key of ['command', 'args', 'url', 'env', 'default_tools_approval_mode']) {
-      if (Object.hasOwn(fields, key)) updated[key] = fields[key]!;
-      else delete updated[key];
+    // Rebuild the local stdio launch even if a previous refresh already replaced the URL
+    // but left HTTP-only fields behind. Keep the installed user's tool policies.
+    updated = { ...portableServerSettings(existing), ...fields };
+    if (existing.tools) updated.tools = existing.tools;
+    const wasLocalStdio =
+      existing.command !== undefined &&
+      existing.url === undefined &&
+      (existing.environment_id ?? 'local') === 'local';
+    if (wasLocalStdio) {
+      if (existing.cwd !== undefined) updated.cwd = existing.cwd;
+      if (existing.environment_id !== undefined) updated.environment_id = existing.environment_id;
+      if (Array.isArray(existing.env_vars)) {
+        updated.env_vars = [...new Set([...existing.env_vars, ...browserRouteEnv])];
+      }
     }
-    // Resolver credentials are injected by the host; only their variable names go on disk.
-    updated.env_vars = [
-      ...new Set([
-        ...(Array.isArray(existing.env_vars) ? existing.env_vars : []),
-        ...browserRouteEnv,
-      ]),
-    ];
-    if (!existing.tools && fields.tools) updated.tools = fields.tools;
   } else if (updated.default_tools_approval_mode === 'approve') {
     delete updated.default_tools_approval_mode;
   }

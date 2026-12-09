@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   closeSync,
+  constants,
   cpSync,
   existsSync,
   ftruncateSync,
@@ -740,6 +741,10 @@ export function createFsCatalogPorts(input: {
           writeFileSync(fd, content, 'utf8');
         } finally {
           closeSync(fd);
+        }
+        if (existing && path === join(input.kernelHome, 'config.toml')) {
+          // Rename checks directory permissions. Honor write access to the managed file too.
+          closeSync(openSync(target, constants.O_WRONLY));
         }
         renameSync(temporary, target);
       } finally {

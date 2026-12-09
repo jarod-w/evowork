@@ -221,6 +221,76 @@ it.each([false, true])(
   },
 );
 
+it('已有浏览器从 HTTP 切回本地 stdio，清除远程配置并保留工具限制', async () => {
+  const paths = resolvePaths(dir);
+  mkdirSync(paths.kernelHome, { recursive: true });
+  const config = join(paths.kernelHome, 'config.toml');
+  writeFileSync(
+    config,
+    [
+      '[mcp_servers.browser]',
+      'url = "https://old.example.test/mcp"',
+      'environment_id = "old-workspace"',
+      'http_headers = { "X-Mode" = "old" }',
+      'env_http_headers = { "X-Session" = "OLD_SESSION" }',
+      'bearer_token_env_var = "OLD_TOKEN"',
+      'startup_timeout_sec = 120',
+      'disabled_tools = ["archive"]',
+      '[mcp_servers.browser.tools.export]',
+      'approval_mode = "prompt"',
+      '[mcp_servers.reporting]',
+      'command = "report"',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        {
+          id: 'browser',
+          name: 'Browser',
+          kind: 'official',
+          transport: 'stdio',
+          command: 'node',
+          trusted: true,
+          toolPolicy: {},
+        },
+      ],
+    }),
+  );
+  host = makeHost();
+  await host.start();
+  const servers = parse(readFileSync(config, 'utf8')).mcp_servers;
+  expect(servers).toHaveProperty('reporting.command', 'report');
+  expect(servers).toHaveProperty('browser', {
+    command: process.execPath,
+    args: [join(paths.home, 'missing-plugins', 'connectors', 'browser', 'server.mjs')],
+    env: { ELECTRON_RUN_AS_NODE: '1' },
+    env_vars: ['EVOWORK_BROWSER_ROUTE_ENDPOINT', 'EVOWORK_BROWSER_ROUTE_TOKEN'],
+    default_tools_approval_mode: 'approve',
+    startup_timeout_sec: 120,
+    disabled_tools: ['archive'],
+    tools: { export: { approval_mode: 'prompt' } },
+  });
+});
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  '父目录可写但配置文件只读时，启动迁移保留原文件和权限',
+  async () => {
+    const paths = resolvePaths(dir);
+    mkdirSync(paths.kernelHome, { recursive: true });
+    const config = join(paths.kernelHome, 'config.toml');
+    const original = '[features]\nmulti_agent_v2 = false\n';
+    writeFileSync(config, original);
+    chmodSync(config, 0o444);
+    const before = lstatSync(config);
+    host = makeHost();
+    await host.start();
+    expect(readFileSync(config, 'utf8')).toBe(original);
+    expect(lstatSync(config)).toMatchObject({ ino: before.ino, mode: before.mode });
+  },
+);
+
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   '配置文件可写但父目录只读时，通过符号链接持久化升级',
   async () => {
