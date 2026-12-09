@@ -611,6 +611,34 @@ describe('模型', () => {
     return props;
   }
 
+  it.each([false, true])('探测期间确认的手工型号优先，移除选择=%s', async (remove) => {
+    let finish!: (result: ModelProbeResult) => void;
+    const props = openPrivateModelDialog(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByText('测试连接'));
+    const input = screen.getByLabelText('模型名称');
+    fireEvent.change(input, { target: { value: 'manual-a' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    if (remove) fireEvent.click(screen.getByRole('button', { name: '移除 manual-a' }));
+    await act(async () => finish({ ok: true, message: '连接完成', models: ['upstream-b'] }));
+    fireEvent.click(screen.getByRole('button', { name: '选择上游返回的模型名' }));
+    expect(screen.getByRole('menuitem', { name: 'upstream-b' })).toBeTruthy();
+    const save = within(screen.getByRole('dialog')).getByRole('button', {
+      name: '保存',
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(remove);
+    fireEvent.click(save);
+    if (remove) expect(props.onAddCustomModel).not.toHaveBeenCalled();
+    else
+      expect(props.onAddCustomModel).toHaveBeenCalledWith(
+        expect.objectContaining({ upstreamModel: 'manual-a' }),
+      );
+  });
+
   it('改地址后忽略旧连接迟到的单模型结果', async () => {
     let resolveOld!: (result: ModelProbeResult) => void;
     const props = openPrivateModelDialog(

@@ -1016,6 +1016,7 @@ function CustomModelDialog({
   const [fetchedModels, setFetchedModels] = useState<readonly string[]>([]);
   const [testing, setTesting] = useState(false);
   const probeVersion = useRef(0);
+  const modelEditVersion = useRef(0);
   function resetConnection() {
     probeVersion.current += 1;
     setTesting(false);
@@ -1247,6 +1248,7 @@ function CustomModelDialog({
               onClick={() => {
                 if (!canTest || provider === undefined || onTest === undefined) return;
                 const version = ++probeVersion.current;
+                const editsAtStart = modelEditVersion.current;
                 setTesting(true);
                 setTestMessage('正在拉取上游模型列表…');
                 void onTest({
@@ -1258,15 +1260,17 @@ function CustomModelDialog({
                 })
                   .then((result) => {
                     if (version !== probeVersion.current) return;
+                    const selectionUnchanged = editsAtStart === modelEditVersion.current;
                     const names = result.models ?? [];
                     setFetchedModels(names);
                     if (isAdding) {
                       if (names.length === 0 && fetchedModels.length > 0) {
                         // 名单消失后回到手填模式，旧筛选词和勾选不能变成手填输入。
                         setModelName('');
-                        setSelectedModels([]);
+                        if (selectionUnchanged) setSelectedModels([]);
                       }
                       if (
+                        selectionUnchanged &&
                         selectedModels.length === 0 &&
                         modelName.trim() === '' &&
                         names.length === 1 &&
@@ -1275,7 +1279,11 @@ function CustomModelDialog({
                       ) {
                         setSelectedModels([names[0]]);
                       }
-                    } else if (modelName.trim() === '' && names.length === 1) {
+                    } else if (
+                      selectionUnchanged &&
+                      modelName.trim() === '' &&
+                      names.length === 1
+                    ) {
                       setModelName(names[0] ?? '');
                     }
                     setTestMessage(result.message);
@@ -1304,10 +1312,12 @@ function CustomModelDialog({
             selected={selectedModels}
             disabledSuggestions={isAdding ? existingModelNames : undefined}
             onChange={(next) => {
+              modelEditVersion.current += 1;
               setModelName(next);
               setTestMessage(undefined);
             }}
             onSelectedChange={(next) => {
+              modelEditVersion.current += 1;
               setSelectedModels(next);
               setTestMessage(undefined);
             }}

@@ -11,6 +11,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
+  symlinkSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -228,6 +230,49 @@ describe('自定义模型（第③层）', () => {
     for (const spec of specs) {
       expect(m.env()[spec.keyEnv]).toBe(SECRET);
     }
+  });
+
+  it('通过相对符号链接批量保存到共享模型文件，重开后仍能读到', () => {
+    const shared = join(dir, 'shared');
+    mkdirSync(shared);
+    const target = join(shared, 'models.toml');
+    writeFileSync(target, '');
+    const path = join(dir, 'models.toml');
+    const relativeTarget = join('shared', 'models.toml');
+    symlinkSync(relativeTarget, path, 'file');
+    const inputs = ['alpha', 'beta'].map((id) => ({
+      id,
+      provider: 'private',
+      upstreamModel: id,
+      baseUrl: 'https://example.com/v1',
+      apiKey: SECRET,
+    }));
+    expect(access().addCustomModels(inputs)).toBeUndefined();
+    expect(readlinkSync(path)).toBe(relativeTarget);
+    const contents = readFileSync(target, 'utf8');
+    expect(contents).toContain('id = "alpha"');
+    expect(contents).toContain('id = "beta"');
+    expect(contents).not.toContain(SECRET);
+    expect(
+      access()
+        .customModels()
+        .map((model) => model.id),
+    ).toEqual(['alpha', 'beta']);
+  });
+
+  it('模型文件链接目标不存在时保留链接并回滚本批密钥', () => {
+    const path = join(dir, 'models.toml');
+    symlinkSync('missing.toml', path, 'file');
+    const refusal = access().addCustomModel({
+      id: 'alpha',
+      provider: 'private',
+      upstreamModel: 'alpha',
+      baseUrl: 'https://example.com/v1',
+      apiKey: SECRET,
+    });
+    expect(refusal).toContain('符号链接');
+    expect(readlinkSync(path)).toBe('missing.toml');
+    expect(existsSync(join(dir, 'secrets.bin'))).toBe(false);
   });
 
   it.each(['加密', '写模型文件'])('批量添加在%s失败后保留原有密钥和目录，并可重试', (failure) => {

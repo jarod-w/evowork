@@ -69,6 +69,7 @@ import {
 } from './custom-models.js';
 import { isLocalGateway } from './gateway-process.js';
 import { parseGatewayEnv } from './gateway-env.js';
+import { InvalidPrivateFileLink } from './private-file.js';
 import {
   createSecretStore,
   migratePlaintextSecrets,
@@ -530,7 +531,8 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
         if (!store.setManyWithCommit(keys, () => writeModelsFile(deps.paths.modelsFile, working))) {
           return NO_KEYRING_NOTICE;
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof InvalidPrivateFileLink) return error.message;
         return '保存失败，请检查系统密钥库和配置目录的写入权限后重试。';
       }
       models = { models: working, dropped: 0 };
