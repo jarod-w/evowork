@@ -4,7 +4,7 @@
  * 断言写**后果**：改密之后还能进管理端、401 之后按钮还能用、撤销之前必须确认。
  * 这些都是"改掉它就破坏了某条决策"的地方，不是形状快照。
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { App, routeOf } from '../src/app.js';
@@ -616,6 +616,96 @@ describe('添加模型', () => {
     });
   });
 
+  async function openAddDialog() {
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://one.example/v1' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'test-key' } });
+  }
+
+  function postedModels() {
+    return vi
+      .mocked(fetch)
+      .mock.calls.filter(
+        ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+      )
+      .map(([, init]) => JSON.parse(String(init?.body)) as ModelPost);
+  }
+
+  interface ModelPost {
+    modelId: string;
+    createOnly: boolean;
+    baseUrl: string;
+  }
+
+  it('全选只创建未配置的模型', async () => {
+    writeSession(ADMIN_SESSION);
+    mockApi({
+      '/v1/admin/models': {
+        models: [
+          { id: 'shared', displayName: '原模型', upstreamModel: 'shared', provider: 'private' },
+        ],
+      },
+      '/v1/admin/models/probe': { ok: true, models: ['shared', 'fresh'] },
+    });
+    await openAddDialog();
+    fireEvent.click(screen.getByText('测试连接'));
+    expect(
+      ((await screen.findByRole('checkbox', { name: /shared/ })) as HTMLInputElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '全选' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() =>
+      expect(postedModels()).toEqual([
+        expect.objectContaining({ modelId: 'fresh', createOnly: true }),
+      ]),
+    );
+  });
+
+  it('多行手工录入会分别创建模型，重复名称只提交一次', async () => {
+    writeSession(ADMIN_SESSION);
+    mockApi({ '/v1/admin/models': { models: [] } });
+    await openAddDialog();
+    fireEvent.change(screen.getByLabelText('模型名称'), {
+      target: { value: 'alpha\nbeta，alpha' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await waitFor(() =>
+      expect(postedModels().map((model) => model.modelId)).toEqual(['alpha', 'beta']),
+    );
+  });
+
+  it('旧地址的探测最后返回时仍使用新地址的模型', async () => {
+    writeSession(ADMIN_SESSION);
+    const f = mockApi({ '/v1/admin/models': { models: [] } });
+    await openAddDialog();
+    let finishFirst!: (response: Response) => void;
+    f.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByText('测试连接'));
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://two.example/v1' },
+    });
+    f.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, models: ['current'] })));
+    fireEvent.click(screen.getByText('测试连接'));
+    await screen.findByRole('checkbox', { name: 'current' });
+    await act(async () =>
+      finishFirst(new Response(JSON.stringify({ ok: true, models: ['obsolete'] }))),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() =>
+      expect(postedModels()).toEqual([
+        expect.objectContaining({ modelId: 'current', baseUrl: 'https://two.example/v1' }),
+      ]),
+    );
+  });
+
   it('「替换密钥…」会回填既有模型名与上游模型，保存时沿用原 modelId', async () => {
     writeSession(ADMIN_SESSION);
     mockApi({
@@ -638,6 +728,16 @@ describe('添加模型', () => {
     expect(await screen.findByRole('heading', { name: '替换「DeepSeek 托管」密钥' })).toBeTruthy();
     expect((screen.getByLabelText('显示名') as HTMLInputElement).value).toBe('DeepSeek 托管');
     expect((screen.getByLabelText('模型名称') as HTMLInputElement).value).toBe('deepseek-chat');
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://two.example/v1' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'replacement' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存并替换密钥' }));
+    await waitFor(() =>
+      expect(postedModels()).toEqual([
+        expect.objectContaining({ modelId: 'evowork/hosted-flash', createOnly: false }),
+      ]),
+    );
   });
 });
 

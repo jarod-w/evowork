@@ -574,6 +574,16 @@ describe('模型', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-v4-flash' }));
     expect(within(screen.getByLabelText('已选模型')).getByText('deepseek-v4-flash')).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('button', { name: '移除 deepseek-v4-flash' }));
+    const save = within(screen.getByRole('dialog')).getByRole('button', {
+      name: '保存',
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    expect(props.onAddCustomModel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('模型名称'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-v4-flash' }));
+
     // 即使筛选框里还留着关键词，保存时只提交已勾选的模型，不会把关键词当成模型名
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }));
     expect(props.onAddCustomModel).toHaveBeenCalledTimes(1);

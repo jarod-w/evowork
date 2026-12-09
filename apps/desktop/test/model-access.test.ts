@@ -6,7 +6,15 @@
  * 密钥进渲染进程等于进了任何一个 XSS 面，而"某处忘了过滤"是会真实发生的。
  * 所以这条断言的写法是**把整个视图序列化后搜密钥原文**，不是逐字段检查。
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -220,6 +228,55 @@ describe('自定义模型（第③层）', () => {
     for (const spec of specs) {
       expect(m.env()[spec.keyEnv]).toBe(SECRET);
     }
+  });
+
+  it.each(['加密', '写模型文件'])('批量添加在%s失败后保留原有密钥和目录，并可重试', (failure) => {
+    let failEncryption = false;
+    const storage = safeStorage();
+    const m = access({
+      safeStorage: {
+        ...storage,
+        encryptString: (plain) => {
+          if (failEncryption && plain.includes('second-test-key'))
+            throw new Error('keyring unavailable');
+          return storage.encryptString(plain);
+        },
+      },
+    });
+    const input = (id: string, apiKey: string) => ({
+      id,
+      upstreamModel: id,
+      provider: 'private',
+      baseUrl: 'https://example.com/v1',
+      apiKey,
+    });
+    expect(m.addCustomModel(input('existing', 'original-test-key'))).toBeUndefined();
+    const path = join(dir, 'models.toml');
+    const originalKeys = readFileSync(join(dir, 'secrets.bin'));
+    const originalModels = readFileSync(path);
+    if (failure === '加密') {
+      failEncryption = true;
+    } else {
+      renameSync(path, path + '.original');
+      mkdirSync(path);
+    }
+
+    const batch = [input('first', 'first-test-key'), input('second', 'second-test-key')];
+    expect(m.addCustomModels(batch)).toContain('保存失败');
+    expect(readFileSync(join(dir, 'secrets.bin'))).toEqual(originalKeys);
+    expect(m.customModels().map((model) => model.id)).toEqual(['existing']);
+    if (failure === '写模型文件') {
+      rmSync(path, { recursive: true });
+      renameSync(path + '.original', path);
+    }
+    expect(readFileSync(path)).toEqual(originalModels);
+    failEncryption = false;
+    expect(m.addCustomModels(batch)).toBeUndefined();
+    expect(
+      access()
+        .customModels()
+        .map((model) => model.id),
+    ).toEqual(['existing', 'first', 'second']);
   });
 
   it('批量添加只要其中一条冲突或重复，整批拒绝且不落盘', () => {

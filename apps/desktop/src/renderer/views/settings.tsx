@@ -1047,10 +1047,10 @@ function CustomModelDialog({
 
   /*
    * 添加态：已勾选过模型时，输入框用于搜索筛选，保存只提交已勾选的名单（避免把筛选关键词当成模型名保存）；
-   * 还没勾选时，输入框支持手填单个或逗号分隔的多个模型名。
+   * 没有上游名单时，输入框支持手填单个或逗号分隔的多个模型名。
    */
   const targetModels: readonly string[] = isAdding
-    ? selectedModels.length > 0
+    ? fetchedModels.length > 0 || selectedModels.length > 0
       ? selectedModels
       : parseManualModelNames(modelName)
     : trimmedName !== ''

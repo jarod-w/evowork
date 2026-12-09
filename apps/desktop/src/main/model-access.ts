@@ -499,7 +499,7 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
       if (!store.available) return NO_KEYRING_NOTICE;
 
       const working: CustomModelRecord[] = [...models.models];
-      const staged: { readonly record: CustomModelRecord; readonly apiKey: string }[] = [];
+      const keys: Record<string, string> = {};
       for (const input of inputs) {
         const keyEnv = assignKeyEnv(working);
         const record: CustomModelRecord = {
@@ -523,24 +523,16 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
           }),
         };
         working.push(record);
-        staged.push({ record, apiKey: input.apiKey });
+        keys[keyEnv] = input.apiKey.trim();
       }
 
-      /*
-       * **先存密钥再写文件。** 反过来的话，密钥存失败会留下一条"有模型没密钥"的记录，
-       * 而它在设置页看起来是正常的一条、发过去却 401 —— 而那种状态用户无法自己修
-       * （他会以为密钥填过了）。批量里中途失败时，把本批已写入的槽位一并回滚。
-       */
-      const writtenKeys: string[] = [];
-      for (const item of staged) {
-        if (!store.set(item.record.keyEnv, item.apiKey)) {
-          for (const keyEnv of writtenKeys) store.remove(keyEnv);
+      try {
+        if (!store.setManyWithCommit(keys, () => writeModelsFile(deps.paths.modelsFile, working))) {
           return NO_KEYRING_NOTICE;
         }
-        writtenKeys.push(item.record.keyEnv);
+      } catch {
+        return '保存失败，请检查系统密钥库和配置目录的写入权限后重试。';
       }
-
-      writeModelsFile(deps.paths.modelsFile, working);
       models = { models: working, dropped: 0 };
       return undefined;
     },
