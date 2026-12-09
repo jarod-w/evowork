@@ -41,6 +41,7 @@ import {
   patchConnectorToml,
   patchConnectorToolPolicyToml,
   repairLegacyMcpConfig,
+  restoreTemplateMcpServers,
   patchMcpServersToml,
   refreshBrowserToml,
   removeConnector,
@@ -862,22 +863,24 @@ function writeStore(ports: CatalogPorts, store: ConnectorStore): void {
   ports.writeText(storePath(ports), serializeConnectorStore(store), true);
 }
 
-/** Repair an existing legacy file or install the template and trusted catalog atomically. */
-export function initializeCatalogKernelConfig(ports: CatalogPorts, templatePath?: string): boolean {
-  const path = join(ports.kernelHome, 'config.toml');
-  if (ports.exists(path)) {
-    const current = readFileSync(path, 'utf8');
-    const trusted = readStore(ports).connectors.filter((c) => c.trusted);
-    const repaired = repairLegacyMcpConfig(current, new Set(trusted.map((c) => c.id)));
-    if (repaired !== current) ports.writeText(path, repaired, true);
-    return false;
+/** Reconcile the catalog after the host has migrated legacy kernel settings in memory. */
+export function reconcileCatalogKernelConfig(
+  ports: CatalogPorts,
+  text: string,
+  fromTemplate: boolean,
+): string {
+  const store = readStore(ports);
+  if (fromTemplate) {
+    const fresh = withOfficialLaunch(store, officialBrowser(ports));
+    return restoreTemplateMcpServers(
+      text,
+      fresh.connectors.filter((c) => c.trusted),
+    );
   }
-  if (!templatePath || !ports.exists(templatePath)) return false;
-  const template = readFileSync(templatePath, 'utf8');
-  const store = withOfficialLaunch(readStore(ports), officialBrowser(ports));
-  const trusted = store.connectors.filter((c) => c.trusted);
-  ports.writeText(path, trusted.length ? patchMcpServersToml(template, trusted) : template, true);
-  return true;
+  return repairLegacyMcpConfig(
+    text,
+    new Set(store.connectors.filter((c) => c.trusted).map((c) => c.id)),
+  );
 }
 
 export function persistConnectorConfig(

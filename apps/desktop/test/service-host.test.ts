@@ -181,6 +181,102 @@ it('缺开始标记时不合并目录外的重复服务', () => {
   expect(readFileSync(path, 'utf8')).toBe(text);
 });
 
+it.each([false, true])(
+  '升级时先迁移同名旧功能开关和配置表，再校验 MCP（包含旧重复声明：%s）',
+  async (duplicate) => {
+    const paths = resolvePaths(dir);
+    mkdirSync(paths.kernelHome, { recursive: true });
+    const path = join(paths.kernelHome, 'config.toml');
+    const legacy = [
+      ...(duplicate
+        ? ['mcp_servers.reporting.command = "older"', 'mcp_servers.reporting.tool_timeout_sec = 60']
+        : []),
+      '[features]',
+      'multi_agent_v2 = false',
+      '[features.multi_agent_v2]',
+      'enabled = true',
+      '# evowork-mcp-begin',
+      '[mcp_servers.reporting]',
+      'command = "report"',
+      'disabled_tools = ["archive"]',
+      '# evowork-mcp-end',
+    ].join('\n');
+    expect(() => parse(legacy)).toThrow();
+    writeFileSync(path, legacy);
+    host = makeHost();
+    await host.start();
+    expect(parse(readFileSync(path, 'utf8'))).toMatchObject({
+      features: { multi_agent_v2: { enabled: true } },
+      mcp_servers: {
+        reporting: {
+          command: 'report',
+          disabled_tools: ['archive'],
+          ...(duplicate ? { tool_timeout_sec: 60 } : {}),
+        },
+      },
+    });
+  },
+);
+
+it.each([
+  ['command = "report"', 'cwd = "/office"'],
+  ['command = "old-report"', 'cwd = "/old"'],
+  ['url = "https://old.example.test/mcp"', 'http_headers = { "X-Mode" = "old" }'],
+])('从模板重建同名连接器 %s 时恢复目录启动方式和审批，同时保留模板限制', async (launch, option) => {
+  const paths = resolvePaths(dir);
+  const configDir = join(dir, 'templates');
+  mkdirSync(configDir);
+  writeFileSync(
+    join(configDir, 'config.toml.template'),
+    [
+      '[mcp_servers.reporting]',
+      launch,
+      option,
+      'disabled_tools = ["archive"]',
+      'startup_timeout_sec = 120',
+      '[mcp_servers.reporting.tools.publish]',
+      'output_token_limit = 4096',
+      '[mcp_servers.reporting.tools.list]',
+      'approval_mode = "prompt"',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        {
+          id: 'reporting',
+          name: 'Reporting',
+          kind: 'custom',
+          transport: 'stdio',
+          command: 'report',
+          trusted: true,
+          toolPolicy: { publish: 'approve' },
+        },
+      ],
+    }),
+  );
+  host = makeHost({ configDir });
+  await host.start();
+  const config = parse(readFileSync(join(paths.kernelHome, 'config.toml'), 'utf8'));
+  expect(config.mcp_servers).not.toHaveProperty('reporting.url');
+  expect(config.mcp_servers).not.toHaveProperty('reporting.http_headers');
+  if (launch === 'command = "report"')
+    expect(config.mcp_servers).toHaveProperty('reporting.cwd', '/office');
+  else expect(config.mcp_servers).not.toHaveProperty('reporting.cwd');
+  expect(config.mcp_servers).toMatchObject({
+    reporting: {
+      command: 'report',
+      disabled_tools: ['archive'],
+      startup_timeout_sec: 120,
+      tools: {
+        publish: { approval_mode: 'prompt', output_token_limit: 4096 },
+        list: { approval_mode: 'prompt' },
+      },
+    },
+  });
+});
+
 it('桌面重建模板时首轮启动就加载已信任连接器并保留模板设置', async () => {
   const paths = resolvePaths(dir);
   const configDir = join(dir, 'templates');

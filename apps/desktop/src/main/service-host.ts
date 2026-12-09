@@ -177,7 +177,7 @@ import {
 } from './renderer-bridge.js';
 import {
   createFsCatalogPorts,
-  initializeCatalogKernelConfig,
+  reconcileCatalogKernelConfig,
   refreshOfficialConnectors,
 } from './catalog-host.js';
 import {
@@ -325,8 +325,47 @@ export function ensureKernelConfig(
   paths: EvoworkPaths,
   templatePath: string | undefined,
   ports = desktopCatalogPorts(paths),
+  logger?: Logger,
 ): boolean {
-  return initializeCatalogKernelConfig(ports, templatePath);
+  const path = join(paths.kernelHome, 'config.toml');
+  const fromTemplate = !existsSync(path);
+  const source = fromTemplate ? templatePath : path;
+  if (!source || !existsSync(source)) return false;
+  const original = readFileSync(source, 'utf8');
+  const migrated = migrateKernelConfigText(original);
+  const next = reconcileCatalogKernelConfig(ports, migrated.text, fromTemplate);
+  if (fromTemplate || next !== original) {
+    try {
+      ports.writeText(path, next, true);
+    } catch (error) {
+      // Installing the template or repairing MCP is required before starting the kernel.
+      if (fromTemplate || next !== migrated.text || !logger) throw error;
+      logger.warn('desktop.kernel_config.migration_failed', { reason: 'IO' });
+      return false;
+    }
+  }
+  if (logger) {
+    if (migrated.changed.retiredModel) {
+      logger.info('desktop.kernel_config.retired_model_removed', {});
+    }
+    if (migrated.changed.multiAgentV2) {
+      logger.info('desktop.kernel_config.multi_agent_v2_migrated', {});
+    }
+    if (migrated.changed.memories) {
+      logger.info('desktop.kernel_config.memories_defaults_migrated', {});
+    }
+    if (migrated.changed.retries) logger.info('desktop.kernel_config.stream_retries_migrated', {});
+    if (migrated.changed.defaultPermissions) {
+      logger.info('desktop.kernel_config.default_permissions_added', {});
+    }
+    if (migrated.changed.bundledSkills) {
+      logger.info('desktop.kernel_config.bundled_skills_disabled', {});
+    }
+    if (migrated.changed.chatgptBaseUrl) {
+      logger.info('desktop.kernel_config.chatgpt_backend_disabled', {});
+    }
+  }
+  return fromTemplate;
 }
 
 function desktopCatalogPorts(paths: EvoworkPaths, pluginsDir?: string) {
@@ -1299,8 +1338,9 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   const catalogPorts = desktopCatalogPorts(options.paths, options.pluginsDir);
   const installed = ensureKernelConfig(
     options.paths,
-    options.configDir && join(options.configDir, 'config.toml.template'),
+    options.configDir === undefined ? undefined : join(options.configDir, 'config.toml.template'),
     catalogPorts,
+    logger,
   );
   if (installed) logger.info('desktop.kernel_config.installed', {});
   if (options.configDir !== undefined) {
@@ -1341,38 +1381,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     });
   }
 
-  // 旧版本把已下架型号写成了全局默认。只迁移这一个精确值，不覆盖其他用户/企业配置。
   const kernelConfigPath = join(options.paths.kernelHome, 'config.toml');
-  if (existsSync(kernelConfigPath)) {
-    try {
-      const migrated = migrateKernelConfigText(readFileSync(kernelConfigPath, 'utf8'));
-      if (Object.values(migrated.changed).some(Boolean)) {
-        writeFileSync(kernelConfigPath, migrated.text, 'utf8');
-      }
-      if (migrated.changed.retiredModel) {
-        logger.info('desktop.kernel_config.retired_model_removed', {});
-      }
-      if (migrated.changed.multiAgentV2) {
-        logger.info('desktop.kernel_config.multi_agent_v2_migrated', {});
-      }
-      if (migrated.changed.memories) {
-        logger.info('desktop.kernel_config.memories_defaults_migrated', {});
-      }
-      if (migrated.changed.retries)
-        logger.info('desktop.kernel_config.stream_retries_migrated', {});
-      if (migrated.changed.defaultPermissions) {
-        logger.info('desktop.kernel_config.default_permissions_added', {});
-      }
-      if (migrated.changed.bundledSkills) {
-        logger.info('desktop.kernel_config.bundled_skills_disabled', {});
-      }
-      if (migrated.changed.chatgptBaseUrl) {
-        logger.info('desktop.kernel_config.chatgpt_backend_disabled', {});
-      }
-    } catch {
-      logger.warn('desktop.kernel_config.migration_failed', { reason: 'IO' });
-    }
-  }
 
   // ① 再开库。migrateAuthoritative 失败会抛错，启动就此中止（这是设计要求）。
   // 库比应用新（装回了旧版本）时同样中止，用户看到的原因由 bootstrap 的 describeStartupFailure 给

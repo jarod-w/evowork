@@ -33,6 +33,7 @@ export {
   patchConnectorToml,
   patchConnectorToolPolicyToml,
   repairLegacyMcpConfig,
+  restoreTemplateMcpServers,
   patchHostMcpServer,
   refreshBrowserToml,
   removeConnector,

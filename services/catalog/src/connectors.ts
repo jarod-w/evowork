@@ -272,6 +272,58 @@ export function patchConnectorToml(toml: string, id: string, server?: McpServer)
   return rewriteMcpSections(toml, new Set([id]), block, 'connector');
 }
 
+/** Restore trusted launches from the catalog without replacing the template's server policies. */
+export function restoreTemplateMcpServers(
+  template: string,
+  trusted: readonly StoredConnector[],
+): string {
+  if (!trusted.length) return template;
+  let toml = repairLegacyMcpConfig(template);
+  const configured = parseConfig(toml).mcp_servers as TomlTable | undefined;
+  for (const server of trusted) {
+    if (server.command === undefined && server.url === undefined) continue;
+    let block = renderMcpBlock(server);
+    const prior = configured?.[server.id];
+    if (isParsedTable(prior)) {
+      const launch = (parseConfig(block).mcp_servers as TomlTable)[server.id] as TomlTable;
+      const sameLaunch =
+        prior.command === launch.command &&
+        prior.url === launch.url &&
+        isDeepStrictEqual(prior.args ?? [], launch.args ?? []);
+      // Runtime limits and tool policy apply across upgrades. Connection details and
+      // credentials belong only to the process or endpoint named by the template.
+      const settings = sameLaunch
+        ? prior
+        : Object.fromEntries(
+            Object.entries(prior).filter(([key]) => sharedServerSettings.has(key)),
+          );
+      const merged = mergeTomlTables(settings, launch);
+      if (sameLaunch && Array.isArray(prior.env_vars) && Array.isArray(launch.env_vars)) {
+        merged.env_vars = [...new Set([...prior.env_vars, ...launch.env_vars])];
+      }
+      block = stringify({ mcp_servers: { [server.id]: merged } }).trimEnd();
+    }
+    toml = rewriteMcpSections(toml, new Set([server.id]), block, 'connector');
+  }
+  return toml;
+}
+
+const sharedServerSettings = new Set([
+  'enabled',
+  'required',
+  'environment_id',
+  'startup_timeout_sec',
+  'startup_timeout_ms',
+  'tool_timeout_sec',
+  'enabled_tools',
+  'disabled_tools',
+  'default_tools_approval_mode',
+  'tools',
+  'supports_parallel_tool_calls',
+  'omit_tools_from',
+  'name',
+]);
+
 /** Change only the named tool's approval. Other settings can be managed directly in TOML. */
 export function patchConnectorToolPolicyToml(
   toml: string,
@@ -396,11 +448,11 @@ function isParsedTable(value: unknown): value is TomlTable {
 }
 
 // Keep nested tool options from both representations; the generated block owns conflicting keys.
-function mergeLegacyTables(legacy: TomlTable, generated: TomlTable): TomlTable {
+function mergeTomlTables(legacy: TomlTable, generated: TomlTable): TomlTable {
   const merged = { ...legacy, ...generated };
   for (const [key, value] of Object.entries(generated)) {
     const prior = legacy[key];
-    if (isParsedTable(prior) && isParsedTable(value)) merged[key] = mergeLegacyTables(prior, value);
+    if (isParsedTable(prior) && isParsedTable(value)) merged[key] = mergeTomlTables(prior, value);
   }
   return merged;
 }
@@ -465,7 +517,7 @@ export function repairLegacyMcpConfig(toml: string, trustedIds?: ReadonlySet<str
       const extras = { ...settings };
       // The marked launch is authoritative, including omitted arguments and transport changes.
       for (const key of ['command', 'args', 'env', 'url']) delete extras[key];
-      const merged = mergeLegacyTables(extras, generated);
+      const merged = mergeTomlTables(extras, generated);
       body = rewriteMcpSections(
         body,
         new Set([id]),
