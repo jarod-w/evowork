@@ -77,3 +77,4 @@ export {
   type VerifyPackFailure,
   type VerifyPackResult,
 } from './policy-pack.js';
+export { acceptsEventStream } from './responses.js';

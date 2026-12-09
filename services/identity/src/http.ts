@@ -6,7 +6,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
-import { bearer, meteringDayUtc, parseMeteringDay, verifyAccessToken } from '@evowork/account';
+import {
+  acceptsEventStream,
+  bearer,
+  meteringDayUtc,
+  parseMeteringDay,
+  verifyAccessToken,
+} from '@evowork/account';
 import { errorFields, type Logger } from '@evowork/logging';
 import {
   createMasterKeyProvider,
@@ -927,7 +933,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     try {
       raw = await readJson(req, responsesJsonLimit);
     } catch (err) {
-      if (err instanceof HttpBodyError && err.status === 413 && wantsEventStream(req)) {
+      if (
+        err instanceof HttpBodyError &&
+        err.status === 413 &&
+        acceptsEventStream(req.headers.accept)
+      ) {
         writeContextLengthExceededSse(res, '本轮请求体过大，超出了单次请求上限。', !req.complete);
         return;
       }
@@ -1087,15 +1097,17 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         return;
       }
 
-      if (upstream.status === 413 && wantsEventStream(req)) {
+      const upstreamSummary = upstream.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
+      const effectiveSummary = summaryHeader ?? upstreamSummary;
+      if (effectiveSummary) res.setHeader(SENSITIVE_SUMMARY_HEADER, effectiveSummary);
+
+      if (upstream.status === 413 && acceptsEventStream(req.headers.accept)) {
         await upstream.body?.cancel().catch(() => undefined);
         writeContextLengthExceededSse(res, '本轮请求体过大，超出了单次请求上限。', false);
         return;
       }
 
       const contentType = upstream.headers.get('content-type') ?? 'application/json';
-      const upstreamSummary = upstream.headers.get(SENSITIVE_SUMMARY_HEADER) ?? undefined;
-      const effectiveSummary = summaryHeader ?? upstreamSummary;
 
       let usage: RelayUsage;
       if (usingChat && upstream.ok) {
@@ -1103,7 +1115,6 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           'content-type': 'text/event-stream; charset=utf-8',
           'cache-control': 'no-cache, no-transform',
           'x-accel-buffering': 'no',
-          ...(effectiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: effectiveSummary } : {}),
         });
         usage = await relayChatAsResponses(upstream, res, restorer);
       } else {
@@ -1111,7 +1122,6 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           'content-type': contentType,
           'cache-control': 'no-cache, no-transform',
           'x-accel-buffering': 'no',
-          ...(effectiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: effectiveSummary } : {}),
         });
         usage = await relayUpstream(upstream, res, contentType, restorer);
       }
@@ -1539,11 +1549,6 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, JSON_HEADERS);
   res.end(JSON.stringify(body));
-}
-
-function wantsEventStream(req: IncomingMessage): boolean {
-  const accept = req.headers.accept;
-  return typeof accept === 'string' && accept.toLowerCase().includes('text/event-stream');
 }
 
 function writeContextLengthExceededSse(

@@ -12,6 +12,7 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
+import { acceptsEventStream } from '@evowork/account';
 import { errorFields, type Logger } from '@evowork/logging';
 import {
   encodeSensitiveSummaryHeader,
@@ -361,7 +362,17 @@ export function createGatewayServer(options: ServerOptions): Server {
         ...(safeToken(model) ? { model: safeToken(model) } : {}),
         ...(fwd.fetchImpl ? { fetchImpl: fwd.fetchImpl } : {}),
       });
-      if (out.status === 413 && wantsEventStream(req)) {
+      if (out.sensitiveSummary) res.setHeader(SENSITIVE_SUMMARY_HEADER, out.sensitiveSummary);
+      if (out.sensitiveSummary && options.onSensitiveSummary) {
+        const parsedSummary = parseSensitiveSummaryHeader(out.sensitiveSummary);
+        if (parsedSummary) {
+          const rawThread = req.headers['x-client-request-id'];
+          const threadId =
+            typeof rawThread === 'string' && rawThread.trim() !== '' ? rawThread.trim() : undefined;
+          options.onSensitiveSummary({ threadId, summary: parsedSummary });
+        }
+      }
+      if (out.status === 413 && acceptsEventStream(req.headers.accept)) {
         void out.body?.cancel().catch(() => undefined);
         logger?.warn('gateway.forward.body_rejected', {
           statusCode: 413,
@@ -380,17 +391,7 @@ export function createGatewayServer(options: ServerOptions): Server {
         'content-type': out.contentType,
         'cache-control': 'no-cache, no-transform',
         'x-accel-buffering': 'no',
-        ...(out.sensitiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: out.sensitiveSummary } : {}),
       });
-      if (out.sensitiveSummary && options.onSensitiveSummary) {
-        const parsedSummary = parseSensitiveSummaryHeader(out.sensitiveSummary);
-        if (parsedSummary) {
-          const rawThread = req.headers['x-client-request-id'];
-          const threadId =
-            typeof rawThread === 'string' && rawThread.trim() !== '' ? rawThread.trim() : undefined;
-          options.onSensitiveSummary({ threadId, summary: parsedSummary });
-        }
-      }
       /*
        * 转发也要心跳 **和看门狗**，而且两者必须一起上。
        *
@@ -491,7 +492,7 @@ export function createGatewayServer(options: ServerOptions): Server {
           errorCode: 'context_length_exceeded',
           byteSize: err.byteSize,
         });
-        if (wantsEventStream(req)) {
+        if (acceptsEventStream(req.headers.accept)) {
           writeContextLengthExceededSse(
             res,
             requestId,
@@ -718,11 +719,6 @@ function safeToken(value: string): string | undefined {
  * 改为回 SSE `response.failed` + `context_length_exceeded`（F47 / F48），内核才会标满用量并在下一轮
  * 自动压缩（压缩请求本身超限时还会逐条裁掉最早历史重试，见 `core/src/compact.rs`）。
  */
-function wantsEventStream(req: IncomingMessage): boolean {
-  const accept = req.headers.accept;
-  return typeof accept === 'string' && accept.toLowerCase().includes('text/event-stream');
-}
-
 function writeContextLengthExceededSse(
   res: ServerResponse,
   responseId: string,

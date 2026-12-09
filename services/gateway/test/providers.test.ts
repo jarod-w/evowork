@@ -182,6 +182,12 @@ describe('上下文超长：按报错原文认', () => {
     expect(DEEPSEEK.mapError(503, textOnly).code).toBe(UPSTREAM_DISCONNECTED);
   });
 
+  it.each([DEEPSEEK, MOONSHOT])('$id 的 HTTP 413 优先于通用 invalid_request_error', (provider) => {
+    const body = { error: { type: 'invalid_request_error', message: 'Payload Too Large' } };
+    expect(provider.mapError(413, body).code).toBe('context_length_exceeded');
+    expect(provider.mapError(400, body).code).toBe('invalid_prompt');
+  });
+
   it('上游或反代直接返回 HTTP 413（不含特定英文原文）也映射到 context_length_exceeded，不盲目重试', () => {
     expect(PRIVATE.mapError(413, { error: { message: 'Payload Too Large' } }).code).toBe(
       'context_length_exceeded',

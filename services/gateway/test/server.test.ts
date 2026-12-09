@@ -307,7 +307,12 @@ describe('POST /v1/responses —— 内核唯一会调的端点', () => {
     expect(body.error.message).toContain('设置里选择');
   });
 
-  it('请求体超限 → 413（上下文可以很大，但不该无上限）', async () => {
+  it.each([
+    undefined,
+    'application/json, text/event-stream;q=0',
+    'text/event-stream-extra',
+    'application/json;note="a,text/event-stream,b"',
+  ])('请求体超限且未接受 SSE → HTTP 413（Accept=%s）', async (accept) => {
     const server = createGatewayServer({
       models: registry(MODEL),
       providers: { deepseek: provider([]) },
@@ -319,6 +324,7 @@ describe('POST /v1/responses —— 内核唯一会调的端点', () => {
     const address = server.address() as AddressInfo;
     const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
       method: 'POST',
+      headers: accept ? { accept } : {},
       body: JSON.stringify({ model: MODEL.id, input: [], padding: 'x'.repeat(500) }),
     });
     expect(res.status).toBe(413);

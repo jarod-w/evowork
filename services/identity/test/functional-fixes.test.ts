@@ -619,11 +619,22 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
     });
     expect(jsonRes.status).toBe(413);
 
+    const refused = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        accept: 'application/json, text/event-stream;Q=0.000',
+      },
+      body: payload,
+    });
+    expect(refused.status).toBe(413);
+    expect(refused.headers.get('content-type')).toContain('application/json');
+
     const sseRes = await fetch(`${baseUrl}/v1/responses`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        accept: 'text/event-stream',
+        accept: 'application/json, Text/Event-Stream;q=0.5',
         authorization: `Bearer ${adminToken}`,
       },
       body: payload,

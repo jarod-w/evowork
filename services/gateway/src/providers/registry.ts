@@ -126,7 +126,7 @@ function mapCommonError(
   if (status === 200 && code && /^[45]\d{2}$/u.test(code)) status = Number(code);
 
   // 先于码表：DeepSeek 的超长与"模型不存在"共用一个码，码表会把它判成永久错误
-  if (isContextOverflow(status, message)) {
+  if (status === 413 || isContextOverflow(status, message)) {
     return { code: KERNEL_ERROR.contextWindow, message };
   }
 
@@ -149,8 +149,6 @@ function mapCommonError(
 
   if (status === 429) return { code: KERNEL_ERROR.rateLimit, message };
   if (status === 402) return { code: KERNEL_ERROR.quota, message };
-  // HTTP 413 明确表示请求体超出上限：重试原请求不可能成功，必须映射到上下文超长触发内核下一轮压缩
-  if (status === 413) return { code: KERNEL_ERROR.contextWindow, message };
   if (PERMANENT_STATUSES.has(status)) {
     // 永久性错误：**必须显式映射**，否则内核会一路重试到上限（见头注释）。
     // 401/403 落到 invalid_prompt 语义上不完全贴切，但它是唯一能让内核

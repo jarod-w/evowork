@@ -27,7 +27,7 @@ afterEach(async () => {
   }
 });
 
-async function startFixture() {
+async function startFixture(upstreamStatus = 200) {
   let lastUpstreamBody = '';
   let capturedSurrogatePhone = '';
 
@@ -39,6 +39,10 @@ async function startFixture() {
       const phoneMatch = /1[3-9]\d{9}/.exec(lastUpstreamBody);
       capturedSurrogatePhone = phoneMatch?.[0] ?? '';
 
+      if (upstreamStatus === 413) {
+        res.writeHead(413).end('Payload Too Large');
+        return;
+      }
       res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
       const p1 = capturedSurrogatePhone.slice(0, 5);
       const p2 = capturedSurrogatePhone.slice(5);
@@ -281,6 +285,35 @@ describe('云端敏感信息保护端到端闭环（方案 C · 26 §15）', () 
       { headers: { 'x-evowork-internal': 'internal-secret' } },
     );
     expect(withAuth.status).toBe(200);
+  });
+
+  it('上游 413 转为 SSE 时仍返回本次请求的数据保护汇总', async () => {
+    const fx = await startFixture(413);
+    const headers = { authorization: `Bearer ${fx.token}`, 'content-type': 'application/json' };
+    const save = await fetch(`${fx.baseUrl}/v1/admin/data-protection`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...createDefaultSensitivePolicy(), enabled: true }),
+    });
+    expect(save.status).toBe(200);
+
+    const res = await fetch(`${fx.baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: { ...headers, accept: 'text/event-stream' },
+      body: JSON.stringify({
+        model: 'evowork/deepseek-chat',
+        input: [
+          {
+            type: 'message',
+            role: 'user',
+            content: [{ type: 'input_text', text: '电话 13812345678' }],
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('context_length_exceeded');
+    expect(res.headers.get(SENSITIVE_SUMMARY_HEADER)).toBe('v1;surrogate=cn_mobile:1');
   });
 
   it('末条含密钥返回 invalid_prompt 拦截且不调用上游；开启 blockImages 时拦截图片', async () => {
