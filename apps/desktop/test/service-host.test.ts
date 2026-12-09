@@ -6,12 +6,15 @@
  * 审批真的走到 UI 再回内核。这些只能在宿主这一层测 —— 拆开看每个模块都是对的。
  */
 import {
+  chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -218,6 +221,44 @@ it.each([false, true])(
   },
 );
 
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  '配置文件可写但父目录只读时，通过符号链接持久化升级',
+  async () => {
+    const paths = resolvePaths(dir);
+    mkdirSync(paths.kernelHome, { recursive: true });
+    const managed = join(dir, 'managed');
+    mkdirSync(managed);
+    const target = join(managed, 'desktop.toml');
+    writeFileSync(
+      target,
+      [
+        '[features]',
+        'multi_agent_v2 = false',
+        '# evowork-mcp-begin',
+        '[mcp_servers.reporting]',
+        'command = "report"',
+        '# evowork-mcp-end',
+      ].join('\n'),
+      { mode: 0o600 },
+    );
+    const config = join(paths.kernelHome, 'config.toml');
+    symlinkSync(target, config);
+    chmodSync(managed, 0o555);
+    try {
+      host = makeHost();
+      await host.start();
+      expect(parse(readFileSync(target, 'utf8'))).toMatchObject({
+        features: { multi_agent_v2: { enabled: true } },
+        mcp_servers: { reporting: { command: 'report' } },
+      });
+      expect(lstatSync(config).isSymbolicLink()).toBe(true);
+      expect(readdirSync(managed)).toEqual(['desktop.toml']);
+    } finally {
+      chmodSync(managed, 0o755);
+    }
+  },
+);
+
 it.each([
   ['command = "report"', 'cwd = "/office"'],
   ['command = "old-report"', 'cwd = "/old"'],
@@ -276,6 +317,51 @@ it.each([
     },
   });
 });
+
+it.each(['url = "https://old.example.test/mcp"', 'command = "report"'])(
+  '从远程环境切换到本地连接器时清除旧环境和工作目录（%s）',
+  async (launch) => {
+    const paths = resolvePaths(dir);
+    const configDir = join(dir, 'templates');
+    mkdirSync(configDir);
+    writeFileSync(
+      join(configDir, 'config.toml.template'),
+      [
+        '[mcp_servers.reporting]',
+        launch,
+        'environment_id = "old-workspace"',
+        ...(launch.startsWith('command') ? ['cwd = "/remote"'] : []),
+        'disabled_tools = ["archive"]',
+        'startup_timeout_sec = 120',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(paths.home, 'connectors.json'),
+      JSON.stringify({
+        connectors: [
+          {
+            id: 'reporting',
+            name: 'Reporting',
+            kind: 'custom',
+            transport: 'stdio',
+            command: 'report',
+            trusted: true,
+            toolPolicy: {},
+          },
+        ],
+      }),
+    );
+    host = makeHost({ configDir });
+    await host.start();
+    const servers = parse(readFileSync(join(paths.kernelHome, 'config.toml'), 'utf8')).mcp_servers;
+    expect(servers).toMatchObject({
+      reporting: { command: 'report', disabled_tools: ['archive'], startup_timeout_sec: 120 },
+    });
+    expect(servers).not.toHaveProperty('reporting.environment_id');
+    expect(servers).not.toHaveProperty('reporting.url');
+    expect(servers).not.toHaveProperty('reporting.cwd');
+  },
+);
 
 it('桌面重建模板时首轮启动就加载已信任连接器并保留模板设置', async () => {
   const paths = resolvePaths(dir);

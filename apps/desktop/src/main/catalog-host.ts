@@ -10,10 +10,13 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
+  closeSync,
   cpSync,
   existsSync,
+  ftruncateSync,
   mkdirSync,
   lstatSync,
+  openSync,
   symlinkSync,
   readdirSync,
   readFileSync,
@@ -22,6 +25,7 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -647,6 +651,32 @@ export function missingPortsResult(): CatalogMutationResult {
   return { ok: false, refused: NO_PORTS, catalog: emptyCatalog() };
 }
 
+// A managed config can grant write access to the file but deny sibling creation.
+// Keep the same inode and restore the original bytes if an in-place update fails.
+function updateExistingConfig(target: string, content: string): void {
+  const fd = openSync(target, 'r+');
+  function replaceBytes(bytes: Buffer): void {
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = writeSync(fd, bytes, offset, bytes.length - offset, offset);
+      if (written === 0) throw new Error('Could not finish writing kernel config');
+      offset += written;
+    }
+    ftruncateSync(fd, bytes.length);
+  }
+  try {
+    const previous = readFileSync(fd);
+    try {
+      replaceBytes(Buffer.from(content));
+    } catch (error) {
+      replaceBytes(previous);
+      throw error;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function createFsCatalogPorts(input: {
   readonly pluginsDir: string;
   readonly userRoot: string;
@@ -688,10 +718,29 @@ export function createFsCatalogPorts(input: {
     renamePath: (from, to) => renameSync(from, to),
     writeText: (path, content, atomic = false) => {
       if (!atomic) return writeFileSync(path, content, 'utf8');
-      const target = existsSync(path) ? realpathSync(path) : path;
+      const existing = existsSync(path);
+      const target = existing ? realpathSync(path) : path;
       const temporary = target + '.' + randomUUID() + '.tmp';
+      let fd: number;
       try {
-        writeFileSync(temporary, content, { flag: 'wx', mode: 0o600 });
+        fd = openSync(temporary, 'wx', 0o600);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (
+          existing &&
+          path === join(input.kernelHome, 'config.toml') &&
+          (code === 'EACCES' || code === 'EPERM' || code === 'EROFS')
+        ) {
+          return updateExistingConfig(target, content);
+        }
+        throw error;
+      }
+      try {
+        try {
+          writeFileSync(fd, content, 'utf8');
+        } finally {
+          closeSync(fd);
+        }
         renameSync(temporary, target);
       } finally {
         rmSync(temporary, { force: true });

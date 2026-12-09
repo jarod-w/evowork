@@ -287,6 +287,7 @@ export function restoreTemplateMcpServers(
     if (isParsedTable(prior)) {
       const launch = (parseConfig(block).mcp_servers as TomlTable)[server.id] as TomlTable;
       const sameLaunch =
+        (prior.environment_id ?? 'local') === (launch.environment_id ?? 'local') &&
         prior.command === launch.command &&
         prior.url === launch.url &&
         isDeepStrictEqual(prior.args ?? [], launch.args ?? []);
@@ -311,7 +312,6 @@ export function restoreTemplateMcpServers(
 const sharedServerSettings = new Set([
   'enabled',
   'required',
-  'environment_id',
   'startup_timeout_sec',
   'startup_timeout_ms',
   'tool_timeout_sec',
