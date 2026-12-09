@@ -190,6 +190,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@evowork/sensitive':
+        specifier: workspace:*
+        version: link:../../packages/sensitive
       '@evowork/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -257,6 +260,12 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))
 
+  packages/sensitive:
+    devDependencies:
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))
+
   packages/tokens:
     devDependencies:
       vitest:
@@ -315,6 +324,9 @@ importers:
       '@evowork/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@evowork/sensitive':
+        specifier: workspace:*
+        version: link:../../packages/sensitive
       kafkajs:
         specifier: 2.2.4
         version: 2.2.4
@@ -344,6 +356,9 @@ importers:
       '@evowork/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@evowork/sensitive':
+        specifier: workspace:*
+        version: link:../../packages/sensitive
       '@noble/hashes':
         specifier: ^1.8.0
         version: 1.8.0
