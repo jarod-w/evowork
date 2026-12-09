@@ -1017,15 +1017,16 @@ function CustomModelDialog({
   const [testing, setTesting] = useState(false);
   const probeVersion = useRef(0);
   const modelEditVersion = useRef(0);
+  // 重测可能暂时返回空名单；保留下来的勾选仍属于原连接。
+  const hasConnectionSelection = useRef(false);
   function resetConnection() {
     probeVersion.current += 1;
     setTesting(false);
     setTestMessage(undefined);
     setFetchedModels([]);
-    if (isAdding && fetchedModels.length > 0) {
-      setModelName('');
-      setSelectedModels([]);
-    }
+    if (isAdding && fetchedModels.length > 0) setModelName('');
+    if (hasConnectionSelection.current) setSelectedModels([]);
+    hasConnectionSelection.current = false;
   }
   const defaultContext = contextPolicy?.defaultTokens ?? FALLBACK_DEFAULT_CONTEXT;
   /*
@@ -1267,7 +1268,10 @@ function CustomModelDialog({
                       if (names.length === 0 && fetchedModels.length > 0) {
                         // 名单消失后回到手填模式，旧筛选词和勾选不能变成手填输入。
                         setModelName('');
-                        if (selectionUnchanged) setSelectedModels([]);
+                        if (selectionUnchanged) {
+                          hasConnectionSelection.current = false;
+                          setSelectedModels([]);
+                        }
                       }
                       if (
                         selectionUnchanged &&
@@ -1277,6 +1281,7 @@ function CustomModelDialog({
                         names[0] !== undefined &&
                         !existingIdSet.has(`${provider}/${names[0]}`)
                       ) {
+                        hasConnectionSelection.current = true;
                         setSelectedModels([names[0]]);
                       }
                     } else if (
@@ -1318,6 +1323,8 @@ function CustomModelDialog({
             }}
             onSelectedChange={(next) => {
               modelEditVersion.current += 1;
+              hasConnectionSelection.current =
+                next.length > 0 && (fetchedModels.length > 0 || hasConnectionSelection.current);
               setSelectedModels(next);
               setTestMessage(undefined);
             }}

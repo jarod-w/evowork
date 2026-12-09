@@ -639,6 +639,38 @@ describe('模型', () => {
       );
   });
 
+  it('重测返回空名单时保留刚确认的选择，但换地址后清除旧连接的型号', async () => {
+    let finish!: (result: ModelProbeResult) => void;
+    const probe = vi
+      .fn<NonNullable<SettingsPageProps['onTestCustomModel']>>()
+      .mockResolvedValueOnce({ ok: true, message: '首次探测完成', models: ['model-a', 'model-b'] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    openPrivateModelDialog(probe);
+    fireEvent.click(screen.getByText('测试连接'));
+    await screen.findByText('首次探测完成');
+    fireEvent.click(screen.getByText('测试连接'));
+    fireEvent.click(screen.getByRole('button', { name: '选择上游返回的模型名' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'model-a' }));
+    await act(async () => finish({ ok: true, message: '上游名单为空', models: [] }));
+    expect(screen.getByRole('button', { name: '移除 model-a' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('endpoint 地址'), {
+      target: { value: 'https://b.example/v1' },
+    });
+    expect(screen.queryByRole('button', { name: '移除 model-a' })).toBeNull();
+    expect(
+      (
+        within(screen.getByRole('dialog')).getByRole('button', {
+          name: '保存',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
   it('改地址后忽略旧连接迟到的单模型结果', async () => {
     let resolveOld!: (result: ModelProbeResult) => void;
     const props = openPrivateModelDialog(
