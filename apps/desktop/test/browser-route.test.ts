@@ -22,7 +22,7 @@ describe('官方浏览器的网络路由', () => {
         });
       expect((await request('other')).status).toBe(403);
       expect(resolveProxy).not.toHaveBeenCalled();
-      for (const route of ['direct', 'browser', 'browser'])
+      for (const route of ['direct', 'proxy', 'unknown'])
         expect(await (await request(token!)).text()).toBe(route);
       expect(resolveProxy.mock.calls).toEqual([[target], [target], [target]]);
     } finally {

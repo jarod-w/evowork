@@ -67,14 +67,64 @@ async function resolveAddresses(host, resolve, signal) {
   }
 }
 
-/** Ask the desktop Chromium session for the effective system/PAC route before local DNS or HTTP. */
-export async function allowsDirectRoute(url, signal) {
+function localBlockList(interfaces) {
+  const local = new BlockList();
+  for (const addresses of Object.values(interfaces())) {
+    for (const { address } of addresses ?? []) {
+      const ip = address.split('%')[0];
+      local.addAddress(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
+    }
+  }
+  return local;
+}
+
+/**
+ * Classify a research destination before any connection.
+ * public: every answer is a globally routable address that is not on this machine.
+ * private: at least one answer is reserved, local, or on this machine.
+ * local-name: the hostname itself is loopback or a non-public suffix.
+ * unresolved: DNS produced no address. A late result must not connect.
+ */
+export async function describeResearchDestination(
+  url,
+  signal,
+  { resolve = lookup, interfaces = networkInterfaces } = {},
+) {
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const family = isIP(host);
+  if (
+    !family &&
+    (!host.includes('.') ||
+      /(?:^|\.)(?:localhost|local|internal|localdomain|home\.arpa|onion)$/.test(host))
+  ) {
+    return { kind: 'local-name', addresses: [] };
+  }
+  signal.throwIfAborted();
+  const records = family
+    ? [{ address: host, family }]
+    : await resolveAddresses(host, resolve, signal);
+  signal.throwIfAborted();
+  if (!records.length) return { kind: 'unresolved', addresses: [] };
+  const local = localBlockList(interfaces);
+  const addresses = records.map((record) => record.address);
+  if (!records.every((record) => isPublicAddress(record, local))) {
+    return { kind: 'private', addresses, records };
+  }
+  return { kind: 'public', addresses, records };
+}
+
+/**
+ * direct: the desktop session resolved this URL to DIRECT.
+ * proxy: it returned an explicit proxy, SOCKS, or PAC fallback list.
+ * unknown: the route service is missing, failed, or did not answer. That is not consent to use the browser.
+ */
+export async function researchRoute(url, signal) {
   const endpoint = process.env.EVOWORK_BROWSER_ROUTE_ENDPOINT;
   const token = process.env.EVOWORK_BROWSER_ROUTE_TOKEN;
-  if (!endpoint || !token || !/^http:\/\/127\.0\.0\.1:\d+\/route$/.test(endpoint)) return false;
+  if (!endpoint || !token || !/^http:\/\/127\.0\.0\.1:\d+\/route$/.test(endpoint)) return 'unknown';
   try {
     // Keep the bearer token on literal loopback even when the parent enables environment proxies.
-    return await new Promise((resolve, reject) => {
+    const body = await new Promise((resolve, reject) => {
       const request = httpRequest(
         endpoint,
         {
@@ -84,27 +134,57 @@ export async function allowsDirectRoute(url, signal) {
           signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         },
         (response) => {
-          let body = '';
+          let received = '';
           response.setEncoding('utf8');
           response.on('data', (chunk) => {
-            if (body.length <= 6) body += chunk;
+            if (received.length <= 7) received += chunk;
           });
           response.on('error', reject);
-          response.on('end', () => resolve(response.statusCode === 200 && body === 'direct'));
+          response.on('end', () => resolve(response.statusCode === 200 ? received : ''));
         },
       );
       request.on('error', reject);
       request.end(url.href);
     });
+    if (body === 'direct') return 'direct';
+    if (body === 'proxy') return 'proxy';
+    return 'unknown';
   } catch {
     signal.throwIfAborted();
-    return false;
+    return 'unknown';
   }
 }
 
+/**
+ * What a task-scoped or single-site research grant may do with one hop.
+ * fulfill: serve the pinned public response.
+ * proxy: ask to use the system proxy, then let the browser continue.
+ * block: show the address and do not call Fetch.continueRequest.
+ */
+export function planPublicResearchHop(destination, route, document) {
+  const addresses = destination.addresses ?? [];
+  if (destination.kind === 'private' || destination.kind === 'local-name') {
+    return { action: 'block', reason: destination.kind, addresses };
+  }
+  if (route === 'direct' && destination.kind === 'public') {
+    return document
+      ? { action: 'fulfill' }
+      : { action: 'block', reason: 'direct-failed', addresses };
+  }
+  if (route === 'proxy' && (destination.kind === 'public' || destination.kind === 'unresolved')) {
+    return { action: 'proxy', addresses };
+  }
+  return {
+    action: 'block',
+    reason: destination.kind === 'unresolved' ? 'unresolved' : 'unknown-route',
+    addresses,
+  };
+}
+
 const maxBytes = 16 * 1024 * 1024;
-/** Fetch one main document. Chrome handles redirects as new guarded requests.
- * undefined means the origin requires explicit consent before Chrome may connect.
+/** Fetch one main document from already-checked public addresses.
+ * undefined means there is no pinned document. The caller must not hand that hop to Chrome.
+ * Chrome follows redirects as new guarded requests.
  */
 export async function publicDocument(
   url,
@@ -116,29 +196,9 @@ export async function publicDocument(
     interfaces = networkInterfaces,
   } = {},
 ) {
-  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  const family = isIP(host);
-  if (
-    !family &&
-    (!host.includes('.') ||
-      /(?:^|\.)(?:localhost|local|internal|localdomain|home\.arpa|onion)$/.test(host))
-  )
-    return;
-  signal.throwIfAborted();
-  const records = family
-    ? [{ address: host, family }]
-    : await resolveAddresses(host, resolve, signal);
-  signal.throwIfAborted();
-  if (!records.length) return;
-
-  const local = new BlockList();
-  for (const addresses of Object.values(interfaces())) {
-    for (const { address } of addresses ?? []) {
-      const ip = address.split('%')[0];
-      local.addAddress(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
-    }
-  }
-  if (!records.every((record) => isPublicAddress(record, local))) return;
+  const destination = await describeResearchDestination(url, signal, { resolve, interfaces });
+  if (destination.kind !== 'public') return;
+  const records = destination.records;
   signal.throwIfAborted();
 
   // Connect to the checked addresses, keeping the original host for HTTP and TLS.
@@ -148,7 +208,7 @@ export async function publicDocument(
     if (['user-agent', 'accept-language', 'accept'].includes(name.toLowerCase()))
       requestHeaders[name] = value;
   }
-  // Leave time for an explicitly approved browser route when a direct connection stalls.
+  // Bound a stalled direct connection. The caller refuses the hop instead of using the browser.
   const connect = new AbortController();
   const timer = setTimeout(() => connect.abort(), 10000);
   let response;

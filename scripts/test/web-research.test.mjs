@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
-import { publicDocument } from '../../plugins/connectors/browser/public-document.mjs';
+import {
+  planPublicResearchHop,
+  publicDocument,
+} from '../../plugins/connectors/browser/public-document.mjs';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { createBrowserSession, validate } from '../../plugins/connectors/browser/runtime.mjs';
@@ -161,6 +164,15 @@ describe('真实工具入口的来源与授权生命周期', () => {
     expect(read.sources[0].id).toBe(search.sources[0].id);
     expect(s.ask).toHaveBeenCalledTimes(2);
   });
+  it('审批超时或取消不记住拒绝，同一个网站可以再问一次', async () => {
+    const ask = vi.fn().mockResolvedValueOnce('cancel').mockResolvedValueOnce('confirm');
+    const s = setup(ask);
+    const url = 'https://example.test/report';
+    await expect(s.session.call('browser_read_page', { url })).rejects.toThrow('APP_DENIED');
+    expect(s.driver.navigate).not.toHaveBeenCalled();
+    expect(body(await s.session.call('browser_read_page', { url })).sources).toHaveLength(1);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
   it('拒绝 origin 后零导航，后续调用不再索取同样授权', async () => {
     const s = setup(vi.fn(async () => false));
     await expect(s.session.call('browser_search', { query: '公开报告' })).rejects.toThrow(
@@ -266,6 +278,45 @@ describe('真实工具入口的来源与授权生命周期', () => {
 });
 
 describe('任务级研究的网络目的地', () => {
+  it('只有明确的系统代理可以交给浏览器，其余情况只展示并拒绝', () => {
+    const publicHop = { kind: 'public', addresses: ['1.1.1.1'] };
+    const document = { responseCode: 200 };
+    expect(planPublicResearchHop(publicHop, 'direct', document)).toEqual({ action: 'fulfill' });
+    expect(planPublicResearchHop(publicHop, 'direct')).toEqual({
+      action: 'block',
+      reason: 'direct-failed',
+      addresses: ['1.1.1.1'],
+    });
+    expect(planPublicResearchHop(publicHop, 'proxy')).toEqual({
+      action: 'proxy',
+      addresses: ['1.1.1.1'],
+    });
+    expect(planPublicResearchHop(publicHop, 'unknown')).toEqual({
+      action: 'block',
+      reason: 'unknown-route',
+      addresses: ['1.1.1.1'],
+    });
+    expect(planPublicResearchHop({ kind: 'unresolved', addresses: [] }, 'proxy')).toEqual({
+      action: 'proxy',
+      addresses: [],
+    });
+    expect(planPublicResearchHop({ kind: 'unresolved', addresses: [] }, 'direct')).toEqual({
+      action: 'block',
+      reason: 'unresolved',
+      addresses: [],
+    });
+    expect(planPublicResearchHop({ kind: 'private', addresses: ['10.0.0.1'] }, 'proxy')).toEqual({
+      action: 'block',
+      reason: 'private',
+      addresses: ['10.0.0.1'],
+    });
+    expect(planPublicResearchHop({ kind: 'local-name', addresses: [] }, 'proxy')).toEqual({
+      action: 'block',
+      reason: 'local-name',
+      addresses: [],
+    });
+  });
+
   const signal = new AbortController().signal;
   it.each([
     ['http://localhost/', []],
@@ -332,7 +383,7 @@ describe('任务级研究的网络目的地', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
-  it('直连网络错误允许单次确认后改走浏览器，证书错误仍返回失败', async () => {
+  it('直连失败不返回正文，证书错误仍返回失败', async () => {
     const get = (code) => () => {
       const request = new EventEmitter();
       queueMicrotask(() => request.emit('error', Object.assign(new Error(code), { code })));

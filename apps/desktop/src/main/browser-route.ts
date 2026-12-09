@@ -30,10 +30,11 @@ export function createBrowserRouteHost(resolveProxy?: (url: string) => Promise<s
         return;
       }
       // A PAC fallback list (including "PROXY ...; DIRECT") is not a direct-only route.
-      const route = await resolveProxy?.(url.href);
-      response.end(route?.trim() === 'DIRECT' ? 'direct' : 'browser');
+      // Errors and empty answers stay unknown so the connector does not treat them as proxy consent.
+      const route = (await resolveProxy?.(url.href))?.trim();
+      response.end(route === 'DIRECT' ? 'direct' : route ? 'proxy' : 'unknown');
     } catch {
-      response.end('browser');
+      response.end('unknown');
     }
   });
   const ready = new Promise<void>((resolve, reject) => {

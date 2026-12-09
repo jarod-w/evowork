@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { EventEmitter } from 'node:events';
 import { createBrowserDriver } from '../plugins/connectors/browser/cdp.mjs';
-import { publicDocument } from '../plugins/connectors/browser/public-document.mjs';
+import {
+  describeResearchDestination,
+  publicDocument,
+} from '../plugins/connectors/browser/public-document.mjs';
 import { createBrowserSession } from '../plugins/connectors/browser/runtime.mjs';
 
 let blockedRequests = 0;
@@ -41,7 +44,11 @@ try {
   const grantPrompts = [];
   const publicSession = createBrowserSession({
     driver: createBrowserDriver({
-      canConnectDirect: async () => true,
+      resolveResearchRoute: async () => 'direct',
+      describeDestination: (target, signal) =>
+        target.hostname === 'public.example.test'
+          ? { kind: 'public', addresses: ['1.1.1.1'] }
+          : describeResearchDestination(target, signal),
       readPublicDocument: async (target, headers, signal) => {
         if (target.hostname !== 'public.example.test')
           return publicDocument(target, headers, signal);
@@ -77,16 +84,13 @@ try {
   } finally {
     publicSession.stop();
   }
-  // A direct route is unavailable. Wait longer than Chrome's navigation budget,
-  // then allow just this read through the browser's own network settings.
-  let confirmations = 0;
-  const fallback = createBrowserSession({
+  // A pinned public address refused the connection. Confirming must not hand it to Chrome.
+  const refused = createBrowserSession({
     driver: createBrowserDriver({
-      canConnectDirect: async () => true,
-      // The pinned transport gets a synthetic public IP and a refused connection.
-      // Chrome still receives the original loopback URL, where we can count actual requests.
+      resolveResearchRoute: async () => 'direct',
+      describeDestination: async () => ({ kind: 'public', addresses: ['1.1.1.1'] }),
       readPublicDocument: (_target, headers, signal) =>
-        publicDocument(new URL('http://public.example.test/'), headers, signal, {
+        publicDocument(new URL('https://1.1.1.1/'), headers, signal, {
           resolve: async () => [{ address: '1.1.1.1', family: 4 }],
           interfaces: () => ({}),
           get() {
@@ -100,32 +104,59 @@ try {
     }),
     ask: async (message, choices) => {
       if (choices.includes('research_task')) return 'research_task';
-      assert.match(message, /浏览器的网络设置/);
-      assert.ok(message.includes(blockedUrl));
-      if (++confirmations !== 1) return false;
-      await new Promise((resolve) => setTimeout(resolve, 31000));
-      assert.equal(blockedRequests, 0);
+      assert.match(message, /1\.1\.1\.1/);
+      assert.match(message, /不会改走浏览器/);
       return 'confirm';
     },
   });
   try {
-    const doc = await fallback.call('browser_read_page', { url: blockedUrl });
+    await assert.rejects(
+      refused.call('browser_read_page', { url: 'https://public.example.test/doc' }),
+      /POLICY_DENIED/,
+    );
+    assert.equal(blockedRequests, 0);
+  } finally {
+    refused.stop();
+  }
+  // The system route is an explicit proxy. The fixture is loopback, so the test classifies it
+  // as unresolved; real private addresses are refused above. Approval waits longer than the
+  // navigation budget, and only then does Chrome connect.
+  const proxyDestination = async () => ({ kind: 'unresolved', addresses: [] });
+  let confirmations = 0;
+  const proxy = createBrowserSession({
+    driver: createBrowserDriver({
+      resolveResearchRoute: async () => 'proxy',
+      describeDestination: proxyDestination,
+    }),
+    ask: async (message, choices) => {
+      if (choices?.includes('research_task')) return 'research_task';
+      assert.match(message, /系统代理/);
+      if (++confirmations !== 1) return 'deny';
+      const before = blockedRequests;
+      await new Promise((resolve) => setTimeout(resolve, 31000));
+      assert.equal(blockedRequests, before);
+      return 'confirm';
+    },
+  });
+  try {
+    const doc = await proxy.call('browser_read_page', { url: blockedUrl });
     assert.match(doc.content[0].text, /经单次确认读取的正文/);
     assert.equal(blockedRequests, 1);
-    await assert.rejects(fallback.call('browser_read_page', { url: blockedUrl }), /POLICY_DENIED/);
+    await assert.rejects(proxy.call('browser_read_page', { url: blockedUrl }), /POLICY_DENIED/);
     assert.equal(confirmations, 2);
     assert.equal(blockedRequests, 1);
   } finally {
-    fallback.stop();
+    proxy.stop();
   }
-  // Both routes are reachable. PAC selects the browser route: no pinned direct request is allowed.
+  // Both routes are reachable. The route is an explicit proxy: no pinned direct request is allowed.
   let directRequests = 0;
   let explicit = 0;
   const downloadsDirectory = mkdtempSync(join(tmpdir(), 'evowork-research-download-'));
   const isolated = createBrowserSession({
     driver: createBrowserDriver({
       downloadsDirectory,
-      canConnectDirect: async () => false,
+      resolveResearchRoute: async () => 'proxy',
+      describeDestination: proxyDestination,
       readPublicDocument: async () => {
         directRequests++;
         throw new Error('unexpected direct request');
@@ -133,7 +164,7 @@ try {
     }),
     ask: async (message, choices) => {
       if (choices?.includes('research_task')) return 'research_task';
-      if (message.includes('浏览器的网络设置')) {
+      if (message.includes('系统代理')) {
         explicit++;
         assert.equal(
           cookies.some(([path]) => path === '/cookie/read'),
@@ -146,7 +177,9 @@ try {
   try {
     await isolated.call('browser_navigate', { url: blockedUrl + '/cookie/start' });
     await isolated.call('browser_navigate', { url: blockedUrl + '/cookie/before' });
-    const result = await isolated.call('browser_read_page', { url: blockedUrl + '/cookie/read' });
+    const result = await isolated.call('browser_read_page', {
+      url: blockedUrl + '/cookie/read',
+    });
     assert.match(result.content[0].text, /经单次确认读取的正文/);
     const download = await isolated.call('browser_download', {
       url: blockedUrl + '/cookie/report',
@@ -169,7 +202,11 @@ try {
   }
 
   const slow = createBrowserSession({
-    driver: createBrowserDriver({ navigationTimeoutMs: 1000 }),
+    driver: createBrowserDriver({
+      navigationTimeoutMs: 1000,
+      resolveResearchRoute: async () => 'proxy',
+      describeDestination: proxyDestination,
+    }),
     ask: async () => 'confirm',
   });
   try {
@@ -183,4 +220,4 @@ try {
   blocked.closeAllConnections();
   await new Promise((resolve) => blocked.close(resolve));
 }
-console.log('公开正文、重定向拒绝、慢审批与单次浏览器回退均通过');
+console.log('公开正文、内网拒绝、代理慢审批与直连失败拒绝均通过');

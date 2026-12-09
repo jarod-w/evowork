@@ -5,7 +5,12 @@ import { tmpdir, homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { httpUrl } from './runtime.mjs';
-import { allowsDirectRoute, publicDocument } from './public-document.mjs';
+import {
+  describeResearchDestination,
+  planPublicResearchHop,
+  publicDocument,
+  researchRoute,
+} from './public-document.mjs';
 import { researchDocument } from './research.mjs';
 
 function channel(url) {
@@ -182,7 +187,8 @@ function chromeDriver(
     fetchFn = fetch,
     launchChrome = spawn,
     readPublicDocument = publicDocument,
-    canConnectDirect = allowsDirectRoute,
+    resolveResearchRoute = researchRoute,
+    describeDestination = describeResearchDestination,
     navigationTimeoutMs = 30000,
   } = {},
   researchProfile = false,
@@ -316,27 +322,70 @@ function chromeDriver(
           await page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
           return;
         }
+        // The navigation clock is cleared before the page is read. A document request that
+        // arrives afterwards must not prompt or continue outside that read.
+        if (researchMode && !navigation) {
+          await page
+            .send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+            .catch(() => {});
+          return;
+        }
         const current = navigation;
         const guard = (options) =>
           current
             ? current.guard(originGuard, request.url, options)
             : originGuard(request.url, options);
         try {
+          if (researchMode && request.method !== 'GET') throw new Error('POLICY_DENIED');
           const grant = await guard({ research: researchMode });
-          if (grant === 'public-only') {
-            if (request.method !== 'GET') throw new Error('POLICY_DENIED');
+          const signal = current?.signal ?? lifetime.signal;
+          if (grant === 'proxy') {
             const target = httpUrl(request.url);
-            const signal = current?.signal ?? lifetime.signal;
-            const document = (await canConnectDirect(target, signal))
-              ? await readPublicDocument(target, request.headers, signal)
-              : undefined;
-            current?.signal.throwIfAborted();
-            if (document) {
+            const destination = await describeDestination(target, signal);
+            signal.throwIfAborted();
+            const plan = planPublicResearchHop(destination, 'proxy');
+            if (plan.action === 'block') {
+              await guard({
+                research: true,
+                block: { reason: plan.reason, addresses: plan.addresses },
+              });
+              throw new Error('POLICY_DENIED');
+            }
+            await page.send('Fetch.continueRequest', { requestId });
+            return;
+          }
+          if (grant === 'public-only') {
+            const target = httpUrl(request.url);
+            const destination = await describeDestination(target, signal);
+            signal.throwIfAborted();
+            const route =
+              destination.kind === 'private' || destination.kind === 'local-name'
+                ? 'direct'
+                : await resolveResearchRoute(target, signal);
+            signal.throwIfAborted();
+            const document =
+              destination.kind === 'public' && route === 'direct'
+                ? await readPublicDocument(target, request.headers, signal)
+                : undefined;
+            signal.throwIfAborted();
+            const plan = planPublicResearchHop(destination, route, document);
+            if (plan.action === 'fulfill') {
               await page.send('Fetch.fulfillRequest', { requestId, ...document });
               return;
             }
-            await guard({ research: true, requireExplicit: true });
+            if (plan.action === 'proxy') {
+              const consent = await guard({ research: true, requireExplicit: 'proxy' });
+              if (consent !== 'proxy') throw new Error('POLICY_DENIED');
+              await page.send('Fetch.continueRequest', { requestId });
+              return;
+            }
+            await guard({
+              research: true,
+              block: { reason: plan.reason, addresses: plan.addresses },
+            });
+            throw new Error('POLICY_DENIED');
           }
+          if (researchMode) throw new Error('POLICY_DENIED');
           await page.send('Fetch.continueRequest', { requestId });
         } catch (error) {
           if (current?.signal.aborted) {

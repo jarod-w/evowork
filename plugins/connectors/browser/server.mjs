@@ -24,17 +24,17 @@ function ask(message, choices = ['confirm', 'deny'], signal) {
     };
     const timer = setTimeout(cancel, 120000);
     function finish(reply) {
+      if (!pending.has(id)) return;
       pending.delete(id);
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
       const scope = reply?.content?.scope;
-      resolve(
-        reply?.action === 'accept' && typeof scope === 'string' && choices.includes(scope)
-          ? scope === 'deny'
-            ? false
-            : scope
-          : false,
-      );
+      if (reply?.action === 'accept' && typeof scope === 'string' && choices.includes(scope)) {
+        resolve(scope === 'deny' ? 'deny' : scope);
+        return;
+      }
+      // 拒绝会记住这个来源。超时、取消和缺回复可以重试。
+      resolve(reply?.action === 'decline' ? 'deny' : 'cancel');
     }
     pending.set(id, { finish, cancel });
     signal?.addEventListener('abort', cancel, { once: true });
