@@ -31,6 +31,8 @@ export {
   parseConnectorStore,
   patchMcpServersToml,
   patchConnectorToml,
+  patchConnectorToolPolicyToml,
+  repairLegacyMcpConfig,
   patchHostMcpServer,
   refreshBrowserToml,
   removeConnector,

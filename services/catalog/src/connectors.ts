@@ -272,6 +272,31 @@ export function patchConnectorToml(toml: string, id: string, server?: McpServer)
   return rewriteMcpSections(toml, new Set([id]), block, 'connector');
 }
 
+/** Change only the named tool's approval. Other settings can be managed directly in TOML. */
+export function patchConnectorToolPolicyToml(
+  toml: string,
+  server: StoredConnector,
+  tool: string,
+): string {
+  toml = repairLegacyMcpConfig(toml);
+  const servers = parseConfig(toml).mcp_servers as TomlTable | undefined;
+  const existing = servers?.[server.id] as TomlTable | undefined;
+  if (!existing) return patchConnectorToml(toml, server.id, server);
+  const tools = (existing.tools ??= Object.create(null)) as TomlTable;
+  const settings = (tools[tool] ??= Object.create(null)) as TomlTable;
+  const policy = Object.hasOwn(server.toolPolicy, tool) ? server.toolPolicy[tool] : undefined;
+  const mode = policy === undefined ? undefined : kernelToolApproval(policy);
+  if (settings.approval_mode === mode) return toml;
+  if (mode === undefined) {
+    delete settings.approval_mode;
+    if (!Object.keys(settings).length) delete tools[tool];
+    if (!Object.keys(tools).length) delete existing.tools;
+  } else {
+    settings.approval_mode = mode;
+  }
+  return patchHostMcpServer(toml, server.id, stringify({ mcp_servers: { [server.id]: existing } }));
+}
+
 /** Refresh only the browser's launch fields. Keep user settings and every other server intact. */
 export function refreshBrowserToml(toml: string, browser: StoredConnector): string {
   toml = repairLegacyMcpConfig(toml);
@@ -322,10 +347,29 @@ function* tomlStatements(toml: string) {
   if (lines.length) throw new Error('Incomplete TOML configuration');
 }
 
+/** A marker is a comment in TOML. Keep trailing assignments in their actual table. */
+function* tableScopedStatements(toml: string) {
+  const statements = [...tomlStatements(toml)];
+  for (let i = 0; i < statements.length; i++) {
+    const statement = statements[i]!;
+    if (statement.trim() === mcpEnd) {
+      let lastField = i;
+      for (let j = i + 1; j < statements.length; j++) {
+        const token = statements[j]!.trim();
+        if (token.startsWith('[') || token === mcpBegin || token === mcpEnd) break;
+        if (token && !token.startsWith('#')) lastField = j;
+      }
+      yield* statements.slice(i + 1, lastField + 1);
+      i = lastField;
+    }
+    yield statement;
+  }
+}
+
 /** Classify headers and compact server assignments in their original table scope. */
 function* mcpStatements(toml: string) {
   let table: 'root' | 'servers' | 'other' = 'root';
-  for (const statement of tomlStatements(toml)) {
+  for (const statement of tableScopedStatements(toml)) {
     const token = statement.trim();
     let headerIds: string[] | undefined;
     let compact: { qualified: string; ids: string[]; inlineRoot: boolean } | undefined;
@@ -365,13 +409,34 @@ function mergeLegacyTables(legacy: TomlTable, generated: TomlTable): TomlTable {
  * Parse the two representations separately and reconcile only collisions with a marked server.
  * An unrelated syntax error or duplicate still fails validation before anything is written.
  */
-function repairLegacyMcpConfig(toml: string): string {
+export function repairLegacyMcpConfig(toml: string, trustedIds?: ReadonlySet<string>): string {
   if (!toml.includes(mcpEnd)) return toml;
   try {
     parseConfig(toml);
     return toml;
   } catch (error) {
     const entries = [...mcpStatements(toml)];
+    // A legacy host refresh could consume the opening marker. Its catalog block was
+    // a contiguous run of trusted servers immediately before the surviving end marker.
+    if (trustedIds?.size) {
+      let start: number | undefined;
+      let inside = false;
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]!;
+        if (entry.token === mcpBegin) inside = true;
+        if (entry.token === mcpEnd) {
+          if (!inside && start !== undefined) {
+            entries.splice(start, 0, { ...entry, statement: mcpBegin, token: mcpBegin });
+            i++;
+          }
+          inside = false;
+          start = undefined;
+        } else if (entry.headerIds) {
+          const [id] = entry.headerIds;
+          start = id !== undefined && trustedIds.has(id) ? (start ?? i) : undefined;
+        }
+      }
+    }
     const managed = new Set<string>();
     let marked = false;
     for (const { token, headerIds } of entries) {
@@ -521,10 +586,14 @@ function renderMcpBlock(s: McpServer): string {
     lines.push(
       '',
       `[mcp_servers.${escapeTomlKey(s.id)}.tools.${escapeTomlKey(tool)}]`,
-      `approval_mode = ${tomlString(policy === 'approve' ? 'prompt' : 'approve')}`,
+      `approval_mode = ${tomlString(kernelToolApproval(policy))}`,
     );
   }
   return lines.join('\n');
+}
+
+function kernelToolApproval(policy: ToolPolicy): string {
+  return policy === 'approve' ? 'prompt' : 'approve';
 }
 
 function escapeTomlKey(id: string): string {

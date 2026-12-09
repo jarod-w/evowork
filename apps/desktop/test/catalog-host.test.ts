@@ -683,6 +683,65 @@ describe('连接器信任只落配置、不启动进程', () => {
     }
   });
 
+  it('设置和恢复单个工具审批时保留同一连接器的禁用工具、超时和其它工具字段', () => {
+    const p = ports();
+    const path = join(p.kernelHome, 'config.toml');
+    addConnector(p, { name: 'reporting', transport: 'stdio', command: 'report' });
+    trustConnectorAction(p, 'reporting');
+    p.writeText(
+      path,
+      readFileSync(path, 'utf8').replace(
+        '# evowork-mcp-end',
+        [
+          'disabled_tools = ["archive"]',
+          'tool_timeout_sec = 180',
+          '# evowork-mcp-end',
+          '[mcp_servers.reporting.tools.list]',
+          'enabled = false',
+          '[mcp_servers.reporting.tools.export]',
+          'approval_mode = "prompt"',
+        ].join('\n'),
+      ),
+    );
+    for (const policy of ['allow', 'default'] as const) {
+      expect(setConnectorToolPolicyAction(p, { id: 'reporting', tool: 'list', policy }).ok).toBe(
+        true,
+      );
+      expect(parse(readFileSync(path, 'utf8')).mcp_servers).toMatchObject({
+        reporting: {
+          disabled_tools: ['archive'],
+          tool_timeout_sec: 180,
+          tools: { list: { enabled: false }, export: { approval_mode: 'prompt' } },
+        },
+      });
+      expect(parse(readFileSync(path, 'utf8')).mcp_servers).toHaveProperty(
+        'reporting.tools.list',
+        policy === 'allow' ? { enabled: false, approval_mode: 'approve' } : { enabled: false },
+      );
+    }
+  });
+
+  it('结束标记后续写的设置在新增及移除连接器后仍归原表', () => {
+    const p = ports();
+    const path = join(p.kernelHome, 'config.toml');
+    for (const name of ['reporting', 'notes'])
+      addConnector(p, { name, transport: 'stdio', command: name });
+    trustConnectorAction(p, 'reporting');
+    p.writeText(
+      path,
+      readFileSync(path, 'utf8') +
+        '# 用户补充\ntool_timeout_sec = 180\ndisabled_tools = ["archive"]\n',
+    );
+    trustConnectorAction(p, 'notes');
+    expect(parse(readFileSync(path, 'utf8')).mcp_servers).toEqual({
+      reporting: { command: 'reporting', tool_timeout_sec: 180, disabled_tools: ['archive'] },
+      notes: { command: 'notes' },
+    });
+    removeConnectorAction(p, 'reporting');
+    const after = parse(readFileSync(path, 'utf8'));
+    expect(after).toEqual({ mcp_servers: { notes: { command: 'notes' } } });
+  });
+
   it('内核配置文件缺失时，从目录恢复所有已信任的连接器', () => {
     const p = ports();
     addConnector(p, { name: 'reporting', transport: 'stdio', command: 'report' });

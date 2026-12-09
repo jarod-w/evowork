@@ -39,6 +39,8 @@ import {
   skillAllowsImplicit,
   patchSkillInvocation,
   patchConnectorToml,
+  patchConnectorToolPolicyToml,
+  repairLegacyMcpConfig,
   patchMcpServersToml,
   refreshBrowserToml,
   removeConnector,
@@ -590,7 +592,7 @@ export function setConnectorToolPolicyAction(
     tool,
     input.policy === 'default' ? undefined : input.policy,
   );
-  persistConnectorConfig(ports, store, input.id);
+  persistConnectorConfig(ports, store, input.id, tool);
   return mutation(ports, true);
 }
 
@@ -860,10 +862,29 @@ function writeStore(ports: CatalogPorts, store: ConnectorStore): void {
   ports.writeText(storePath(ports), serializeConnectorStore(store), true);
 }
 
+/** Repair an existing legacy file or install the template and trusted catalog atomically. */
+export function initializeCatalogKernelConfig(ports: CatalogPorts, templatePath?: string): boolean {
+  const path = join(ports.kernelHome, 'config.toml');
+  if (ports.exists(path)) {
+    const current = readFileSync(path, 'utf8');
+    const trusted = readStore(ports).connectors.filter((c) => c.trusted);
+    const repaired = repairLegacyMcpConfig(current, new Set(trusted.map((c) => c.id)));
+    if (repaired !== current) ports.writeText(path, repaired, true);
+    return false;
+  }
+  if (!templatePath || !ports.exists(templatePath)) return false;
+  const template = readFileSync(templatePath, 'utf8');
+  const store = withOfficialLaunch(readStore(ports), officialBrowser(ports));
+  const trusted = store.connectors.filter((c) => c.trusted);
+  ports.writeText(path, trusted.length ? patchMcpServersToml(template, trusted) : template, true);
+  return true;
+}
+
 export function persistConnectorConfig(
   ports: CatalogPorts,
   store: ConnectorStore,
   id: string | undefined,
+  tool?: string,
 ): void {
   const configPath = join(ports.kernelHome, 'config.toml');
   const current = ports.io.readText(configPath);
@@ -877,7 +898,10 @@ export function persistConnectorConfig(
       fresh.connectors.filter((c) => c.trusted),
     );
   } else if (id !== undefined) {
-    next = patchConnectorToml(current, id, server);
+    next =
+      tool !== undefined && server
+        ? patchConnectorToolPolicyToml(current, server, tool)
+        : patchConnectorToml(current, id, server);
   }
   ports.mkdirp(ports.kernelHome);
   if (current !== next) ports.writeText(configPath, next, true);

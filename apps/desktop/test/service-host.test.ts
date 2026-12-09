@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'smol-toml';
 import { readMeta, writeMeta } from '@evowork/store';
 
 import {
@@ -125,6 +126,92 @@ afterEach(async () => {
   host = undefined;
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
+});
+
+it('旧版重启吞掉开始标记后仍能升级，保留旧设置和宿主服务', async () => {
+  const paths = resolvePaths(dir);
+  mkdirSync(paths.kernelHome, { recursive: true });
+  const path = join(paths.kernelHome, 'config.toml');
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        {
+          id: 'browser',
+          name: 'Browser',
+          kind: 'official',
+          transport: 'stdio',
+          command: 'node',
+          trusted: true,
+          toolPolicy: {},
+        },
+      ],
+    }),
+  );
+  // e8c3af38 appended browser to the compact declaration; its next skill_drafts refresh
+  // removed the opening marker and moved skill_drafts below the closing marker.
+  const legacy = [
+    'mcp_servers.browser.command = "old"',
+    'mcp_servers.browser.tool_timeout_sec = 45',
+    '[mcp_servers.browser]',
+    'command = "node"',
+    'default_tools_approval_mode = "approve"',
+    '# evowork-mcp-end',
+    '[mcp_servers.skill_drafts]',
+    'command = "node"',
+  ].join('\n');
+  expect(() => parse(legacy)).toThrow();
+  writeFileSync(path, legacy);
+  host = makeHost();
+  await host.start();
+  expect(parse(readFileSync(path, 'utf8')).mcp_servers).toMatchObject({
+    browser: { command: process.execPath, tool_timeout_sec: 45 },
+    skill_drafts: { command: 'node' },
+  });
+});
+
+it('缺开始标记时不合并目录外的重复服务', () => {
+  const paths = resolvePaths(dir);
+  mkdirSync(paths.kernelHome, { recursive: true });
+  const path = join(paths.kernelHome, 'config.toml');
+  const text =
+    'mcp_servers.manual.command = "one"\n[mcp_servers.manual]\ncommand = "two"\n# evowork-mcp-end\n';
+  writeFileSync(path, text);
+  expect(() => makeHost()).toThrow();
+  expect(readFileSync(path, 'utf8')).toBe(text);
+});
+
+it('桌面重建模板时首轮启动就加载已信任连接器并保留模板设置', async () => {
+  const paths = resolvePaths(dir);
+  const configDir = join(dir, 'templates');
+  mkdirSync(configDir);
+  writeFileSync(
+    join(configDir, 'config.toml.template'),
+    '[mcp_servers.office]\ncommand = "office"\ntool_timeout_sec = 100\n',
+  );
+  const record = {
+    kind: 'custom',
+    transport: 'stdio',
+    command: 'report',
+    toolPolicy: { publish: 'approve' },
+  };
+  writeFileSync(
+    join(paths.home, 'connectors.json'),
+    JSON.stringify({
+      connectors: [
+        { ...record, id: 'reporting', name: 'Reporting', trusted: true },
+        { ...record, id: 'pending', name: 'Pending', trusted: false },
+      ],
+    }),
+  );
+  host = makeHost({ configDir });
+  await host.start();
+  const servers = parse(readFileSync(join(paths.kernelHome, 'config.toml'), 'utf8')).mcp_servers;
+  expect(servers).toMatchObject({
+    office: { command: 'office', tool_timeout_sec: 100 },
+    reporting: { command: 'report', tools: { publish: { approval_mode: 'prompt' } } },
+  });
+  expect(servers).not.toHaveProperty('pending');
 });
 
 it('旧 Lite 图片配置停止启用，不能隐式改成其它付费型号', async () => {

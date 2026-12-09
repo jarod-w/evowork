@@ -175,7 +175,11 @@ import {
   toApprovalView,
   type RendererActions,
 } from './renderer-bridge.js';
-import { createFsCatalogPorts, refreshOfficialConnectors } from './catalog-host.js';
+import {
+  createFsCatalogPorts,
+  initializeCatalogKernelConfig,
+  refreshOfficialConnectors,
+} from './catalog-host.js';
 import {
   createBundleFetch,
   createNodeHubPorts,
@@ -314,14 +318,27 @@ export function ensurePaths(paths: EvoworkPaths): void {
  * （宿主只知道"内核的家在这儿"，不知道那个环境变量叫什么 —— 那是适配层的知识，
  * 见 `EvoworkPaths.kernelHome`；service-host.test.ts 有一条测试在扫这件事。）
  *
- * **已存在就不覆盖**：企业会改这个文件（私有网关地址、锁死的权限档位），
+ * **只在文件缺失时安装模板**；旧版产生的受管 MCP 重复表会先修复。企业会改这个文件（私有网关地址、锁死的权限档位），
  * 每次启动盖回去等于把他们的部署改回默认值。
  */
-export function ensureKernelConfig(paths: EvoworkPaths, templatePath: string): boolean {
-  const target = join(paths.kernelHome, 'config.toml');
-  if (existsSync(target) || !existsSync(templatePath)) return false;
-  copyFileSync(templatePath, target);
-  return true;
+export function ensureKernelConfig(
+  paths: EvoworkPaths,
+  templatePath: string | undefined,
+  ports = desktopCatalogPorts(paths),
+): boolean {
+  return initializeCatalogKernelConfig(ports, templatePath);
+}
+
+function desktopCatalogPorts(paths: EvoworkPaths, pluginsDir?: string) {
+  return createFsCatalogPorts({
+    pluginsDir: pluginsDir ?? join(paths.home, 'missing-plugins'),
+    userRoot: paths.home,
+    kernelHome: paths.kernelHome,
+    // 用户机器上没有 node：随包的 browser 连接器用 Electron 自己跑（同 computer-use 的 cua_repl）。
+    // 2026-10-02 之前这里没传，默认成了 `node`，信任之后在客户机器上起不来
+    nodeCommand: process.execPath,
+    nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
+  });
 }
 
 /**
@@ -1279,12 +1296,14 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
 
   // ⓪ 先建目录 —— 开库与起内核都要求它们已经存在（见 ensurePaths 的注释）
   ensurePaths(options.paths);
+  const catalogPorts = desktopCatalogPorts(options.paths, options.pluginsDir);
+  const installed = ensureKernelConfig(
+    options.paths,
+    options.configDir && join(options.configDir, 'config.toml.template'),
+    catalogPorts,
+  );
+  if (installed) logger.info('desktop.kernel_config.installed', {});
   if (options.configDir !== undefined) {
-    const installed = ensureKernelConfig(
-      options.paths,
-      join(options.configDir, 'config.toml.template'),
-    );
-    if (installed) logger.info('desktop.kernel_config.installed', {});
     const modes = ensureModeInstructions(options.paths, options.configDir);
     if (modes > 0) logger.info('desktop.mode_instructions.installed', { itemCount: modes });
   }
@@ -1719,15 +1738,6 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       ),
       { mode: 0o600 },
     );
-  const catalogPorts = createFsCatalogPorts({
-    pluginsDir: options.pluginsDir ?? join(options.paths.home, 'missing-plugins'),
-    userRoot: options.paths.home,
-    kernelHome: options.paths.kernelHome,
-    // 用户机器上没有 node：随包的 browser 连接器用 Electron 自己跑（同 computer-use 的 cua_repl）。
-    // 2026-10-02 之前这里没传，默认成了 `node`，信任之后在客户机器上起不来
-    nodeCommand: process.execPath,
-    nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
-  });
   const skillMigrationConflicts = migrateSkillMirrors(catalogPorts);
   const nextActionsHost = createNextActionsHost({
     store,
