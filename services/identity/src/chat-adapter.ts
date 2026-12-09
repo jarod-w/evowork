@@ -362,27 +362,35 @@ export async function relayChatAsResponses(
   if (upstream.body && contentType.includes('text/event-stream')) {
     let pending = '';
     const decoder = new TextDecoder();
+    const processLine = (rawLine: string) => {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) return;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === '[DONE]') return;
+      try {
+        const parsed = JSON.parse(payload) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          handleChunk(parsed as Record<string, unknown>);
+        }
+      } catch {
+        // 跳过偶发坏帧
+      }
+    };
     for await (const rawChunk of upstream.body as unknown as AsyncIterable<Uint8Array>) {
       pending += decoder.decode(rawChunk, { stream: true });
       let nl = pending.indexOf('\n');
       while (nl >= 0) {
-        const line = pending.slice(0, nl).trim();
+        const line = pending.slice(0, nl);
         pending = pending.slice(nl + 1);
         nl = pending.indexOf('\n');
-        if (!line.startsWith('data:')) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
-        try {
-          const parsed = JSON.parse(payload) as unknown;
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            handleChunk(parsed as Record<string, unknown>);
-          }
-        } catch {
-          // 跳过偶发坏帧
-        }
+        processLine(line);
         if (failed) break;
       }
       if (failed) break;
+    }
+    if (!failed) {
+      pending += decoder.decode();
+      if (pending.trim()) processLine(pending);
     }
   } else if (upstream.body) {
     const text = await upstream.text();

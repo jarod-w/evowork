@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { generateEs256KeyPair } from '@evowork/account';
@@ -40,6 +40,7 @@ async function startIdentity(opts: {
   allowPrivateUpstreams?: boolean;
   maxConcurrentResponsesPerUser?: number;
   maxResponsesBodyBytes?: number;
+  errorBodyTimeoutMs?: number;
   now?: () => number;
 }) {
   const db = openIdentityDb(':memory:');
@@ -73,6 +74,9 @@ async function startIdentity(opts: {
       : {}),
     ...(opts.maxResponsesBodyBytes !== undefined
       ? { maxResponsesBodyBytes: opts.maxResponsesBodyBytes }
+      : {}),
+    ...(opts.errorBodyTimeoutMs !== undefined
+      ? { errorBodyTimeoutMs: opts.errorBodyTimeoutMs }
       : {}),
   });
   const baseUrl = await listenServer(server);
@@ -680,8 +684,9 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
     expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
   });
 
-  it('托管上游 400 超长 / 504 HTML / 200 Chat 流内错误在 SSE 模式下正确输出 response.failed', async () => {
-    let mode: 'ctx400' | 'html504' | 'chat200err' = 'ctx400';
+  it('托管上游 400 超长 / 504 HTML / 200 Chat 流内错误（含无末尾换行）与卡死错误体均能安全收敛', async () => {
+    let mode: 'ctx400' | 'html504' | 'chat200err' | 'stalled502' | 'ok' = 'ctx400';
+    const stalledSockets: ServerResponse[] = [];
     const upstream = createServer((req, res) => {
       req.resume();
       req.on('end', () => {
@@ -702,14 +707,32 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
           res.end('<html><head><title>504 Gateway Time-out</title></head></html>');
           return;
         }
+        if (mode === 'stalled502') {
+          res.writeHead(502, { 'content-type': 'text/plain' });
+          res.write('partial');
+          stalledSockets.push(res);
+          return;
+        }
+        if (mode === 'ok') {
+          res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+          res.end(
+            `data: ${JSON.stringify({ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`,
+          );
+          return;
+        }
+        // 无末尾换行的流内错误帧，EOF 时也必须刷出而不是误发 response.completed
         res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
         res.end(
-          `data: ${JSON.stringify({ error: { code: 'context_length_exceeded', message: 'ctx too long' } })}\n\ndata: [DONE]\n\n`,
+          `data: ${JSON.stringify({ error: { code: 'context_length_exceeded', message: 'ctx too long' } })}`,
         );
       });
     });
     const upstreamUrl = await listenServer(upstream);
-    const { baseUrl, adminToken } = await startIdentity({ allowPrivateUpstreams: true });
+    const { baseUrl, adminToken } = await startIdentity({
+      allowPrivateUpstreams: true,
+      maxConcurrentResponsesPerUser: 1,
+      errorBodyTimeoutMs: 80,
+    });
 
     await fetch(`${baseUrl}/v1/admin/models`, {
       method: 'POST',
@@ -739,26 +762,42 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
         body: JSON.stringify({ model: 'chat-err-model', input: 'hi', stream: true }),
       });
 
-    mode = 'ctx400';
-    const r400 = await postSse();
-    expect(r400.status).toBe(200);
-    const t400 = await r400.text();
-    expect(t400).toContain('"code":"context_length_exceeded"');
+    try {
+      mode = 'ctx400';
+      const r400 = await postSse();
+      expect(r400.status).toBe(200);
+      const t400 = await r400.text();
+      expect(t400).toContain('"code":"context_length_exceeded"');
 
-    mode = 'html504';
-    const r504 = await postSse();
-    expect(r504.status).toBe(200);
-    const t504 = await r504.text();
-    expect(t504).toContain('"code":"upstream_disconnected"');
-    expect(t504).not.toContain('<html');
+      mode = 'html504';
+      const r504 = await postSse();
+      expect(r504.status).toBe(200);
+      const t504 = await r504.text();
+      expect(t504).toContain('"code":"upstream_disconnected"');
+      expect(t504).not.toContain('<html');
 
-    mode = 'chat200err';
-    const r200 = await postSse();
-    expect(r200.status).toBe(200);
-    const t200 = await r200.text();
-    expect(t200).toContain('"type":"response.failed"');
-    expect(t200).toContain('"code":"context_length_exceeded"');
-    expect(t200).not.toContain('"type":"response.completed"');
+      mode = 'chat200err';
+      const r200 = await postSse();
+      expect(r200.status).toBe(200);
+      const t200 = await r200.text();
+      expect(t200).toContain('"type":"response.failed"');
+      expect(t200).toContain('"code":"context_length_exceeded"');
+      expect(t200).not.toContain('"type":"response.completed"');
+
+      // 上游返回 502 头后卡死不关流，必须在 errorBodyTimeoutMs 内超时收尾并释放并发名额
+      mode = 'stalled502';
+      const rStalled = await postSse();
+      expect(rStalled.status).toBe(200);
+      const tStalled = await rStalled.text();
+      expect(tStalled).toContain('"code":"upstream_disconnected"');
+
+      mode = 'ok';
+      const rAfter = await postSse();
+      expect(rAfter.status).toBe(200);
+      expect(await rAfter.text()).toContain('"type":"response.completed"');
+    } finally {
+      for (const s of stalledSockets) s.destroy();
+    }
   });
 
   it('配额班级删除保护 default 与被引用班级，空班级可正常删除', async () => {

@@ -119,6 +119,8 @@ export interface ServerOptions extends PipelineDeps {
 export const DEFAULT_MAX_BODY_BYTES = 64 * 1024 * 1024;
 /** Responses 请求超限时额外允许 O(1) 内存排空的字节窗口，避免对端写大包时触发 TCP RST / EPIPE。 */
 const RESPONSES_DRAIN_OVERHEAD_BYTES = 64 * 1024 * 1024;
+/** 转发层读取云端 4xx/5xx 错误体的上限时间（15 秒）。 */
+const FORWARD_ERROR_BODY_TIMEOUT_MS = 15_000;
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
 
@@ -382,12 +384,17 @@ export function createGatewayServer(options: ServerOptions): Server {
         }
       }
       if (out.status >= 400 && acceptsEventStream(req.headers.accept)) {
+        const errorTimeoutMs =
+          options.upstreamFirstChunkMs !== undefined
+            ? Math.min(options.upstreamFirstChunkMs, FORWARD_ERROR_BODY_TIMEOUT_MS)
+            : FORWARD_ERROR_BODY_TIMEOUT_MS;
         const errorText = await readForwardErrorText(
           out.body,
           ERROR_BODY_MAX_BYTES,
-          options.upstreamFirstChunkMs ?? DEFAULT_FIRST_CHUNK_MS,
+          errorTimeoutMs,
           abortFwd.signal,
         );
+        if (abortFwd.signal.aborted || res.destroyed) return;
         const mapped = mapResponsesHttpError(out.status, parseResponsesErrorBody(errorText));
         const safeCode = /^[A-Za-z0-9_.:-]{1,64}$/.test(mapped.code) ? mapped.code : undefined;
         logger?.warn(
@@ -774,15 +781,24 @@ async function readForwardErrorText(
   timeoutMs: number,
   signal: AbortSignal,
 ): Promise<string> {
-  if (!body) return '';
+  if (!body || signal.aborted) {
+    await body?.cancel().catch(() => undefined);
+    return '';
+  }
   const reader = body.getReader();
   const chunks: Buffer[] = [];
   let total = 0;
+  let onAbortStop: (() => void) | undefined;
+  const abortPromise = new Promise<'aborted'>((resolve) => {
+    onAbortStop = () => resolve('aborted');
+  });
+  const onAbort = () => onAbortStop?.();
+  signal.addEventListener('abort', onAbort, { once: true });
   try {
     for (;;) {
       if (signal.aborted) break;
-      const step = await raceIdle(reader.read(), timeoutMs);
-      if (step === STALLED || step.done) break;
+      const step = await Promise.race([raceIdle(reader.read(), timeoutMs), abortPromise]);
+      if (step === 'aborted' || step === STALLED || step.done) break;
       if (!step.value) continue;
       const remaining = maxBytes - total;
       if (remaining <= 0) break;
@@ -795,6 +811,7 @@ async function readForwardErrorText(
   } catch {
     // 读取错误体失败时退回状态码默认文案
   } finally {
+    signal.removeEventListener('abort', onAbort);
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }

@@ -18,6 +18,10 @@ const CONTEXT_OVERFLOW_PATTERNS: readonly RegExp[] = [
 
 const HTML_BODY_PATTERN = /<(?:!doctype|html|head|body)\b/i;
 
+const RATE_LIMIT_CODE_PATTERN = /(?:^|[_-])rate(?:[_-]|$)|ratelimit|too_many|frequency/;
+
+const AUTH_OR_NOT_FOUND_STATUSES: ReadonlySet<number> = new Set([401, 403, 404]);
+
 /** 只有显式接受 SSE 的 Responses 调方才接收流式错误；通配符沿用普通 HTTP 错误。 */
 export function acceptsEventStream(accept: string | undefined): boolean {
   // 引号内的逗号属于参数值，不能把它当作下一个媒体类型的开头。
@@ -185,10 +189,9 @@ export function mapResponsesHttpError(
 
   if (
     effectiveStatus === 429 ||
-    (lowerCode !== undefined &&
-      (lowerCode.includes('rate') ||
-        lowerCode.includes('too_many') ||
-        lowerCode.includes('frequency')))
+    (!AUTH_OR_NOT_FOUND_STATUSES.has(effectiveStatus) &&
+      lowerCode !== undefined &&
+      RATE_LIMIT_CODE_PATTERN.test(lowerCode))
   ) {
     return {
       code: 'rate_limit_exceeded',

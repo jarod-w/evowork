@@ -69,6 +69,23 @@ describe('mapResponsesHttpError', () => {
     });
     expect(rateLimited.code).toBe('rate_limit_exceeded');
     expect(rateLimited.message).toBe('Rate limit exceeded');
+
+    // 含 rate 字母组合的普通错误码（如 generate / federated / migrate）不得误判为限流
+    expect(
+      mapResponsesHttpError(401, {
+        error: { code: 'generate_token_failed', message: '令牌签发失败' },
+      }).code,
+    ).toBe('invalid_prompt');
+    expect(
+      mapResponsesHttpError(403, {
+        error: { code: 'federated_auth_required', message: '需要联合认证' },
+      }).code,
+    ).toBe('invalid_prompt');
+    expect(
+      mapResponsesHttpError(400, {
+        error: { code: 'migrate_required', message: '需要迁移' },
+      }).code,
+    ).toBe('invalid_prompt');
   });
 
   it('402 额度不足映射为 invalid_prompt 以完整保留中文额度说明', () => {

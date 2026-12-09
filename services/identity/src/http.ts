@@ -66,6 +66,8 @@ export interface IdentityServerOptions {
   readonly maxConcurrentResponsesPerUser?: number | undefined;
   /** /v1/responses 请求体上限字节数（默认 64MB，与本机网关一致）。 */
   readonly maxResponsesBodyBytes?: number | undefined;
+  /** 读取上游 4xx/5xx 错误体的上限时间（默认 15s，防慢流占死并发槽位）。 */
+  readonly errorBodyTimeoutMs?: number | undefined;
 }
 
 const DEFAULT_MAX_CONCURRENT_RESPONSES = 8;
@@ -106,6 +108,8 @@ const PROBE_TIMEOUT_MS = 15_000;
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 /** 上游 4xx/5xx 错误体读取上限（64KB，避免超大 HTML/错误页撑爆内存）。 */
 const MAX_ERROR_BODY_BYTES = 64 * 1024;
+/** 上游错误体默认读取总超时（15 秒）。 */
+const DEFAULT_ERROR_BODY_TIMEOUT_MS = 15_000;
 
 interface RelayUsage {
   readonly tokensIn: number;
@@ -280,6 +284,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   const maxConcurrentResponses =
     options.maxConcurrentResponsesPerUser ?? DEFAULT_MAX_CONCURRENT_RESPONSES;
   const responsesJsonLimit = options.maxResponsesBodyBytes ?? RESPONSES_JSON_LIMIT;
+  const errorBodyTimeoutMs = options.errorBodyTimeoutMs ?? DEFAULT_ERROR_BODY_TIMEOUT_MS;
   const activeResponses = new Map<string, number>();
   const expectedWebOrigin = (() => {
     if (!options.webOrigin) return undefined;
@@ -1117,7 +1122,13 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       if (effectiveSummary) res.setHeader(SENSITIVE_SUMMARY_HEADER, effectiveSummary);
 
       if (upstream.status >= 400 && acceptsEventStream(req.headers.accept)) {
-        const errorText = await readBoundedResponseText(upstream.body, MAX_ERROR_BODY_BYTES);
+        const errorText = await readBoundedResponseText(
+          upstream.body,
+          MAX_ERROR_BODY_BYTES,
+          errorBodyTimeoutMs,
+          clientAbort.signal,
+        );
+        if (clientAbort.signal.aborted || res.destroyed) return;
         const mapped = mapResponsesHttpError(upstream.status, parseResponsesErrorBody(errorText));
         writeResponsesFailedSse(res, mapped, false);
         return;
@@ -1615,19 +1626,43 @@ function writeResponsesError(
 async function readBoundedResponseText(
   body: ReadableStream<Uint8Array> | null,
   maxBytes: number,
+  timeoutMs: number,
+  signal: AbortSignal,
 ): Promise<string> {
-  if (!body) return '';
+  if (!body || signal.aborted) {
+    await body?.cancel().catch(() => undefined);
+    return '';
+  }
   const reader = body.getReader();
   const chunks: Buffer[] = [];
   let total = 0;
+  let stopped = false;
+  let onStop: (() => void) | undefined;
+  const stopPromise = new Promise<'stop'>((resolve) => {
+    onStop = () => {
+      stopped = true;
+      resolve('stop');
+    };
+  });
+  const onAbort = () => onStop?.();
+  signal.addEventListener('abort', onAbort, { once: true });
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          onStop?.();
+        }, timeoutMs)
+      : undefined;
+  timer?.unref?.();
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
+      if (stopped || signal.aborted) break;
+      const step = await Promise.race([reader.read(), stopPromise]);
+      if (step === 'stop' || step.done) break;
+      if (!step.value) continue;
       const remaining = maxBytes - total;
       if (remaining <= 0) break;
-      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      const slice =
+        step.value.byteLength > remaining ? step.value.subarray(0, remaining) : step.value;
       chunks.push(Buffer.from(slice));
       total += slice.byteLength;
       if (total >= maxBytes) break;
@@ -1635,6 +1670,8 @@ async function readBoundedResponseText(
   } catch {
     // 读取错误体失败时退回状态码默认文案
   } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
