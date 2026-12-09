@@ -7,12 +7,14 @@
 2026-10-06 按用户要求增加微信（`com.tencent.xinWeChat` / `5A4RE8SF68`）、企业微信（`com.tencent.WeWorkMac` / `88L2Q4487U`）、印象笔记（`com.yinxiang.Mac` / `7D498F54KM`）、WPS Office（`com.kingsoft.wpsoffice.mac` / `YK4WKE5WAM`）和 Thunderbird（`org.mozilla.thunderbird` / `43AQ936H96`）；应用标识与对应 Team ID 必须同时匹配，五者本机安装签名已核对。
 
 2026-12-07 第一阶段增强：
+
 - 应用分类由固定 21 应用白名单升级为“扩展硬禁止类别（终端/密码库/系统/远程桌面/自身/浏览器）+ Apple 与知名办公/通讯应用防冒充校验 + 其余具备合法 10 位 Team ID（或 Apple 签名）并通过运行进程/磁盘双重验签的常规桌面应用统一进入 `ordinary`”，仍由宿主默认 deny、逐应用准入与企业策略把关。
 - 坐标与元素重验升级为灰度网格视觉容错签名（整窗 16×16 + 目标局部 8×8 patch，取代 PNG 逐字节 SHA-256）与目标元素快照校验（容许 ≤ 2pt 渲染抖动），减少光标闪烁/角落跳秒导致的 `STALE_STATE`。
 - 物理输入监听升级为精准中断判定：Esc 全局急停；窗口内点击/滚轮/拖拽或前台打字中断；空闲鼠标微动与修饰键不再误中断，指针动作期间大幅抢夺鼠标（> 24pt）立即中断。
 - 发布闸门仍保持 `releaseVerified=false`，不代替正式 Developer ID 签名、公证与真机 AX/TCC 验收。
 
 2026-12-08 第二阶段软件侧增强：
+
 - 新增 `list_windows`、`inspect_installed_app`、`launch_app`（启动前静态验签，支持 `background=true` 后台启动）与 `request_permissions`（主动向 macOS 登记辅助功能/屏幕录制清单）。
 - 支持多窗口 `window_id` 精确匹配（`resolveWindowNumber`）与后台不抢焦点模式（`background=true`，仅允许纯 AX 语义动作在后台执行，防止硬件键鼠盲注其它应用）。
 - 新增无焦点透明窗口高亮边框（`OverlayBorderView`）与系统级 `.nonactivatingPanel` 悬浮停止条，审批暂停或中断时自动隐藏。
