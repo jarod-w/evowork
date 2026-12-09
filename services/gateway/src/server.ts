@@ -12,6 +12,13 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
+import {
+  acceptsEventStream,
+  formatResponsesFailedSse,
+  mapResponsesHttpError,
+  parseResponsesErrorBody,
+  type ResponsesErrorDetail,
+} from '@evowork/account';
 import { errorFields, type Logger } from '@evowork/logging';
 import {
   encodeSensitiveSummaryHeader,
@@ -46,6 +53,7 @@ import {
 } from './idle.js';
 import { EVENT, keepAliveEvent, toSseData, type ResponsesRequest } from './protocol.js';
 import { restoreResponsesEvents } from './sensitive-stage.js';
+import { ERROR_BODY_MAX_BYTES } from './upstream-body.js';
 
 export interface ServerOptions extends PipelineDeps {
   readonly requireHostedRoute?: boolean;
@@ -76,7 +84,7 @@ export interface ServerOptions extends PipelineDeps {
    */
   readonly models: CapabilityLookup<ResolvedModel>;
   readonly logger?: Logger;
-  /** 请求体上限。默认 32MB —— 上下文可以很大，但不该无上限 */
+  /** 请求体上限。默认 64MB —— 覆盖多轮图文/PPT 任务，同时保留硬上限防 OOM */
   readonly maxBodyBytes?: number;
   /**
    * 鉴权：校验 `Authorization` 头。
@@ -106,6 +114,13 @@ export interface ServerOptions extends PipelineDeps {
    */
   readonly heartbeatMs?: number;
 }
+
+/** 默认单次 Responses 请求体上限（64MB），与云端 identity 保持一致。 */
+export const DEFAULT_MAX_BODY_BYTES = 64 * 1024 * 1024;
+/** Responses 请求超限时额外允许 O(1) 内存排空的字节窗口，避免对端写大包时触发 TCP RST / EPIPE。 */
+const RESPONSES_DRAIN_OVERHEAD_BYTES = 64 * 1024 * 1024;
+/** 转发层读取云端 4xx/5xx 错误体的上限时间（15 秒）。 */
+const FORWARD_ERROR_BODY_TIMEOUT_MS = 15_000;
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
 
@@ -202,7 +217,7 @@ function startSseStream(
 
 export function createGatewayServer(options: ServerOptions): Server {
   const logger = options.logger;
-  const maxBodyBytes = options.maxBodyBytes ?? 32 * 1024 * 1024;
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const authenticate = options.authenticate ?? (() => false);
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
 
@@ -292,7 +307,7 @@ export function createGatewayServer(options: ServerOptions): Server {
 
     if (req.method === 'POST' && url.pathname === '/v1/responses') {
       if (!(await authenticate(req.headers.authorization))) {
-        unauthorized(res);
+        respondResponsesError(req, res, requestId, 401, 'unauthorized', '鉴权失败');
         return;
       }
       await handleResponses(req, res, requestId);
@@ -358,12 +373,7 @@ export function createGatewayServer(options: ServerOptions): Server {
         ...(safeToken(model) ? { model: safeToken(model) } : {}),
         ...(fwd.fetchImpl ? { fetchImpl: fwd.fetchImpl } : {}),
       });
-      res.writeHead(out.status, {
-        'content-type': out.contentType,
-        'cache-control': 'no-cache, no-transform',
-        'x-accel-buffering': 'no',
-        ...(out.sensitiveSummary ? { [SENSITIVE_SUMMARY_HEADER]: out.sensitiveSummary } : {}),
-      });
+      if (out.sensitiveSummary) res.setHeader(SENSITIVE_SUMMARY_HEADER, out.sensitiveSummary);
       if (out.sensitiveSummary && options.onSensitiveSummary) {
         const parsedSummary = parseSensitiveSummaryHeader(out.sensitiveSummary);
         if (parsedSummary) {
@@ -373,6 +383,36 @@ export function createGatewayServer(options: ServerOptions): Server {
           options.onSensitiveSummary({ threadId, summary: parsedSummary });
         }
       }
+      if (out.status >= 400 && acceptsEventStream(req.headers.accept)) {
+        const errorTimeoutMs =
+          options.upstreamFirstChunkMs !== undefined
+            ? Math.min(options.upstreamFirstChunkMs, FORWARD_ERROR_BODY_TIMEOUT_MS)
+            : FORWARD_ERROR_BODY_TIMEOUT_MS;
+        const errorText = await readForwardErrorText(
+          out.body,
+          ERROR_BODY_MAX_BYTES,
+          errorTimeoutMs,
+          abortFwd.signal,
+        );
+        if (abortFwd.signal.aborted || res.destroyed) return;
+        const mapped = mapResponsesHttpError(out.status, parseResponsesErrorBody(errorText));
+        const safeCode = /^[A-Za-z0-9_.:-]{1,64}$/.test(mapped.code) ? mapped.code : undefined;
+        logger?.warn(
+          out.status === 413 ? 'gateway.forward.body_rejected' : 'gateway.forward.error',
+          {
+            statusCode: out.status,
+            ...(safeCode ? { errorCode: safeCode } : {}),
+            credentialSource: 'hosted',
+          },
+        );
+        writeResponsesFailedSse(res, `resp_fwd_${requestId}`, mapped, false);
+        return;
+      }
+      res.writeHead(out.status, {
+        'content-type': out.contentType,
+        'cache-control': 'no-cache, no-transform',
+        'x-accel-buffering': 'no',
+      });
       /*
        * 转发也要心跳 **和看门狗**，而且两者必须一起上。
        *
@@ -446,8 +486,16 @@ export function createGatewayServer(options: ServerOptions): Server {
       if (abortFwd.signal.aborted || res.destroyed) return;
       logger?.error('gateway.forward.failed', errorFields(err));
       if (!res.headersSent) {
-        res.writeHead(502, JSON_HEADERS);
-        res.end(JSON.stringify({ error: { message: '转发托管模型失败' } }));
+        respondResponsesError(
+          req,
+          res,
+          `resp_fwd_${requestId}`,
+          502,
+          undefined,
+          '转发托管模型失败',
+          false,
+          '转发托管模型失败，重试多次仍未成功。请检查网络连接后重试。',
+        );
       } else {
         res.end();
       }
@@ -464,25 +512,42 @@ export function createGatewayServer(options: ServerOptions): Server {
   ): Promise<void> {
     let raw: string;
     try {
-      raw = await readBody(req, maxBodyBytes);
+      raw = await readBody(req, maxBodyBytes, maxBodyBytes + RESPONSES_DRAIN_OVERHEAD_BYTES);
     } catch (err) {
-      logger?.warn('gateway.http.body_rejected', errorFields(err));
-      res.writeHead(413, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: '请求体过大' } }));
-      return;
+      if (err instanceof BodyTooLargeError) {
+        const sse = acceptsEventStream(req.headers.accept);
+        logger?.warn('gateway.http.body_rejected', {
+          ...errorFields(err),
+          statusCode: 413,
+          errorCode: sse ? 'context_length_exceeded' : 'too-large',
+          byteSize: err.byteSize,
+        });
+        if (sse) {
+          writeResponsesFailedSse(
+            res,
+            requestId,
+            mapResponsesHttpError(413, undefined, '本轮请求体过大，超出了单次请求上限。'),
+            !req.complete,
+          );
+          return;
+        }
+        res.writeHead(413, req.complete ? JSON_HEADERS : { ...JSON_HEADERS, connection: 'close' });
+        res.end(JSON.stringify({ error: { message: '请求体过大' } }));
+        return;
+      }
+      if (req.aborted || res.destroyed) return;
+      throw err;
     }
 
     let request: ResponsesRequest;
     try {
       request = JSON.parse(raw) as ResponsesRequest;
     } catch {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: '请求体不是合法 JSON' } }));
+      respondResponsesError(req, res, requestId, 400, undefined, '请求体不是合法 JSON');
       return;
     }
     if (!request.model || !Array.isArray(request.input)) {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: '缺少 model 或 input' } }));
+      respondResponsesError(req, res, requestId, 400, undefined, '缺少 model 或 input');
       return;
     }
 
@@ -505,8 +570,7 @@ export function createGatewayServer(options: ServerOptions): Server {
         model: safeToken(request.model),
         reason: 'DENIED_BY_POLICY',
       });
-      res.writeHead(403, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: denied, code: 'model_denied' } }));
+      respondResponsesError(req, res, requestId, 403, 'model_denied', denied);
       return;
     }
 
@@ -520,14 +584,13 @@ export function createGatewayServer(options: ServerOptions): Server {
       if (identity) throw new AuditError(403, 'audit_terminating_gateway_required');
       const fwd = options.hostedForward;
       if (!fwd || !forwardReady()) {
-        res.writeHead(401, JSON_HEADERS);
-        res.end(
-          JSON.stringify({
-            error: {
-              message: '这个模型需要登录后使用。',
-              code: 'not_signed_in',
-            },
-          }),
+        respondResponsesError(
+          req,
+          res,
+          requestId,
+          401,
+          'not_signed_in',
+          '这个模型需要登录后使用。',
         );
         return;
       }
@@ -648,21 +711,19 @@ export function createGatewayServer(options: ServerOptions): Server {
       await audit?.end('failed');
       if (err instanceof ModelNotConfiguredError) {
         logger?.warn('gateway.request.unknown_model', { model: safeToken(err.modelId) });
-        res.writeHead(400, JSON_HEADERS);
-        res.end(
-          JSON.stringify({
-            error: {
-              message: `未配置的模型：${err.modelId}。请在设置里选择一个可用模型。`,
-              code: 'model_not_found',
-            },
-          }),
+        respondResponsesError(
+          req,
+          res,
+          requestId,
+          400,
+          'model_not_found',
+          `未配置的模型：${err.modelId}。请在设置里选择一个可用模型。`,
         );
         return;
       }
       logger?.error('gateway.request.failed', errorFields(err));
       if (!res.headersSent) {
-        res.writeHead(502, JSON_HEADERS);
-        res.end(JSON.stringify({ error: { message: '网关处理失败' } }));
+        respondResponsesError(req, res, requestId, 502, undefined, '网关处理失败');
       } else {
         res.end();
       }
@@ -675,14 +736,176 @@ function safeToken(value: string): string | undefined {
   return /^[A-Za-z][A-Za-z0-9_./:-]{0,63}$/.test(value) ? value : undefined;
 }
 
-async function readBody(req: IncomingMessage, maxBytes: number): Promise<string> {
+/**
+ * 内核调 `/v1/responses` 时恒带 `Accept: text/event-stream`（`codex-api/src/endpoint/responses.rs`）。
+ * 直接回非 2xx HTTP 状态时，内核无法触发压缩（400/413/422）、会丢弃 429 文案，或拼出
+ * `unexpected status xxx ... url: http://127.0.0.1:8787/v1/responses` 技术报错。
+ * 面向 SSE 调方统一映射为 `response.failed` 事件；非 SSE 调方继续保持标准 HTTP 状态码。
+ */
+function writeResponsesFailedSse(
+  res: ServerResponse,
+  responseId: string,
+  error: ResponsesErrorDetail,
+  closeConnection: boolean,
+): void {
+  res.writeHead(200, closeConnection ? { ...SSE_HEADERS, connection: 'close' } : SSE_HEADERS);
+  res.end(formatResponsesFailedSse(responseId, error));
+}
+
+function respondResponsesError(
+  req: IncomingMessage,
+  res: ServerResponse,
+  responseId: string,
+  status: number,
+  code: string | undefined,
+  message: string,
+  closeConnection = false,
+  sseFallbackMessage?: string,
+): void {
+  if (acceptsEventStream(req.headers.accept)) {
+    const mapped = mapResponsesHttpError(
+      status,
+      { error: { ...(code ? { code } : {}), message: sseFallbackMessage ?? message } },
+      sseFallbackMessage ?? message,
+    );
+    writeResponsesFailedSse(res, responseId, mapped, closeConnection);
+    return;
+  }
+  res.writeHead(status, closeConnection ? { ...JSON_HEADERS, connection: 'close' } : JSON_HEADERS);
+  res.end(JSON.stringify({ error: { message, ...(code ? { code } : {}) } }));
+}
+
+async function readForwardErrorText(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<string> {
+  if (!body || signal.aborted) {
+    await body?.cancel().catch(() => undefined);
+    return '';
+  }
+  const reader = body.getReader();
   const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buf = chunk as Buffer;
-    size += buf.length;
-    if (size > maxBytes) throw new Error(`请求体超过 ${maxBytes} 字节`);
-    chunks.push(buf);
+  let total = 0;
+  let stop: (() => void) | undefined;
+  const stopPromise = new Promise<'stop'>((resolve) => {
+    stop = () => resolve('stop');
+  });
+  const onAbort = () => stop?.();
+  signal.addEventListener('abort', onAbort, { once: true });
+  // 总时长上限：按片计空闲的话，慢速滴流的上游可以一直拖到读满上限。
+  const deadline = timeoutMs > 0 ? setTimeout(() => stop?.(), timeoutMs) : undefined;
+  deadline?.unref?.();
+  try {
+    for (;;) {
+      if (signal.aborted) break;
+      const step = await Promise.race([reader.read(), stopPromise]);
+      if (step === 'stop' || step.done) break;
+      if (!step.value) continue;
+      const remaining = maxBytes - total;
+      if (remaining <= 0) break;
+      const slice =
+        step.value.byteLength > remaining ? step.value.subarray(0, remaining) : step.value;
+      chunks.push(Buffer.from(slice));
+      total += slice.byteLength;
+      if (total >= maxBytes) break;
+    }
+  } catch {
+    // 读取错误体失败时退回状态码默认文案
+  } finally {
+    if (deadline !== undefined) clearTimeout(deadline);
+    signal.removeEventListener('abort', onAbort);
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
   return Buffer.concat(chunks).toString('utf8');
+}
+
+class BodyTooLargeError extends Error {
+  override readonly name = 'BodyTooLargeError';
+  constructor(
+    readonly maxBytes: number,
+    readonly byteSize: number,
+  ) {
+    super(`请求体超过 ${maxBytes} 字节`);
+  }
+}
+
+/**
+ * 读取 HTTP 请求体：超限时立刻释放已缓冲分片（O(1) 内存），并在有界窗口 `maxDrainBytes` 内
+ * 排空剩余字节再报错，避免 `for await` 中途退出销毁 socket 导致对端（`fetch` / `reqwest`）
+ * 写入多包大请求体时触发 `write EPIPE` / TCP RST 而收不到响应。
+ */
+function readBody(
+  req: IncomingMessage,
+  maxBytes: number,
+  maxDrainBytes = Math.max(maxBytes * 4, 256 * 1024),
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooLarge = false;
+    let settled = false;
+
+    const cleanup = () => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('aborted', onAborted);
+      req.off('close', onClose);
+    };
+
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+
+    const onData = (chunk: Buffer | string) => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+      size += buf.length;
+      if (size > maxBytes) {
+        if (!tooLarge) {
+          tooLarge = true;
+          chunks.length = 0;
+        }
+        if (size > maxDrainBytes) {
+          req.pause();
+          done(() => reject(new BodyTooLargeError(maxBytes, size)));
+        }
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = () => {
+      if (tooLarge) {
+        done(() => reject(new BodyTooLargeError(maxBytes, size)));
+        return;
+      }
+      done(() => resolve(Buffer.concat(chunks).toString('utf8')));
+    };
+
+    const onError = (err: Error) => {
+      done(() => reject(err));
+    };
+
+    const onAborted = () => {
+      done(() => reject(new Error('request_aborted')));
+    };
+
+    const onClose = () => {
+      if (!req.complete) {
+        done(() => reject(new Error('request_aborted')));
+      }
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
+    req.on('close', onClose);
+  });
 }

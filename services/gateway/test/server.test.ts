@@ -307,7 +307,12 @@ describe('POST /v1/responses —— 内核唯一会调的端点', () => {
     expect(body.error.message).toContain('设置里选择');
   });
 
-  it('请求体超限 → 413（上下文可以很大，但不该无上限）', async () => {
+  it.each([
+    undefined,
+    'application/json, text/event-stream;q=0',
+    'text/event-stream-extra',
+    'application/json;note="a,text/event-stream,b"',
+  ])('请求体超限且未接受 SSE → HTTP 413（Accept=%s）', async (accept) => {
     const server = createGatewayServer({
       models: registry(MODEL),
       providers: { deepseek: provider([]) },
@@ -319,9 +324,63 @@ describe('POST /v1/responses —— 内核唯一会调的端点', () => {
     const address = server.address() as AddressInfo;
     const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
       method: 'POST',
+      headers: accept ? { accept } : {},
       body: JSON.stringify({ model: MODEL.id, input: [], padding: 'x'.repeat(500) }),
     });
     expect(res.status).toBe(413);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('内核 SSE 请求体超限时返回 context_length_exceeded 事件，避免 413 卡死线程无法压缩', async () => {
+    const server = createGatewayServer({
+      models: registry(MODEL),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'x', apiKey: 'y' }),
+      authenticate: () => true,
+      maxBodyBytes: 64,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { accept: 'text/event-stream' },
+      body: JSON.stringify({ model: MODEL.id, input: [], padding: 'x'.repeat(500) }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const text = await res.text();
+    expect(text).toContain('"type":"response.failed"');
+    expect(text).toContain('"code":"context_length_exceeded"');
+    expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('多包大请求体（4MB）超限时优雅排空而不触发 write EPIPE，内核稳定收到 context_length_exceeded', async () => {
+    const server = createGatewayServer({
+      models: registry(MODEL),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'x', apiKey: 'y' }),
+      authenticate: () => true,
+      maxBodyBytes: 64 * 1024,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+    const payload = JSON.stringify({
+      model: MODEL.id,
+      input: [],
+      padding: 'x'.repeat(4 * 1024 * 1024),
+    });
+    const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
+      body: payload,
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const text = await res.text();
+    expect(text).toContain('"type":"response.failed"');
+    expect(text).toContain('"code":"context_length_exceeded"');
+    expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
@@ -657,6 +716,216 @@ describe('hosted 转发（D11）', () => {
     // 终止且能显示给用户的那条通道（见 pipeline.ts 的长注释）
     expect(text).toContain('invalid_prompt');
     expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('云端托管网关返回 413 时，转发层面向内核 SSE 改写为 context_length_exceeded 以触发压缩', async () => {
+    const server = createGatewayServer({
+      models: hostedLookup(),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+      authenticate: () => true,
+      hostedForward: {
+        upstreamBaseUrl: 'https://account.evowork.example/v1',
+        accessJwt: 'jwt',
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ error: { message: '请求体过大', code: 'too-large' } }), {
+            status: 413,
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+          })) as typeof fetch,
+      },
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+
+    const sseRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+      body: JSON.stringify({ model: HOSTED.id, input: [], stream: true }),
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const sseText = await sseRes.text();
+    expect(sseText).toContain('"type":"response.failed"');
+    expect(sseText).toContain('"code":"context_length_exceeded"');
+    expect(sseText.endsWith('data: [DONE]\n\n')).toBe(true);
+
+    // 非 SSE 调方仍保留 HTTP 413 状态码
+    const jsonRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token' },
+      body: JSON.stringify({ model: HOSTED.id, input: [] }),
+    });
+    expect(jsonRes.status).toBe(413);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('云端错误体慢速滴流时按总时长截断，内核仍能及时拿到 context_length_exceeded', async () => {
+    let drip: ReturnType<typeof setInterval> | undefined;
+    const server = createGatewayServer({
+      models: hostedLookup(),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+      authenticate: () => true,
+      upstreamFirstChunkMs: 100,
+      hostedForward: {
+        upstreamBaseUrl: 'https://account.evowork.example/v1',
+        accessJwt: 'jwt',
+        fetchImpl: (async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                // 每片间隔都短于 100ms 上限：按片计空闲永远不会触发，只有总时长能截住
+                drip = setInterval(() => controller.enqueue(new TextEncoder().encode(' ')), 20);
+              },
+              cancel() {
+                clearInterval(drip);
+              },
+            }),
+            { status: 413, headers: { 'content-type': 'text/plain' } },
+          )) as typeof fetch,
+      },
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+
+    const started = Date.now();
+    const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+      body: JSON.stringify({ model: HOSTED.id, input: [], stream: true }),
+    });
+    const text = await res.text();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(text).toContain('"code":"context_length_exceeded"');
+    clearInterval(drip);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('云端返回 400 超长 / 402 额度 / 429 并发 / 504 HTML 时，转发层面向内核 SSE 准确映射语义', async () => {
+    const cases: readonly {
+      readonly status: number;
+      readonly contentType: string;
+      readonly body: string;
+      readonly expectedCode: string;
+      readonly expectedText: string;
+      readonly forbiddenText?: string;
+    }[] = [
+      {
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'invalid_request_error',
+            message: "This model's maximum context length is 128000 tokens.",
+          },
+        }),
+        expectedCode: 'context_length_exceeded',
+        expectedText: 'maximum context length',
+      },
+      {
+        status: 402,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'quota_exhausted', message: '本月额度已用完。' },
+        }),
+        expectedCode: 'invalid_prompt',
+        expectedText: '本月额度已用完',
+      },
+      {
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'too_many_concurrent_requests',
+            message: '当前并发对话请求过多，请等已有回合完成后再试。',
+          },
+        }),
+        expectedCode: 'invalid_prompt',
+        expectedText: '并发对话请求过多',
+      },
+      {
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'rate_limit_reached', message: 'upstream rate limit' },
+        }),
+        expectedCode: 'rate_limit_exceeded',
+        expectedText: 'upstream rate limit',
+      },
+      {
+        status: 504,
+        contentType: 'text/html',
+        body: '<html><head><title>504 Gateway Time-out</title></head><body>nginx</body></html>',
+        expectedCode: 'upstream_disconnected',
+        expectedText: '响应超时',
+        forbiddenText: '<html',
+      },
+    ];
+
+    for (const c of cases) {
+      const server = createGatewayServer({
+        models: hostedLookup(),
+        providers: { deepseek: provider([]) },
+        configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+        authenticate: () => true,
+        hostedForward: {
+          upstreamBaseUrl: 'https://account.evowork.example/v1',
+          accessJwt: 'jwt',
+          fetchImpl: (async () =>
+            new Response(c.body, {
+              status: c.status,
+              headers: { 'content-type': c.contentType },
+            })) as typeof fetch,
+        },
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const address = server.address() as AddressInfo;
+
+      const sseRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+        body: JSON.stringify({ model: HOSTED.id, input: [], stream: true }),
+      });
+      expect(sseRes.status).toBe(200);
+      expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+      const text = await sseRes.text();
+      expect(text).toContain(`"code":"${c.expectedCode}"`);
+      expect(text).toContain(c.expectedText);
+      if (c.forbiddenText) expect(text).not.toContain(c.forbiddenText);
+      expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
+
+      // 非 SSE 调方继续保持原始 HTTP 状态码
+      const plainRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer good-token' },
+        body: JSON.stringify({ model: HOSTED.id, input: [] }),
+      });
+      expect(plainRes.status).toBe(c.status);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('本机网关 401/403/400 错误面向内核 SSE 返回干净的 invalid_prompt 而不拼 unexpected status', async () => {
+    const server = createGatewayServer({
+      models: hostedLookup(),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+      authenticate: () => true,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+
+    const sseRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+      body: JSON.stringify({ model: HOSTED.id, input: [] }),
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const text = await sseRes.text();
+    expect(text).toContain('"code":"invalid_prompt"');
+    expect(text).toContain('需要登录后使用');
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 

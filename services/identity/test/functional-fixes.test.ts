@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { generateEs256KeyPair } from '@evowork/account';
@@ -39,6 +39,9 @@ async function startIdentity(opts: {
   shareInternal?: IdentityServerOptions['shareInternal'];
   allowPrivateUpstreams?: boolean;
   maxConcurrentResponsesPerUser?: number;
+  maxResponsesBodyBytes?: number;
+  maxInflightResponsesBytes?: number;
+  errorBodyTimeoutMs?: number;
   now?: () => number;
 }) {
   const db = openIdentityDb(':memory:');
@@ -69,6 +72,15 @@ async function startIdentity(opts: {
     ...(opts.allowPrivateUpstreams ? { allowPrivateUpstreams: true } : {}),
     ...(opts.maxConcurrentResponsesPerUser !== undefined
       ? { maxConcurrentResponsesPerUser: opts.maxConcurrentResponsesPerUser }
+      : {}),
+    ...(opts.maxResponsesBodyBytes !== undefined
+      ? { maxResponsesBodyBytes: opts.maxResponsesBodyBytes }
+      : {}),
+    ...(opts.maxInflightResponsesBytes !== undefined
+      ? { maxInflightResponsesBytes: opts.maxInflightResponsesBytes }
+      : {}),
+    ...(opts.errorBodyTimeoutMs !== undefined
+      ? { errorBodyTimeoutMs: opts.errorBodyTimeoutMs }
       : {}),
   });
   const baseUrl = await listenServer(server);
@@ -597,6 +609,279 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
       body: JSON.stringify({ model: 'slow-model', input: 'three' }),
     });
     expect(r3.status).toBe(200);
+  });
+
+  it('/v1/responses 超过请求体上限：非 SSE 返回 413，SSE 返回 context_length_exceeded 以便内核压缩', async () => {
+    const { baseUrl, adminToken } = await startIdentity({
+      maxResponsesBodyBytes: 128,
+    });
+    const payload = JSON.stringify({ model: 'any-model', input: 'x'.repeat(512) });
+
+    const jsonRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(jsonRes.status).toBe(413);
+
+    const refused = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        accept: 'application/json, text/event-stream;Q=0.000',
+      },
+      body: payload,
+    });
+    expect(refused.status).toBe(413);
+    expect(refused.headers.get('content-type')).toContain('application/json');
+
+    const sseRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, Text/Event-Stream;q=0.5',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const body = await sseRes.text();
+    expect(body).toContain('"type":"response.failed"');
+    expect(body).toContain('"code":"context_length_exceeded"');
+    expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
+  });
+
+  it('/v1/responses 多包大请求体（4MB）超限时稳定返回 413/SSE，不触发写入侧 EPIPE', async () => {
+    const { baseUrl, adminToken } = await startIdentity({
+      maxResponsesBodyBytes: 64 * 1024,
+    });
+    const payload = JSON.stringify({ model: 'any-model', input: 'x'.repeat(4 * 1024 * 1024) });
+
+    // 本机网关 forwardHosted 走 Node fetch 且不带 Accept: text/event-stream，必须稳定拿到 413 而不是 EPIPE → 502
+    const jsonRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(jsonRes.status).toBe(413);
+
+    const sseRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const body = await sseRes.text();
+    expect(body).toContain('"code":"context_length_exceeded"');
+    expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
+  });
+
+  it('在途请求体总量超限时拒绝且不触发压缩；请求结束后名额归还', async () => {
+    let releaseFirst: (() => void) | undefined;
+    let notifyArrived: () => void = () => undefined;
+    const arrived = new Promise<void>((resolve) => {
+      notifyArrived = resolve;
+    });
+    const upstream = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        if (!releaseFirst) {
+          releaseFirst = () => {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ id: 'r1', usage: { input_tokens: 1, output_tokens: 1 } }));
+          };
+          notifyArrived();
+        } else {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ id: 'r2', usage: { input_tokens: 1, output_tokens: 1 } }));
+        }
+      });
+    });
+    const upstreamUrl = await listenServer(upstream);
+    const payload = JSON.stringify({ model: 'slow-model', input: 'x'.repeat(200) });
+    const { baseUrl, adminToken } = await startIdentity({
+      allowPrivateUpstreams: true,
+      maxInflightResponsesBytes: Buffer.byteLength(payload),
+    });
+    await fetch(`${baseUrl}/v1/admin/models`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        modelId: 'slow-model',
+        displayName: '慢模型',
+        provider: 'private',
+        upstreamModel: 'slow-model',
+        adapter: 'responses',
+        baseUrl: `${upstreamUrl}/v1`,
+        apiKey: 'sk-slow',
+      }),
+    });
+
+    const headers = {
+      'content-type': 'application/json',
+      authorization: `Bearer ${adminToken}`,
+    };
+    const first = fetch(`${baseUrl}/v1/responses`, { method: 'POST', headers, body: payload });
+    await arrived;
+
+    const blocked = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers,
+      body: payload,
+    });
+    expect(blocked.status).toBe(429);
+    expect(((await blocked.json()) as { error: { code: string } }).error.code).toBe(
+      'responses_inflight_limit',
+    );
+
+    const blockedSse = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: { ...headers, accept: 'text/event-stream' },
+      body: payload,
+    });
+    expect(blockedSse.status).toBe(200);
+    const blockedBody = await blockedSse.text();
+    expect(blockedBody).toContain('"code":"invalid_prompt"');
+    expect(blockedBody).toContain('请求体已达上限');
+    expect(blockedBody).not.toContain('context_length_exceeded');
+
+    releaseFirst?.();
+    expect((await first).status).toBe(200);
+
+    const again = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers,
+      body: payload,
+    });
+    expect(again.status).toBe(200);
+  });
+
+  it('托管上游 400 超长 / 504 HTML / 200 Chat 流内错误（含无末尾换行）与卡死错误体均能安全收敛', async () => {
+    let mode: 'ctx400' | 'html504' | 'chat200err' | 'stalled502' | 'ok' = 'ctx400';
+    const stalledSockets: ServerResponse[] = [];
+    const upstream = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        if (mode === 'ctx400') {
+          res.writeHead(400, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: {
+                code: 'invalid_request_error',
+                message: "This model's maximum context length is 128000 tokens.",
+              },
+            }),
+          );
+          return;
+        }
+        if (mode === 'html504') {
+          res.writeHead(504, { 'content-type': 'text/html' });
+          res.end('<html><head><title>504 Gateway Time-out</title></head></html>');
+          return;
+        }
+        if (mode === 'stalled502') {
+          res.writeHead(502, { 'content-type': 'text/plain' });
+          res.write('partial');
+          stalledSockets.push(res);
+          return;
+        }
+        if (mode === 'ok') {
+          res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+          res.end(
+            `data: ${JSON.stringify({ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`,
+          );
+          return;
+        }
+        // 无末尾换行的流内错误帧，EOF 时也必须刷出而不是误发 response.completed
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+        res.end(
+          `data: ${JSON.stringify({ error: { code: 'context_length_exceeded', message: 'ctx too long' } })}`,
+        );
+      });
+    });
+    const upstreamUrl = await listenServer(upstream);
+    const { baseUrl, adminToken } = await startIdentity({
+      allowPrivateUpstreams: true,
+      maxConcurrentResponsesPerUser: 1,
+      errorBodyTimeoutMs: 80,
+    });
+
+    await fetch(`${baseUrl}/v1/admin/models`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        modelId: 'chat-err-model',
+        displayName: '测试模型',
+        provider: 'private',
+        upstreamModel: 'chat-err-model',
+        adapter: 'chat',
+        baseUrl: `${upstreamUrl}/v1/chat/completions`,
+        apiKey: 'sk-err',
+      }),
+    });
+
+    const postSse = () =>
+      fetch(`${baseUrl}/v1/responses`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'text/event-stream',
+          authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ model: 'chat-err-model', input: 'hi', stream: true }),
+      });
+
+    try {
+      mode = 'ctx400';
+      const r400 = await postSse();
+      expect(r400.status).toBe(200);
+      const t400 = await r400.text();
+      expect(t400).toContain('"code":"context_length_exceeded"');
+
+      mode = 'html504';
+      const r504 = await postSse();
+      expect(r504.status).toBe(200);
+      const t504 = await r504.text();
+      expect(t504).toContain('"code":"upstream_disconnected"');
+      expect(t504).not.toContain('<html');
+
+      mode = 'chat200err';
+      const r200 = await postSse();
+      expect(r200.status).toBe(200);
+      const t200 = await r200.text();
+      expect(t200).toContain('"type":"response.failed"');
+      expect(t200).toContain('"code":"context_length_exceeded"');
+      expect(t200).not.toContain('"type":"response.completed"');
+
+      // 上游返回 502 头后卡死不关流，必须在 errorBodyTimeoutMs 内超时收尾并释放并发名额
+      mode = 'stalled502';
+      const rStalled = await postSse();
+      expect(rStalled.status).toBe(200);
+      const tStalled = await rStalled.text();
+      expect(tStalled).toContain('"code":"upstream_disconnected"');
+
+      mode = 'ok';
+      const rAfter = await postSse();
+      expect(rAfter.status).toBe(200);
+      expect(await rAfter.text()).toContain('"type":"response.completed"');
+    } finally {
+      for (const s of stalledSockets) s.destroy();
+    }
   });
 
   it('配额班级删除保护 default 与被引用班级，空班级可正常删除', async () => {

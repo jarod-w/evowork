@@ -126,13 +126,13 @@ describe('网关 SensitiveStage 挂载与本机汇总头透传（26 §3.3 / SD-Q
     expect(sse).toContain('13812345678');
   });
 
-  it('本机网关转发模式保持字节直通并把云端汇总头经回调关联到 threadId（SD-Q11=A）', async () => {
+  it.each([200, 413])('本机网关向 SSE 客户端透传云端 %i 的汇总头并通知对应线程', async (status) => {
     const cloudMock = createServer((_req, res) => {
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
+      res.writeHead(status, {
+        'content-type': status === 413 ? 'text/plain' : 'text/event-stream; charset=utf-8',
         [SENSITIVE_SUMMARY_HEADER]: 'v1;surrogate=cn_mobile:2',
       });
-      res.end('data: [DONE]\n\n');
+      res.end(status === 413 ? 'Payload Too Large' : 'data: [DONE]\n\n');
     });
     await new Promise<void>((resolve) => cloudMock.listen(0, '127.0.0.1', resolve));
     const cloudPort = (cloudMock.address() as AddressInfo).port;
@@ -163,11 +163,15 @@ describe('网关 SensitiveStage 挂载与本机汇总头透传（26 §3.3 / SD-Q
         authorization: 'Bearer local',
         'content-type': 'application/json',
         'x-client-request-id': 'thread-local-77',
+        accept: 'text/event-stream',
       },
       body: JSON.stringify({ model: targetModelId, input: [] }),
     });
     expect(res.status).toBe(200);
-    await res.text();
+    const body = await res.text();
+    if (status === 413) expect(body).toContain('context_length_exceeded');
+    else expect(body).toBe('data: [DONE]\n\n');
+    expect(res.headers.get(SENSITIVE_SUMMARY_HEADER)).toBe('v1;surrogate=cn_mobile:2');
 
     expect(received).toHaveLength(1);
     expect(received[0]?.threadId).toBe('thread-local-77');

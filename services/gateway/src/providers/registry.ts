@@ -126,7 +126,7 @@ function mapCommonError(
   if (status === 200 && code && /^[45]\d{2}$/u.test(code)) status = Number(code);
 
   // 先于码表：DeepSeek 的超长与"模型不存在"共用一个码，码表会把它判成永久错误
-  if (isContextOverflow(status, message)) {
+  if (status === 413 || isContextOverflow(status, message)) {
     return { code: KERNEL_ERROR.contextWindow, message };
   }
 

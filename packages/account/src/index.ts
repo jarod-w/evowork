@@ -77,3 +77,13 @@ export {
   type VerifyPackFailure,
   type VerifyPackResult,
 } from './policy-pack.js';
+export {
+  acceptsEventStream,
+  extractResponsesError,
+  formatResponsesFailedSse,
+  isResponsesContextOverflow,
+  mapResponsesHttpError,
+  parseResponsesErrorBody,
+  RESPONSES_UPSTREAM_DISCONNECTED_CODE,
+  type ResponsesErrorDetail,
+} from './responses.js';

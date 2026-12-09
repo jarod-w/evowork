@@ -47,6 +47,7 @@ jobs:
       - name: 安装办公技能测试依赖
         shell: bash
         run: |
+          set -euo pipefail
           office="$RUNNER_TEMP/office"
           python -m venv "$office"
           node --input-type=module -e "import { REQUIREMENTS } from './services/runtime-installer/dist/manifest.js'; console.log(REQUIREMENTS.join('\n'))" |
