@@ -6,7 +6,17 @@
  * 密钥进渲染进程等于进了任何一个 XSS 面，而"某处忘了过滤"是会真实发生的。
  * 所以这条断言的写法是**把整个视图序列化后搜密钥原文**，不是逐字段检查。
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  symlinkSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -188,6 +198,201 @@ describe('自定义模型（第③层）', () => {
     });
     expect(refusal).toContain('系统密钥库');
     expect(existsSync(join(dir, 'models.toml'))).toBe(false);
+  });
+
+  it('批量添加多个自定义模型：各自获得独立密钥槽位并一次落盘', () => {
+    const m = access();
+    const refusal = m.addCustomModels([
+      {
+        id: 'private/model-a',
+        displayName: 'model-a',
+        provider: 'private',
+        upstreamModel: 'model-a',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+      {
+        id: 'private/model-b',
+        displayName: 'model-b',
+        provider: 'private',
+        upstreamModel: 'model-b',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+    ]);
+    expect(refusal).toBeUndefined();
+    const specs = JSON.parse(m.env()[CUSTOM_MODELS_ENV] as string) as {
+      id: string;
+      keyEnv: string;
+    }[];
+    expect(specs.map((item) => item.id)).toEqual(['private/model-a', 'private/model-b']);
+    expect(new Set(specs.map((item) => item.keyEnv)).size).toBe(2);
+    for (const spec of specs) {
+      expect(m.env()[spec.keyEnv]).toBe(SECRET);
+    }
+  });
+
+  it('通过相对符号链接批量保存到共享模型文件，重开后仍能读到', () => {
+    const shared = join(dir, 'shared');
+    mkdirSync(shared);
+    const target = join(shared, 'models.toml');
+    writeFileSync(target, '');
+    const path = join(dir, 'models.toml');
+    const relativeTarget = join('shared', 'models.toml');
+    symlinkSync(relativeTarget, path, 'file');
+    const inputs = ['alpha', 'beta'].map((id) => ({
+      id,
+      provider: 'private',
+      upstreamModel: id,
+      baseUrl: 'https://example.com/v1',
+      apiKey: SECRET,
+    }));
+    expect(access().addCustomModels(inputs)).toBeUndefined();
+    expect(readlinkSync(path)).toBe(relativeTarget);
+    const contents = readFileSync(target, 'utf8');
+    expect(contents).toContain('id = "alpha"');
+    expect(contents).toContain('id = "beta"');
+    expect(contents).not.toContain(SECRET);
+    expect(
+      access()
+        .customModels()
+        .map((model) => model.id),
+    ).toEqual(['alpha', 'beta']);
+  });
+
+  it('模型文件链接目标不存在时保留链接并回滚本批密钥', () => {
+    const path = join(dir, 'models.toml');
+    symlinkSync('missing.toml', path, 'file');
+    const refusal = access().addCustomModel({
+      id: 'alpha',
+      provider: 'private',
+      upstreamModel: 'alpha',
+      baseUrl: 'https://example.com/v1',
+      apiKey: SECRET,
+    });
+    expect(refusal).toContain('符号链接');
+    expect(readlinkSync(path)).toBe('missing.toml');
+    expect(existsSync(join(dir, 'secrets.bin'))).toBe(false);
+  });
+
+  it.each(['加密', '写模型文件'])('批量添加在%s失败后保留原有密钥和目录，并可重试', (failure) => {
+    let failEncryption = false;
+    const storage = safeStorage();
+    const m = access({
+      safeStorage: {
+        ...storage,
+        encryptString: (plain) => {
+          if (failEncryption && plain.includes('second-test-key'))
+            throw new Error('keyring unavailable');
+          return storage.encryptString(plain);
+        },
+      },
+    });
+    const input = (id: string, apiKey: string) => ({
+      id,
+      upstreamModel: id,
+      provider: 'private',
+      baseUrl: 'https://example.com/v1',
+      apiKey,
+    });
+    expect(m.addCustomModel(input('existing', 'original-test-key'))).toBeUndefined();
+    const path = join(dir, 'models.toml');
+    const originalKeys = readFileSync(join(dir, 'secrets.bin'));
+    const originalModels = readFileSync(path);
+    if (failure === '加密') {
+      failEncryption = true;
+    } else {
+      renameSync(path, path + '.original');
+      mkdirSync(path);
+    }
+
+    const batch = [input('first', 'first-test-key'), input('second', 'second-test-key')];
+    expect(m.addCustomModels(batch)).toContain('保存失败');
+    expect(readFileSync(join(dir, 'secrets.bin'))).toEqual(originalKeys);
+    expect(m.customModels().map((model) => model.id)).toEqual(['existing']);
+    if (failure === '写模型文件') {
+      rmSync(path, { recursive: true });
+      renameSync(path + '.original', path);
+    }
+    expect(readFileSync(path)).toEqual(originalModels);
+    failEncryption = false;
+    expect(m.addCustomModels(batch)).toBeUndefined();
+    expect(
+      access()
+        .customModels()
+        .map((model) => model.id),
+    ).toEqual(['existing', 'first', 'second']);
+  });
+
+  it('旧机器遗留的不可解密 secrets.bin 不应锁死新增模型，可用当前钥匙串重建并保存', () => {
+    writeFileSync(join(dir, 'secrets.bin'), '别人的密文');
+    const m = access();
+    expect(
+      m.addCustomModel({
+        id: 'private/recovered',
+        provider: 'private',
+        upstreamModel: 'recovered',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      }),
+    ).toBeUndefined();
+    const specs = JSON.parse(m.env()[CUSTOM_MODELS_ENV] as string) as {
+      id: string;
+      keyEnv: string;
+    }[];
+    expect(specs.map((item) => item.id)).toEqual(['private/recovered']);
+    expect(m.env()[specs[0]!.keyEnv]).toBe(SECRET);
+  });
+
+  it('批量添加只要其中一条冲突或重复，整批拒绝且不落盘', () => {
+    const m = access();
+    expect(
+      m.addCustomModel({
+        id: 'private/existing',
+        provider: 'private',
+        upstreamModel: 'existing',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      }),
+    ).toBeUndefined();
+
+    const conflict = m.addCustomModels([
+      {
+        id: 'private/fresh',
+        provider: 'private',
+        upstreamModel: 'fresh',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+      {
+        id: 'private/existing',
+        provider: 'private',
+        upstreamModel: 'existing',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+    ]);
+    expect(conflict).toContain('已经有一个');
+    expect(m.view(EMPTY_CATALOG).customModels.map((item) => item.id)).toEqual(['private/existing']);
+
+    const dup = m.addCustomModels([
+      {
+        id: 'private/dup',
+        provider: 'private',
+        upstreamModel: 'dup',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+      {
+        id: 'private/dup',
+        provider: 'private',
+        upstreamModel: 'dup',
+        baseUrl: 'https://example.com/v1',
+        apiKey: SECRET,
+      },
+    ]);
+    expect(dup).toContain('重复');
+    expect(m.view(EMPTY_CATALOG).customModels.map((item) => item.id)).toEqual(['private/existing']);
   });
 });
 

@@ -28,9 +28,11 @@
  * 与 `bootstrap.ts` 同一条：这个文件不 import electron，于是"钥匙串不可用时会发生什么"
  * 能在测试里跑完 —— 而那条路径恰恰是最难手动构造的（要一台没有 keyring 的 Linux）。
  */
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 
 import type { Logger } from '@evowork/logging';
+
+import { writePrivateFile } from './private-file.js';
 
 /** `safeStorage` 里我们真正用到的那几个方法（Electron 的类型不进这一层）。 */
 export interface SafeStorageLike {
@@ -83,6 +85,7 @@ export interface SecretStore {
   has(name: string): boolean;
   /** 存一把密钥。**不可用时返回 false 而不是抛错** —— 调用方要把它变成一句话给用户 */
   set(name: string, value: string): boolean;
+  setManyWithCommit(entries: Record<string, string>, commit: () => void): boolean;
   remove(name: string): boolean;
   describe(): readonly SecretDescriptor[];
   /**
@@ -133,41 +136,54 @@ export function createSecretStore(options: SecretStoreOptions): SecretStore {
   const backend = detectBackend(options.safeStorage, platform, allowPlaintext);
   const available = backend !== 'unavailable';
 
-  const read = (): Record<string, string> => {
+  const path = backend === 'plaintext-fallback' ? options.plaintextPath : options.encryptedPath;
+
+  const parseStored = (raw: Buffer): Record<string, string> => {
     if (backend === 'plaintext-fallback') {
-      if (!existsSync(options.plaintextPath)) return {};
       try {
-        return JSON.parse(readFileSync(options.plaintextPath, 'utf8')) as Record<string, string>;
+        const parsed = JSON.parse(raw.toString('utf8')) as unknown;
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Record<string, string>;
+        }
       } catch {
-        // 文件坏了当成空的：密钥文件损坏不该让整个应用起不来（网关那侧会说没密钥）
-        return {};
+        // 文件坏了当成空的：密钥文件损坏不该让整个应用起不来或永远无法重新保存
       }
+      return {};
     }
-    if (!existsSync(options.encryptedPath) || !options.safeStorage) return {};
+    if (!options.safeStorage) return {};
     try {
-      const plain = options.safeStorage.decryptString(readFileSync(options.encryptedPath));
-      return JSON.parse(plain) as Record<string, string>;
+      const plain = options.safeStorage.decryptString(raw);
+      const parsed = JSON.parse(plain) as unknown;
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, string>;
+      }
     } catch {
       /*
        * 解不开最常见的原因是**换了机器或换了 OS 账号**（钥匙串里那把密钥不在了）。
-       * 当成空的 + 记一条：抛错的表现是应用起不来，而正确的表现是"请重新填密钥"。
+       * 当成空的 + 记一条：抛错的表现是应用起不来或永远无法重新填密钥，
+       * 而正确的表现是"请重新填密钥"。
        */
       options.logger?.warn('desktop.secrets.undecryptable', { secretStore: backend });
+    }
+    return {};
+  };
+
+  const read = (): Record<string, string> => {
+    if (!existsSync(path)) return {};
+    try {
+      return parseStored(readFileSync(path));
+    } catch {
       return {};
     }
   };
-
   const write = (values: Record<string, string>): boolean => {
     const json = JSON.stringify(values);
     if (backend === 'plaintext-fallback') {
-      writeFileSync(options.plaintextPath, `${json}\n`, { encoding: 'utf8', mode: 0o600 });
-      // mode 只在创建时生效，覆盖已有文件要再设一次
-      chmodSync(options.plaintextPath, 0o600);
-      return true;
+      writePrivateFile(path, `${json}\n`);
+    } else {
+      if (!options.safeStorage) return false;
+      writePrivateFile(path, options.safeStorage.encryptString(json));
     }
-    if (!options.safeStorage) return false;
-    writeFileSync(options.encryptedPath, options.safeStorage.encryptString(json), { mode: 0o600 });
-    chmodSync(options.encryptedPath, 0o600);
     return true;
   };
 
@@ -192,6 +208,25 @@ export function createSecretStore(options: SecretStoreOptions): SecretStore {
       const ok = write(values);
       if (ok) options.logger?.info('desktop.secrets.saved', { secretStore: backend });
       return ok;
+    },
+
+    setManyWithCommit(entries, commit) {
+      if (!available) return false;
+      // I/O 读取错误（权限、目录等）直接抛出，避免把不可读的文件当成空库覆盖；
+      // 仅当文件可读但内容损坏或无法用当前钥匙串解密（换机/换 OS 账号）时按空库重建。
+      const previous = existsSync(path) ? readFileSync(path) : undefined;
+      const existing = previous !== undefined ? parseStored(previous) : {};
+      if (!write({ ...existing, ...entries })) return false;
+      try {
+        commit();
+      } catch (error) {
+        // Restore the original bytes even if the keyring can no longer encrypt.
+        if (previous !== undefined) writePrivateFile(path, previous);
+        else rmSync(path, { force: true });
+        throw error;
+      }
+      options.logger?.info('desktop.secrets.saved', { secretStore: backend });
+      return true;
     },
 
     remove(name) {

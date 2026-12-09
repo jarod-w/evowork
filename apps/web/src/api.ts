@@ -354,12 +354,13 @@ async function send<T>(path: string, init: RequestInit, withAuth: boolean): Prom
     headers.set('authorization', `Bearer ${session.accessToken}`);
   }
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${identityOrigin()}${path}`, { ...init, headers });
+    text = await res.text();
   } catch {
     return { ok: false, error: { message: '连不上账号服务', code: 'network' }, status: 0 };
   }
-  const text = await res.text();
   let body: unknown = {};
   if (text !== '') {
     try {

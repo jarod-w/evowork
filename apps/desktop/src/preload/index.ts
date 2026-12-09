@@ -217,6 +217,7 @@ export const RENDERER_ACTIONS = Object.freeze([
   'saveProviderKey',
   'clearProviderKey',
   'addCustomModel',
+  'addCustomModels',
   'updateCustomModel',
   'removeCustomModel',
   /** 保存之前的「测试连接」：密钥进来一次，回来只有 ok、一句话、模型 id 列表 */

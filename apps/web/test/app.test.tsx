@@ -4,7 +4,7 @@
  * 断言写**后果**：改密之后还能进管理端、401 之后按钮还能用、撤销之前必须确认。
  * 这些都是"改掉它就破坏了某条决策"的地方，不是形状快照。
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { App, routeOf } from '../src/app.js';
@@ -518,6 +518,302 @@ describe('添加模型', () => {
     expect(hosts).not.toContain('api.deepseek.com');
   });
 
+  it('测试连接拉回多个模型后支持多选勾选并逐条保存（留空显示名用各自模型名，填了作前缀）', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/admin/models/probe': {
+        ok: true,
+        models: ['deepseek/v4-flash', 'openai/gpt-5', 'anthropic/claude-4'],
+      },
+      '/v1/admin/models': { id: 'mdl_1', models: [] },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(await screen.findByLabelText('上游 base_url'), {
+      target: { value: 'https://api.lyrouter.com' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'sk-multi' } });
+    fireEvent.click(screen.getByText('测试连接'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/拉到 3 个模型/)).toBeTruthy();
+    });
+
+    // 多选之前保存按钮禁用，勾选两个模型后可保存
+    const saveBefore = screen.getByRole('button', { name: '保存模型' }) as HTMLButtonElement;
+    expect(saveBefore.disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText('deepseek/v4-flash'));
+    fireEvent.click(screen.getByLabelText('openai/gpt-5'));
+
+    const saveMulti = screen.getByRole('button', { name: '保存 2 个模型' }) as HTMLButtonElement;
+    expect(saveMulti.disabled).toBe(false);
+    fireEvent.click(saveMulti);
+
+    await waitFor(() => {
+      const postBodies = fetchMock.mock.calls
+        .filter(
+          ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(postBodies).toHaveLength(2);
+      expect(postBodies[0]).toMatchObject({
+        modelId: 'deepseek/v4-flash',
+        displayName: 'deepseek/v4-flash',
+        upstreamModel: 'deepseek/v4-flash',
+      });
+      expect(postBodies[1]).toMatchObject({
+        modelId: 'openai/gpt-5',
+        displayName: 'openai/gpt-5',
+        upstreamModel: 'openai/gpt-5',
+      });
+    });
+  });
+
+  it('多选时填写显示名作为前缀，且列表超过 6 个模型时提供搜索筛选与全选匹配', async () => {
+    writeSession(ADMIN_SESSION);
+    const models = [
+      'deepseek/v4-flash',
+      'deepseek/r1',
+      'openai/gpt-5',
+      'openai/o3',
+      'anthropic/claude-4',
+      'zhipu/glm-5',
+      'moonshot/kimi-k3',
+    ];
+    const fetchMock = mockApi({
+      '/v1/admin/models/probe': { ok: true, models },
+      '/v1/admin/models': { id: 'mdl_1', models: [] },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(await screen.findByLabelText('显示名'), { target: { value: 'LyRouter' } });
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://api.lyrouter.com' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'sk-multi' } });
+    fireEvent.click(screen.getByText('测试连接'));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('筛选模型名称')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('筛选模型名称'), { target: { value: 'deepseek' } });
+    fireEvent.click(screen.getByRole('button', { name: '全选匹配' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+
+    await waitFor(() => {
+      const postBodies = fetchMock.mock.calls
+        .filter(
+          ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(postBodies).toHaveLength(2);
+      expect(postBodies.map((b) => b.displayName)).toEqual([
+        'LyRouter · deepseek/v4-flash',
+        'LyRouter · deepseek/r1',
+      ]);
+    });
+  });
+
+  async function openAddDialog() {
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://one.example/v1' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'test-key' } });
+  }
+
+  function postedModels() {
+    return vi
+      .mocked(fetch)
+      .mock.calls.filter(
+        ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+      )
+      .map(([, init]) => JSON.parse(String(init?.body)) as ModelPost);
+  }
+
+  interface ModelPost {
+    displayName: string;
+    modelId: string;
+    createOnly: boolean;
+    baseUrl: string;
+  }
+
+  it('全选只创建未配置的模型', async () => {
+    writeSession(ADMIN_SESSION);
+    mockApi({
+      '/v1/admin/models': {
+        models: [
+          { id: 'shared', displayName: '原模型', upstreamModel: 'shared', provider: 'private' },
+        ],
+      },
+      '/v1/admin/models/probe': { ok: true, models: ['shared', 'fresh'] },
+    });
+    await openAddDialog();
+    fireEvent.click(screen.getByText('测试连接'));
+    expect(
+      ((await screen.findByRole('checkbox', { name: /shared/ })) as HTMLInputElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '全选' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() =>
+      expect(postedModels()).toEqual([
+        expect.objectContaining({ modelId: 'fresh', createOnly: true }),
+      ]),
+    );
+  });
+
+  it('多行手工录入会分别创建模型，重复名称只提交一次', async () => {
+    writeSession(ADMIN_SESSION);
+    mockApi({ '/v1/admin/models': { models: [] } });
+    await openAddDialog();
+    fireEvent.change(screen.getByLabelText('模型名称'), {
+      target: { value: 'alpha\nbeta，alpha' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await waitFor(() =>
+      expect(postedModels().map((model) => model.modelId)).toEqual(['alpha', 'beta']),
+    );
+  });
+
+  async function prepareTwoModels() {
+    writeSession(ADMIN_SESSION);
+    const requests = mockApi({});
+    await openAddDialog();
+    fireEvent.change(screen.getByLabelText('模型名称'), { target: { value: 'model-a,model-b' } });
+    return requests;
+  }
+
+  function jsonResponse(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), { status });
+  }
+
+  it('保存期间取消和 Esc 都不能关闭弹窗，完成后可以重新填表', async () => {
+    const requests = await prepareTwoModels();
+    let finish!: (response: Response) => void;
+    requests.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a']);
+    await act(async () => finish(jsonResponse({ id: 'model-a' })));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a', 'model-b']);
+    fireEvent.click(screen.getAllByText('添加模型')[0]!);
+    expect((screen.getByLabelText('模型名称') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('保存响应中途断开后允许关闭弹窗', async () => {
+    const requests = await prepareTwoModels();
+    requests.mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error('connection reset'));
+          },
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await screen.findAllByText('连不上账号服务');
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a']);
+  });
+
+  it('首项创建冲突后刷新目录，重试从未保存的模型继续', async () => {
+    const requests = await prepareTwoModels();
+    requests
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { message: '模型已存在', code: 'conflict' } }, 409),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          models: [
+            {
+              id: 'model-a',
+              displayName: '其他管理员的模型',
+              provider: 'private',
+              upstreamModel: 'model-a',
+            },
+          ],
+        }),
+      );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await screen.findByText('其他管理员的模型');
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(postedModels().map((model) => model.modelId)).toEqual(['model-a', 'model-b']);
+  });
+
+  it('部分成功后即使只剩一个模型也沿用批次显示名前缀', async () => {
+    const requests = await prepareTwoModels();
+    fireEvent.change(screen.getByLabelText('显示名'), { target: { value: 'Team' } });
+    requests
+      .mockResolvedValueOnce(jsonResponse({ id: 'model-a' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { message: '请重试', code: 'unavailable' } }, 503),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          models: [
+            {
+              id: 'model-a',
+              displayName: 'Team · model-a',
+              provider: 'private',
+              upstreamModel: 'model-a',
+            },
+          ],
+        }),
+      );
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+    await screen.findByText('Team · model-a');
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(postedModels().map((model) => model.displayName)).toEqual([
+      'Team · model-a',
+      'Team · model-b',
+      'Team · model-b',
+    ]);
+  });
+
+  it('旧地址的探测最后返回时仍使用新地址的模型', async () => {
+    writeSession(ADMIN_SESSION);
+    const f = mockApi({ '/v1/admin/models': { models: [] } });
+    await openAddDialog();
+    let finishFirst!: (response: Response) => void;
+    f.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByText('测试连接'));
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://two.example/v1' },
+    });
+    f.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, models: ['current'] })));
+    fireEvent.click(screen.getByText('测试连接'));
+    await screen.findByRole('checkbox', { name: 'current' });
+    await act(async () =>
+      finishFirst(new Response(JSON.stringify({ ok: true, models: ['obsolete'] }))),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    await waitFor(() =>
+      expect(postedModels()).toEqual([
+        expect.objectContaining({ modelId: 'current', baseUrl: 'https://two.example/v1' }),
+      ]),
+    );
+  });
+
   it('「替换密钥…」会回填既有模型名与上游模型，保存时沿用原 modelId', async () => {
     writeSession(ADMIN_SESSION);
     mockApi({
@@ -540,6 +836,16 @@ describe('添加模型', () => {
     expect(await screen.findByRole('heading', { name: '替换「DeepSeek 托管」密钥' })).toBeTruthy();
     expect((screen.getByLabelText('显示名') as HTMLInputElement).value).toBe('DeepSeek 托管');
     expect((screen.getByLabelText('模型名称') as HTMLInputElement).value).toBe('deepseek-chat');
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://two.example/v1' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'replacement' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存并替换密钥' }));
+    await waitFor(() =>
+      expect(postedModels()).toEqual([
+        expect.objectContaining({ modelId: 'evowork/hosted-flash', createOnly: false }),
+      ]),
+    );
   });
 });
 

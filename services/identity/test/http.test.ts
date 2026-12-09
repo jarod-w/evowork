@@ -83,23 +83,35 @@ describe('identity HTTP', () => {
       body: JSON.stringify({ current: 'change-me', next: 'new-pass-1234' }),
     });
     // 改密之后旧 access 仍有效直到过期；管理动作看服务端当时角色
-    const created = await fetch(`${baseUrl}/v1/admin/models`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${tokens.accessToken}`,
-      },
-      body: JSON.stringify({
-        modelId: 'evowork/hosted-flash',
-        displayName: '托管',
-        provider: 'deepseek',
-        upstreamModel: 'deepseek-v4-flash',
-        adapter: 'deepseek',
-        baseUrl: 'https://api.deepseek.com',
-        apiKey: 'sk-http-secret',
-      }),
-    });
-    expect(created.status).toBe(200);
+    const model = {
+      modelId: 'evowork/hosted-flash',
+      displayName: '托管',
+      provider: 'deepseek',
+      upstreamModel: 'deepseek-v4-flash',
+      adapter: 'deepseek',
+      baseUrl: 'https://api.deepseek.com',
+      apiKey: 'sk-http-secret',
+    };
+    const saveModel = (body: typeof model & { createOnly: boolean }) =>
+      fetch(`${baseUrl}/v1/admin/models`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+    expect((await saveModel({ ...model, createOnly: true })).status).toBe(200);
+    expect(
+      (
+        await saveModel({
+          ...model,
+          baseUrl: 'https://another.example',
+          apiKey: 'different',
+          createOnly: true,
+        })
+      ).status,
+    ).toBe(409);
 
     const catalog = await fetch(`${baseUrl}/v1/catalog`, {
       headers: { authorization: `Bearer ${tokens.accessToken}` },
@@ -125,6 +137,9 @@ describe('identity HTTP', () => {
       baseUrl: 'https://api.deepseek.com',
       apiKey: 'sk-http-secret',
     });
+    expect((await saveModel({ ...model, apiKey: 'replacement', createOnly: false })).status).toBe(
+      200,
+    );
   });
 
   it('JWKS 无需登录', async () => {

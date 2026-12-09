@@ -67,7 +67,9 @@ test('创建、立即运行、并发跳过、终态刷新、手动暂停与试�
   await expect(row).toContainText('最近结果：跳过 · 上一次还在执行中');
 
   await history.getByRole('button', { name: '查看任务' }).click();
-  await expect(page.getByRole('main', { name: '对话区' })).toContainText(reply, { timeout: 30_000 });
+  await expect(page.getByRole('main', { name: '对话区' })).toContainText(reply, {
+    timeout: 30_000,
+  });
 
   await page.getByRole('button', { name: '自动化', exact: true }).click();
   await page.getByRole('button', { name: '暂停' }).click();
