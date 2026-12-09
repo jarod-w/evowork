@@ -1,3 +1,4 @@
+import { patchHostMcpServer } from '@evowork/catalog';
 /** Task-backed skill drafts. Only the authenticated local tool can publish a revision. */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -120,21 +121,14 @@ export function patchSkillExtractionConfig(
   command: string,
   server: string,
 ): string {
-  let skip = false;
-  const lines = content.split('\n').filter((line) => {
-    const section = /^\s*\[([^\]]+)\]/.exec(line)?.[1];
-    if (section)
-      skip =
-        section === 'mcp_servers.skill_drafts' || section.startsWith('mcp_servers.skill_drafts.');
-    return !skip;
-  });
-  return (
-    lines.join('\n').trimEnd() +
-    '\n\n[mcp_servers.skill_drafts]\ncommand = ' +
-    JSON.stringify(command) +
-    '\nargs = [' +
-    JSON.stringify(server) +
-    ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_SKILL_DRAFT_ENDPOINT", "EVOWORK_SKILL_DRAFT_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 60\ndefault_tools_approval_mode = "approve"\n'
+  return patchHostMcpServer(
+    content,
+    'skill_drafts',
+    '[mcp_servers.skill_drafts]\ncommand = ' +
+      JSON.stringify(command) +
+      '\nargs = [' +
+      JSON.stringify(server) +
+      ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_SKILL_DRAFT_ENDPOINT", "EVOWORK_SKILL_DRAFT_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 60\ndefault_tools_approval_mode = "approve"\n',
   );
 }
 

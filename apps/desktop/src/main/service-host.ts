@@ -1,3 +1,5 @@
+import { createBrowserRouteHost } from './browser-route.js';
+import { patchHostMcpServer } from '@evowork/catalog';
 import { desktopConversationAudit } from './conversation-audit.js';
 import type { TrustedHubKey } from '@evowork/hub-protocol';
 import { disposeSkillReviews } from './catalog-host.js';
@@ -994,6 +996,7 @@ export function readBaseInstructions(configDir: string | undefined): string | un
 }
 
 export interface ServiceHostOptions {
+  readonly resolveBrowserProxy?: ((url: string) => Promise<string>) | undefined;
   readonly normalizeImage?: ((bytes: Buffer) => Buffer) | undefined;
   readonly paths: EvoworkPaths;
   /** app-server 可执行文件路径。M9 打包时随内核二进制一起分发 */
@@ -1614,6 +1617,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     },
   });
 
+  const browserRoute = createBrowserRouteHost(options.resolveBrowserProxy);
   const imageHost = createImageHost({
     store,
     adapter: () => adapter,
@@ -1637,27 +1641,19 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     configure: (enabled) => {
       if (!options.pluginsDir) return;
       const original = existsSync(kernelConfigPath) ? readFileSync(kernelConfigPath, 'utf8') : '';
-      const lines = original.split('\n');
-      let skip = false;
-      const kept: string[] = [];
-      for (const line of lines) {
-        const section = /^\s*\[([^\]]+)\]/.exec(line)?.[1];
-        if (section)
-          skip =
-            section === 'mcp_servers.image_generation' ||
-            section.startsWith('mcp_servers.image_generation.');
-        if (!skip) kept.push(line);
-      }
       writeFileSync(
         kernelConfigPath,
-        kept.join('\n').trimEnd() +
-          '\n\n[mcp_servers.image_generation]\ncommand = ' +
-          JSON.stringify(process.execPath) +
-          '\nargs = [' +
-          JSON.stringify(join(options.pluginsDir, 'connectors/image-generation/server.mjs')) +
-          ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_IMAGE_ENDPOINT", "EVOWORK_IMAGE_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "approve"\nenabled = ' +
-          enabled +
-          '\n',
+        patchHostMcpServer(
+          original,
+          'image_generation',
+          '[mcp_servers.image_generation]\ncommand = ' +
+            JSON.stringify(process.execPath) +
+            '\nargs = [' +
+            JSON.stringify(join(options.pluginsDir, 'connectors/image-generation/server.mjs')) +
+            ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_IMAGE_ENDPOINT", "EVOWORK_IMAGE_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "approve"\nenabled = ' +
+            enabled +
+            '\n',
+        ),
         { mode: 0o600 },
       );
     },
@@ -1829,6 +1825,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           ...nextActionsHost.environment,
           ...skillExtractionHost.environment,
           ...fileHost.environment,
+          ...browserRoute.environment,
           MPLCONFIGDIR: join(options.paths.home, 'cache', 'matplotlib'),
           PYTHONDONTWRITEBYTECODE: '1',
           PYTHONUTF8: '1',
@@ -3219,7 +3216,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       await nextActionsHost.ready;
       await skillExtractionHost.ready;
       if (stopping) return;
-      await fileHost.ready;
+      await Promise.all([fileHost.ready, browserRoute.ready]);
       if (stopping) return;
       /*
        * 已登录才 restore（会打 identity）。未登录时 vault 里没有 refresh，
@@ -3257,6 +3254,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         }
       }
 
+      // Apply official launch and approval settings before the kernel opens its first MCP session.
+      refreshOfficialConnectors(catalogPorts);
       const catalog = await adapter.start();
       if (stopping) return;
       await agentWorkspaceRunner.recover();
@@ -3309,15 +3308,6 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         });
       };
       autoRefreshHub();
-      // 官方连接器的启动方式跟着这次安装走（应用升级会换路径；旧版本写进去的是 `node`）
-      if (refreshOfficialConnectors(catalogPorts)) {
-        await adapter.reloadMcpServers().catch((err: unknown) => {
-          logger.warn('desktop.connectors.reload_failed', {
-            errorClass: err instanceof Error ? err.name : 'UnknownError',
-          });
-        });
-      }
-      if (stopping) return;
       hubTimer = setInterval(autoRefreshHub, HUB_REFRESH_INTERVAL_MS);
       hubTimer.unref?.();
       // Q46-1 / Q46-2：每天最多一次，而且当前登录状态下的开关开着才发请求（判断在 checkForUpdate 里）
@@ -3393,6 +3383,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       library?.dispose();
       imageHost.close();
       fileHost.close();
+      browserRoute.close();
       communicationHost.close();
       nextActionsHost.close();
       skillExtractionHost.close();

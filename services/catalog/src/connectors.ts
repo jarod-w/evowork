@@ -1,4 +1,5 @@
-import { parse } from 'smol-toml';
+import { isDeepStrictEqual } from 'node:util';
+import { parse, stringify, type TomlTable } from 'smol-toml';
 
 import type { ConnectorRecord, ConnectorTransport, ToolPolicy } from './types.js';
 
@@ -109,6 +110,8 @@ export function withOfficialLaunch(
       c.id === BROWSER_CONNECTOR_ID && c.kind === 'official'
         ? {
             ...c,
+            transport: 'stdio',
+            url: undefined,
             command: official.command,
             args: official.args,
             ...(official.env !== undefined ? { env: official.env } : { env: undefined }),
@@ -236,62 +239,143 @@ export function slugConnectorName(name: string): string {
 /** 信任后写入内核 config.toml 的 mcp_servers 段。已有同名段则替换，不碰宿主自管的 MCP 段。 */
 export function patchMcpServersToml(
   toml: string,
-  servers: readonly {
-    readonly id: string;
-    readonly command?: string | undefined;
-    readonly args?: readonly string[] | undefined;
-    readonly url?: string | undefined;
-    readonly env?: Readonly<Record<string, string>> | undefined;
-    readonly transport: ConnectorTransport;
-    readonly toolPolicy?: Readonly<Record<string, ToolPolicy>>;
-  }[],
+  servers: readonly McpServer[],
   removedIds: readonly string[] = [],
 ): string {
   const trusted = servers.filter((s) => s.command !== undefined || s.url !== undefined);
   const managedIds = new Set([...trusted.map((s) => s.id), ...removedIds]);
-  const begin = '# evowork-mcp-begin';
-  const end = '# evowork-mcp-end';
   const block = trusted.length
-    ? [begin, trusted.map(renderMcpBlock).join('\n\n'), end].join('\n')
+    ? [mcpBegin, trusted.map(renderMcpBlock).join('\n\n'), mcpEnd].join('\n')
     : '';
-  const kept: string[] = [];
-  let marked = false;
-  let inserted = false;
-  let legacy = false;
+  return rewriteMcpSections(toml, managedIds, block, true);
+}
+
+type McpServer = Pick<StoredConnector, 'id' | 'transport' | 'command' | 'args' | 'env' | 'url'> &
+  Partial<Pick<StoredConnector, 'kind' | 'toolPolicy'>>;
+
+const mcpBegin = '# evowork-mcp-begin';
+const mcpEnd = '# evowork-mcp-end';
+const parseConfig = (text: string) => parse(text, { integersAsBigInt: 'asNeeded' });
+
+/** Replace a single host-owned server without consuming adjacent catalog markers. */
+export function patchHostMcpServer(toml: string, id: string, block: string): string {
+  return rewriteMcpSections(toml, new Set([id]), block.trim(), false);
+}
+
+/** Refresh only the browser's launch fields. Keep user settings and every other server intact. */
+export function refreshBrowserToml(toml: string, browser: StoredConnector): string {
+  const servers = parseConfig(toml).mcp_servers as TomlTable | undefined;
+  const existing = servers?.[browser.id] as TomlTable | undefined;
+  const desired = renderMcpBlock(browser);
+  if (!existing) return patchHostMcpServer(toml, browser.id, desired);
+  const fields = (parseConfig(desired).mcp_servers as TomlTable)[browser.id] as TomlTable;
+  const updated = { ...existing };
+  if (browser.kind === 'official') {
+    for (const key of ['command', 'args', 'url', 'env', 'default_tools_approval_mode']) {
+      if (Object.hasOwn(fields, key)) updated[key] = fields[key]!;
+      else delete updated[key];
+    }
+    // Resolver credentials are injected by the host; only their variable names go on disk.
+    updated.env_vars = [
+      ...new Set([
+        ...(Array.isArray(existing.env_vars) ? existing.env_vars : []),
+        ...browserRouteEnv,
+      ]),
+    ];
+    if (!existing.tools && fields.tools) updated.tools = fields.tools;
+  } else if (updated.default_tools_approval_mode === 'approve') {
+    delete updated.default_tools_approval_mode;
+  }
+  if (isDeepStrictEqual(updated, { ...existing })) return toml;
+  return patchHostMcpServer(
+    toml,
+    browser.id,
+    stringify({ mcp_servers: { [browser.id]: updated } }),
+  );
+}
+
+const browserRouteEnv = ['EVOWORK_BROWSER_ROUTE_ENDPOINT', 'EVOWORK_BROWSER_ROUTE_TOKEN'];
+
+/** Yield complete TOML expressions, keeping comments, whitespace and multiline values verbatim. */
+function* tomlStatements(toml: string) {
   const value = { quote: '', depth: 0 };
+  const lines: string[] = [];
   for (const line of toml.split('\n')) {
-    const token = line.trim();
+    lines.push(line);
+    scanTomlLine(line, value);
     if (!value.quote && value.depth === 0) {
-      if (token === begin) {
-        if (marked) throw new Error('Unpaired MCP configuration marker');
-        if (!inserted && block) kept.push(block);
-        marked = true;
+      yield lines.join('\n');
+      lines.length = 0;
+    }
+  }
+  if (lines.length) throw new Error('Incomplete TOML configuration');
+}
+
+function rewriteMcpSections(
+  toml: string,
+  ids: ReadonlySet<string>,
+  block: string,
+  replaceMarkedBlock: boolean,
+): string {
+  const kept: string[] = [];
+  const compact: string[] = [];
+  let table: 'root' | 'servers' | 'other' = 'root';
+  let marked = false;
+  let skipping = false;
+  let inserted = false;
+  for (const statement of tomlStatements(toml)) {
+    const token = statement.trim();
+    if (token === mcpBegin || token === mcpEnd) {
+      const begin = token === mcpBegin;
+      if (begin && marked) throw new Error('Unpaired MCP configuration marker');
+      // Older host writers could eat the opening marker. Discard an orphan ending.
+      if (!replaceMarkedBlock && (begin || marked)) kept.push(statement);
+      if (replaceMarkedBlock && begin && !inserted) {
+        if (block) kept.push(block);
         inserted = true;
-        legacy = false;
-        continue;
       }
-      if (token === end) {
-        if (!marked) throw new Error('Unpaired MCP configuration marker');
-        marked = false;
-        legacy = false;
-        continue;
-      }
-      if (token.startsWith('[')) {
-        // Decode quoted and dotted table keys with the same parser as the catalog.
-        const servers = parse(token).mcp_servers;
-        legacy =
-          !!servers &&
-          typeof servers === 'object' &&
-          Object.keys(servers).some((id) => managedIds.has(id));
+      marked = begin;
+      skipping = false;
+      continue;
+    }
+    if (token.startsWith('[')) {
+      const servers = parseConfig(token).mcp_servers;
+      const keys = servers && typeof servers === 'object' ? Object.keys(servers) : [];
+      table = servers && !keys.length ? 'servers' : 'other';
+      skipping = keys.some((id) => ids.has(id));
+      if (!replaceMarkedBlock && skipping && !inserted) {
+        if (block) kept.push(block);
+        inserted = true;
       }
     }
-    if (!marked && !legacy) kept.push(line);
-    scanTomlLine(line, value);
+    if (skipping || (marked && replaceMarkedBlock)) continue;
+    if (table !== 'other' && token && !token.startsWith('#') && !token.startsWith('[')) {
+      const qualified = table === 'servers' ? 'mcp_servers.' + token : token;
+      const servers = parseConfig(qualified).mcp_servers;
+      if (
+        servers &&
+        typeof servers === 'object' &&
+        (Object.keys(servers).some((id) => ids.has(id)) ||
+          (table === 'root' && /^\s*(?:[\w-]+|'[^']*'|"(?:\\.|[^"\\])*")\s*=/.test(qualified)))
+      ) {
+        // Expand compact declarations at the end, so subsequent root keys keep their scope.
+        // Collect all fields before stringifying to avoid creating duplicate tables.
+        compact.push(qualified);
+        continue;
+      }
+    }
+    kept.push(statement);
   }
-  if (marked || value.quote || value.depth !== 0) throw new Error('Incomplete TOML configuration');
+  if (marked) throw new Error('Incomplete MCP configuration block');
+  if (compact.length) {
+    const servers = parseConfig(compact.join('\n')).mcp_servers as TomlTable;
+    for (const id of ids) delete servers[id];
+    if (Object.keys(servers).length) kept.push(stringify({ mcp_servers: servers }).trimEnd());
+  }
   const body = kept.join('\n').trimEnd();
-  if (inserted || !block.length) return body ? body + '\n' : '';
-  return (body ? body + '\n\n' : '') + block + '\n';
+  const next = !inserted && block ? [body, block].filter(Boolean).join('\n\n') : body;
+  parseConfig(next);
+  return next ? next + '\n' : '';
 }
 
 /** Track value continuations so headers and markers inside strings or arrays stay literal. */
@@ -316,15 +400,7 @@ function scanTomlLine(line: string, value: { quote: string; depth: number }): vo
   }
 }
 
-function renderMcpBlock(s: {
-  readonly id: string;
-  readonly command?: string | undefined;
-  readonly args?: readonly string[] | undefined;
-  readonly url?: string | undefined;
-  readonly env?: Readonly<Record<string, string>> | undefined;
-  readonly transport: ConnectorTransport;
-  readonly toolPolicy?: Readonly<Record<string, ToolPolicy>>;
-}): string {
+function renderMcpBlock(s: McpServer): string {
   const lines = [`[mcp_servers.${escapeTomlKey(s.id)}]`];
   if (s.transport === 'stdio' && s.command !== undefined) {
     lines.push(`command = ${tomlString(s.command)}`);
@@ -338,9 +414,10 @@ function renderMcpBlock(s: {
   } else if (s.url !== undefined) {
     lines.push(`url = ${tomlString(s.url)}`);
   }
-  if (s.id === BROWSER_CONNECTOR_ID) {
+  if (s.id === BROWSER_CONNECTOR_ID && s.kind === 'official' && s.transport === 'stdio') {
     // 浏览器连接器由自身 elicitation 负责网站准入、敏感动作与下载确认，跳过内核重复审批；
     // 用户在 toolPolicy 中显式设置的单工具 approval_mode 仍优先生效。
+    lines.push('env_vars = [' + browserRouteEnv.map(tomlString).join(', ') + ']');
     lines.push('default_tools_approval_mode = "approve"');
   }
   for (const [tool, policy] of Object.entries(s.toolPolicy ?? {}).sort(([a], [b]) =>

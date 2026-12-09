@@ -39,6 +39,7 @@ import {
   skillAllowsImplicit,
   patchSkillInvocation,
   patchMcpServersToml,
+  refreshBrowserToml,
   removeConnector,
   renderAgentToml,
   riskLabel,
@@ -95,7 +96,7 @@ export interface CatalogPorts {
   readonly linkDir: (target: string, path: string) => void;
   readonly removePath: (path: string) => void;
   readonly renamePath: (from: string, to: string) => void;
-  readonly writeText: (path: string, content: string) => void;
+  readonly writeText: (path: string, content: string, atomic?: boolean) => void;
   readonly writeBytes: (path: string, content: Uint8Array) => void;
   readonly mkdtemp: (prefix: string) => string;
   readonly gitClone: (
@@ -557,8 +558,7 @@ export function trustConnectorAction(ports: CatalogPorts, id: string): CatalogMu
   if (trusted === undefined || !trusted.trusted) {
     return mutation(ports, false, '没有这个连接器。');
   }
-  writeStore(ports, store);
-  writeMcpConfig(ports, store);
+  persistConnectorConfig(ports, store);
   return mutation(ports, true);
 }
 
@@ -568,8 +568,8 @@ export function removeConnectorAction(ports: CatalogPorts, id: string): CatalogM
     return mutation(ports, false, '没有这个连接器。');
   }
   store = removeConnector(store, id);
-  writeStore(ports, store);
-  writeMcpConfig(ports, store, [id]);
+  // Keep the directory record available for retry until the kernel configuration is updated.
+  persistConnectorConfig(ports, store, [id]);
   return mutation(ports, true);
 }
 
@@ -589,8 +589,7 @@ export function setConnectorToolPolicyAction(
     tool,
     input.policy === 'default' ? undefined : input.policy,
   );
-  writeStore(ports, store);
-  writeMcpConfig(ports, store);
+  persistConnectorConfig(ports, store);
   return mutation(ports, true);
 }
 
@@ -683,8 +682,16 @@ export function createFsCatalogPorts(input: {
       rmSync(path, { recursive: true, force: true });
     },
     renamePath: (from, to) => renameSync(from, to),
-    writeText: (path, content) => {
-      writeFileSync(path, content, 'utf8');
+    writeText: (path, content, atomic = false) => {
+      if (!atomic) return writeFileSync(path, content, 'utf8');
+      const target = existsSync(path) ? realpathSync(path) : path;
+      const temporary = target + '.' + randomUUID() + '.tmp';
+      try {
+        writeFileSync(temporary, content, { flag: 'wx', mode: 0o600 });
+        renameSync(temporary, target);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
     },
     writeBytes: (path, content) => {
       writeFileSync(path, content);
@@ -826,14 +833,13 @@ export function refreshOfficialConnectors(ports: CatalogPorts): boolean {
   const next = fresh.connectors.find((c) => c.id === BROWSER_CONNECTOR_ID);
   const launchChanged = JSON.stringify(next) !== JSON.stringify(browser);
   if (launchChanged) writeStore(ports, fresh);
-  if (browser.trusted) {
+  if (browser.trusted && next) {
     const configPath = join(ports.kernelHome, 'config.toml');
     const current = ports.io.readText(configPath) ?? '';
-    const trusted = fresh.connectors.filter((c) => c.trusted);
-    const rendered = patchMcpServersToml(current, trusted);
+    const rendered = refreshBrowserToml(current, next);
     if (launchChanged || rendered !== current) {
       ports.mkdirp(ports.kernelHome);
-      ports.writeText(configPath, rendered);
+      ports.writeText(configPath, rendered, true);
       return true;
     }
   }
@@ -850,20 +856,33 @@ function readStore(ports: CatalogPorts): ConnectorStore {
 
 function writeStore(ports: CatalogPorts, store: ConnectorStore): void {
   ports.mkdirp(ports.userRoot);
-  ports.writeText(storePath(ports), serializeConnectorStore(store));
+  ports.writeText(storePath(ports), serializeConnectorStore(store), true);
 }
 
-function writeMcpConfig(
+export function persistConnectorConfig(
   ports: CatalogPorts,
   store: ConnectorStore,
   removedIds: readonly string[] = [],
 ): void {
   const configPath = join(ports.kernelHome, 'config.toml');
-  const current = ports.io.readText(configPath) ?? '';
-  const trusted = store.connectors.filter((c) => c.trusted);
-  const next = patchMcpServersToml(current, trusted, removedIds);
+  const current = ports.io.readText(configPath);
+  const fresh = withOfficialLaunch(store, officialBrowser(ports));
+  const next = patchMcpServersToml(
+    current ?? '',
+    fresh.connectors.filter((c) => c.trusted),
+    removedIds,
+  );
   ports.mkdirp(ports.kernelHome);
-  ports.writeText(configPath, next);
+  if (current !== next) ports.writeText(configPath, next, true);
+  try {
+    writeStore(ports, fresh);
+  } catch (error) {
+    if (current !== next) {
+      if (current === undefined) ports.removePath(configPath);
+      else ports.writeText(configPath, current, true);
+    }
+    throw error;
+  }
 }
 
 function mutation(ports: CatalogPorts, ok: boolean, refused?: string): CatalogMutationResult {

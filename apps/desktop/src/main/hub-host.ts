@@ -23,6 +23,7 @@ import { join } from 'node:path';
 
 import {
   AUDIT_RULES_VERSION,
+  BROWSER_CONNECTOR_ID,
   auditSkillFiles,
   capabilityGrowth,
   decideUpdate,
@@ -34,13 +35,11 @@ import {
   parseConnectorStore,
   parseFrontmatter,
   parseHubInstallState,
-  patchMcpServersToml,
   patchSkillInvocation,
   skillAllowsImplicit,
   reconcileAudit,
   removeInstalled,
   riskLabel,
-  serializeConnectorStore,
   serializeHubInstallState,
   skillCatalogBudget,
   skillCatalogCost,
@@ -49,7 +48,6 @@ import {
   upsertConnector,
   upsertInstalled,
   applyAllowlist,
-  withOfficialLaunch,
   type AuditFile,
   type Capabilities,
   type HubInstalled,
@@ -82,7 +80,7 @@ import type {
   HubStatusView,
   SkillBudgetView,
 } from '../shared/ipc.js';
-import { officialBrowser, type CatalogPorts } from './catalog-host.js';
+import { persistConnectorConfig, type CatalogPorts } from './catalog-host.js';
 
 export interface HubHostPorts {
   readonly catalog: CatalogPorts;
@@ -510,6 +508,9 @@ type PrepareResult = Prepared | { readonly ok: false; readonly refused: string }
 
 /** 下载 → 校验 → 本地重审 → 与云端结论对账（5.3）。 */
 async function prepare(ports: HubHostPorts, item: HubItem): Promise<PrepareResult> {
+  if (item.kind === 'connector' && item.id === BROWSER_CONNECTOR_ID) {
+    return { ok: false, refused: 'browser 是官方连接器的保留名称。' };
+  }
   if (ports.source === undefined) return { ok: false, refused: HUB_UNCONFIGURED_CAPTION };
   // 离线包不含没写许可的条目（它们只做索引、内容在上游，HUB-Q5a=A），离线模式下不出网去取
   if (ports.offline !== undefined && isUpstreamPackage(item.package)) {
@@ -976,8 +977,6 @@ async function writeConnector(
     };
   }
   store = upsertConnector(store, next);
-  c.mkdirp(c.userRoot);
-  c.writeText(storePath, serializeConnectorStore(store));
   await syncMcp(ports, store);
   return { ok: true };
 }
@@ -987,20 +986,7 @@ async function syncMcp(
   store: ReturnType<typeof parseConnectorStore>,
   removedIds: readonly string[] = [],
 ): Promise<void> {
-  const c = ports.catalog;
-  const configPath = join(c.kernelHome, 'config.toml');
-  const current = c.io.readText(configPath) ?? '';
-  // 别把 connectors.json 里存的旧启动方式（如 `node`）写回去：官方连接器永远用这次安装的
-  const fresh = withOfficialLaunch(store, officialBrowser(c));
-  c.mkdirp(c.kernelHome);
-  c.writeText(
-    configPath,
-    patchMcpServersToml(
-      current,
-      fresh.connectors.filter((x) => x.trusted),
-      removedIds,
-    ),
-  );
+  persistConnectorConfig(ports.catalog, store, removedIds);
   await ports.reloadMcp?.().catch(() => undefined);
 }
 
@@ -1048,7 +1034,6 @@ async function revoke(
         trusted: false,
         disabledReason: `已吊销：${reason}`,
       });
-      c.writeText(storePath, serializeConnectorStore(store));
       await syncMcp(ports, store, [installed.id]);
     }
   }
@@ -1080,7 +1065,6 @@ export async function uninstallHubItem(ports: HubHostPorts, ref: HubItemRef): Pr
       const storePath = join(c.userRoot, 'connectors.json');
       const store = parseConnectorStore(c.io.readText(storePath));
       const next = { connectors: store.connectors.filter((x) => x.id !== ref.id) };
-      c.writeText(storePath, serializeConnectorStore(next));
       await syncMcp(ports, next, [ref.id]);
       const code = join(hubDir(ports), 'connectors', ref.id);
       if (c.exists(code)) c.removePath(code);
@@ -1135,7 +1119,6 @@ export async function rollbackHubItem(ports: HubHostPorts, ref: HubItemRef): Pro
       if (prev === undefined) return { ok: false, refused: '上一版的记录读不出来，没法回滚。' };
       const storePath = join(c.userRoot, 'connectors.json');
       const store = upsertConnector(parseConnectorStore(c.io.readText(storePath)), prev);
-      c.writeText(storePath, serializeConnectorStore(store));
       await syncMcp(ports, store, prev.trusted ? [] : [prev.id]);
     }
     c.removePath(keep);

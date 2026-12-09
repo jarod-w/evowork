@@ -1,11 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { open, unlink } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { httpUrl } from './runtime.mjs';
-import { publicDocument } from './public-document.mjs';
+import { allowsDirectRoute, publicDocument } from './public-document.mjs';
 import { researchDocument } from './research.mjs';
 
 function channel(url) {
@@ -145,12 +145,48 @@ function chromeBinary() {
   if (!binary) throw new Error('BROWSER_UNAVAILABLE');
   return binary;
 }
-export function createBrowserDriver({
-  downloadsDirectory = join(homedir(), 'Downloads'),
-  fetchFn = fetch,
-  readPublicDocument = publicDocument,
-  navigationTimeoutMs = 30000,
-} = {}) {
+export function createBrowserDriver(options = {}) {
+  const interactive = chromeDriver(options);
+  let current = interactive;
+  let originGuard;
+  let closed = false;
+  return {
+    setOriginGuard(guard) {
+      originGuard = guard;
+      interactive.setOriginGuard(guard);
+    },
+    async navigate(url, settings = {}) {
+      if (closed) throw new Error('USER_STOPPED');
+      if (current !== interactive) current.close();
+      // Each research navigation gets an empty profile, even after a same-origin interactive login.
+      current = settings.research ? chromeDriver(options, true) : interactive;
+      current.setOriginGuard(originGuard);
+      await current.navigate(url, settings);
+    },
+    snapshot: () => current.snapshot(),
+    screenshot: () => current.screenshot(),
+    research: (...args) => current.research(...args),
+    action: (...args) => current.action(...args),
+    download: (...args) => current.download(...args),
+    close() {
+      closed = true;
+      if (current !== interactive) current.close();
+      interactive.close();
+    },
+  };
+}
+
+function chromeDriver(
+  {
+    downloadsDirectory = join(homedir(), 'Downloads'),
+    fetchFn = fetch,
+    launchChrome = spawn,
+    readPublicDocument = publicDocument,
+    canConnectDirect = allowsDirectRoute,
+    navigationTimeoutMs = 30000,
+  } = {},
+  researchProfile = false,
+) {
   let child, page, browser, profile, starting;
   let originGuard;
   let closed = false;
@@ -193,7 +229,16 @@ export function createBrowserDriver({
     if (starting) return starting;
     starting = (async () => {
       profile = mkdtempSync(join(tmpdir(), 'evowork-browser-'));
-      child = spawn(
+      if (researchProfile) {
+        // Redirect responses must not establish a cookie for the next hop of this read.
+        const directory = join(profile, 'Default');
+        mkdirSync(directory);
+        writeFileSync(
+          join(directory, 'Preferences'),
+          JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }),
+        );
+      }
+      child = launchChrome(
         chromeBinary(),
         [
           '--remote-debugging-port=0',
@@ -280,11 +325,11 @@ export function createBrowserDriver({
           const grant = await guard({ research: researchMode });
           if (grant === 'public-only') {
             if (request.method !== 'GET') throw new Error('POLICY_DENIED');
-            const document = await readPublicDocument(
-              httpUrl(request.url),
-              request.headers,
-              current?.signal ?? lifetime.signal,
-            );
+            const target = httpUrl(request.url);
+            const signal = current?.signal ?? lifetime.signal;
+            const document = (await canConnectDirect(target, signal))
+              ? await readPublicDocument(target, request.headers, signal)
+              : undefined;
             current?.signal.throwIfAborted();
             if (document) {
               await page.send('Fetch.fulfillRequest', { requestId, ...document });

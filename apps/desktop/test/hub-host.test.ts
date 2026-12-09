@@ -403,6 +403,32 @@ describe('连接器与专家（13 §5.3，HUB-Q6=B）', () => {
     bytes: enc.encode(JSON.stringify(spec)),
   });
 
+  it('全新目录也保留官方 browser 名称', async () => {
+    serveIndex([
+      publish(
+        'connector',
+        'browser',
+        '1.0.0',
+        [connectorJson({ transport: 'http', url: 'https://docs.example.test/mcp' })],
+        { connector: { transport: 'http' } },
+      ),
+    ]);
+    const p = ports();
+    await refreshHub(p, p.runtime, 'manual');
+    const result = await installHubItem(p, {
+      kind: 'connector',
+      id: 'browser',
+      acknowledge: true,
+      confirmName: 'browser',
+    });
+    expect(result.ok).toBe(false);
+    expect(result.refused).toContain('保留名称');
+    expect(readCatalog(p.catalog).connectors.find((c) => c.id === 'browser')).toMatchObject({
+      kind: 'official',
+      trusted: false,
+    });
+  });
+
   it('远程 MCP：写进 connectors.json，但**不自动信任**、不进 config.toml', async () => {
     serveIndex([
       publish(

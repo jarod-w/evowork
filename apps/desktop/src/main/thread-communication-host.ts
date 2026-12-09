@@ -1,3 +1,4 @@
+import { patchHostMcpServer } from '@evowork/catalog';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { Adapter } from '@evowork/kernel-adapter';
@@ -5,22 +6,14 @@ import { createThreadCommunication } from '@evowork/kernel-adapter';
 import type { Store } from '@evowork/store';
 
 export function patchCommunicationConfig(content: string, command: string, server: string): string {
-  let skip = false;
-  const kept = content.split('\n').filter((line) => {
-    const section = /^\s*\[([^\]]+)\]/.exec(line)?.[1];
-    if (section)
-      skip =
-        section === 'mcp_servers.thread_communication' ||
-        section.startsWith('mcp_servers.thread_communication.');
-    return !skip;
-  });
-  return (
-    kept.join('\n').trimEnd() +
-    '\n\n[mcp_servers.thread_communication]\ncommand = ' +
-    JSON.stringify(command) +
-    '\nargs = [' +
-    JSON.stringify(server) +
-    ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_COMMUNICATION_ENDPOINT", "EVOWORK_COMMUNICATION_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "approve"\n'
+  return patchHostMcpServer(
+    content,
+    'thread_communication',
+    '[mcp_servers.thread_communication]\ncommand = ' +
+      JSON.stringify(command) +
+      '\nargs = [' +
+      JSON.stringify(server) +
+      ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_COMMUNICATION_ENDPOINT", "EVOWORK_COMMUNICATION_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "approve"\n',
   );
 }
 export function createCommunicationHost(options: {

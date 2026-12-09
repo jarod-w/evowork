@@ -1,5 +1,5 @@
 import { lookup } from 'node:dns/promises';
-import { get as httpGet } from 'node:http';
+import { get as httpGet, request as httpRequest } from 'node:http';
 import { get as httpsGet } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -64,6 +64,41 @@ async function resolveAddresses(host, resolve, signal) {
     return await Promise.race([resolve(host, { all: true }).catch(() => []), unavailable]);
   } finally {
     deadline.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Ask the desktop Chromium session for the effective system/PAC route before local DNS or HTTP. */
+export async function allowsDirectRoute(url, signal) {
+  const endpoint = process.env.EVOWORK_BROWSER_ROUTE_ENDPOINT;
+  const token = process.env.EVOWORK_BROWSER_ROUTE_TOKEN;
+  if (!endpoint || !token || !/^http:\/\/127\.0\.0\.1:\d+\/route$/.test(endpoint)) return false;
+  try {
+    // Keep the bearer token on literal loopback even when the parent enables environment proxies.
+    return await new Promise((resolve, reject) => {
+      const request = httpRequest(
+        endpoint,
+        {
+          method: 'POST',
+          agent: false,
+          headers: { authorization: 'Bearer ' + token },
+          signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        },
+        (response) => {
+          let body = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk) => {
+            if (body.length <= 6) body += chunk;
+          });
+          response.on('error', reject);
+          response.on('end', () => resolve(response.statusCode === 200 && body === 'direct'));
+        },
+      );
+      request.on('error', reject);
+      request.end(url.href);
+    });
+  } catch {
+    signal.throwIfAborted();
+    return false;
   }
 }
 

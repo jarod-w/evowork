@@ -268,20 +268,20 @@ describe('连接器目录', () => {
 
   it('patchMcpServersToml 用标记围住，再写不会堆两份，且 browser 跳过内核重复审批', () => {
     const once = patchMcpServersToml('model = "x"\n', [
-      { id: 'browser', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
+      { id: 'browser', kind: 'official', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
       { id: 'custom-api', transport: 'http', url: 'https://example.test/mcp' },
     ]);
     expect(once).toMatch(/\[mcp_servers\.browser\][\s\S]*default_tools_approval_mode = "approve"/);
     expect(once.split('[mcp_servers.custom-api]')[1]).not.toContain('default_tools_approval_mode');
     const twice = patchMcpServersToml(once, [
-      { id: 'browser', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
+      { id: 'browser', kind: 'official', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
       { id: 'custom-api', transport: 'http', url: 'https://example.test/mcp' },
     ]);
     expect(twice.split('[mcp_servers.browser]')).toHaveLength(2);
     // 宿主自管的内置 MCP 段（如 workspace_files / cua_repl / image_generation）不能被清掉，且块内原地替换保持幂等
     const withHostMcp = `${once}\n[mcp_servers.workspace_files]\ncommand = "node"\n\n[mcp_servers.cua_repl]\nenabled = false\n`;
     const refreshed = patchMcpServersToml(withHostMcp, [
-      { id: 'browser', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
+      { id: 'browser', kind: 'official', transport: 'stdio', command: 'node', args: ['/b.mjs'] },
       { id: 'custom-api', transport: 'http', url: 'https://example.test/mcp' },
     ]);
     expect(refreshed).toBe(withHostMcp);
@@ -295,7 +295,9 @@ describe('连接器目录', () => {
   });
 
   it('迁移部分完成时，撤销受管块外的旧服务仍生效', () => {
-    const browser = [{ id: 'browser', command: 'node', transport: 'stdio' as const }];
+    const browser = [
+      { id: 'browser', kind: 'official' as const, command: 'node', transport: 'stdio' as const },
+    ];
     const marked = patchMcpServersToml('', browser);
     const skill = '[[skills.config]]\npath = "/demo"\nenabled = false\n';
     const old = '[mcp_servers.removed]\ncommand = "old"\n';
@@ -317,10 +319,16 @@ describe('连接器目录', () => {
       "[mcp_servers.'browser.extra']",
       'command = "keep"',
     ].join('\n');
-    const browser = [{ id: 'browser', command: 'new', transport: 'stdio' as const }];
+    const browser = [
+      { id: 'browser', kind: 'official' as const, command: 'new', transport: 'stdio' as const },
+    ];
     const next = patchMcpServersToml(old, browser, ['has.a]dot']);
     expect(parse(next).mcp_servers).toEqual({
-      browser: { command: 'new', default_tools_approval_mode: 'approve' },
+      browser: {
+        command: 'new',
+        default_tools_approval_mode: 'approve',
+        env_vars: ['EVOWORK_BROWSER_ROUTE_ENDPOINT', 'EVOWORK_BROWSER_ROUTE_TOKEN'],
+      },
       'browser.extra': { command: 'keep' },
     });
     expect(patchMcpServersToml(next, browser)).toBe(next);
@@ -344,12 +352,43 @@ describe('连接器目录', () => {
       '[[skills.config]]',
       'path = "/keep"',
     ].join('\n');
-    const browser = [{ id: 'browser', command: 'node', transport: 'stdio' as const }];
+    const browser = [
+      { id: 'browser', kind: 'official' as const, command: 'node', transport: 'stdio' as const },
+    ];
     const marked = patchMcpServersToml(host, browser);
     expect(marked).toContain(host);
     expect(patchMcpServersToml(marked, browser)).toBe(marked);
     expect(parse(marked)).toMatchObject(parse(host));
     expect(patchMcpServersToml(marked, [], ['browser'])).toBe(host + '\n');
+  });
+
+  it.each([
+    'mcp_servers.old.command = "old"',
+    '[mcp_servers]\nold = { command = "old" }',
+    'mcp_servers = { old = { command = "old" }, keep = { tool_timeout_sec = 180 } }',
+  ])('迁移与移除紧凑声明 %s 后全文仍可解析', (compact) => {
+    const config = compact + '\n[[skills.config]]\npath = "/mine"\n';
+    const next = patchMcpServersToml(config, [{ id: 'old', command: 'new', transport: 'stdio' }]);
+    expect(parse(next)).toMatchObject({
+      mcp_servers: { old: { command: 'new' } },
+      skills: { config: [{ path: '/mine' }] },
+    });
+    const removed = patchMcpServersToml(config, [], ['old']);
+    expect(parse(removed).mcp_servers ?? {}).not.toHaveProperty('old');
+    if (compact.includes('keep')) {
+      for (const text of [next, removed])
+        expect(parse(text).mcp_servers).toHaveProperty('keep.tool_timeout_sec', 180);
+    }
+  });
+
+  it('只有官方 stdio 浏览器会得到专属的审批模式和路由端口', () => {
+    for (const kind of ['custom', 'hub'] as const) {
+      const config = patchMcpServersToml('', [
+        { id: 'browser', kind, transport: 'stdio', command: 'node' },
+      ]);
+      expect(config).not.toContain('default_tools_approval_mode');
+      expect(config).not.toContain('EVOWORK_BROWSER_ROUTE');
+    }
   });
 
   it('原地刷新逐字保留参数，重复刷新得到相同配置', () => {

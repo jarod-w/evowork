@@ -7,9 +7,21 @@ import { publicDocument } from '../plugins/connectors/browser/public-document.mj
 import { createBrowserSession } from '../plugins/connectors/browser/runtime.mjs';
 
 let blockedRequests = 0;
+const cookies = [];
+
 const blocked = createServer((req, res) => {
   blockedRequests++;
   if (req.url === '/slow') return;
+  if (req.url.startsWith('/cookie/')) {
+    cookies.push([req.url, req.headers.cookie ?? '']);
+    if (req.url === '/cookie/start') res.setHeader('Set-Cookie', 'fixture=interactive; Path=/');
+    if (req.url === '/cookie/read') {
+      res
+        .writeHead(302, { location: '/cookie/article', 'set-cookie': 'redirect=research; Path=/' })
+        .end();
+      return;
+    }
+  }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end('<title>测试网页</title><main>经单次确认读取的正文</main>');
 });
@@ -20,6 +32,7 @@ try {
   const grantPrompts = [];
   const publicSession = createBrowserSession({
     driver: createBrowserDriver({
+      canConnectDirect: async () => true,
       readPublicDocument: async (target, headers, signal) => {
         if (target.hostname !== 'public.example.test')
           return publicDocument(target, headers, signal);
@@ -60,6 +73,7 @@ try {
   let confirmations = 0;
   const fallback = createBrowserSession({
     driver: createBrowserDriver({
+      canConnectDirect: async () => true,
       // The pinned transport gets a synthetic public IP and a refused connection.
       // Chrome still receives the original loopback URL, where we can count actual requests.
       readPublicDocument: (_target, headers, signal) =>
@@ -95,6 +109,48 @@ try {
   } finally {
     fallback.stop();
   }
+  // Both routes are reachable. PAC selects the browser route: no pinned direct request is allowed.
+  let directRequests = 0;
+  let explicit = 0;
+  const isolated = createBrowserSession({
+    driver: createBrowserDriver({
+      canConnectDirect: async () => false,
+      readPublicDocument: async () => {
+        directRequests++;
+        throw new Error('unexpected direct request');
+      },
+    }),
+    ask: async (message, choices) => {
+      if (choices?.includes('research_task')) return 'research_task';
+      if (message.includes('浏览器的网络设置')) {
+        explicit++;
+        assert.equal(
+          cookies.some(([path]) => path === '/cookie/read'),
+          false,
+        );
+      }
+      return 'confirm';
+    },
+  });
+  try {
+    await isolated.call('browser_navigate', { url: blockedUrl + '/cookie/start' });
+    await isolated.call('browser_navigate', { url: blockedUrl + '/cookie/before' });
+    const result = await isolated.call('browser_read_page', { url: blockedUrl + '/cookie/read' });
+    assert.match(result.content[0].text, /经单次确认读取的正文/);
+    await isolated.call('browser_navigate', { url: blockedUrl + '/cookie/after' });
+    assert.equal(directRequests, 0);
+    assert.equal(explicit, 1);
+    assert.deepEqual(cookies, [
+      ['/cookie/start', ''],
+      ['/cookie/before', 'fixture=interactive'],
+      ['/cookie/read', ''],
+      ['/cookie/article', ''],
+      ['/cookie/after', 'fixture=interactive'],
+    ]);
+  } finally {
+    isolated.stop();
+  }
+
   const slow = createBrowserSession({
     driver: createBrowserDriver({ navigationTimeoutMs: 1000 }),
     ask: async () => 'confirm',

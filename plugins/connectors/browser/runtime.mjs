@@ -161,7 +161,7 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
     const url = httpUrl(input);
     if (research && !scope && publicResearchAllowed) throw new Error('POLICY_DENIED');
     if (stopped || denied.has(url.origin)) throw new Error('POLICY_DENIED');
-    if (allowed.has(url.origin)) return;
+    if (!research && allowed.has(url.origin)) return;
     if (research && researchOrigins?.has(url.origin)) return;
     if (research && publicResearchAllowed && !requireExplicit) return 'public-only';
     const key = `${research ? 'research' : 'interactive'}:${url.origin}:${requireExplicit}`;
@@ -169,7 +169,7 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
     const promise = (async () => {
       const answer = requireExplicit
         ? await ask(
-            `无法通过已核实的公网地址直连读取 ${url.origin}。允许本次使用浏览器的网络设置（含代理）读取该网站正文？`,
+            `当前网络设置或地址核验不允许直接读取 ${url.origin}。允许本次使用浏览器的网络设置（含代理）读取该网站正文？`,
             ['confirm', 'deny'],
             signal,
           )

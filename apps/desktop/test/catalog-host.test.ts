@@ -18,6 +18,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { patchSkillExtractionConfig } from '../src/main/skill-extraction-host.js';
+import { parse } from 'smol-toml';
 import { migrateSkillMirrors, skillContentHash } from '../src/main/skill-storage.js';
 
 import {
@@ -551,6 +553,63 @@ describe('连接器信任只落配置、不启动进程', () => {
       kernelHome: join(root, 'kernel'),
     });
   }
+
+  it('信任后重启保留标记、宿主配置和其它连接器的超时', () => {
+    const p = ports();
+    const path = join(root, 'kernel', 'config.toml');
+    const host = (text: string) =>
+      patchSkillExtractionConfig(text, 'node', 'skill-drafts/server.mjs');
+    p.mkdirp(p.kernelHome);
+    p.writeText(path, host(''));
+    addConnector(p, { name: 'reporting', transport: 'stdio', command: 'report' });
+    trustConnectorAction(p, 'reporting');
+    trustConnectorAction(p, 'browser');
+    const reporting = '[mcp_servers.reporting]\n# 用户定制\ntool_timeout_sec = 180';
+    const before = readFileSync(path, 'utf8').replace('[mcp_servers.reporting]', reporting);
+    const browserStart = before.indexOf('[mcp_servers.browser]');
+    const old =
+      before.slice(0, browserStart) +
+      before
+        .slice(browserStart)
+        .replace(
+          'default_tools_approval_mode = "approve"',
+          'default_tools_approval_mode = "writes"',
+        );
+    p.writeText(path, host(old));
+    expect(readFileSync(path, 'utf8')).toContain('# evowork-mcp-begin');
+    expect(refreshOfficialConnectors(p)).toBe(true);
+    const result = readFileSync(path, 'utf8');
+    expect(result).toContain(reporting);
+    expect(parse(result).mcp_servers).toMatchObject({
+      browser: { default_tools_approval_mode: 'approve' },
+      reporting: { tool_timeout_sec: 180 },
+      skill_drafts: { command: 'node' },
+    });
+    expect(refreshOfficialConnectors(p)).toBe(false);
+    expect(host(result)).toBe(result);
+  });
+
+  it.each(['config.toml', 'connectors.json'])('移除时 %s 写入失败仍可重试', (failing) => {
+    const p = ports();
+    addConnector(p, { name: 'demo', transport: 'stdio', command: 'node' });
+    trustConnectorAction(p, 'demo');
+    const fail = {
+      ...p,
+      writeText(path: string, text: string) {
+        if (path.endsWith(failing)) throw new Error('write failed');
+        p.writeText(path, text);
+      },
+    };
+    const original = readFileSync(join(p.kernelHome, 'config.toml'), 'utf8');
+    expect(() => removeConnectorAction(fail, 'demo')).toThrow('write failed');
+    expect(readFileSync(join(p.kernelHome, 'config.toml'), 'utf8')).toBe(original);
+    expect(readCatalog(p).connectors.some((c) => c.id === 'demo')).toBe(true);
+    expect(removeConnectorAction(p, 'demo').ok).toBe(true);
+    expect(readFileSync(join(p.kernelHome, 'config.toml'), 'utf8')).not.toContain(
+      '[mcp_servers.demo]',
+    );
+    expect(readCatalog(p).connectors.some((c) => c.id === 'demo')).toBe(false);
+  });
 
   it('添加自定义 MCP 后是待信任，config.toml 还没有 mcp_servers', () => {
     const p = ports();
