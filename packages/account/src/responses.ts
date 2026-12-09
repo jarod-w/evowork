@@ -16,6 +16,36 @@ const CONTEXT_OVERFLOW_PATTERNS: readonly RegExp[] = [
   /exceeds the context window/i,
 ];
 
+/** 只认整段上下文超限的精确码；`string_above_max_length` 这类单字段超长不能触发整线程压缩。 */
+const CONTEXT_OVERFLOW_CODES: ReadonlySet<string> = new Set([
+  'context_length_exceeded',
+  'content_too_long',
+]);
+
+/**
+ * 内核 `codex-api/src/sse/responses.rs` 在 `response.failed` 里已有专门语义的码，原样透传：
+ * 额度类不重试、策略类走各自的提示、限流与过载按内核策略处理。改写它们只会丢语义。
+ */
+const KERNEL_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
+  'insufficient_quota',
+  'credit_balance_exhausted',
+  'organization_spend_limit_exceeded',
+  'project_spend_limit_exceeded',
+  'usage_not_included',
+  'cyber_policy',
+  'bio_policy',
+  'misalignment_policy_violation',
+  'rate_limit_exceeded',
+  'slow_down',
+  'server_is_overloaded',
+]);
+
+/** 内核只在 HTTP 429 路径上把它们当额度耗尽；SSE 里没有对应码，归到 `insufficient_quota` 保持不重试。 */
+const QUOTA_ALIAS_CODES: ReadonlySet<string> = new Set([
+  'organization_usage_limit_exceeded',
+  'usage_limit_reached',
+]);
+
 const HTML_BODY_PATTERN = /<(?:!doctype|html|head|body)\b/i;
 
 const RATE_LIMIT_CODE_PATTERN = /(?:^|[_-])rate(?:[_-]|$)|ratelimit|too_many|frequency/;
@@ -109,19 +139,7 @@ export function isResponsesContextOverflow(
   if (message && CONTEXT_OVERFLOW_PATTERNS.some((pattern) => pattern.test(message))) {
     return true;
   }
-  if (code) {
-    const lower = code.toLowerCase();
-    if (
-      lower === 'context_length_exceeded' ||
-      lower === 'content_too_long' ||
-      lower.includes('context') ||
-      lower.includes('too_long') ||
-      lower.includes('length')
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return code !== undefined && CONTEXT_OVERFLOW_CODES.has(code.toLowerCase());
 }
 
 function defaultMessageForStatus(status: number): string {
@@ -153,7 +171,8 @@ function defaultMessageForStatus(status: number): string {
 
 /**
  * 将 HTTP / 流内错误映射为内核认识的 Responses `response.failed` 错误语义：
- * - 413 / 上下文超长（含 400/422/流内 200）→ `context_length_exceeded`（触发下一轮自动压缩）
+ * - 413 / 上下文超长（含 400/422/流内 200，只认精确码与原话）→ `context_length_exceeded`（触发下一轮自动压缩）
+ * - 内核已认识的额度 / 策略 / 限流 / 过载码 → 原样透传（先于 429 判定，`429 + insufficient_quota` 不重试）
  * - 并发上限（`too_many_concurrent_requests`）→ `invalid_prompt`（立即展示中文，不无效重试）
  * - 429 / 限流 → `rate_limit_exceeded`（保留退避与可读 message，不走内核 HTTP 429 丢文案路径）
  * - 402 / 额度不足 → `invalid_prompt`（不重试，完整保留中文额度原因，不退回内核写死英文）
@@ -179,6 +198,17 @@ export function mapResponsesHttpError(
   }
 
   const lowerCode = code?.toLowerCase();
+  const lowerType = type?.toLowerCase();
+  if (
+    (lowerCode !== undefined && QUOTA_ALIAS_CODES.has(lowerCode)) ||
+    (lowerType !== undefined && QUOTA_ALIAS_CODES.has(lowerType))
+  ) {
+    return { code: 'insufficient_quota', message: resolvedMessage };
+  }
+  if (lowerCode !== undefined && KERNEL_PASSTHROUGH_CODES.has(lowerCode)) {
+    return { code: lowerCode, ...(type ? { type } : {}), message: resolvedMessage };
+  }
+
   if (lowerCode === 'too_many_concurrent_requests') {
     return {
       code: 'invalid_prompt',

@@ -54,6 +54,55 @@ describe('mapResponsesHttpError', () => {
     ).toBe('context_length_exceeded');
   });
 
+  it('单字段超长不是上下文满：不能触发整线程压缩，按普通请求错误不重试', () => {
+    const mapped = mapResponsesHttpError(400, {
+      error: {
+        code: 'string_above_max_length',
+        message: "Invalid 'input[3].content': string too long.",
+      },
+    });
+    expect(mapped.code).not.toBe('context_length_exceeded');
+    expect(mapped.code).toBe('invalid_prompt');
+  });
+
+  it('429 上的额度耗尽保持内核的不重试语义，不能被当成可退避的限流', () => {
+    for (const code of [
+      'insufficient_quota',
+      'credit_balance_exhausted',
+      'organization_spend_limit_exceeded',
+      'project_spend_limit_exceeded',
+    ]) {
+      expect(mapResponsesHttpError(429, { error: { code, message: 'quota' } }).code).toBe(code);
+    }
+    expect(
+      mapResponsesHttpError(429, {
+        error: { code: 'organization_usage_limit_exceeded', message: 'limit' },
+      }).code,
+    ).toBe('insufficient_quota');
+    expect(
+      mapResponsesHttpError(429, {
+        error: { type: 'usage_limit_reached', code: 'rate_limit_exceeded', message: 'limit' },
+      }).code,
+    ).toBe('insufficient_quota');
+  });
+
+  it('内核已有专门处理的策略与过载码原样透传，不被收成普通 invalid_prompt', () => {
+    for (const code of [
+      'bio_policy',
+      'cyber_policy',
+      'misalignment_policy_violation',
+      'usage_not_included',
+    ]) {
+      expect(mapResponsesHttpError(400, { error: { code, message: 'blocked' } })).toMatchObject({
+        code,
+        message: 'blocked',
+      });
+    }
+    expect(
+      mapResponsesHttpError(503, { error: { code: 'server_is_overloaded', message: 'busy' } }).code,
+    ).toBe('server_is_overloaded');
+  });
+
   it('429 区分并发上限（立即报错保留中文）与上游限流（可退避重试并保留文案）', () => {
     const concurrent = mapResponsesHttpError(429, {
       error: {
