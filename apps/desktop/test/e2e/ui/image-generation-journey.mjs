@@ -47,14 +47,12 @@ export async function imageGenerationJourney(
   } else await page.getByRole('button', { name: '取消', exact: true }).click();
   await page.getByRole('button', { name: '新建任务', exact: true }).click();
   await startTaskInWorkspace(page, electronApp, '生成一张天空图片');
-  const firstApproval = page.getByRole('alertdialog', { name: '需要你确认' });
-  await expect(firstApproval).toBeVisible({ timeout: 60_000 });
-  const allowTool = firstApproval.getByRole('button', { name: '允许这一次', exact: true });
-  if (await allowTool.count()) await allowTool.click();
   const approval = page
     .getByRole('alertdialog')
     .filter({ has: page.getByRole('button', { name: '确认本次上传与费用', exact: true }) });
   await expect(approval).toBeVisible({ timeout: 60_000 });
+  // 跳过内核重复 MCP 审批，直接展示宿主费用与上传确认卡
+  await expect(page.getByRole('button', { name: '允许这一次', exact: true })).toHaveCount(0);
   await expect(approval).toContainText(model);
   const stats = () => electronApp.evaluate(() => globalThis.__evoworkE2E.gateway.stats());
   expect((await stats()).imagePosts, '费用确认之前不应请求图片服务商').toBe(0);

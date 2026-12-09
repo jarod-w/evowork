@@ -206,6 +206,7 @@ for (const bundle of BUNDLES) {
       'runtime.mjs',
       'cdp.mjs',
       'research.mjs',
+      'public-document.mjs',
       'vendor/policy.mjs',
     ])
       copyFileSync(join(ROOT, 'plugins/connectors/browser', name), join(alone, name));

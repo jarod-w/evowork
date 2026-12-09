@@ -1,10 +1,16 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { open, unlink } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { httpUrl } from './runtime.mjs';
+import {
+  describeResearchDestination,
+  planPublicResearchHop,
+  publicDocument,
+  researchRoute,
+} from './public-document.mjs';
 import { researchDocument } from './research.mjs';
 
 function channel(url) {
@@ -21,7 +27,7 @@ function channel(url) {
   function close() {
     socket.close();
     for (const entry of pending.values()) {
-      clearTimeout(entry.timer);
+      entry.cleanup();
       entry.reject(new Error('USER_STOPPED'));
     }
     pending.clear();
@@ -37,7 +43,7 @@ function channel(url) {
     }
     const entry = pending.get(message.id);
     if (entry) {
-      clearTimeout(entry.timer);
+      entry.cleanup();
       pending.delete(message.id);
       if (message.error) entry.reject(new Error('BROWSER_ACTION_FAILED'));
       else entry.resolve(message.result);
@@ -58,18 +64,60 @@ function channel(url) {
           (listeners.get(method) ?? []).filter((entry) => entry !== listener),
         );
     },
-    async send(method, params = {}, sessionId) {
+    async send(method, params = {}, sessionId, signal = AbortSignal.timeout(30000)) {
       await ready;
       if (socket.readyState !== WebSocket.OPEN) throw new Error('USER_STOPPED');
+      signal.throwIfAborted();
       const id = ++counter;
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const abort = () => {
           pending.delete(id);
-          reject(new Error('TIMEOUT'));
-        }, 30000);
-        pending.set(id, { resolve, reject, timer });
+          reject(signal.reason.name === 'TimeoutError' ? new Error('TIMEOUT') : signal.reason);
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        pending.set(id, {
+          resolve,
+          reject,
+          cleanup: () => signal.removeEventListener('abort', abort),
+        });
         socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
       });
+    },
+  };
+}
+// Chrome waits at Fetch.requestPaused while the user decides. Both Page.navigate and
+// the load event share this active-time budget, including across redirects.
+function navigationClock(timeoutMs, lifetime) {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, lifetime]);
+  let remaining = timeoutMs;
+  let started;
+  let timer;
+  let guards = 0;
+  function resume() {
+    started = performance.now();
+    timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), remaining);
+  }
+  resume();
+  return {
+    signal,
+    async guard(check, url, options) {
+      signal.throwIfAborted();
+      if (guards++ === 0) {
+        clearTimeout(timer);
+        remaining -= performance.now() - started;
+      }
+      try {
+        const grant = await check(url, { ...options, signal });
+        signal.throwIfAborted();
+        return grant;
+      } finally {
+        if (--guards === 0 && !signal.aborted) resume();
+      }
+    },
+    finish() {
+      clearTimeout(timer);
+      controller.abort(new Error('USER_STOPPED'));
     },
   };
 }
@@ -102,21 +150,62 @@ function chromeBinary() {
   if (!binary) throw new Error('BROWSER_UNAVAILABLE');
   return binary;
 }
-export function createBrowserDriver({
-  downloadsDirectory = join(homedir(), 'Downloads'),
-  fetchFn = fetch,
-} = {}) {
+export function createBrowserDriver(options = {}) {
+  const interactive = chromeDriver(options);
+  let current = interactive;
+  let originGuard;
+  let closed = false;
+  return {
+    setOriginGuard(guard) {
+      originGuard = guard;
+      interactive.setOriginGuard(guard);
+    },
+    async navigate(url, settings = {}) {
+      if (closed) throw new Error('USER_STOPPED');
+      if (current !== interactive) current.close();
+      // Each research navigation gets an empty profile, even after a same-origin interactive login.
+      current = settings.research ? chromeDriver(options, true) : interactive;
+      current.setOriginGuard(originGuard);
+      await current.navigate(url, settings);
+    },
+    snapshot: () => current.snapshot(),
+    screenshot: () => current.screenshot(),
+    research: (...args) => current.research(...args),
+    action: (...args) => current.action(...args),
+    download: (...args) => interactive.download(...args),
+    close() {
+      closed = true;
+      if (current !== interactive) current.close();
+      interactive.close();
+    },
+  };
+}
+
+function chromeDriver(
+  {
+    downloadsDirectory = join(homedir(), 'Downloads'),
+    fetchFn = fetch,
+    launchChrome = spawn,
+    readPublicDocument = publicDocument,
+    resolveResearchRoute = researchRoute,
+    describeDestination = describeResearchDestination,
+    navigationTimeoutMs = 30000,
+  } = {},
+  researchProfile = false,
+) {
   let child, page, browser, profile, starting;
   let originGuard;
   let closed = false;
-  let deniedNavigation = false;
+  let navigationError, navigation;
   let researchMode = false;
   let mainFrameId;
   let mainResponse;
   const downloads = new Set();
+  const lifetime = new AbortController();
   function close() {
     const firstClose = !closed;
     closed = true;
+    lifetime.abort(new Error('USER_STOPPED'));
     for (const controller of downloads) controller.abort();
     // 先终止专用进程树再断开调试连接。断开 CDP 会释放 waitingForDebugger，
     // 若先断连接、再向 Chrome 发 SIGTERM，暂停的 worker 可能短暂恢复并发出请求。
@@ -146,7 +235,16 @@ export function createBrowserDriver({
     if (starting) return starting;
     starting = (async () => {
       profile = mkdtempSync(join(tmpdir(), 'evowork-browser-'));
-      child = spawn(
+      if (researchProfile) {
+        // Redirect responses must not establish a cookie for the next hop of this read.
+        const directory = join(profile, 'Default');
+        mkdirSync(directory);
+        writeFileSync(
+          join(directory, 'Preferences'),
+          JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }),
+        );
+      }
+      child = launchChrome(
         chromeBinary(),
         [
           '--remote-debugging-port=0',
@@ -224,11 +322,83 @@ export function createBrowserDriver({
           await page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
           return;
         }
+        // The navigation clock is cleared before the page is read. A document request that
+        // arrives afterwards must not prompt or continue outside that read.
+        if (researchMode && !navigation) {
+          await page
+            .send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+            .catch(() => {});
+          return;
+        }
+        const current = navigation;
+        const guard = (options) =>
+          current
+            ? current.guard(originGuard, request.url, options)
+            : originGuard(request.url, options);
         try {
-          await originGuard(request.url);
+          if (researchMode && request.method !== 'GET') throw new Error('POLICY_DENIED');
+          const grant = await guard({ research: researchMode });
+          const signal = current?.signal ?? lifetime.signal;
+          if (grant === 'proxy') {
+            const target = httpUrl(request.url);
+            const destination = await describeDestination(target, signal);
+            signal.throwIfAborted();
+            const plan = planPublicResearchHop(destination, 'proxy');
+            if (plan.action === 'block') {
+              await guard({
+                research: true,
+                block: { reason: plan.reason, addresses: plan.addresses },
+              });
+              throw new Error('POLICY_DENIED');
+            }
+            await page.send('Fetch.continueRequest', { requestId });
+            return;
+          }
+          if (grant === 'public-only') {
+            const target = httpUrl(request.url);
+            const destination = await describeDestination(target, signal);
+            signal.throwIfAborted();
+            const route =
+              destination.kind === 'private' || destination.kind === 'local-name'
+                ? 'direct'
+                : await resolveResearchRoute(target, signal);
+            signal.throwIfAborted();
+            const document =
+              destination.kind === 'public' && route === 'direct'
+                ? await readPublicDocument(target, request.headers, signal)
+                : undefined;
+            signal.throwIfAborted();
+            const plan = planPublicResearchHop(destination, route, document);
+            if (plan.action === 'fulfill') {
+              await page.send('Fetch.fulfillRequest', { requestId, ...document });
+              return;
+            }
+            if (plan.action === 'proxy') {
+              const consent = await guard({ research: true, requireExplicit: 'proxy' });
+              if (consent !== 'proxy') throw new Error('POLICY_DENIED');
+              await page.send('Fetch.continueRequest', { requestId });
+              return;
+            }
+            await guard({
+              research: true,
+              block: { reason: plan.reason, addresses: plan.addresses },
+            });
+            throw new Error('POLICY_DENIED');
+          }
+          if (researchMode) throw new Error('POLICY_DENIED');
           await page.send('Fetch.continueRequest', { requestId });
-        } catch {
-          deniedNavigation = true;
+        } catch (error) {
+          if (current?.signal.aborted) {
+            // A stopped navigation may already have discarded this intercepted request.
+            await page
+              .send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+              .catch(() => {});
+            return;
+          }
+          if (error.message === 'APP_DENIED') navigationError = new Error('POLICY_DENIED');
+          else if (['POLICY_DENIED', 'PAGE_UNSUPPORTED', 'USER_STOPPED'].includes(error.message))
+            navigationError = error;
+          else navigationError = new Error('NAVIGATION_FAILED');
           await page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
         }
       });
@@ -264,29 +434,40 @@ export function createBrowserDriver({
       await start();
       researchMode = research;
       mainResponse = undefined;
+      await page.send('Network.setCacheDisabled', { cacheDisabled: research });
+      await page.send('Network.setBypassServiceWorker', { bypass: research });
       await page.send('Emulation.setScriptExecutionDisabled', { value: research });
-      deniedNavigation = false;
-      let timer, unsubscribe;
+      navigationError = undefined;
+      const current = navigationClock(navigationTimeoutMs, lifetime.signal);
+      navigation = current;
+      let unsubscribe, onAbort;
       const loaded = new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('TIMEOUT')), 30000);
         unsubscribe = page.on('Page.loadEventFired', resolve);
+        onAbort = () => reject(current.signal.reason);
+        current.signal.addEventListener('abort', onAbort, { once: true });
       });
-      // 先挂拒绝处理，导航失败时不能留下未处理的超时 Promise。
       loaded.catch(() => {});
       try {
-        const result = await page.send('Page.navigate', { url });
-        if (deniedNavigation) throw new Error('POLICY_DENIED');
+        const result = await page.send('Page.navigate', { url }, undefined, current.signal);
+        if (navigationError) throw navigationError;
         if (result.errorText) throw new Error(research ? 'NAVIGATION_FAILED' : 'POLICY_DENIED');
         await loaded;
-        if (deniedNavigation) throw new Error('POLICY_DENIED');
+        if (navigationError) throw navigationError;
       } finally {
-        clearTimeout(timer);
         unsubscribe();
+        current.signal.removeEventListener('abort', onAbort);
+        const timedOut = current.signal.reason?.message === 'TIMEOUT';
+        current.finish();
+        try {
+          if (timedOut) await page.send('Page.stopLoading');
+        } finally {
+          navigation = undefined;
+        }
       }
     },
     async research(kind, engine) {
       await start();
-      if (deniedNavigation) throw new Error('POLICY_DENIED');
+      if (navigationError) throw navigationError;
       if (!mainResponse || mainResponse.status >= 400) throw new Error('PAGE_HTTP_ERROR');
       if (!['text/html', 'application/xhtml+xml', 'text/plain'].includes(mainResponse.mimeType))
         throw new Error('PAGE_UNSUPPORTED');
@@ -304,7 +485,7 @@ export function createBrowserDriver({
     },
     async snapshot() {
       await start();
-      if (deniedNavigation) throw new Error('POLICY_DENIED');
+      if (navigationError) throw navigationError;
       const info = await evaluate(
         '({url: location.href, title: document.title, text: (document.body?.innerText ?? "").slice(0, 65536), scrollX: window.scrollX, scrollY: window.scrollY, oversizedField: [...document.querySelectorAll("input,textarea,[contenteditable]")].some(e => !["password", "file"].includes(e.type) && String(e.value ?? e.textContent ?? "").length > 65536), integrityText: JSON.stringify([(document.body?.innerText ?? ""), [...document.querySelectorAll("input,textarea,[contenteditable]")].filter(e => !["password", "file"].includes(e.type)).map(e => [e.name,e.value ?? e.textContent])])})',
       );
@@ -378,7 +559,7 @@ export function createBrowserDriver({
     },
     async action(name, element, args) {
       await start();
-      if (deniedNavigation) throw new Error('POLICY_DENIED');
+      if (navigationError) throw navigationError;
       if (name === 'browser_scroll') {
         const vertical = ['up', 'down'].includes(args.direction);
         const sign = ['down', 'right'].includes(args.direction) ? 1 : -1;

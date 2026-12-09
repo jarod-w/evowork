@@ -85,6 +85,7 @@ export interface ElectronApi {
     readonly defaultSession: {
       setSpellCheckerDictionaryDownloadURL(url: string): void;
       setSpellCheckerEnabled(enabled: boolean): void;
+      resolveProxy?(url: string): Promise<string>;
     };
   };
   readonly normalizeImage?: ((bytes: Buffer) => Buffer) | undefined;
@@ -335,6 +336,8 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
         : {}),
       appVersion: electron.app.getVersion(),
       downloadsDir: electron.app.getPath('downloads'),
+      resolveBrowserProxy: (url) =>
+        electron.session.defaultSession.resolveProxy?.(url) ?? Promise.resolve(''),
       // 在线升级「退出并打开安装包」：先打开安装包、再走这里退出
       quit: () => electron.app.quit(),
       ...(options.configDir !== undefined ? { configDir: options.configDir } : {}),

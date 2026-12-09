@@ -1,3 +1,4 @@
+import { patchHostMcpServer } from '@evowork/catalog';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import {
@@ -162,23 +163,17 @@ export function createFileHost(options: {
   ready.catch(() => undefined);
   if (options.pluginsDir) {
     const original = existsSync(options.configPath) ? readFileSync(options.configPath, 'utf8') : '';
-    let skip = false;
-    const kept = original.split('\n').filter((line) => {
-      const section = /^\s*\[([^\]]+)\]/.exec(line)?.[1];
-      if (section)
-        skip =
-          section === 'mcp_servers.workspace_files' ||
-          section.startsWith('mcp_servers.workspace_files.');
-      return !skip;
-    });
     writeFileSync(
       options.configPath,
-      kept.join('\n').trimEnd() +
-        '\n\n[mcp_servers.workspace_files]\ncommand = ' +
-        JSON.stringify(process.execPath) +
-        '\nargs = [' +
-        JSON.stringify(join(options.pluginsDir, 'connectors/workspace-files/server.mjs')) +
-        ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_FILES_ENDPOINT", "EVOWORK_FILES_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 30\ndefault_tools_approval_mode = "approve"\n',
+      patchHostMcpServer(
+        original,
+        'workspace_files',
+        '[mcp_servers.workspace_files]\ncommand = ' +
+          JSON.stringify(process.execPath) +
+          '\nargs = [' +
+          JSON.stringify(join(options.pluginsDir, 'connectors/workspace-files/server.mjs')) +
+          ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_FILES_ENDPOINT", "EVOWORK_FILES_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 30\ndefault_tools_approval_mode = "approve"\n',
+      ),
       { mode: 0o600 },
     );
   }

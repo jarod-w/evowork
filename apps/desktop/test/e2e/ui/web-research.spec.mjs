@@ -62,7 +62,7 @@ for (const accepted of [true, false]) {
       await expect(first).toBeVisible({ timeout: 90_000 });
       const native = first.getByRole('button', { name: '允许这一次', exact: true });
       if (await native.count()) await native.click();
-      const origin = page.getByRole('alertdialog').filter({ hasText: '允许读取和操作网站' });
+      const origin = page.getByRole('alertdialog').filter({ hasText: '允许读取网站' });
       await expect(origin).toBeVisible({ timeout: 90_000 });
       await expect(origin).toContainText(`http://127.0.0.1:${server.address().port}`);
       expect(requests, '授权之前就访问了页面').toBe(0);

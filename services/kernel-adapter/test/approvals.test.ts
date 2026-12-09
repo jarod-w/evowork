@@ -354,6 +354,16 @@ describe('「本次任务内都允许」的可用条件（10 §3.3）', () => {
     const router = createApprovalRouter({ ask: async () => ({ decision: 'accept' }) });
     expect(router.allowsAcceptForSession(approval({ kind: 'command' }))).toBe(true);
   });
+
+  it('权限提升（permissions）：交互式任务提供「本次任务内都允许」，无人值守任务不提供', () => {
+    const router = createApprovalRouter({ ask: async () => ({ decision: 'accept' }) });
+    expect(
+      router.allowsAcceptForSession(approval({ kind: 'permissions', unattended: false })),
+    ).toBe(true);
+    expect(router.allowsAcceptForSession(approval({ kind: 'permissions', unattended: true }))).toBe(
+      false,
+    );
+  });
 });
 
 describe('审批日志不带正文（10 §6 的"不记什么"）', () => {

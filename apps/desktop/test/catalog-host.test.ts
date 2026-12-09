@@ -18,6 +18,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { patchSkillExtractionConfig } from '../src/main/skill-extraction-host.js';
+import { parse } from 'smol-toml';
 import { migrateSkillMirrors, skillContentHash } from '../src/main/skill-storage.js';
 
 import {
@@ -552,6 +554,229 @@ describe('连接器信任只落配置、不启动进程', () => {
     });
   }
 
+  it('信任后重启保留标记、宿主配置和其它连接器的超时', () => {
+    const p = ports();
+    const path = join(root, 'kernel', 'config.toml');
+    const host = (text: string) =>
+      patchSkillExtractionConfig(text, 'node', 'skill-drafts/server.mjs');
+    p.mkdirp(p.kernelHome);
+    p.writeText(path, host(''));
+    addConnector(p, { name: 'reporting', transport: 'stdio', command: 'report' });
+    trustConnectorAction(p, 'reporting');
+    trustConnectorAction(p, 'browser');
+    const reporting = '[mcp_servers.reporting]\n# 用户定制\ntool_timeout_sec = 180';
+    const before = readFileSync(path, 'utf8').replace('[mcp_servers.reporting]', reporting);
+    const browserStart = before.indexOf('[mcp_servers.browser]');
+    const old =
+      before.slice(0, browserStart) +
+      before
+        .slice(browserStart)
+        .replace(
+          'default_tools_approval_mode = "approve"',
+          'default_tools_approval_mode = "writes"',
+        );
+    p.writeText(path, host(old));
+    expect(readFileSync(path, 'utf8')).toContain('# evowork-mcp-begin');
+    expect(refreshOfficialConnectors(p)).toBe(true);
+    const result = readFileSync(path, 'utf8');
+    expect(result).toContain(reporting);
+    expect(parse(result).mcp_servers).toMatchObject({
+      browser: { default_tools_approval_mode: 'approve' },
+      reporting: { tool_timeout_sec: 180 },
+      skill_drafts: { command: 'node' },
+    });
+    expect(refreshOfficialConnectors(p)).toBe(false);
+    expect(host(result)).toBe(result);
+  });
+
+  it.each([
+    'mcp_servers.browser.command = "legacy"\nmcp_servers.browser.tool_timeout_sec = 45',
+    '[mcp_servers]\nbrowser = { command = "legacy", tool_timeout_sec = 45 }',
+    'mcp_servers = { browser = { command = "legacy", tool_timeout_sec = 45 }, keep = { url = "https://keep.test" } }',
+  ])('宿主首次启动能修复旧写入器留下的重复 browser 声明 %s', (compact) => {
+    const p = ports();
+    trustConnectorAction(p, 'browser');
+    const path = join(p.kernelHome, 'config.toml');
+    // e8c3af38 kept the compact declaration and appended this managed block.
+    const legacy = [
+      compact,
+      '[[skills.config]]',
+      'path = "/keep"',
+      '# evowork-mcp-begin',
+      '[mcp_servers.browser]',
+      'command = "old-bundle"',
+      'default_tools_approval_mode = "approve"',
+      '# evowork-mcp-end',
+    ].join('\n');
+    expect(() => parse(legacy)).toThrow();
+    const host = (text: string) =>
+      patchSkillExtractionConfig(text, 'node', 'skill-drafts/server.mjs');
+    const repaired = host(legacy);
+    expect(parse(repaired)).toMatchObject({
+      mcp_servers: {
+        browser: { command: 'old-bundle', tool_timeout_sec: 45 },
+        skill_drafts: { command: 'node' },
+      },
+      skills: { config: [{ path: '/keep' }] },
+    });
+    p.writeText(path, repaired);
+    refreshOfficialConnectors(p);
+    const migrated = readFileSync(path, 'utf8');
+    expect(parse(migrated).mcp_servers).toMatchObject({
+      browser: { command: p.nodeCommand, tool_timeout_sec: 45 },
+      ...(compact.includes('keep.test') ? { keep: { url: 'https://keep.test' } } : {}),
+    });
+    expect(host(migrated)).toBe(migrated);
+    expect(refreshOfficialConnectors(p)).toBe(false);
+  });
+
+  it('修复旧内联总表与受管表冲突，保留旧工具设置，拒绝无关重复声明', () => {
+    const host = (text: string) =>
+      patchSkillExtractionConfig(text, 'node', 'skill-drafts/server.mjs');
+    const managed =
+      '\n# evowork-mcp-begin\n[mcp_servers.browser]\ncommand = "bundle"\n[mcp_servers.browser.tools.read]\napproval_mode = "prompt"\n# evowork-mcp-end';
+    const keep = 'mcp_servers = { keep = { tool_timeout_sec = 42 } }';
+    expect(parse(host(keep + managed)).mcp_servers).toMatchObject({
+      keep: { tool_timeout_sec: 42 },
+      browser: { command: 'bundle' },
+    });
+    const compact =
+      'mcp_servers.browser.tools.read.enabled = false\nmcp_servers.browser.tools.write.approval_mode = "prompt"';
+    expect(parse(host(compact + managed)).mcp_servers).toMatchObject({
+      browser: {
+        tools: {
+          read: { approval_mode: 'prompt', enabled: false },
+          write: { approval_mode: 'prompt' },
+        },
+      },
+    });
+    const sibling = 'mcp_servers.reporting.command = "report" # keep\n';
+    const tool = '[mcp_servers.reporting.tools.publish]\napproval_mode = "prompt"\n';
+    const mixed = host(sibling + compact + '\n' + tool + managed);
+    expect(mixed).toContain(sibling);
+    expect(parse(mixed).mcp_servers).toMatchObject({
+      reporting: { command: 'report', tools: { publish: { approval_mode: 'prompt' } } },
+    });
+    expect(() => host('model = "one"\nmodel = "two"\n' + compact + managed)).toThrow();
+  });
+
+  it('信任、设置工具权限和移除另一连接器时逐字保留既有连接器配置', () => {
+    const p = ports();
+    const path = join(p.kernelHome, 'config.toml');
+    addConnector(p, { name: 'reporting', transport: 'stdio', command: 'report' });
+    trustConnectorAction(p, 'reporting');
+    const settings =
+      '[mcp_servers.reporting]\n# 手工配置\ntool_timeout_sec = 180\ndisabled_tools = ["archive"]';
+    p.writeText(path, readFileSync(path, 'utf8').replace('[mcp_servers.reporting]', settings));
+    addConnector(p, { name: 'notes', transport: 'stdio', command: 'notes' });
+    for (const change of [
+      () => trustConnectorAction(p, 'notes'),
+      () => setConnectorToolPolicyAction(p, { id: 'notes', tool: 'list', policy: 'approve' }),
+      () => removeConnectorAction(p, 'notes'),
+    ]) {
+      expect(change().ok).toBe(true);
+      const config = readFileSync(path, 'utf8');
+      expect(config).toContain(settings);
+      expect(parse(config).mcp_servers).toMatchObject({
+        reporting: { command: 'report', tool_timeout_sec: 180, disabled_tools: ['archive'] },
+      });
+    }
+  });
+
+  it('设置和恢复单个工具审批时保留同一连接器的禁用工具、超时和其它工具字段', () => {
+    const p = ports();
+    const path = join(p.kernelHome, 'config.toml');
+    addConnector(p, { name: 'reporting', transport: 'stdio', command: 'report' });
+    trustConnectorAction(p, 'reporting');
+    p.writeText(
+      path,
+      readFileSync(path, 'utf8').replace(
+        '# evowork-mcp-end',
+        [
+          'disabled_tools = ["archive"]',
+          'tool_timeout_sec = 180',
+          '# evowork-mcp-end',
+          '[mcp_servers.reporting.tools.list]',
+          'enabled = false',
+          '[mcp_servers.reporting.tools.export]',
+          'approval_mode = "prompt"',
+        ].join('\n'),
+      ),
+    );
+    for (const policy of ['allow', 'default'] as const) {
+      expect(setConnectorToolPolicyAction(p, { id: 'reporting', tool: 'list', policy }).ok).toBe(
+        true,
+      );
+      expect(parse(readFileSync(path, 'utf8')).mcp_servers).toMatchObject({
+        reporting: {
+          disabled_tools: ['archive'],
+          tool_timeout_sec: 180,
+          tools: { list: { enabled: false }, export: { approval_mode: 'prompt' } },
+        },
+      });
+      expect(parse(readFileSync(path, 'utf8')).mcp_servers).toHaveProperty(
+        'reporting.tools.list',
+        policy === 'allow' ? { enabled: false, approval_mode: 'approve' } : { enabled: false },
+      );
+    }
+  });
+
+  it('结束标记后续写的设置在新增及移除连接器后仍归原表', () => {
+    const p = ports();
+    const path = join(p.kernelHome, 'config.toml');
+    for (const name of ['reporting', 'notes'])
+      addConnector(p, { name, transport: 'stdio', command: name });
+    trustConnectorAction(p, 'reporting');
+    p.writeText(
+      path,
+      readFileSync(path, 'utf8') +
+        '# 用户补充\ntool_timeout_sec = 180\ndisabled_tools = ["archive"]\n',
+    );
+    trustConnectorAction(p, 'notes');
+    expect(parse(readFileSync(path, 'utf8')).mcp_servers).toEqual({
+      reporting: { command: 'reporting', tool_timeout_sec: 180, disabled_tools: ['archive'] },
+      notes: { command: 'notes' },
+    });
+    removeConnectorAction(p, 'reporting');
+    const after = parse(readFileSync(path, 'utf8'));
+    expect(after).toEqual({ mcp_servers: { notes: { command: 'notes' } } });
+  });
+
+  it('内核配置文件缺失时，从目录恢复所有已信任的连接器', () => {
+    const p = ports();
+    addConnector(p, { name: 'reporting', transport: 'stdio', command: 'report' });
+    trustConnectorAction(p, 'reporting');
+    const path = join(p.kernelHome, 'config.toml');
+    rmSync(path);
+    trustConnectorAction(p, 'browser');
+    expect(parse(readFileSync(path, 'utf8')).mcp_servers).toMatchObject({
+      browser: { command: p.nodeCommand },
+      reporting: { command: 'report' },
+    });
+  });
+
+  it.each(['config.toml', 'connectors.json'])('移除时 %s 写入失败仍可重试', (failing) => {
+    const p = ports();
+    addConnector(p, { name: 'demo', transport: 'stdio', command: 'node' });
+    trustConnectorAction(p, 'demo');
+    const fail = {
+      ...p,
+      writeText(path: string, text: string) {
+        if (path.endsWith(failing)) throw new Error('write failed');
+        p.writeText(path, text);
+      },
+    };
+    const original = readFileSync(join(p.kernelHome, 'config.toml'), 'utf8');
+    expect(() => removeConnectorAction(fail, 'demo')).toThrow('write failed');
+    expect(readFileSync(join(p.kernelHome, 'config.toml'), 'utf8')).toBe(original);
+    expect(readCatalog(p).connectors.some((c) => c.id === 'demo')).toBe(true);
+    expect(removeConnectorAction(p, 'demo').ok).toBe(true);
+    expect(readFileSync(join(p.kernelHome, 'config.toml'), 'utf8')).not.toContain(
+      '[mcp_servers.demo]',
+    );
+    expect(readCatalog(p).connectors.some((c) => c.id === 'demo')).toBe(false);
+  });
+
   it('添加自定义 MCP 后是待信任，config.toml 还没有 mcp_servers', () => {
     const p = ports();
     const added = addConnector(p, {
@@ -585,6 +810,21 @@ describe('连接器信任只落配置、不启动进程', () => {
     trustConnectorAction(p, id as string);
     const twice = readFileSync(join(root, 'kernel', 'config.toml'), 'utf8');
     expect(twice.split('# evowork-mcp-begin')).toHaveLength(2);
+  });
+
+  it.each(['browser', 'demo'])('移除无标记旧配置中的 %s，保留宿主管理的服务和数组表', (id) => {
+    const p = ports();
+    if (id === 'demo') addConnector(p, { name: id, transport: 'stdio', command: 'node' });
+    trustConnectorAction(p, id);
+    const path = join(root, 'kernel', 'config.toml');
+    const retained =
+      '[[skills.config]]\npath = "/demo/SKILL.md"\nenabled = false\n\n[mcp_servers.workspace_files]\ncommand = "files"\n';
+    writeFileSync(
+      path,
+      `[mcp_servers.${id}]\ncommand = "old"\n[mcp_servers.${id}.tools.read]\napproval_mode = "prompt"\n${retained}`,
+    );
+    expect(removeConnectorAction(p, id).ok).toBe(true);
+    expect(readFileSync(path, 'utf8')).toBe(retained);
   });
 
   it('官方 browser 不能删掉，取消信任后不再写进 mcp_servers', () => {
@@ -720,9 +960,25 @@ describe('官方 browser 连接器在用户机器上起得来（没有 node）',
     expect(config.replace(/\\\\/g, '/')).toMatch(
       /Resources\/plugins\/connectors\/browser\/server\.mjs/,
     );
-    // 用户的选择（信任、逐工具权限）不动
+    // 用户的选择（信任、逐工具权限）不动，同时写入 default_tools_approval_mode = "approve" 避免双重弹窗
+    expect(config).toMatch(/default_tools_approval_mode = "approve"/);
     expect(config).toMatch(/approval_mode = "prompt"/);
     // 第二次没有变化，不写盘
+    expect(refreshOfficialConnectors(p)).toBe(false);
+  });
+
+  it('已信任的 browser 若旧 config.toml 缺少 default_tools_approval_mode，启动同步会补写且保留宿主内置 MCP 段', () => {
+    const p = ports();
+    trustConnectorAction(p, 'browser');
+    const configPath = join(root, 'kernel', 'config.toml');
+    const legacy =
+      readFileSync(configPath, 'utf8').replace('default_tools_approval_mode = "approve"\n', '') +
+      '\n[mcp_servers.workspace_files]\ncommand = "node"\ndefault_tools_approval_mode = "approve"\n';
+    writeFileSync(configPath, legacy, 'utf8');
+    expect(refreshOfficialConnectors(p)).toBe(true);
+    const updated = readFileSync(configPath, 'utf8');
+    expect(updated).toContain('default_tools_approval_mode = "approve"');
+    expect(updated).toContain('[mcp_servers.workspace_files]');
     expect(refreshOfficialConnectors(p)).toBe(false);
   });
 });

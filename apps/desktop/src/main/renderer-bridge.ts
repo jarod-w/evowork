@@ -4488,6 +4488,82 @@ function toUserInputQuestionView(params: Record<string, unknown>): {
   return questions.length > 0 ? { questions } : {};
 }
 
+function permissionPathLabel(raw: unknown): string | undefined {
+  if (typeof raw === 'string') return raw;
+  if (!raw || typeof raw !== 'object') return undefined;
+  const path = raw as Record<string, unknown>;
+  if (typeof path.path === 'string') return path.path;
+  if (path.type === 'glob_pattern' && typeof path.pattern === 'string') return path.pattern;
+  if (path.type !== 'special' || !path.value || typeof path.value !== 'object') return undefined;
+  const value = path.value as Record<string, unknown>;
+  if (typeof value.kind !== 'string') return undefined;
+  const labels: Record<string, string> = {
+    root: '文件系统根目录',
+    minimal: '最小系统路径集',
+    project_roots: '项目根目录',
+    current_working_directory: '项目根目录',
+    tmpdir: '系统临时目录',
+    slash_tmp: '/tmp',
+  };
+  const base =
+    value.kind === 'unknown' && typeof value.path === 'string'
+      ? value.path
+      : (labels[value.kind] ?? value.kind);
+  return value.subpath ? `${base} / ${value.subpath}` : base;
+}
+
+function extractPermissionsScope(params: Record<string, unknown>): {
+  readonly paths?: readonly { readonly path: string; readonly access: string }[];
+  readonly networkTargets?: readonly string[];
+} {
+  const permissions = params.permissions;
+  if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) return {};
+  const profile = permissions as Record<string, unknown>;
+  const paths: { readonly path: string; readonly access: string }[] = [];
+  const seenPaths = new Set<string>();
+  const pushPath = (path: string, access: string) => {
+    const key = `${access}:${path}`;
+    if (!path || seenPaths.has(key)) return;
+    seenPaths.add(key);
+    paths.push({ path, access });
+  };
+  const fs = profile.fileSystem;
+  if (fs && typeof fs === 'object' && !Array.isArray(fs)) {
+    const fsObj = fs as Record<string, unknown>;
+    if (Array.isArray(fsObj.entries)) {
+      for (const rawEntry of fsObj.entries) {
+        if (!rawEntry || typeof rawEntry !== 'object') continue;
+        const entry = rawEntry as Record<string, unknown>;
+        const access = { read: '读取', write: '写入', deny: '禁止' }[String(entry.access)];
+        const path = permissionPathLabel(entry.path);
+        if (path && access) pushPath(path, access);
+      }
+    } else {
+      if (Array.isArray(fsObj.read)) {
+        for (const item of fsObj.read) if (typeof item === 'string') pushPath(item, '读取');
+      }
+      if (Array.isArray(fsObj.write)) {
+        for (const item of fsObj.write) if (typeof item === 'string') pushPath(item, '写入');
+      }
+    }
+  }
+  const networkTargets: string[] = [];
+  const network = profile.network;
+  if (network && typeof network === 'object' && !Array.isArray(network)) {
+    const netObj = network as Record<string, unknown>;
+    if (Array.isArray(netObj.hosts)) {
+      for (const host of netObj.hosts)
+        if (typeof host === 'string' && host) networkTargets.push(host);
+    } else if (netObj.enabled === true) {
+      networkTargets.push('互联网访问');
+    }
+  }
+  return {
+    ...(paths.length > 0 ? { paths } : {}),
+    ...(networkTargets.length > 0 ? { networkTargets } : {}),
+  };
+}
+
 export function toApprovalView(
   approval: PendingApproval,
   allowAcceptForSession: boolean,
@@ -4547,6 +4623,7 @@ export function toApprovalView(
     approval.kind === 'command' && str('kind') !== 'writeStdin' && command !== undefined
       ? commandApprovalRationale(command, str('reason'))
       : undefined;
+  const permissionsScope = approval.kind === 'permissions' ? extractPermissionsScope(p) : undefined;
   const reason = rationale?.reason ?? str('reason');
   // 删除命令不给「本次任务内都允许」—— 与文件改动里的删除同一条（10 §3.3：不可逆的不一键放开）
   const acceptForSession =
@@ -4557,6 +4634,10 @@ export function toApprovalView(
     kind: approval.kind,
     threadId: approval.threadId,
     ...(reason !== undefined ? { reason } : {}),
+    ...(permissionsScope?.paths ? { paths: permissionsScope.paths } : {}),
+    ...(permissionsScope?.networkTargets
+      ? { networkTargets: permissionsScope.networkTargets }
+      : {}),
     ...(rationale ? { impact: rationale.impact } : {}),
     ...(command !== undefined ? { command } : {}),
     /*
@@ -4590,6 +4671,7 @@ export function toApprovalView(
                   deny: '不允许',
                   enable: '继续并启用',
                   confirm: '确认本次动作',
+                  research_task: '本任务允许公开网页研究',
                 } as Record<string, string>
               )[id] ?? id,
           })),

@@ -1,3 +1,6 @@
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { createBrowserSession, validate } from '../../plugins/connectors/browser/runtime.mjs';
 import { assessComputerUseAction } from '../../services/policy/src/computer-use-action.ts';
@@ -118,4 +121,43 @@ describe('browser 的准入、动作审批与闭环', () => {
     ).toThrow('POLICY_DENIED');
     expect(() => validate('eval', { code: 'alert(1)' })).toThrow('POLICY_DENIED');
   });
+});
+
+it('取消 MCP 调用会撤销在途审批，迟到的同意不会重启浏览器调用', async () => {
+  const server = fileURLToPath(
+    new URL('../../plugins/connectors/browser/server.mjs', import.meta.url),
+  );
+  const child = spawn(process.execPath, [server], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const lines = createInterface({ input: child.stdout });
+  const replies = lines[Symbol.asyncIterator]();
+  const send = (frame) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n');
+  const next = async () => JSON.parse((await replies.next()).value);
+  try {
+    send({ id: 1, method: 'initialize', params: {} });
+    expect(await next()).toMatchObject({ id: 1 });
+    send({
+      id: 2,
+      method: 'tools/call',
+      params: {
+        name: 'browser_read_page',
+        arguments: { url: 'https://example.test/' },
+        _meta: { threadId: 'test-thread', sessionId: 'test-session' },
+      },
+    });
+    const prompt = await next();
+    expect(prompt.method).toBe('elicitation/create');
+    send({ method: 'notifications/cancelled', params: { requestId: 2 } });
+    expect(await next()).toMatchObject({
+      method: 'notifications/cancelled',
+      params: { requestId: prompt.id },
+    });
+    expect(await next()).toMatchObject({ id: 2, result: { isError: true } });
+    send({ id: prompt.id, result: { action: 'accept', content: { scope: 'confirm' } } });
+    send({ id: 3, method: 'ping' });
+    expect(await next()).toMatchObject({ id: 3, result: {} });
+  } finally {
+    lines.close();
+    child.stdin.end();
+    child.kill();
+  }
 });
