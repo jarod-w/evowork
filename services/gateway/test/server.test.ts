@@ -355,6 +355,35 @@ describe('POST /v1/responses —— 内核唯一会调的端点', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
+  it('多包大请求体（4MB）超限时优雅排空而不触发 write EPIPE，内核稳定收到 context_length_exceeded', async () => {
+    const server = createGatewayServer({
+      models: registry(MODEL),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'x', apiKey: 'y' }),
+      authenticate: () => true,
+      maxBodyBytes: 64 * 1024,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+    const payload = JSON.stringify({
+      model: MODEL.id,
+      input: [],
+      padding: 'x'.repeat(4 * 1024 * 1024),
+    });
+    const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
+      body: payload,
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const text = await res.text();
+    expect(text).toContain('"type":"response.failed"');
+    expect(text).toContain('"code":"context_length_exceeded"');
+    expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
   it('HTTP 层的日志里也没有正文（Q14 覆盖到端点，不只是管道）', async () => {
     const secret = '把 data/ 下的三张表合并，重点讲鹏程公司的欠款风险';
     await start({

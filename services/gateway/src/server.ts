@@ -110,6 +110,8 @@ export interface ServerOptions extends PipelineDeps {
 
 /** 默认单次 Responses 请求体上限（64MB），与云端 identity 保持一致。 */
 export const DEFAULT_MAX_BODY_BYTES = 64 * 1024 * 1024;
+/** Responses 请求超限时额外允许 O(1) 内存排空的字节窗口，避免对端写大包时触发 TCP RST / EPIPE。 */
+const RESPONSES_DRAIN_OVERHEAD_BYTES = 64 * 1024 * 1024;
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
 
@@ -483,16 +485,17 @@ export function createGatewayServer(options: ServerOptions): Server {
   ): Promise<void> {
     let raw: string;
     try {
-      raw = await readBody(req, maxBodyBytes);
+      raw = await readBody(req, maxBodyBytes, maxBodyBytes + RESPONSES_DRAIN_OVERHEAD_BYTES);
     } catch (err) {
       if (err instanceof BodyTooLargeError) {
+        const sse = acceptsEventStream(req.headers.accept);
         logger?.warn('gateway.http.body_rejected', {
           ...errorFields(err),
           statusCode: 413,
-          errorCode: 'context_length_exceeded',
+          errorCode: sse ? 'context_length_exceeded' : 'too-large',
           byteSize: err.byteSize,
         });
-        if (acceptsEventStream(req.headers.accept)) {
+        if (sse) {
           writeContextLengthExceededSse(
             res,
             requestId,
@@ -753,14 +756,80 @@ class BodyTooLargeError extends Error {
   }
 }
 
-async function readBody(req: IncomingMessage, maxBytes: number): Promise<string> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buf = chunk as Buffer;
-    size += buf.length;
-    if (size > maxBytes) throw new BodyTooLargeError(maxBytes, size);
-    chunks.push(buf);
-  }
-  return Buffer.concat(chunks).toString('utf8');
+/**
+ * 读取 HTTP 请求体：超限时立刻释放已缓冲分片（O(1) 内存），并在有界窗口 `maxDrainBytes` 内
+ * 排空剩余字节再报错，避免 `for await` 中途退出销毁 socket 导致对端（`fetch` / `reqwest`）
+ * 写入多包大请求体时触发 `write EPIPE` / TCP RST 而收不到响应。
+ */
+function readBody(
+  req: IncomingMessage,
+  maxBytes: number,
+  maxDrainBytes = Math.max(maxBytes * 4, 256 * 1024),
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooLarge = false;
+    let settled = false;
+
+    const cleanup = () => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('aborted', onAborted);
+      req.off('close', onClose);
+    };
+
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+
+    const onData = (chunk: Buffer | string) => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+      size += buf.length;
+      if (size > maxBytes) {
+        if (!tooLarge) {
+          tooLarge = true;
+          chunks.length = 0;
+        }
+        if (size > maxDrainBytes) {
+          req.pause();
+          done(() => reject(new BodyTooLargeError(maxBytes, size)));
+        }
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = () => {
+      if (tooLarge) {
+        done(() => reject(new BodyTooLargeError(maxBytes, size)));
+        return;
+      }
+      done(() => resolve(Buffer.concat(chunks).toString('utf8')));
+    };
+
+    const onError = (err: Error) => {
+      done(() => reject(err));
+    };
+
+    const onAborted = () => {
+      done(() => reject(new Error('request_aborted')));
+    };
+
+    const onClose = () => {
+      if (!req.complete) {
+        done(() => reject(new Error('request_aborted')));
+      }
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
+    req.on('close', onClose);
+  });
 }

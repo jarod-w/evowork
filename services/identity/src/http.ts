@@ -72,6 +72,8 @@ const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as co
 const DEFAULT_JSON_LIMIT = 64 * 1024;
 /** 托管模型转发请求体上限（64MB，与本机网关一致，允许较长上下文 / 多模态图文输入）。 */
 const RESPONSES_JSON_LIMIT = 64 * 1024 * 1024;
+/** Responses 超限时额外允许 O(1) 内存排空的窗口，避免本机网关 `fetch` 转发大包时收到 `write EPIPE`。 */
+const RESPONSES_DRAIN_OVERHEAD_BYTES = 64 * 1024 * 1024;
 
 const DEFAULT_RATE_LIMITS: Required<IdentityRateLimits> = {
   auth: { limit: 30, windowMs: 15 * 60 * 1000 },
@@ -365,6 +367,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
 
   return createServer((req, res) => {
     void handle(req, res).catch((err: unknown) => {
+      if (req.aborted || res.destroyed) return;
       logger?.error('identity.http.unhandled', errorFields(err));
       if (!res.headersSent) {
         res.writeHead(500, JSON_HEADERS);
@@ -400,6 +403,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       await route(req, res, url);
     } catch (err) {
       if (err instanceof HttpBodyError) {
+        if (!req.complete) res.setHeader('connection', 'close');
         json(res, err.status, { error: { message: err.message, code: err.code } });
         return;
       }
@@ -931,7 +935,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   ): Promise<void> {
     let raw: Record<string, unknown>;
     try {
-      raw = await readJson(req, responsesJsonLimit);
+      raw = await readJson(
+        req,
+        responsesJsonLimit,
+        responsesJsonLimit + RESPONSES_DRAIN_OVERHEAD_BYTES,
+      );
     } catch (err) {
       if (
         err instanceof HttpBodyError &&
@@ -1590,23 +1598,85 @@ function strList(value: unknown): readonly string[] | undefined {
   return out;
 }
 
+function readRawBody(req: IncomingMessage, limit: number, maxDrainBytes: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    let tooLarge = false;
+    let settled = false;
+
+    const cleanup = () => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('aborted', onAborted);
+      req.off('close', onClose);
+    };
+
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+
+    const onData = (chunk: Buffer | string) => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+      bytes += buf.length;
+      if (bytes > limit) {
+        if (!tooLarge) {
+          tooLarge = true;
+          chunks.length = 0;
+        }
+        if (bytes > maxDrainBytes) {
+          req.pause();
+          done(() => reject(new HttpBodyError(413, 'too-large', '请求体过大')));
+        }
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = () => {
+      if (tooLarge) {
+        done(() => reject(new HttpBodyError(413, 'too-large', '请求体过大')));
+        return;
+      }
+      done(() => resolve(chunks.length === 0 ? Buffer.alloc(0) : Buffer.concat(chunks)));
+    };
+
+    const onError = (err: Error) => {
+      done(() => reject(err));
+    };
+
+    const onAborted = () => {
+      done(() => reject(new Error('request_aborted')));
+    };
+
+    const onClose = () => {
+      if (!req.complete) {
+        done(() => reject(new Error('request_aborted')));
+      }
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
+    req.on('close', onClose);
+  });
+}
+
 async function readJson(
   req: IncomingMessage,
   limit = DEFAULT_JSON_LIMIT,
+  maxDrainBytes = Math.max(limit * 4, 256 * 1024),
 ): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  for await (const chunk of req) {
-    bytes += (chunk as Buffer).length;
-    if (bytes > limit) {
-      throw new HttpBodyError(413, 'too-large', '请求体过大');
-    }
-    chunks.push(chunk as Buffer);
-  }
-  if (chunks.length === 0) return {};
+  const buf = await readRawBody(req, limit, maxDrainBytes);
+  if (buf.length === 0) return {};
   let parsed: unknown;
   try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    parsed = JSON.parse(buf.toString('utf8'));
   } catch {
     throw new HttpBodyError(400, 'bad-request', '请求体不是合法 JSON');
   }

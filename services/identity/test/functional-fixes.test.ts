@@ -647,6 +647,39 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
     expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
   });
 
+  it('/v1/responses 多包大请求体（4MB）超限时稳定返回 413/SSE，不触发写入侧 EPIPE', async () => {
+    const { baseUrl, adminToken } = await startIdentity({
+      maxResponsesBodyBytes: 64 * 1024,
+    });
+    const payload = JSON.stringify({ model: 'any-model', input: 'x'.repeat(4 * 1024 * 1024) });
+
+    // 本机网关 forwardHosted 走 Node fetch 且不带 Accept: text/event-stream，必须稳定拿到 413 而不是 EPIPE → 502
+    const jsonRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(jsonRes.status).toBe(413);
+
+    const sseRes = await fetch(`${baseUrl}/v1/responses`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: payload,
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const body = await sseRes.text();
+    expect(body).toContain('"code":"context_length_exceeded"');
+    expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
+  });
+
   it('配额班级删除保护 default 与被引用班级，空班级可正常删除', async () => {
     const { baseUrl, identity, adminId, adminToken } = await startIdentity({});
     identity.upsertQuotaClass(adminId, 'pro', 5_000_000);
