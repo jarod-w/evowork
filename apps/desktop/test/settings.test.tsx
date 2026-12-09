@@ -666,6 +666,24 @@ describe('模型', () => {
     ]);
   });
 
+  it('未探测时可先确认模型，再补密钥和最后一个手工型号', () => {
+    const props = openPrivateModelDialog(vi.fn());
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: '' } });
+    const input = screen.getByLabelText('模型名称');
+    fireEvent.change(input, { target: { value: 'model-a,model-b' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'new-key' } });
+    fireEvent.change(input, { target: { value: 'model-c' } });
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: '保存 3 个模型' }),
+    );
+    expect(props.onAddCustomModels).toHaveBeenCalledWith(
+      ['model-a', 'model-b', 'model-c'].map((upstreamModel) =>
+        expect.objectContaining({ upstreamModel, apiKey: 'new-key' }),
+      ),
+    );
+  });
+
   it('已添加过的上游型号在多选下拉里禁用并标出「已添加」', async () => {
     const onTestCustomModel = vi.fn(async () => ({
       ok: true,

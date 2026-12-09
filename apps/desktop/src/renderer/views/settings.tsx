@@ -1021,8 +1021,8 @@ function CustomModelDialog({
     setTesting(false);
     setTestMessage(undefined);
     setFetchedModels([]);
-    if (isAdding) {
-      if (fetchedModels.length > 0) setModelName('');
+    if (isAdding && fetchedModels.length > 0) {
+      setModelName('');
       setSelectedModels([]);
     }
   }
@@ -1061,9 +1061,9 @@ function CustomModelDialog({
    * 没有上游名单时，输入框支持手填单个或逗号分隔的多个模型名。
    */
   const targetModels: readonly string[] = isAdding
-    ? fetchedModels.length > 0 || selectedModels.length > 0
+    ? fetchedModels.length > 0
       ? selectedModels
-      : parseManualModelNames(modelName)
+      : [...new Set([...selectedModels, ...parseManualModelNames(modelName)])]
     : trimmedName !== ''
       ? [trimmedName]
       : [];
@@ -1261,6 +1261,11 @@ function CustomModelDialog({
                     const names = result.models ?? [];
                     setFetchedModels(names);
                     if (isAdding) {
+                      if (names.length === 0 && fetchedModels.length > 0) {
+                        // 名单消失后回到手填模式，旧筛选词和勾选不能变成手填输入。
+                        setModelName('');
+                        setSelectedModels([]);
+                      }
                       if (
                         selectedModels.length === 0 &&
                         modelName.trim() === '' &&
