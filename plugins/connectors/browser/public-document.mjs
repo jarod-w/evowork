@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { get as httpGet } from 'node:http';
 import { get as httpsGet } from 'node:https';
 import { BlockList, isIP } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
 
 // Only globally routable unicast destinations qualify for the task-wide grant.
@@ -34,14 +35,35 @@ for (const [address, prefix] of [
 ]) {
   reserved.addSubnet(address, prefix, 'ipv6');
 }
-function isPublicAddress({ address }) {
+function isPublicAddress({ address }, local) {
   switch (isIP(address)) {
     case 4:
-      return !reserved.check(address, 'ipv4');
+      return !local.check(address, 'ipv4') && !reserved.check(address, 'ipv4');
     case 6:
-      return globalV6.check(address, 'ipv6') && !reserved.check(address, 'ipv6');
+      return (
+        !local.check(address, 'ipv6') &&
+        globalV6.check(address, 'ipv6') &&
+        !reserved.check(address, 'ipv6')
+      );
     default:
       return false;
+  }
+}
+
+// The system resolver can stall when the hostname is only resolvable by a proxy.
+// A late DNS result must never start a connection after the browser route was offered.
+async function resolveAddresses(host, resolve, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+  deadline.throwIfAborted();
+  let onAbort;
+  const unavailable = new Promise((done) => {
+    onAbort = () => done([]);
+    deadline.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([resolve(host, { all: true }).catch(() => []), unavailable]);
+  } finally {
+    deadline.removeEventListener('abort', onAbort);
   }
 }
 
@@ -53,7 +75,11 @@ export async function publicDocument(
   url,
   headers,
   signal,
-  { resolve = lookup, get = url.protocol === 'https:' ? httpsGet : httpGet } = {},
+  {
+    resolve = lookup,
+    get = url.protocol === 'https:' ? httpsGet : httpGet,
+    interfaces = networkInterfaces,
+  } = {},
 ) {
   const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   const family = isIP(host);
@@ -66,9 +92,18 @@ export async function publicDocument(
   signal.throwIfAborted();
   const records = family
     ? [{ address: host, family }]
-    : await resolve(host, { all: true }).catch(() => []);
+    : await resolveAddresses(host, resolve, signal);
+  signal.throwIfAborted();
+  if (!records.length) return;
 
-  if (!records.length || !records.every(isPublicAddress)) return;
+  const local = new BlockList();
+  for (const addresses of Object.values(interfaces())) {
+    for (const { address } of addresses ?? []) {
+      const ip = address.split('%')[0];
+      local.addAddress(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
+    }
+  }
+  if (!records.every((record) => isPublicAddress(record, local))) return;
   signal.throwIfAborted();
 
   // Connect to the checked addresses, keeping the original host for HTTP and TLS.
@@ -78,20 +113,44 @@ export async function publicDocument(
     if (['user-agent', 'accept-language', 'accept'].includes(name.toLowerCase()))
       requestHeaders[name] = value;
   }
-  const response = await new Promise((accept, reject) => {
-    const request = get(
-      url,
-      {
-        agent: false,
-        signal,
-        lookup: (_host, options, done) =>
-          options.all ? done(null, records) : done(null, records[0].address, records[0].family),
-        headers: requestHeaders,
-      },
-      accept,
-    );
-    request.on('error', reject);
-  });
+  // Leave time for an explicitly approved browser route when a direct connection stalls.
+  const connect = new AbortController();
+  const timer = setTimeout(() => connect.abort(), 10000);
+  let response;
+  try {
+    response = await new Promise((accept, reject) => {
+      const request = get(
+        url,
+        {
+          agent: false,
+          signal: AbortSignal.any([signal, connect.signal]),
+          lookup: (_host, options, done) =>
+            options.all ? done(null, records) : done(null, records[0].address, records[0].family),
+          headers: requestHeaders,
+        },
+        accept,
+      );
+      request.on('error', reject);
+    });
+  } catch (error) {
+    signal.throwIfAborted();
+    if (
+      connect.signal.aborted ||
+      [
+        'ETIMEDOUT',
+        'ECONNRESET',
+        'ECONNREFUSED',
+        'EPIPE',
+        'ENETUNREACH',
+        'EHOSTUNREACH',
+        'EADDRNOTAVAIL',
+      ].includes(error.code)
+    )
+      return;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   const responseHeaders = [];
   for (const name of [
     'location',

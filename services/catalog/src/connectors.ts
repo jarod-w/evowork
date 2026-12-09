@@ -1,3 +1,5 @@
+import { parse } from 'smol-toml';
+
 import type { ConnectorRecord, ConnectorTransport, ToolPolicy } from './types.js';
 
 export const BROWSER_CONNECTOR_ID = 'browser';
@@ -246,43 +248,72 @@ export function patchMcpServersToml(
   removedIds: readonly string[] = [],
 ): string {
   const trusted = servers.filter((s) => s.command !== undefined || s.url !== undefined);
-  const managedIds = new Set([...trusted.map((s) => s.id), ...removedIds].map(escapeTomlKey));
-  const block =
-    trusted.length > 0
-      ? `# evowork-mcp-begin\n${trusted.map((s) => renderMcpBlock(s)).join('\n\n')}\n# evowork-mcp-end`
-      : '';
-  const marked = /^# evowork-mcp-begin[^\S\n]*$[\s\S]*?^# evowork-mcp-end[^\S\n]*$/m.exec(toml);
-  if (marked) {
-    const before = stripLegacyManagedSections(toml.slice(0, marked.index), managedIds);
-    const after = stripLegacyManagedSections(
-      toml.slice(marked.index + marked[0].length),
-      managedIds,
-    );
-    // Keep the marked block in place. TOML values (including dollar signs) are literal text.
-    const replaced = before + (before && !before.endsWith('\n') ? '\n' : '') + block + after;
-    return replaced.trimEnd() ? `${replaced.trimEnd()}\n` : '';
+  const managedIds = new Set([...trusted.map((s) => s.id), ...removedIds]);
+  const begin = '# evowork-mcp-begin';
+  const end = '# evowork-mcp-end';
+  const block = trusted.length
+    ? [begin, trusted.map(renderMcpBlock).join('\n\n'), end].join('\n')
+    : '';
+  const kept: string[] = [];
+  let marked = false;
+  let inserted = false;
+  let legacy = false;
+  const value = { quote: '', depth: 0 };
+  for (const line of toml.split('\n')) {
+    const token = line.trim();
+    if (!value.quote && value.depth === 0) {
+      if (token === begin) {
+        if (marked) throw new Error('Unpaired MCP configuration marker');
+        if (!inserted && block) kept.push(block);
+        marked = true;
+        inserted = true;
+        legacy = false;
+        continue;
+      }
+      if (token === end) {
+        if (!marked) throw new Error('Unpaired MCP configuration marker');
+        marked = false;
+        legacy = false;
+        continue;
+      }
+      if (token.startsWith('[')) {
+        // Decode quoted and dotted table keys with the same parser as the catalog.
+        const servers = parse(token).mcp_servers;
+        legacy =
+          !!servers &&
+          typeof servers === 'object' &&
+          Object.keys(servers).some((id) => managedIds.has(id));
+      }
+    }
+    if (!marked && !legacy) kept.push(line);
+    scanTomlLine(line, value);
   }
-  const body = stripLegacyManagedSections(toml, managedIds).trimEnd();
-  if (block === '') return body === '' ? '' : `${body}\n`;
-  return body === '' ? `${block}\n` : `${body}\n\n${block}\n`;
+  if (marked || value.quote || value.depth !== 0) throw new Error('Incomplete TOML configuration');
+  const body = kept.join('\n').trimEnd();
+  if (inserted || !block.length) return body ? body + '\n' : '';
+  return (body ? body + '\n\n' : '') + block + '\n';
 }
 
-/** 仅清理无标记时代遗留的、属于本次受管列表的 `[mcp_servers.<id>]` 段，保留宿主自管 MCP 段。 */
-function stripLegacyManagedSections(toml: string, managedIds: ReadonlySet<string>): string {
-  if (managedIds.size === 0) return toml;
-  const lines = toml.split('\n');
-  const kept: string[] = [];
-  let skipping = false;
-  for (const line of lines) {
-    const section = /^\s*\[\[?([^\]]+)\]\]?\s*(?:#.*)?$/.exec(line)?.[1]?.trim();
-    if (section) {
-      skipping = [...managedIds].some(
-        (key) => section === `mcp_servers.${key}` || section.startsWith(`mcp_servers.${key}.`),
-      );
-    }
-    if (!skipping) kept.push(line);
+/** Track value continuations so headers and markers inside strings or arrays stay literal. */
+function scanTomlLine(line: string, value: { quote: string; depth: number }): void {
+  for (let i = 0; i < line.length; i++) {
+    const c = line.charAt(i);
+    if (value.quote) {
+      if (c === '\\' && value.quote.startsWith('"')) i++;
+      else if (line.startsWith(value.quote, i)) {
+        if (value.quote.length === 3) {
+          // TOML allows one or two trailing quotation marks before the closing triple.
+          while (line[i + 1] === c) i++;
+        }
+        value.quote = '';
+      }
+    } else if (c === '#') break;
+    else if (c === '"' || c === "'") {
+      value.quote = line.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      i += value.quote.length - 1;
+    } else if (c === '[' || c === '{') value.depth++;
+    else if (c === ']' || c === '}') value.depth--;
   }
-  return kept.join('\n');
 }
 
 function renderMcpBlock(s: {
@@ -325,7 +356,7 @@ function renderMcpBlock(s: {
 }
 
 function escapeTomlKey(id: string): string {
-  return /^[A-Za-z0-9_-]+$/.test(id) ? id : `"${id.replace(/"/g, '\\"')}"`;
+  return /^[A-Za-z0-9_-]+$/.test(id) ? id : tomlString(id);
 }
 
 function tomlString(value: string): string {

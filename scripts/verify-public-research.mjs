@@ -1,14 +1,17 @@
 /** 真实 Chrome + 合成公网响应，验证公开研究授权的逐跳边界。 */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { EventEmitter } from 'node:events';
 import { createBrowserDriver } from '../plugins/connectors/browser/cdp.mjs';
 import { publicDocument } from '../plugins/connectors/browser/public-document.mjs';
 import { createBrowserSession } from '../plugins/connectors/browser/runtime.mjs';
 
 let blockedRequests = 0;
-const blocked = createServer((_req, res) => {
+const blocked = createServer((req, res) => {
   blockedRequests++;
-  res.end();
+  if (req.url === '/slow') return;
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end('<title>测试网页</title><main>经单次确认读取的正文</main>');
 });
 await new Promise((resolve) => blocked.listen(0, '127.0.0.1', resolve));
 const blockedUrl = `http://127.0.0.1:${blocked.address().port}`;
@@ -52,8 +55,59 @@ try {
   } finally {
     publicSession.stop();
   }
+  // A direct route is unavailable. Wait longer than Chrome's navigation budget,
+  // then allow just this read through the browser's own network settings.
+  let confirmations = 0;
+  const fallback = createBrowserSession({
+    driver: createBrowserDriver({
+      // The pinned transport gets a synthetic public IP and a refused connection.
+      // Chrome still receives the original loopback URL, where we can count actual requests.
+      readPublicDocument: (_target, headers, signal) =>
+        publicDocument(new URL('http://public.example.test/'), headers, signal, {
+          resolve: async () => [{ address: '1.1.1.1', family: 4 }],
+          interfaces: () => ({}),
+          get() {
+            const request = new EventEmitter();
+            queueMicrotask(() =>
+              request.emit('error', Object.assign(new Error(), { code: 'ECONNREFUSED' })),
+            );
+            return request;
+          },
+        }),
+    }),
+    ask: async (message, choices) => {
+      if (choices.includes('research_task')) return 'research_task';
+      assert.match(message, /浏览器的网络设置/);
+      assert.ok(message.includes(blockedUrl));
+      if (++confirmations !== 1) return false;
+      await new Promise((resolve) => setTimeout(resolve, 31000));
+      assert.equal(blockedRequests, 0);
+      return 'confirm';
+    },
+  });
+  try {
+    const doc = await fallback.call('browser_read_page', { url: blockedUrl });
+    assert.match(doc.content[0].text, /经单次确认读取的正文/);
+    assert.equal(blockedRequests, 1);
+    await assert.rejects(fallback.call('browser_read_page', { url: blockedUrl }), /POLICY_DENIED/);
+    assert.equal(confirmations, 2);
+    assert.equal(blockedRequests, 1);
+  } finally {
+    fallback.stop();
+  }
+  const slow = createBrowserSession({
+    driver: createBrowserDriver({ navigationTimeoutMs: 1000 }),
+    ask: async () => 'confirm',
+  });
+  try {
+    await assert.rejects(slow.call('browser_read_page', { url: blockedUrl + '/slow' }), /TIMEOUT/);
+    const next = await slow.call('browser_read_page', { url: blockedUrl });
+    assert.match(next.content[0].text, /经单次确认读取的正文/);
+  } finally {
+    slow.stop();
+  }
 } finally {
   blocked.closeAllConnections();
   await new Promise((resolve) => blocked.close(resolve));
 }
-console.log('公开研究正文读取、重定向单独确认和拒绝后零请求通过');
+console.log('公开正文、重定向拒绝、慢审批与单次浏览器回退均通过');

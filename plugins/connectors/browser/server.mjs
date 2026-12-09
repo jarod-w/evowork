@@ -14,15 +14,19 @@ let session,
 function send(value) {
   process.stdout.write(`${JSON.stringify(value)}\n`);
 }
-function ask(message, choices = ['confirm', 'deny']) {
+function ask(message, choices = ['confirm', 'deny'], signal) {
+  signal?.throwIfAborted();
   const id = `browser_${randomUUID()}`;
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
+    const cancel = () => {
+      send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
+      finish();
+    };
+    const timer = setTimeout(cancel, 120000);
+    function finish(reply) {
       pending.delete(id);
-      resolve(false);
-    }, 120000);
-    pending.set(id, (reply) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
       const scope = reply?.content?.scope;
       resolve(
         reply?.action === 'accept' && typeof scope === 'string' && choices.includes(scope)
@@ -31,7 +35,9 @@ function ask(message, choices = ['confirm', 'deny']) {
             : scope
           : false,
       );
-    });
+    }
+    pending.set(id, { finish, cancel });
+    signal?.addEventListener('abort', cancel, { once: true });
     send({
       jsonrpc: '2.0',
       id,
@@ -50,14 +56,13 @@ function ask(message, choices = ['confirm', 'deny']) {
 }
 function stop() {
   session?.stop();
-  for (const resolve of pending.values()) resolve(undefined);
-  pending.clear();
+  for (const request of pending.values()) request.cancel();
 }
 async function handle(message) {
   if (message.jsonrpc !== '2.0') return;
-  if (pending.has(message.id) && !message.method) {
-    pending.get(message.id)(message.result);
-    pending.delete(message.id);
+  if (message.method === undefined) {
+    // A reply may arrive after its approval was cancelled. JSON-RPC replies get no reply.
+    pending.get(message.id)?.finish(message.result);
     return;
   }
   if (message.method === 'notifications/cancelled') {

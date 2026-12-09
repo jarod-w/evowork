@@ -22,7 +22,7 @@ function channel(url) {
   function close() {
     socket.close();
     for (const entry of pending.values()) {
-      clearTimeout(entry.timer);
+      entry.cleanup();
       entry.reject(new Error('USER_STOPPED'));
     }
     pending.clear();
@@ -38,7 +38,7 @@ function channel(url) {
     }
     const entry = pending.get(message.id);
     if (entry) {
-      clearTimeout(entry.timer);
+      entry.cleanup();
       pending.delete(message.id);
       if (message.error) entry.reject(new Error('BROWSER_ACTION_FAILED'));
       else entry.resolve(message.result);
@@ -59,18 +59,60 @@ function channel(url) {
           (listeners.get(method) ?? []).filter((entry) => entry !== listener),
         );
     },
-    async send(method, params = {}, sessionId) {
+    async send(method, params = {}, sessionId, signal = AbortSignal.timeout(30000)) {
       await ready;
       if (socket.readyState !== WebSocket.OPEN) throw new Error('USER_STOPPED');
+      signal.throwIfAborted();
       const id = ++counter;
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const abort = () => {
           pending.delete(id);
-          reject(new Error('TIMEOUT'));
-        }, 30000);
-        pending.set(id, { resolve, reject, timer });
+          reject(signal.reason.name === 'TimeoutError' ? new Error('TIMEOUT') : signal.reason);
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        pending.set(id, {
+          resolve,
+          reject,
+          cleanup: () => signal.removeEventListener('abort', abort),
+        });
         socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
       });
+    },
+  };
+}
+// Chrome waits at Fetch.requestPaused while the user decides. Both Page.navigate and
+// the load event share this active-time budget, including across redirects.
+function navigationClock(timeoutMs, lifetime) {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, lifetime]);
+  let remaining = timeoutMs;
+  let started;
+  let timer;
+  let guards = 0;
+  function resume() {
+    started = performance.now();
+    timer = setTimeout(() => controller.abort(new Error('TIMEOUT')), remaining);
+  }
+  resume();
+  return {
+    signal,
+    async guard(check, url, options) {
+      signal.throwIfAborted();
+      if (guards++ === 0) {
+        clearTimeout(timer);
+        remaining -= performance.now() - started;
+      }
+      try {
+        const grant = await check(url, { ...options, signal });
+        signal.throwIfAborted();
+        return grant;
+      } finally {
+        if (--guards === 0 && !signal.aborted) resume();
+      }
+    },
+    finish() {
+      clearTimeout(timer);
+      controller.abort(new Error('USER_STOPPED'));
     },
   };
 }
@@ -107,11 +149,12 @@ export function createBrowserDriver({
   downloadsDirectory = join(homedir(), 'Downloads'),
   fetchFn = fetch,
   readPublicDocument = publicDocument,
+  navigationTimeoutMs = 30000,
 } = {}) {
   let child, page, browser, profile, starting;
   let originGuard;
   let closed = false;
-  let navigationError;
+  let navigationError, navigation;
   let researchMode = false;
   let mainFrameId;
   let mainResponse;
@@ -120,7 +163,7 @@ export function createBrowserDriver({
   function close() {
     const firstClose = !closed;
     closed = true;
-    lifetime.abort();
+    lifetime.abort(new Error('USER_STOPPED'));
     for (const controller of downloads) controller.abort();
     // 先终止专用进程树再断开调试连接。断开 CDP 会释放 waitingForDebugger，
     // 若先断连接、再向 Chrome 发 SIGTERM，暂停的 worker 可能短暂恢复并发出请求。
@@ -228,23 +271,36 @@ export function createBrowserDriver({
           await page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
           return;
         }
+        const current = navigation;
+        const guard = (options) =>
+          current
+            ? current.guard(originGuard, request.url, options)
+            : originGuard(request.url, options);
         try {
-          const grant = await originGuard(request.url, { research: researchMode });
+          const grant = await guard({ research: researchMode });
           if (grant === 'public-only') {
             if (request.method !== 'GET') throw new Error('POLICY_DENIED');
             const document = await readPublicDocument(
               httpUrl(request.url),
               request.headers,
-              AbortSignal.any([lifetime.signal, AbortSignal.timeout(30000)]),
+              current?.signal ?? lifetime.signal,
             );
+            current?.signal.throwIfAborted();
             if (document) {
               await page.send('Fetch.fulfillRequest', { requestId, ...document });
               return;
             }
-            await originGuard(request.url, { research: true, requireExplicit: true });
+            await guard({ research: true, requireExplicit: true });
           }
           await page.send('Fetch.continueRequest', { requestId });
         } catch (error) {
+          if (current?.signal.aborted) {
+            // A stopped navigation may already have discarded this intercepted request.
+            await page
+              .send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+              .catch(() => {});
+            return;
+          }
           if (error.message === 'APP_DENIED') navigationError = new Error('POLICY_DENIED');
           else if (['POLICY_DENIED', 'PAGE_UNSUPPORTED', 'USER_STOPPED'].includes(error.message))
             navigationError = error;
@@ -288,22 +344,31 @@ export function createBrowserDriver({
       await page.send('Network.setBypassServiceWorker', { bypass: research });
       await page.send('Emulation.setScriptExecutionDisabled', { value: research });
       navigationError = undefined;
-      let timer, unsubscribe;
+      const current = navigationClock(navigationTimeoutMs, lifetime.signal);
+      navigation = current;
+      let unsubscribe, onAbort;
       const loaded = new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('TIMEOUT')), 30000);
         unsubscribe = page.on('Page.loadEventFired', resolve);
+        onAbort = () => reject(current.signal.reason);
+        current.signal.addEventListener('abort', onAbort, { once: true });
       });
-      // 先挂拒绝处理，导航失败时不能留下未处理的超时 Promise。
       loaded.catch(() => {});
       try {
-        const result = await page.send('Page.navigate', { url });
+        const result = await page.send('Page.navigate', { url }, undefined, current.signal);
         if (navigationError) throw navigationError;
         if (result.errorText) throw new Error(research ? 'NAVIGATION_FAILED' : 'POLICY_DENIED');
         await loaded;
         if (navigationError) throw navigationError;
       } finally {
-        clearTimeout(timer);
         unsubscribe();
+        current.signal.removeEventListener('abort', onAbort);
+        const timedOut = current.signal.reason?.message === 'TIMEOUT';
+        current.finish();
+        try {
+          if (timedOut) await page.send('Page.stopLoading');
+        } finally {
+          navigation = undefined;
+        }
       }
     },
     async research(kind, engine) {

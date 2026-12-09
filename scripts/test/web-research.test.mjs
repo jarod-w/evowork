@@ -288,6 +288,65 @@ describe('任务级研究的网络目的地', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['http://8.8.8.8/', []],
+    ['http://[2606:4700::1111]/', []],
+    [
+      'https://mixed.test/',
+      [
+        { address: '1.1.1.1', family: 4 },
+        { address: '8.8.8.8', family: 4 },
+      ],
+    ],
+  ])('本机接口上的公网地址仍需单次授权 %s', async (href, records) => {
+    const get = vi.fn();
+    const interfaces = () => ({
+      en0: [{ address: '8.8.8.8' }, { address: '2606:4700:0:0:0:0:0:1111' }],
+    });
+    expect(
+      await publicDocument(new URL(href), {}, signal, {
+        resolve: async () => records,
+        get,
+        interfaces,
+      }),
+    ).toBeUndefined();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('取消解析后，迟到的 DNS 结果不会发出请求或申请回退', async () => {
+    const controller = new AbortController();
+    let finish;
+    const resolve = () =>
+      new Promise((done) => {
+        finish = done;
+      });
+    const get = vi.fn();
+    const pending = publicDocument(new URL('https://pending.test'), {}, controller.signal, {
+      resolve,
+      get,
+    });
+    controller.abort(new Error('USER_STOPPED'));
+    await expect(pending).rejects.toThrow('USER_STOPPED');
+    finish([{ address: '1.1.1.1', family: 4 }]);
+    await Promise.resolve();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('直连网络错误允许单次确认后改走浏览器，证书错误仍返回失败', async () => {
+    const get = (code) => () => {
+      const request = new EventEmitter();
+      queueMicrotask(() => request.emit('error', Object.assign(new Error(code), { code })));
+      return request;
+    };
+    const url = new URL('https://1.1.1.1/');
+    await expect(
+      publicDocument(url, {}, signal, { get: get('ECONNREFUSED'), interfaces: () => ({}) }),
+    ).resolves.toBeUndefined();
+    await expect(
+      publicDocument(url, {}, signal, { get: get('CERT_HAS_EXPIRED'), interfaces: () => ({}) }),
+    ).rejects.toThrow('CERT_HAS_EXPIRED');
+  });
+
   it('连接时沿用已检查的 DNS 结果和 TLS 主机名，重定向交回浏览器逐跳准入', async () => {
     const records = [{ family: 4, address: '1.1.1.1' }];
     const resolve = vi.fn(async () => records);

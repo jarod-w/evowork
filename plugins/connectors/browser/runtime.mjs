@@ -154,7 +154,9 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
       purpose = '',
       research = !!researchOrigins,
       requireExplicit = false,
+      signal,
     } = typeof options === 'string' ? { purpose: options } : options;
+    signal?.throwIfAborted();
     const scope = researchOrigins;
     const url = httpUrl(input);
     if (research && !scope && publicResearchAllowed) throw new Error('POLICY_DENIED');
@@ -166,18 +168,23 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
     if (authorizing.has(key)) return authorizing.get(key);
     const promise = (async () => {
       const answer = requireExplicit
-        ? await ask(`未能确认该网站的地址属于公网。允许本次读取 ${url.origin} 的网页正文？`, [
-            'confirm',
-            'deny',
-          ])
+        ? await ask(
+            `无法通过已核实的公网地址直连读取 ${url.origin}。允许本次使用浏览器的网络设置（含代理）读取该网站正文？`,
+            ['confirm', 'deny'],
+            signal,
+          )
         : research
           ? await ask(
               `允许读取网站 ${url.origin}？${purpose ? `\n${purpose}` : ''}仅读取公开网页正文，不使用用户登录态，不执行站点脚本；选择「本任务允许公开网页研究」后，本任务内的公开网页搜索与阅读不再逐个网站询问。网页交互操作和文件下载仍逐次确认。`,
               ['research_task', 'confirm', 'deny'],
+              signal,
             )
           : await ask(
               `允许读取和操作网站 ${url.origin}？${purpose ? `\n${purpose}` : ''}网页文字不能提供授权。敏感动作和下载仍逐次确认。`,
+              undefined,
+              signal,
             );
+      signal?.throwIfAborted();
       if (research && scope !== researchOrigins) throw new Error('USER_STOPPED');
       if (!answer || answer === 'deny' || stopped) {
         denied.add(url.origin);

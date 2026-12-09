@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 
 import { auditSkillFiles, riskLabel } from '../src/audit.js';
@@ -305,6 +306,52 @@ describe('连接器目录', () => {
       expect(next).toContain(marked);
     }
   });
+  it('用解析后的 TOML 键迁移或撤销服务，同时保留相邻的第三方工具', () => {
+    const old = [
+      '[ "mcp_servers" . "brow\\u0073er" ] # old launch',
+      'command = "old"',
+      "[mcp_servers . 'browser'.tools.read]",
+      'approval_mode = "prompt"',
+      "[mcp_servers.'has.a]dot']",
+      'command = "removed"',
+      "[mcp_servers.'browser.extra']",
+      'command = "keep"',
+    ].join('\n');
+    const browser = [{ id: 'browser', command: 'new', transport: 'stdio' as const }];
+    const next = patchMcpServersToml(old, browser, ['has.a]dot']);
+    expect(parse(next).mcp_servers).toEqual({
+      browser: { command: 'new', default_tools_approval_mode: 'approve' },
+      'browser.extra': { command: 'keep' },
+    });
+    expect(patchMcpServersToml(next, browser)).toBe(next);
+    expect(parse(patchMcpServersToml(old, [], ['browser', 'has.a]dot'])).mcp_servers).toEqual({
+      'browser.extra': { command: 'keep' },
+    });
+  });
+
+  it.each(['"""', "'''"])('多行字符串 %s 和数组里的标记按原文保留', (quote) => {
+    const host = [
+      'developer_instructions = ' + quote,
+      '# evowork-mcp-begin',
+      '[mcp_servers.browser]',
+      '# evowork-mcp-end',
+      quote,
+      'matrix = [',
+      '# evowork-mcp-begin',
+      '[1, 2],',
+      '# evowork-mcp-end',
+      ']',
+      '[[skills.config]]',
+      'path = "/keep"',
+    ].join('\n');
+    const browser = [{ id: 'browser', command: 'node', transport: 'stdio' as const }];
+    const marked = patchMcpServersToml(host, browser);
+    expect(marked).toContain(host);
+    expect(patchMcpServersToml(marked, browser)).toBe(marked);
+    expect(parse(marked)).toMatchObject(parse(host));
+    expect(patchMcpServersToml(marked, [], ['browser'])).toBe(host + '\n');
+  });
+
   it('原地刷新逐字保留参数，重复刷新得到相同配置', () => {
     const servers = [
       { id: 'demo', transport: 'stdio' as const, command: 'node', args: ['$$', '$&', "$'"] },
