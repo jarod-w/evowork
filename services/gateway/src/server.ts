@@ -788,17 +788,20 @@ async function readForwardErrorText(
   const reader = body.getReader();
   const chunks: Buffer[] = [];
   let total = 0;
-  let onAbortStop: (() => void) | undefined;
-  const abortPromise = new Promise<'aborted'>((resolve) => {
-    onAbortStop = () => resolve('aborted');
+  let stop: (() => void) | undefined;
+  const stopPromise = new Promise<'stop'>((resolve) => {
+    stop = () => resolve('stop');
   });
-  const onAbort = () => onAbortStop?.();
+  const onAbort = () => stop?.();
   signal.addEventListener('abort', onAbort, { once: true });
+  // 总时长上限：按片计空闲的话，慢速滴流的上游可以一直拖到读满上限。
+  const deadline = timeoutMs > 0 ? setTimeout(() => stop?.(), timeoutMs) : undefined;
+  deadline?.unref?.();
   try {
     for (;;) {
       if (signal.aborted) break;
-      const step = await Promise.race([raceIdle(reader.read(), timeoutMs), abortPromise]);
-      if (step === 'aborted' || step === STALLED || step.done) break;
+      const step = await Promise.race([reader.read(), stopPromise]);
+      if (step === 'stop' || step.done) break;
       if (!step.value) continue;
       const remaining = maxBytes - total;
       if (remaining <= 0) break;
@@ -811,6 +814,7 @@ async function readForwardErrorText(
   } catch {
     // 读取错误体失败时退回状态码默认文案
   } finally {
+    if (deadline !== undefined) clearTimeout(deadline);
     signal.removeEventListener('abort', onAbort);
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();

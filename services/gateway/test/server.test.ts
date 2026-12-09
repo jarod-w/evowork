@@ -760,6 +760,48 @@ describe('hosted 转发（D11）', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
+  it('云端错误体慢速滴流时按总时长截断，内核仍能及时拿到 context_length_exceeded', async () => {
+    let drip: ReturnType<typeof setInterval> | undefined;
+    const server = createGatewayServer({
+      models: hostedLookup(),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+      authenticate: () => true,
+      upstreamFirstChunkMs: 100,
+      hostedForward: {
+        upstreamBaseUrl: 'https://account.evowork.example/v1',
+        accessJwt: 'jwt',
+        fetchImpl: (async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                // 每片间隔都短于 100ms 上限：按片计空闲永远不会触发，只有总时长能截住
+                drip = setInterval(() => controller.enqueue(new TextEncoder().encode(' ')), 20);
+              },
+              cancel() {
+                clearInterval(drip);
+              },
+            }),
+            { status: 413, headers: { 'content-type': 'text/plain' } },
+          )) as typeof fetch,
+      },
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+
+    const started = Date.now();
+    const res = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+      body: JSON.stringify({ model: HOSTED.id, input: [], stream: true }),
+    });
+    const text = await res.text();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(text).toContain('"code":"context_length_exceeded"');
+    clearInterval(drip);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
   it('云端返回 400 超长 / 402 额度 / 429 并发 / 504 HTML 时，转发层面向内核 SSE 准确映射语义', async () => {
     const cases: readonly {
       readonly status: number;

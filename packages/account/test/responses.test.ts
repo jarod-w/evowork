@@ -103,6 +103,25 @@ describe('mapResponsesHttpError', () => {
     ).toBe('server_is_overloaded');
   });
 
+  it('misalignment_policy_violation 连同详情一起进入 SSE 帧，内核才能展示具体违规内容', () => {
+    const misalignment = { category: 'deception', confidence: 0.9 };
+    const mapped = mapResponsesHttpError(400, {
+      error: { code: 'misalignment_policy_violation', message: 'blocked', misalignment },
+    });
+    expect(mapped.misalignment).toEqual(misalignment);
+    const frame = formatResponsesFailedSse('resp_m', mapped);
+    const event = JSON.parse(frame.split('\n')[1]!.slice('data: '.length)) as {
+      response: { error: { misalignment?: unknown } };
+    };
+    expect(event.response.error.misalignment).toEqual(misalignment);
+
+    // 其它码不夹带这个字段，避免把无关的上游对象塞进内核
+    expect(
+      mapResponsesHttpError(400, { error: { code: 'bio_policy', message: 'x', misalignment } })
+        .misalignment,
+    ).toBeUndefined();
+  });
+
   it('429 区分并发上限（立即报错保留中文）与上游限流（可退避重试并保留文案）', () => {
     const concurrent = mapResponsesHttpError(429, {
       error: {

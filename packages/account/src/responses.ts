@@ -7,6 +7,8 @@ export interface ResponsesErrorDetail {
   readonly code: string;
   readonly message: string;
   readonly type?: string;
+  /** 只随 `misalignment_policy_violation` 透传；内核从 `error.misalignment` 读取详情。 */
+  readonly misalignment?: Readonly<Record<string, unknown>>;
 }
 
 const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([200, 400, 413, 422]);
@@ -93,6 +95,7 @@ export function extractResponsesError(body: unknown): {
   readonly message?: string;
   readonly code?: string;
   readonly type?: string;
+  readonly misalignment?: Readonly<Record<string, unknown>>;
 } {
   if (typeof body === 'string') {
     const cleaned = cleanErrorText(body);
@@ -121,10 +124,17 @@ export function extractResponsesError(body: unknown): {
       : typeof nested.code === 'number' && Number.isInteger(nested.code)
         ? String(nested.code)
         : type;
+  const misalignment =
+    nested.misalignment &&
+    typeof nested.misalignment === 'object' &&
+    !Array.isArray(nested.misalignment)
+      ? (nested.misalignment as Record<string, unknown>)
+      : undefined;
   return {
     ...(message ? { message } : {}),
     ...(code ? { code } : {}),
     ...(type ? { type } : {}),
+    ...(misalignment ? { misalignment } : {}),
   };
 }
 
@@ -184,7 +194,7 @@ export function mapResponsesHttpError(
   body: unknown,
   fallbackMessage?: string,
 ): ResponsesErrorDetail {
-  const { message, code, type } = extractResponsesError(body);
+  const { message, code, type, misalignment } = extractResponsesError(body);
   const effectiveStatus =
     status === 200 && code && /^[45]\d{2}$/u.test(code) ? Number(code) : status;
   const resolvedMessage = message || fallbackMessage || defaultMessageForStatus(effectiveStatus);
@@ -206,7 +216,12 @@ export function mapResponsesHttpError(
     return { code: 'insufficient_quota', message: resolvedMessage };
   }
   if (lowerCode !== undefined && KERNEL_PASSTHROUGH_CODES.has(lowerCode)) {
-    return { code: lowerCode, ...(type ? { type } : {}), message: resolvedMessage };
+    return {
+      code: lowerCode,
+      ...(type ? { type } : {}),
+      message: resolvedMessage,
+      ...(lowerCode === 'misalignment_policy_violation' && misalignment ? { misalignment } : {}),
+    };
   }
 
   if (lowerCode === 'too_many_concurrent_requests') {
@@ -283,6 +298,7 @@ export function formatResponsesFailedSse(responseId: string, error: ResponsesErr
         code: error.code,
         ...(error.type ? { type: error.type } : {}),
         message: error.message,
+        ...(error.misalignment ? { misalignment: error.misalignment } : {}),
       },
     },
   };

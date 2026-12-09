@@ -270,6 +270,7 @@ export async function relayChatAsResponses(
             code: mapped.code,
             ...(mapped.type ? { type: mapped.type } : {}),
             message: mapped.message,
+            ...(mapped.misalignment ? { misalignment: mapped.misalignment } : {}),
           },
         },
       });
