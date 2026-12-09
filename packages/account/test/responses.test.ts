@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  acceptsEventStream,
+  extractResponsesError,
+  formatResponsesFailedSse,
+  mapResponsesHttpError,
+  parseResponsesErrorBody,
+  RESPONSES_UPSTREAM_DISCONNECTED_CODE,
+} from '../src/responses.js';
+
+describe('acceptsEventStream', () => {
+  it('只接受显式且权重 > 0 的 text/event-stream', () => {
+    expect(acceptsEventStream('text/event-stream')).toBe(true);
+    expect(acceptsEventStream('application/json, Text/Event-Stream;q=0.5')).toBe(true);
+    expect(acceptsEventStream(undefined)).toBe(false);
+    expect(acceptsEventStream('*/*')).toBe(false);
+    expect(acceptsEventStream('text/event-stream;q=0')).toBe(false);
+    expect(acceptsEventStream('text/event-stream;Q=0.000')).toBe(false);
+    expect(acceptsEventStream('application/json;note="a,text/event-stream,b"')).toBe(false);
+  });
+});
+
+describe('mapResponsesHttpError', () => {
+  it('400/422/413/流内 200 的上下文或请求体超限统一映射为 context_length_exceeded', () => {
+    expect(
+      mapResponsesHttpError(400, {
+        error: {
+          code: 'invalid_request_error',
+          message:
+            "This model's maximum context length is 128000 tokens. However, you requested 140000 tokens.",
+        },
+      }).code,
+    ).toBe('context_length_exceeded');
+
+    expect(
+      mapResponsesHttpError(400, {
+        error: { code: 'content_too_long', message: 'too long' },
+      }).code,
+    ).toBe('context_length_exceeded');
+
+    expect(
+      mapResponsesHttpError(422, {
+        error: { message: 'Your input exceeds the context window of this model.' },
+      }).code,
+    ).toBe('context_length_exceeded');
+
+    expect(mapResponsesHttpError(413, 'Payload Too Large').code).toBe('context_length_exceeded');
+
+    expect(
+      mapResponsesHttpError(200, {
+        error: { code: 'context_length_exceeded', message: 'ctx exceeded' },
+      }).code,
+    ).toBe('context_length_exceeded');
+  });
+
+  it('429 区分并发上限（立即报错保留中文）与上游限流（可退避重试并保留文案）', () => {
+    const concurrent = mapResponsesHttpError(429, {
+      error: {
+        code: 'too_many_concurrent_requests',
+        message: '当前并发对话请求过多，请等已有回合完成后再试。',
+      },
+    });
+    expect(concurrent.code).toBe('invalid_prompt');
+    expect(concurrent.message).toContain('并发对话请求过多');
+
+    const rateLimited = mapResponsesHttpError(429, {
+      error: { code: 'rate_limit_reached', message: 'Rate limit exceeded' },
+    });
+    expect(rateLimited.code).toBe('rate_limit_exceeded');
+    expect(rateLimited.message).toBe('Rate limit exceeded');
+  });
+
+  it('402 额度不足映射为 invalid_prompt 以完整保留中文额度说明', () => {
+    const quota = mapResponsesHttpError(402, {
+      error: { code: 'quota_exhausted', message: '本月额度已用完，请联系管理员。' },
+    });
+    expect(quota.code).toBe('invalid_prompt');
+    expect(quota.message).toContain('本月额度已用完');
+  });
+
+  it('401/403/404 永久错误映射为 invalid_prompt 并保留中文原因', () => {
+    expect(
+      mapResponsesHttpError(401, { error: { code: 'not_signed_in', message: '请先登录。' } }),
+    ).toEqual({
+      code: 'invalid_prompt',
+      type: 'invalid_request_error',
+      message: '请先登录。',
+    });
+    expect(
+      mapResponsesHttpError(403, { error: { code: 'model_denied', message: '组织停用了该模型' } })
+        .code,
+    ).toBe('invalid_prompt');
+    expect(
+      mapResponsesHttpError(404, { error: { code: 'not-found', message: '没有这个模型' } }).code,
+    ).toBe('invalid_prompt');
+  });
+
+  it('5xx 反代 HTML 错误页不向用户泄露 HTML 标签，映射到可重试的 upstream_disconnected', () => {
+    const html = '<!DOCTYPE html><html><head><title>504 Gateway Time-out</title></head></html>';
+    expect(extractResponsesError(parseResponsesErrorBody(html))).toEqual({});
+
+    const mapped504 = mapResponsesHttpError(504, parseResponsesErrorBody(html));
+    expect(mapped504.code).toBe(RESPONSES_UPSTREAM_DISCONNECTED_CODE);
+    expect(mapped504.message).toContain('响应超时');
+    expect(mapped504.message).not.toContain('<html');
+
+    const mapped200InStream503 = mapResponsesHttpError(200, {
+      error: { code: 503, message: 'Service Unavailable' },
+    });
+    expect(mapped200InStream503.code).toBe(RESPONSES_UPSTREAM_DISCONNECTED_CODE);
+  });
+
+  it('formatResponsesFailedSse 生成内核可解析的 response.failed 终态帧', () => {
+    const frame = formatResponsesFailedSse('resp_1', {
+      code: 'context_length_exceeded',
+      type: 'invalid_request_error',
+      message: '超限',
+    });
+    expect(frame).toContain('event: response.failed\n');
+    expect(frame).toContain('"code":"context_length_exceeded"');
+    expect(frame.endsWith('data: [DONE]\n\n')).toBe(true);
+  });
+});

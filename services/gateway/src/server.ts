@@ -12,7 +12,13 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
-import { acceptsEventStream } from '@evowork/account';
+import {
+  acceptsEventStream,
+  formatResponsesFailedSse,
+  mapResponsesHttpError,
+  parseResponsesErrorBody,
+  type ResponsesErrorDetail,
+} from '@evowork/account';
 import { errorFields, type Logger } from '@evowork/logging';
 import {
   encodeSensitiveSummaryHeader,
@@ -47,6 +53,7 @@ import {
 } from './idle.js';
 import { EVENT, keepAliveEvent, toSseData, type ResponsesRequest } from './protocol.js';
 import { restoreResponsesEvents } from './sensitive-stage.js';
+import { ERROR_BODY_MAX_BYTES } from './upstream-body.js';
 
 export interface ServerOptions extends PipelineDeps {
   readonly requireHostedRoute?: boolean;
@@ -298,7 +305,7 @@ export function createGatewayServer(options: ServerOptions): Server {
 
     if (req.method === 'POST' && url.pathname === '/v1/responses') {
       if (!(await authenticate(req.headers.authorization))) {
-        unauthorized(res);
+        respondResponsesError(req, res, requestId, 401, 'unauthorized', '鉴权失败');
         return;
       }
       await handleResponses(req, res, requestId);
@@ -374,19 +381,24 @@ export function createGatewayServer(options: ServerOptions): Server {
           options.onSensitiveSummary({ threadId, summary: parsedSummary });
         }
       }
-      if (out.status === 413 && acceptsEventStream(req.headers.accept)) {
-        void out.body?.cancel().catch(() => undefined);
-        logger?.warn('gateway.forward.body_rejected', {
-          statusCode: 413,
-          errorCode: 'context_length_exceeded',
-          credentialSource: 'hosted',
-        });
-        writeContextLengthExceededSse(
-          res,
-          `resp_fwd_${requestId}`,
-          '本轮请求体过大，超出了单次请求上限。',
-          false,
+      if (out.status >= 400 && acceptsEventStream(req.headers.accept)) {
+        const errorText = await readForwardErrorText(
+          out.body,
+          ERROR_BODY_MAX_BYTES,
+          options.upstreamFirstChunkMs ?? DEFAULT_FIRST_CHUNK_MS,
+          abortFwd.signal,
         );
+        const mapped = mapResponsesHttpError(out.status, parseResponsesErrorBody(errorText));
+        const safeCode = /^[A-Za-z0-9_.:-]{1,64}$/.test(mapped.code) ? mapped.code : undefined;
+        logger?.warn(
+          out.status === 413 ? 'gateway.forward.body_rejected' : 'gateway.forward.error',
+          {
+            statusCode: out.status,
+            ...(safeCode ? { errorCode: safeCode } : {}),
+            credentialSource: 'hosted',
+          },
+        );
+        writeResponsesFailedSse(res, `resp_fwd_${requestId}`, mapped, false);
         return;
       }
       res.writeHead(out.status, {
@@ -467,8 +479,16 @@ export function createGatewayServer(options: ServerOptions): Server {
       if (abortFwd.signal.aborted || res.destroyed) return;
       logger?.error('gateway.forward.failed', errorFields(err));
       if (!res.headersSent) {
-        res.writeHead(502, JSON_HEADERS);
-        res.end(JSON.stringify({ error: { message: '转发托管模型失败' } }));
+        respondResponsesError(
+          req,
+          res,
+          `resp_fwd_${requestId}`,
+          502,
+          undefined,
+          '转发托管模型失败',
+          false,
+          '转发托管模型失败，重试多次仍未成功。请检查网络连接后重试。',
+        );
       } else {
         res.end();
       }
@@ -496,10 +516,10 @@ export function createGatewayServer(options: ServerOptions): Server {
           byteSize: err.byteSize,
         });
         if (sse) {
-          writeContextLengthExceededSse(
+          writeResponsesFailedSse(
             res,
             requestId,
-            '本轮请求体过大，超出了单次请求上限。',
+            mapResponsesHttpError(413, undefined, '本轮请求体过大，超出了单次请求上限。'),
             !req.complete,
           );
           return;
@@ -516,13 +536,11 @@ export function createGatewayServer(options: ServerOptions): Server {
     try {
       request = JSON.parse(raw) as ResponsesRequest;
     } catch {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: '请求体不是合法 JSON' } }));
+      respondResponsesError(req, res, requestId, 400, undefined, '请求体不是合法 JSON');
       return;
     }
     if (!request.model || !Array.isArray(request.input)) {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: '缺少 model 或 input' } }));
+      respondResponsesError(req, res, requestId, 400, undefined, '缺少 model 或 input');
       return;
     }
 
@@ -545,8 +563,7 @@ export function createGatewayServer(options: ServerOptions): Server {
         model: safeToken(request.model),
         reason: 'DENIED_BY_POLICY',
       });
-      res.writeHead(403, JSON_HEADERS);
-      res.end(JSON.stringify({ error: { message: denied, code: 'model_denied' } }));
+      respondResponsesError(req, res, requestId, 403, 'model_denied', denied);
       return;
     }
 
@@ -560,14 +577,13 @@ export function createGatewayServer(options: ServerOptions): Server {
       if (identity) throw new AuditError(403, 'audit_terminating_gateway_required');
       const fwd = options.hostedForward;
       if (!fwd || !forwardReady()) {
-        res.writeHead(401, JSON_HEADERS);
-        res.end(
-          JSON.stringify({
-            error: {
-              message: '这个模型需要登录后使用。',
-              code: 'not_signed_in',
-            },
-          }),
+        respondResponsesError(
+          req,
+          res,
+          requestId,
+          401,
+          'not_signed_in',
+          '这个模型需要登录后使用。',
         );
         return;
       }
@@ -688,21 +704,19 @@ export function createGatewayServer(options: ServerOptions): Server {
       await audit?.end('failed');
       if (err instanceof ModelNotConfiguredError) {
         logger?.warn('gateway.request.unknown_model', { model: safeToken(err.modelId) });
-        res.writeHead(400, JSON_HEADERS);
-        res.end(
-          JSON.stringify({
-            error: {
-              message: `未配置的模型：${err.modelId}。请在设置里选择一个可用模型。`,
-              code: 'model_not_found',
-            },
-          }),
+        respondResponsesError(
+          req,
+          res,
+          requestId,
+          400,
+          'model_not_found',
+          `未配置的模型：${err.modelId}。请在设置里选择一个可用模型。`,
         );
         return;
       }
       logger?.error('gateway.request.failed', errorFields(err));
       if (!res.headersSent) {
-        res.writeHead(502, JSON_HEADERS);
-        res.end(JSON.stringify({ error: { message: '网关处理失败' } }));
+        respondResponsesError(req, res, requestId, 502, undefined, '网关处理失败');
       } else {
         res.end();
       }
@@ -717,33 +731,74 @@ function safeToken(value: string): string | undefined {
 
 /**
  * 内核调 `/v1/responses` 时恒带 `Accept: text/event-stream`（`codex-api/src/endpoint/responses.rs`）。
- * 请求体超限时若直接回 HTTP 413，内核只当成普通 `UnexpectedStatus`，既不标满上下文也不压缩，
- * 后续点击「重试 / 继续任务」会原样重发同一份超大历史导致永久卡死。
- * 改为回 SSE `response.failed` + `context_length_exceeded`（F47 / F48），内核才会标满用量并在下一轮
- * 自动压缩（压缩请求本身超限时还会逐条裁掉最早历史重试，见 `core/src/compact.rs`）。
+ * 直接回非 2xx HTTP 状态时，内核无法触发压缩（400/413/422）、会丢弃 429 文案，或拼出
+ * `unexpected status xxx ... url: http://127.0.0.1:8787/v1/responses` 技术报错。
+ * 面向 SSE 调方统一映射为 `response.failed` 事件；非 SSE 调方继续保持标准 HTTP 状态码。
  */
-function writeContextLengthExceededSse(
+function writeResponsesFailedSse(
   res: ServerResponse,
   responseId: string,
-  message: string,
+  error: ResponsesErrorDetail,
   closeConnection: boolean,
 ): void {
   res.writeHead(200, closeConnection ? { ...SSE_HEADERS, connection: 'close' } : SSE_HEADERS);
-  res.write(
-    toSseData({
-      type: EVENT.failed,
-      response: {
-        id: responseId,
-        status: 'failed',
-        error: {
-          code: 'context_length_exceeded',
-          type: 'invalid_request_error',
-          message,
-        },
-      },
-    }),
-  );
-  res.end('data: [DONE]\n\n');
+  res.end(formatResponsesFailedSse(responseId, error));
+}
+
+function respondResponsesError(
+  req: IncomingMessage,
+  res: ServerResponse,
+  responseId: string,
+  status: number,
+  code: string | undefined,
+  message: string,
+  closeConnection = false,
+  sseFallbackMessage?: string,
+): void {
+  if (acceptsEventStream(req.headers.accept)) {
+    const mapped = mapResponsesHttpError(
+      status,
+      { error: { ...(code ? { code } : {}), message: sseFallbackMessage ?? message } },
+      sseFallbackMessage ?? message,
+    );
+    writeResponsesFailedSse(res, responseId, mapped, closeConnection);
+    return;
+  }
+  res.writeHead(status, closeConnection ? { ...JSON_HEADERS, connection: 'close' } : JSON_HEADERS);
+  res.end(JSON.stringify({ error: { message, ...(code ? { code } : {}) } }));
+}
+
+async function readForwardErrorText(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<string> {
+  if (!body) return '';
+  const reader = body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      if (signal.aborted) break;
+      const step = await raceIdle(reader.read(), timeoutMs);
+      if (step === STALLED || step.done) break;
+      if (!step.value) continue;
+      const remaining = maxBytes - total;
+      if (remaining <= 0) break;
+      const slice =
+        step.value.byteLength > remaining ? step.value.subarray(0, remaining) : step.value;
+      chunks.push(Buffer.from(slice));
+      total += slice.byteLength;
+      if (total >= maxBytes) break;
+    }
+  } catch {
+    // 读取错误体失败时退回状态码默认文案
+  } finally {
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 class BodyTooLargeError extends Error {

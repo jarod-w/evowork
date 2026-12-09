@@ -760,6 +760,133 @@ describe('hosted 转发（D11）', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
+  it('云端返回 400 超长 / 402 额度 / 429 并发 / 504 HTML 时，转发层面向内核 SSE 准确映射语义', async () => {
+    const cases: readonly {
+      readonly status: number;
+      readonly contentType: string;
+      readonly body: string;
+      readonly expectedCode: string;
+      readonly expectedText: string;
+      readonly forbiddenText?: string;
+    }[] = [
+      {
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'invalid_request_error',
+            message: "This model's maximum context length is 128000 tokens.",
+          },
+        }),
+        expectedCode: 'context_length_exceeded',
+        expectedText: 'maximum context length',
+      },
+      {
+        status: 402,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'quota_exhausted', message: '本月额度已用完。' },
+        }),
+        expectedCode: 'invalid_prompt',
+        expectedText: '本月额度已用完',
+      },
+      {
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'too_many_concurrent_requests',
+            message: '当前并发对话请求过多，请等已有回合完成后再试。',
+          },
+        }),
+        expectedCode: 'invalid_prompt',
+        expectedText: '并发对话请求过多',
+      },
+      {
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'rate_limit_reached', message: 'upstream rate limit' },
+        }),
+        expectedCode: 'rate_limit_exceeded',
+        expectedText: 'upstream rate limit',
+      },
+      {
+        status: 504,
+        contentType: 'text/html',
+        body: '<html><head><title>504 Gateway Time-out</title></head><body>nginx</body></html>',
+        expectedCode: 'upstream_disconnected',
+        expectedText: '响应超时',
+        forbiddenText: '<html',
+      },
+    ];
+
+    for (const c of cases) {
+      const server = createGatewayServer({
+        models: hostedLookup(),
+        providers: { deepseek: provider([]) },
+        configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+        authenticate: () => true,
+        hostedForward: {
+          upstreamBaseUrl: 'https://account.evowork.example/v1',
+          accessJwt: 'jwt',
+          fetchImpl: (async () =>
+            new Response(c.body, {
+              status: c.status,
+              headers: { 'content-type': c.contentType },
+            })) as typeof fetch,
+        },
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const address = server.address() as AddressInfo;
+
+      const sseRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+        body: JSON.stringify({ model: HOSTED.id, input: [], stream: true }),
+      });
+      expect(sseRes.status).toBe(200);
+      expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+      const text = await sseRes.text();
+      expect(text).toContain(`"code":"${c.expectedCode}"`);
+      expect(text).toContain(c.expectedText);
+      if (c.forbiddenText) expect(text).not.toContain(c.forbiddenText);
+      expect(text.endsWith('data: [DONE]\n\n')).toBe(true);
+
+      // 非 SSE 调方继续保持原始 HTTP 状态码
+      const plainRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer good-token' },
+        body: JSON.stringify({ model: HOSTED.id, input: [] }),
+      });
+      expect(plainRes.status).toBe(c.status);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('本机网关 401/403/400 错误面向内核 SSE 返回干净的 invalid_prompt 而不拼 unexpected status', async () => {
+    const server = createGatewayServer({
+      models: hostedLookup(),
+      providers: { deepseek: provider([]) },
+      configFor: () => ({ baseUrl: 'https://should-not-hit.invalid/v1', apiKey: 'sk-local' }),
+      authenticate: () => true,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+
+    const sseRes = await fetch(`http://127.0.0.1:${address.port}/v1/responses`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer good-token', accept: 'text/event-stream' },
+      body: JSON.stringify({ model: HOSTED.id, input: [] }),
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const text = await sseRes.text();
+    expect(text).toContain('"code":"invalid_prompt"');
+    expect(text).toContain('需要登录后使用');
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
   it('本机 registry 没有的模型，有上游时仍转发（private 客户网关的目录）', async () => {
     let forwardedTo = '';
     const server = createGatewayServer({

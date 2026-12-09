@@ -1,5 +1,23 @@
 import { MIMEType } from 'node:util';
 
+/** 内核认不出来的错误码 → `Retryable{message}`：退避重试并在耗尽后展示中文 message。 */
+export const RESPONSES_UPSTREAM_DISCONNECTED_CODE = 'upstream_disconnected';
+
+export interface ResponsesErrorDetail {
+  readonly code: string;
+  readonly message: string;
+  readonly type?: string;
+}
+
+const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([200, 400, 413, 422]);
+
+const CONTEXT_OVERFLOW_PATTERNS: readonly RegExp[] = [
+  /maximum context length is/i,
+  /exceeds the context window/i,
+];
+
+const HTML_BODY_PATTERN = /<(?:!doctype|html|head|body)\b/i;
+
 /** 只有显式接受 SSE 的 Responses 调方才接收流式错误；通配符沿用普通 HTTP 错误。 */
 export function acceptsEventStream(accept: string | undefined): boolean {
   // 引号内的逗号属于参数值，不能把它当作下一个媒体类型的开头。
@@ -17,4 +35,223 @@ export function acceptsEventStream(accept: string | undefined): boolean {
       return false;
     }
   });
+}
+
+/** 解析上游 / 网关错误响应文本，JSON 失败时保留原始文本供提取与 HTML 过滤。 */
+export function parseResponsesErrorBody(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return '';
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return trimmed;
+  }
+}
+
+function cleanErrorText(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (trimmed.length === 0 || HTML_BODY_PATTERN.test(trimmed)) return undefined;
+  return trimmed.slice(0, 500);
+}
+
+/** 从常见错误体形状里提取 message / code / type，自动屏蔽反代 HTML 错误页。 */
+export function extractResponsesError(body: unknown): {
+  readonly message?: string;
+  readonly code?: string;
+  readonly type?: string;
+} {
+  if (typeof body === 'string') {
+    const cleaned = cleanErrorText(body);
+    return cleaned ? { message: cleaned } : {};
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return {};
+  const record = body as Record<string, unknown>;
+  const nested =
+    record.error && typeof record.error === 'object' && !Array.isArray(record.error)
+      ? (record.error as Record<string, unknown>)
+      : record;
+  const rawMessage =
+    typeof record.error === 'string'
+      ? record.error
+      : typeof nested.message === 'string'
+        ? nested.message
+        : typeof record.message === 'string'
+          ? record.message
+          : undefined;
+  const message = rawMessage ? cleanErrorText(rawMessage) : undefined;
+  const type =
+    typeof nested.type === 'string' && nested.type.trim() ? nested.type.trim() : undefined;
+  const code =
+    typeof nested.code === 'string' && nested.code.trim()
+      ? nested.code.trim()
+      : typeof nested.code === 'number' && Number.isInteger(nested.code)
+        ? String(nested.code)
+        : type;
+  return {
+    ...(message ? { message } : {}),
+    ...(code ? { code } : {}),
+    ...(type ? { type } : {}),
+  };
+}
+
+/** 按状态码、错误码与原文综合判定是否属于上下文 / 请求体超限。 */
+export function isResponsesContextOverflow(
+  status: number,
+  message?: string,
+  code?: string,
+): boolean {
+  if (status === 413) return true;
+  if (!CONTEXT_OVERFLOW_STATUSES.has(status)) return false;
+  if (message && CONTEXT_OVERFLOW_PATTERNS.some((pattern) => pattern.test(message))) {
+    return true;
+  }
+  if (code) {
+    const lower = code.toLowerCase();
+    if (
+      lower === 'context_length_exceeded' ||
+      lower === 'content_too_long' ||
+      lower.includes('context') ||
+      lower.includes('too_long') ||
+      lower.includes('length')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function defaultMessageForStatus(status: number): string {
+  switch (status) {
+    case 400:
+    case 422:
+      return '模型请求参数无效，请检查当前模型配置后重试。';
+    case 401:
+      return '登录凭据已失效或鉴权失败，请重新登录或检查模型配置。';
+    case 402:
+      return '当前额度或余额不足，请检查账户额度或切换模型。';
+    case 403:
+      return '没有权限使用当前模型或服务，请联系管理员或切换模型。';
+    case 404:
+      return '当前模型不可用或不存在，请在设置里重新选择模型。';
+    case 413:
+      return '本轮请求体过大，超出了单次请求上限。';
+    case 429:
+      return '模型服务请求过于频繁，请稍后再试。';
+    case 504:
+      return '模型服务响应超时，重试多次仍未成功，请稍后再试。';
+    default:
+      if (status >= 500 && status <= 599) {
+        return '模型服务暂时不可用，重试多次仍未成功，请稍后再试。';
+      }
+      return '模型服务返回了异常错误，请重试或切换模型。';
+  }
+}
+
+/**
+ * 将 HTTP / 流内错误映射为内核认识的 Responses `response.failed` 错误语义：
+ * - 413 / 上下文超长（含 400/422/流内 200）→ `context_length_exceeded`（触发下一轮自动压缩）
+ * - 并发上限（`too_many_concurrent_requests`）→ `invalid_prompt`（立即展示中文，不无效重试）
+ * - 429 / 限流 → `rate_limit_exceeded`（保留退避与可读 message，不走内核 HTTP 429 丢文案路径）
+ * - 402 / 额度不足 → `invalid_prompt`（不重试，完整保留中文额度原因，不退回内核写死英文）
+ * - 5xx / 网关反代故障（自动屏蔽 HTML）→ `upstream_disconnected`（保留重试并在耗尽后展示中文）
+ * - 其余 4xx（400/401/403/404/422）→ `invalid_prompt`（不重试，干净展示原因，不拼 `unexpected status ... url: 127.0.0.1`）
+ */
+export function mapResponsesHttpError(
+  status: number,
+  body: unknown,
+  fallbackMessage?: string,
+): ResponsesErrorDetail {
+  const { message, code, type } = extractResponsesError(body);
+  const effectiveStatus =
+    status === 200 && code && /^[45]\d{2}$/u.test(code) ? Number(code) : status;
+  const resolvedMessage = message || fallbackMessage || defaultMessageForStatus(effectiveStatus);
+
+  if (isResponsesContextOverflow(effectiveStatus, message, code)) {
+    return {
+      code: 'context_length_exceeded',
+      type: 'invalid_request_error',
+      message: message || fallbackMessage || defaultMessageForStatus(413),
+    };
+  }
+
+  const lowerCode = code?.toLowerCase();
+  if (lowerCode === 'too_many_concurrent_requests') {
+    return {
+      code: 'invalid_prompt',
+      type: 'invalid_request_error',
+      message: resolvedMessage,
+    };
+  }
+
+  if (
+    effectiveStatus === 429 ||
+    (lowerCode !== undefined &&
+      (lowerCode.includes('rate') ||
+        lowerCode.includes('too_many') ||
+        lowerCode.includes('frequency')))
+  ) {
+    return {
+      code: 'rate_limit_exceeded',
+      message: resolvedMessage,
+    };
+  }
+
+  if (
+    effectiveStatus === 402 ||
+    (lowerCode !== undefined &&
+      (lowerCode.includes('quota') ||
+        lowerCode.includes('balance') ||
+        lowerCode.includes('insufficient')))
+  ) {
+    return {
+      code: 'invalid_prompt',
+      type: 'invalid_request_error',
+      message: resolvedMessage,
+    };
+  }
+
+  if (effectiveStatus >= 500 && effectiveStatus <= 599) {
+    return {
+      code: RESPONSES_UPSTREAM_DISCONNECTED_CODE,
+      message: resolvedMessage,
+    };
+  }
+
+  if (effectiveStatus >= 400 && effectiveStatus <= 499) {
+    return {
+      code: 'invalid_prompt',
+      type: 'invalid_request_error',
+      message: resolvedMessage,
+    };
+  }
+
+  if (type === 'invalid_request_error' || lowerCode === 'invalid_prompt') {
+    return {
+      code: 'invalid_prompt',
+      type: 'invalid_request_error',
+      message: resolvedMessage,
+    };
+  }
+
+  return {
+    code: RESPONSES_UPSTREAM_DISCONNECTED_CODE,
+    message: resolvedMessage,
+  };
+}
+
+/** 构造内核可解析的 Responses SSE 终态失败帧（含 `[DONE]` 终止符）。 */
+export function formatResponsesFailedSse(responseId: string, error: ResponsesErrorDetail): string {
+  const event = {
+    type: 'response.failed',
+    response: {
+      id: responseId,
+      status: 'failed',
+      error: {
+        code: error.code,
+        ...(error.type ? { type: error.type } : {}),
+        message: error.message,
+      },
+    },
+  };
+  return `event: response.failed\ndata: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`;
 }

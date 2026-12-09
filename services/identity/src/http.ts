@@ -9,9 +9,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   acceptsEventStream,
   bearer,
+  formatResponsesFailedSse,
+  mapResponsesHttpError,
   meteringDayUtc,
   parseMeteringDay,
+  parseResponsesErrorBody,
   verifyAccessToken,
+  type ResponsesErrorDetail,
 } from '@evowork/account';
 import { errorFields, type Logger } from '@evowork/logging';
 import {
@@ -100,6 +104,8 @@ const PROBE_TIMEOUT_MS = 15_000;
 
 /** 非流式响应最多缓冲多少 —— 用量要从里面取，但不能无上限地吃内存。 */
 const MAX_BUFFERED_BYTES = 1024 * 1024;
+/** 上游 4xx/5xx 错误体读取上限（64KB，避免超大 HTML/错误页撑爆内存）。 */
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
 
 interface RelayUsage {
   readonly tokensIn: number;
@@ -703,6 +709,10 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
 
     const actor = actorFrom(req);
     if (!actor) {
+      if (req.method === 'POST' && path === '/v1/responses') {
+        writeResponsesError(req, res, 401, 'unauthorized', '登录凭据已失效，请重新登录后再试。');
+        return;
+      }
       json(res, 401, { error: { message: '鉴权失败', code: 'unauthorized' } });
       return;
     }
@@ -900,22 +910,23 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   ): Promise<void> {
     const access = identity.checkHostedAccess(actor.sub, actor.tenant, actor.deviceId);
     if (!access.ok) {
-      json(res, access.status, { error: { message: access.reason, code: access.code } });
+      writeResponsesError(req, res, access.status, access.code, access.reason);
       return;
     }
     const quota = identity.checkQuota(actor.sub);
     if (!quota.ok) {
-      json(res, 402, { error: { message: quota.reason, code: 'quota_exhausted' } });
+      writeResponsesError(req, res, 402, 'quota_exhausted', quota.reason);
       return;
     }
     const inflight = activeResponses.get(actor.sub) ?? 0;
     if (maxConcurrentResponses > 0 && inflight >= maxConcurrentResponses) {
-      json(res, 429, {
-        error: {
-          message: '当前并发对话请求过多，请等已有回合完成后再试。',
-          code: 'too_many_concurrent_requests',
-        },
-      });
+      writeResponsesError(
+        req,
+        res,
+        429,
+        'too_many_concurrent_requests',
+        '当前并发对话请求过多，请等已有回合完成后再试。',
+      );
       return;
     }
     activeResponses.set(actor.sub, inflight + 1);
@@ -941,28 +952,24 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         responsesJsonLimit + RESPONSES_DRAIN_OVERHEAD_BYTES,
       );
     } catch (err) {
-      if (
-        err instanceof HttpBodyError &&
-        err.status === 413 &&
-        acceptsEventStream(req.headers.accept)
-      ) {
-        writeContextLengthExceededSse(res, '本轮请求体过大，超出了单次请求上限。', !req.complete);
+      if (err instanceof HttpBodyError && acceptsEventStream(req.headers.accept)) {
+        writeResponsesError(req, res, err.status, err.code, err.message, !req.complete);
         return;
       }
       throw err;
     }
     const model = str(raw.model);
     if (!model) {
-      json(res, 400, { error: { message: '需要 model', code: 'bad-request' } });
+      writeResponsesError(req, res, 400, 'bad-request', '需要 model');
       return;
     }
     if (actor.tenant === 'none') {
-      json(res, 404, { error: { message: '没有这个模型', code: 'not-found' } });
+      writeResponsesError(req, res, 404, 'not-found', '没有这个模型');
       return;
     }
     const up = identity.hostedModelConfig(actor.tenant, model);
     if (!up) {
-      json(res, 404, { error: { message: '没有这个模型', code: 'not-found' } });
+      writeResponsesError(req, res, 404, 'not-found', '没有这个模型');
       return;
     }
     const provider = up.provider || 'private';
@@ -970,7 +977,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       ? options.auditGateway
       : undefined;
     if (audit && !bearer(req.headers.authorization)) {
-      json(res, 401, { error: { code: 'audit_identity_required' } });
+      writeResponsesError(req, res, 401, 'audit_identity_required', '审计模式需要登录令牌');
       return;
     }
     const useChatFirst = !audit && prefersChatCompletions(up.baseUrl, up.adapter);
@@ -986,7 +993,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         resolve: options.dnsResolve,
       });
       if (!safeTarget.ok) {
-        json(res, 400, { error: { message: safeTarget.message, code: 'bad-request' } });
+        writeResponsesError(req, res, 400, 'bad-request', safeTarget.message);
         return;
       }
     }
@@ -1109,9 +1116,10 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       const effectiveSummary = summaryHeader ?? upstreamSummary;
       if (effectiveSummary) res.setHeader(SENSITIVE_SUMMARY_HEADER, effectiveSummary);
 
-      if (upstream.status === 413 && acceptsEventStream(req.headers.accept)) {
-        await upstream.body?.cancel().catch(() => undefined);
-        writeContextLengthExceededSse(res, '本轮请求体过大，超出了单次请求上限。', false);
+      if (upstream.status >= 400 && acceptsEventStream(req.headers.accept)) {
+        const errorText = await readBoundedResponseText(upstream.body, MAX_ERROR_BODY_BYTES);
+        const mapped = mapResponsesHttpError(upstream.status, parseResponsesErrorBody(errorText));
+        writeResponsesFailedSse(res, mapped, false);
         return;
       }
 
@@ -1146,6 +1154,20 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       });
       identity.addQuotaUsage(actor.sub, usage.tokensIn + usage.tokensOut);
       if (!res.writableEnded) res.end();
+    } catch (err) {
+      if (clientAbort.signal.aborted || res.destroyed) return;
+      logger?.error('identity.responses.upstream_failed', errorFields(err));
+      if (!res.headersSent) {
+        writeResponsesError(
+          req,
+          res,
+          502,
+          'upstream_disconnected',
+          '连不上上游模型服务，重试多次仍未成功，请稍后再试。',
+        );
+      } else {
+        res.end();
+      }
     } finally {
       req.removeListener('aborted', onAbort);
       res.removeListener('close', onClose);
@@ -1559,30 +1581,64 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-function writeContextLengthExceededSse(
+function writeResponsesFailedSse(
   res: ServerResponse,
-  message: string,
+  error: ResponsesErrorDetail,
   closeConnection: boolean,
 ): void {
-  const failEvent = {
-    type: 'response.failed',
-    response: {
-      id: `resp_limit_${Date.now()}`,
-      status: 'failed',
-      error: {
-        code: 'context_length_exceeded',
-        type: 'invalid_request_error',
-        message,
-      },
-    },
-  };
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-cache, no-transform',
     'x-accel-buffering': 'no',
     ...(closeConnection ? { connection: 'close' } : {}),
   });
-  res.end(`event: response.failed\ndata: ${JSON.stringify(failEvent)}\n\ndata: [DONE]\n\n`);
+  res.end(formatResponsesFailedSse(`resp_err_${Date.now()}`, error));
+}
+
+function writeResponsesError(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  code: string,
+  message: string,
+  closeConnection = false,
+): void {
+  if (acceptsEventStream(req.headers.accept)) {
+    const mapped = mapResponsesHttpError(status, { error: { code, message } });
+    writeResponsesFailedSse(res, mapped, closeConnection);
+    return;
+  }
+  if (closeConnection) res.setHeader('connection', 'close');
+  json(res, status, { error: { message, code } });
+}
+
+async function readBoundedResponseText(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+): Promise<string> {
+  if (!body) return '';
+  const reader = body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const remaining = maxBytes - total;
+      if (remaining <= 0) break;
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      chunks.push(Buffer.from(slice));
+      total += slice.byteLength;
+      if (total >= maxBytes) break;
+    }
+  } catch {
+    // 读取错误体失败时退回状态码默认文案
+  } finally {
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 function str(value: unknown): string | undefined {

@@ -680,6 +680,87 @@ describe('安全边界与运维加固 · 实时权限、按月额度、并发上
     expect(body.endsWith('data: [DONE]\n\n')).toBe(true);
   });
 
+  it('托管上游 400 超长 / 504 HTML / 200 Chat 流内错误在 SSE 模式下正确输出 response.failed', async () => {
+    let mode: 'ctx400' | 'html504' | 'chat200err' = 'ctx400';
+    const upstream = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        if (mode === 'ctx400') {
+          res.writeHead(400, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: {
+                code: 'invalid_request_error',
+                message: "This model's maximum context length is 128000 tokens.",
+              },
+            }),
+          );
+          return;
+        }
+        if (mode === 'html504') {
+          res.writeHead(504, { 'content-type': 'text/html' });
+          res.end('<html><head><title>504 Gateway Time-out</title></head></html>');
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+        res.end(
+          `data: ${JSON.stringify({ error: { code: 'context_length_exceeded', message: 'ctx too long' } })}\n\ndata: [DONE]\n\n`,
+        );
+      });
+    });
+    const upstreamUrl = await listenServer(upstream);
+    const { baseUrl, adminToken } = await startIdentity({ allowPrivateUpstreams: true });
+
+    await fetch(`${baseUrl}/v1/admin/models`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        modelId: 'chat-err-model',
+        displayName: '测试模型',
+        provider: 'private',
+        upstreamModel: 'chat-err-model',
+        adapter: 'chat',
+        baseUrl: `${upstreamUrl}/v1/chat/completions`,
+        apiKey: 'sk-err',
+      }),
+    });
+
+    const postSse = () =>
+      fetch(`${baseUrl}/v1/responses`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'text/event-stream',
+          authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ model: 'chat-err-model', input: 'hi', stream: true }),
+      });
+
+    mode = 'ctx400';
+    const r400 = await postSse();
+    expect(r400.status).toBe(200);
+    const t400 = await r400.text();
+    expect(t400).toContain('"code":"context_length_exceeded"');
+
+    mode = 'html504';
+    const r504 = await postSse();
+    expect(r504.status).toBe(200);
+    const t504 = await r504.text();
+    expect(t504).toContain('"code":"upstream_disconnected"');
+    expect(t504).not.toContain('<html');
+
+    mode = 'chat200err';
+    const r200 = await postSse();
+    expect(r200.status).toBe(200);
+    const t200 = await r200.text();
+    expect(t200).toContain('"type":"response.failed"');
+    expect(t200).toContain('"code":"context_length_exceeded"');
+    expect(t200).not.toContain('"type":"response.completed"');
+  });
+
   it('配额班级删除保护 default 与被引用班级，空班级可正常删除', async () => {
     const { baseUrl, identity, adminId, adminToken } = await startIdentity({});
     identity.upsertQuotaClass(adminId, 'pro', 5_000_000);

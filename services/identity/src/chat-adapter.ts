@@ -8,6 +8,7 @@
  */
 import type { ServerResponse } from 'node:http';
 
+import { mapResponsesHttpError } from '@evowork/account';
 import type { StreamRestorer } from '@evowork/sensitive';
 
 const CHAT_ONLY_HOSTS = new Set(['api.deepseek.com', 'api.moonshot.cn', 'open.bigmodel.cn']);
@@ -218,6 +219,7 @@ export async function relayChatAsResponses(
   let nextOutputIndex = 0;
   let msgOutputIndex: number | undefined;
   let fullText = '';
+  let failed = false;
   const tools = new Map<number, ToolAccum>();
   let tokensIn = 0;
   let tokensOut = 0;
@@ -255,6 +257,24 @@ export async function relayChatAsResponses(
   };
 
   const handleChunk = (chunk: Record<string, unknown>) => {
+    if (failed) return;
+    if ('error' in chunk && chunk.error) {
+      failed = true;
+      const mapped = mapResponsesHttpError(200, chunk);
+      emitEvent({
+        type: 'response.failed',
+        response: {
+          id: responseId,
+          status: 'failed',
+          error: {
+            code: mapped.code,
+            ...(mapped.type ? { type: mapped.type } : {}),
+            message: mapped.message,
+          },
+        },
+      });
+      return;
+    }
     const u = chunk.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
     if (u) {
       if (typeof u.prompt_tokens === 'number') tokensIn = u.prompt_tokens;
@@ -360,7 +380,9 @@ export async function relayChatAsResponses(
         } catch {
           // 跳过偶发坏帧
         }
+        if (failed) break;
       }
+      if (failed) break;
     }
   } else if (upstream.body) {
     const text = await upstream.text();
@@ -372,6 +394,19 @@ export async function relayChatAsResponses(
     } catch {
       // ignore
     }
+  }
+
+  if (failed) {
+    if (restorer) {
+      for (const out of restorer.flush()) {
+        const evType = typeof out.type === 'string' ? out.type : undefined;
+        const line = JSON.stringify(out);
+        if (evType) res.write(`event: ${evType}\ndata: ${line}\n\n`);
+        else res.write(`data: ${line}\n\n`);
+      }
+    }
+    res.write('data: [DONE]\n\n');
+    return { tokensIn, tokensOut };
   }
 
   const outputItems: Record<string, unknown>[] = [];
