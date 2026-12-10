@@ -152,7 +152,7 @@ import {
   type CatalogTab,
 } from './views/catalog.js';
 import type { LibraryRow } from '@evowork/artifacts/library.js';
-import { AgentWorkspacePage } from './views/agent-workspace.js';
+import { AgentWorkspacePage, type AgentProjectOption } from './views/agent-workspace.js';
 import { type AgentWorkspaceItem } from './views/agent-workspace-state.js';
 import { AutomationsPage } from './views/automations.js';
 import { Home, type Scenario } from './views/home.js';
@@ -3437,6 +3437,21 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
     [activeTaskId, reportFailure],
   );
   addAttachmentsRef.current = addAttachments;
+  const pickAgentProject = useCallback(async (): Promise<string | undefined> => {
+    try {
+      const result = await bridge.importProject();
+      if (!result.ok || !result.projectId) {
+        if (result.refused) pushToast({ tone: 'danger', text: result.refused });
+        return undefined;
+      }
+      if (result.warning) pushToast({ tone: 'info', text: result.warning });
+      setStartup(await bridge.getStartup());
+      return result.projectId;
+    } catch (error: unknown) {
+      reportFailure(error, '没能打开项目文件夹。');
+      return undefined;
+    }
+  }, [bridge, pushToast, reportFailure]);
   const pickComposerFolder = useCallback(async () => {
     if (pendingEnvironment.current) return;
     const identity = draftIdentity.current;
@@ -4161,8 +4176,23 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           agentWorkspaceActions={bridge}
           agentWorkspaceModelId={modelId}
           agentWorkspaceProjectId={workspaceId}
-          onAgentConversation={async (agentId, text) => {
-            const result = await bridge.send({ agentId, text, modelId, workspaceId });
+          agentProjects={workspaces.map((project): AgentProjectOption => ({
+            id: project.id,
+            label: project.label,
+            ...(project.description ? { description: project.description } : {}),
+            ...(project.allowed === false ? { disabled: true } : {}),
+            ...(project.allowed === false && project.disabledReason
+              ? { disabledReason: project.disabledReason }
+              : {}),
+          }))}
+          onAgentPickProject={pickAgentProject}
+          onAgentConversation={async (agentId, text, projectId) => {
+            const result = await bridge.send({
+              agentId,
+              text,
+              modelId,
+              ...(projectId ? { workspaceId: projectId } : {}),
+            });
             setActiveTaskId(result.threadId);
             setView('task');
           }}
@@ -5075,7 +5105,9 @@ function MainPage(props: {
   readonly agentWorkspaceActions: Partial<AgentWorkspaceActions>;
   readonly agentWorkspaceModelId?: string | undefined;
   readonly agentWorkspaceProjectId?: string | undefined;
-  readonly onAgentConversation: (id: string, text: string) => Promise<void>;
+  readonly agentProjects: readonly AgentProjectOption[];
+  readonly onAgentPickProject: () => Promise<string | undefined>;
+  readonly onAgentConversation: (id: string, text: string, workspaceId?: string) => Promise<void>;
   readonly agentWorkspaceItems: readonly AgentWorkspaceItem[];
   readonly onAgentWorkspaceItemsChange: (items: readonly AgentWorkspaceItem[]) => void;
   readonly onRegisterLeaveGuard: (guard: SettingsLeaveGuard | null) => void;
@@ -5379,6 +5411,8 @@ function MainPage(props: {
           actions={props.agentWorkspaceActions}
           modelId={props.agentWorkspaceModelId}
           workspaceId={props.agentWorkspaceProjectId}
+          projects={props.agentProjects}
+          onPickProject={props.onAgentPickProject}
           onConversation={props.onAgentConversation}
           onOpenTask={props.onOpenTask}
           items={props.agentWorkspaceItems}

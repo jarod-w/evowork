@@ -35,6 +35,15 @@ function fixture() {
   }
   return { Workspace, actions, conversation };
 }
+function lastSaved(actions: Partial<AgentWorkspaceActions>): AgentWorkspaceItem {
+  const save = actions.saveAgentWorkspace;
+  if (!save) throw new Error('缺少保存动作');
+  const calls = (save as unknown as { mock: { calls: [{ agent: AgentWorkspaceItem }][] } }).mock
+    .calls;
+  const agent = calls.at(-1)?.[0].agent;
+  if (!agent) throw new Error('还没有保存');
+  return agent;
+}
 async function fillSingle(name: string) {
   fireEvent.click(screen.getByRole('button', { name: '新建智能体' }));
   fireEvent.change(await screen.findByLabelText(/智能体名称/), { target: { value: name } });
@@ -57,7 +66,105 @@ describe('智能体真实后台界面', () => {
     const dialog = screen.getByRole('dialog', { name: '与周报助手对话' });
     fireEvent.change(within(dialog).getByLabelText('任务需求'), { target: { value: '整理周报' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '开始任务' }));
-    await waitFor(() => expect(conversation).toHaveBeenCalledWith(expect.any(String), '整理周报'));
+    await waitFor(() =>
+      expect(conversation).toHaveBeenCalledWith(expect.any(String), '整理周报', undefined),
+    );
+  });
+  it('创建单个智能体和协作团队时可以选择项目，开始对话使用这次选择', async () => {
+    const { actions, conversation } = fixture();
+    const pick = vi.fn(async () => 'p-2');
+    function Page() {
+      const [items, setItems] = useState<readonly AgentWorkspaceItem[]>([]);
+      return (
+        <AgentWorkspacePage
+          items={items}
+          onItemsChange={setItems}
+          actions={actions}
+          workspaceId="p-1"
+          projects={[
+            { id: 'p-1', label: '经营分析', description: '/work/biz' },
+            { id: 'p-2', label: '研发', description: '/work/dev' },
+            {
+              id: 'p-gone',
+              label: '旧目录',
+              disabled: true,
+              disabledReason: '项目目录已失效，请重新选择。',
+            },
+          ]}
+          onPickProject={pick}
+          onConversation={conversation}
+        />
+      );
+    }
+    render(<Page />);
+    await fillSingle('项目助手');
+    const project = screen.getByLabelText('选择项目') as HTMLSelectElement;
+    expect(project.value).toBe('p-1');
+    expect(screen.getByRole('option', { name: '旧目录（目录已失效）' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    fireEvent.change(project, { target: { value: 'p-2' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存智能体' }));
+    await screen.findByRole('article', { name: '项目助手' });
+    expect(actions.saveAgentWorkspace).toHaveBeenCalledWith({
+      agent: expect.objectContaining({ name: '项目助手', workspaceId: 'p-2' }),
+    });
+    expect(screen.getByRole('article', { name: '项目助手' }).textContent).toContain('研发');
+    fireEvent.click(screen.getByRole('button', { name: '开始对话' }));
+    const dialog = screen.getByRole('dialog', { name: '与项目助手对话' });
+    expect((within(dialog).getByLabelText('选择项目') as HTMLSelectElement).value).toBe('p-2');
+    fireEvent.change(within(dialog).getByLabelText('选择项目'), {
+      target: { value: 'no-project' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('任务需求'), { target: { value: '只看这次' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '开始任务' }));
+    await waitFor(() =>
+      expect(conversation).toHaveBeenCalledWith(expect.any(String), '只看这次', undefined),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    actions.startAgentWorkspaceRun = vi.fn(async () => {
+      const saved = lastSaved(actions);
+      if (saved.kind !== 'team') throw new Error('需要已保存的团队');
+      return {
+        id: 'run-1',
+        agent: saved,
+        prompt: '汇总本周进展',
+        cwd: '/work/dev',
+        status: 'running' as const,
+        batch: 0,
+        nodes: saved.nodes.map((node) => ({
+          nodeId: node.id,
+          status: 'pending' as const,
+          output: '',
+          confirmed: false,
+        })),
+        logs: [],
+        createdAt: 1,
+      };
+    });
+    fireEvent.click(screen.getByRole('button', { name: /创建多智能体协作/ }));
+    const teamProject = (await screen.findByLabelText('选择项目')) as HTMLSelectElement;
+    expect(teamProject.value).toBe('p-1');
+    fireEvent.click(screen.getByRole('button', { name: '选择文件夹…' }));
+    await waitFor(() => expect(pick).toHaveBeenCalled());
+    expect((screen.getByLabelText('选择项目') as HTMLSelectElement).value).toBe('p-2');
+    fireEvent.change(screen.getByLabelText(/^团队名称/), { target: { value: '经营团队' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存团队' }));
+    await waitFor(() =>
+      expect(actions.saveAgentWorkspace).toHaveBeenCalledWith({
+        agent: expect.objectContaining({ kind: 'team', name: '经营团队', workspaceId: 'p-2' }),
+      }),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '③ 运行监控' }));
+    fireEvent.change(screen.getByLabelText('团队任务需求'), { target: { value: '汇总本周进展' } });
+    fireEvent.click(screen.getByRole('button', { name: '开始运行' }));
+    await waitFor(() =>
+      expect(actions.startAgentWorkspaceRun).toHaveBeenCalledWith(
+        expect.objectContaining({ prompt: '汇总本周进展', workspaceId: 'p-2' }),
+      ),
+    );
   });
   it('后台拒绝保存时保留编辑内容，不显示虚假成功', async () => {
     const { Workspace, actions } = fixture();
@@ -88,6 +195,38 @@ describe('智能体真实后台界面', () => {
     await waitFor(() => expect(screen.queryByRole('article', { name: '现有助手' })).toBeNull());
     await fillSingle('新助手');
     expect(screen.queryByRole('checkbox', { name: /飞书|企业微信/ })).toBeNull();
+  });
+  it('没有已保存的单个智能体时，填好团队名称就能保存协作团队', async () => {
+    const { Workspace, actions } = fixture();
+    render(<Workspace />);
+    fireEvent.click(screen.getByRole('button', { name: /创建多智能体协作/ }));
+    fireEvent.change(await screen.findByLabelText(/^团队名称/), {
+      target: { value: '经营分析协作团队' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存团队' }));
+    expect((await screen.findByRole('status')).textContent).toContain('已保存到本机');
+    expect(actions.saveAgentWorkspace).toHaveBeenCalledWith({
+      agent: expect.objectContaining({
+        kind: 'team',
+        name: '经营分析协作团队',
+        members: expect.arrayContaining([
+          expect.objectContaining({ lead: true, name: '主控智能体' }),
+          expect.objectContaining({ lead: false }),
+        ]),
+      }),
+    });
+    const saved = lastSaved(actions);
+    if (saved.kind !== 'team') throw new Error('需要团队');
+    expect(saved.members.filter((member) => !member.lead)).toHaveLength(1);
+    const professional = saved.members.find((member) => !member.lead);
+    expect(saved.nodes.some((node) => node.memberId === professional?.id)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '新建专业成员' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存团队' }));
+    await waitFor(() => expect(actions.saveAgentWorkspace).toHaveBeenCalledTimes(2));
+    const again = lastSaved(actions);
+    if (again.kind !== 'team') throw new Error('需要团队');
+    expect(again.members.filter((member) => !member.lead)).toHaveLength(2);
+    expect(again.revision).toBe(1);
   });
   it('未保存配置离开时可以继续编辑或明确放弃', async () => {
     const { Workspace } = fixture();

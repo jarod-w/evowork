@@ -104,4 +104,21 @@ describe('智能体权威配置', () => {
       store.close();
     }
   });
+
+  it('保存所选项目，明确不使用项目，并拒绝无效项目标识', () => {
+    const store = openStore({ path: ':memory:' });
+    try {
+      const repo = new AgentWorkspaceStore(store);
+      const bound = repo.save({ ...single, workspaceId: 'p-1' });
+      expect(bound.workspaceId).toBe('p-1');
+      expect(repo.get('a').workspaceId).toBe('p-1');
+      const unbound = repo.save({ ...single, id: 'b', workspaceId: null });
+      expect(unbound.workspaceId).toBeNull();
+      expect(repo.get('b').workspaceId).toBeNull();
+      expect(() => repo.save({ ...single, id: 'c', workspaceId: '' })).toThrow('请重新选择项目');
+      expect(() => repo.save({ ...single, id: 'd', workspaceId: 1 })).toThrow('请重新选择项目');
+    } finally {
+      store.close();
+    }
+  });
 });

@@ -1,6 +1,40 @@
 import { horizontalOverflow, resizeWindow } from './assertions.mjs';
 import { expect, test } from './fixtures.mjs';
 
+test('没有单个智能体时，填好团队名称就能保存，刷新后还在', async ({ page }) => {
+  const sidebar = page.getByRole('navigation', { name: '侧边栏', exact: true });
+  await sidebar.getByRole('button', { name: '智能体', exact: true }).click();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await page.getByRole('button', { name: /创建多智能体协作/ }).click();
+  await expect(page.getByRole('button', { name: /主控智能体/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /专业智能体/ })).toBeVisible();
+  await page.getByLabel('团队名称', { exact: false }).fill('经营分析协作团队');
+  await page.getByRole('button', { name: '保存团队', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('已保存到本机');
+  const saved = await page.evaluate(() => window.evowork.listAgentWorkspace());
+  expect(saved).toHaveLength(1);
+  expect(saved[0].kind).toBe('team');
+  expect(saved[0].name).toBe('经营分析协作团队');
+  expect(saved[0].members.filter((member) => member.lead)).toHaveLength(1);
+  expect(saved[0].members.filter((member) => !member.lead)).toHaveLength(1);
+  expect(
+    saved[0].nodes.some(
+      (node) => node.memberId === saved[0].members.find((member) => !member.lead).id,
+    ),
+  ).toBe(true);
+  await page.getByRole('button', { name: '新建专业成员', exact: true }).click();
+  await page.getByRole('button', { name: '保存团队', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('已保存到本机');
+  const updated = await page.evaluate(() => window.evowork.listAgentWorkspace());
+  expect(updated[0].members.filter((member) => !member.lead)).toHaveLength(2);
+  await page.reload();
+  await page.getByLabel('需求输入').waitFor();
+  await sidebar.getByRole('button', { name: '智能体', exact: true }).click();
+  await expect(page.getByRole('article', { name: '经营分析协作团队', exact: true })).toBeVisible();
+  const restored = await page.evaluate(() => window.evowork.listAgentWorkspace());
+  expect(restored[0].members).toHaveLength(3);
+});
+
 test('智能体后台：本机保存、刷新恢复、编辑与删除，窄窗可用', async ({
   page,
   electronApp,

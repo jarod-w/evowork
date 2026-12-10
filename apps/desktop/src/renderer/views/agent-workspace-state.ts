@@ -76,6 +76,18 @@ export function memberFromAgent(agent: SingleAgentDraft): AgentTeamMember {
     lead: false,
   };
 }
+/** 团队页直接新建的专业成员。不依赖已经保存的单个智能体。 */
+export function newProfessionalMember(name = '专业智能体'): AgentTeamMember {
+  return {
+    ...newSingleAgent(),
+    name,
+    description: '按主控分派完成专项工作，并给出可复核的结论与依据。',
+    instructions: '只处理分派到的任务。先核对输入，再给出结论、依据和未覆盖的问题。',
+    skills: ['analysis'],
+    connectors: ['files'],
+    lead: false,
+  };
+}
 export function newTeamAgent(singles: readonly SingleAgentDraft[]): TeamAgentDraft {
   const lead: AgentTeamMember = {
     ...newSingleAgent(),
@@ -85,7 +97,8 @@ export function newTeamAgent(singles: readonly SingleAgentDraft[]): TeamAgentDra
     skills: ['documents'],
     lead: true,
   };
-  const members = [lead, ...singles.slice(0, 3).map(memberFromAgent)];
+  const fromSaved = singles.slice(0, 3).map(memberFromAgent);
+  const members = [lead, ...(fromSaved.length > 0 ? fromSaved : [newProfessionalMember()])];
   const node = (
     name: string,
     member: AgentTeamMember,
@@ -123,7 +136,11 @@ export function validateAgentDraft(agent: AgentWorkspaceItem): string | undefine
   if (!agent.description.trim()) return '请填写角色说明或团队目标。';
   if (agent.kind === 'single') return agent.instructions.trim() ? undefined : '请填写工作指令。';
   if (agent.members.length < 2) return '请至少添加一位专业智能体。';
-  if (agent.members.some((m) => !m.name.trim())) return '请为每个成员填写角色名称。';
+  const incomplete = agent.members.find(
+    (member) => !member.name.trim() || !member.description.trim() || !member.instructions.trim(),
+  );
+  if (incomplete && !incomplete.name.trim()) return '请为每个成员填写角色名称。';
+  if (incomplete) return `请补齐「${incomplete.name}」的职责说明和工作指令。`;
   if (
     !agent.nodes.length ||
     agent.nodes.some((n) => !n.name.trim() || !agent.members.some((m) => m.id === n.memberId))

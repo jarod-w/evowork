@@ -32,11 +32,23 @@ export function parseAgentWorkspace(value: unknown): AgentWorkspaceItem {
   const revision = r.revision;
   if (revision !== undefined && (!Number.isSafeInteger(revision) || Number(revision) < 1))
     throw new Error('配置版本无效，请重新加载。');
+  let workspaceId: string | null | undefined;
+  if (r.workspaceId !== undefined) {
+    if (r.workspaceId === null) workspaceId = null;
+    else if (
+      typeof r.workspaceId !== 'string' ||
+      !r.workspaceId.trim() ||
+      r.workspaceId.length > 200
+    )
+      throw new Error('请重新选择项目。');
+    else workspaceId = r.workspaceId.trim();
+  }
   const base = {
     ...role(r, r.kind === 'team'),
     icon: str(r.icon, 60),
     example: false,
     ...(revision === undefined ? {} : { revision: revision as number }),
+    ...(workspaceId === undefined ? {} : { workspaceId }),
   };
   if (r.kind === 'single') return { ...base, kind: 'single' };
   if (

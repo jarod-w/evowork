@@ -96,6 +96,46 @@ test('MiMo 单体：角色指令生效，刷新保留配置，编辑和删除不
   await page.screenshot({ path: info.outputPath('single-real-result.png') });
 });
 
+test('MiMo 团队：没有单个智能体时保存后可以真实交接', async ({ page }, info) => {
+  test.setTimeout(480_000);
+  const workerMarker = `WORKER-${marker()}`;
+  const leadMarker = `LEAD-${marker()}`;
+  await agents(page);
+  await page.getByRole('button', { name: /创建多智能体协作/ }).click();
+  await page.getByLabel('团队名称', { exact: false }).fill('无预制成员协作团队');
+  await page.getByRole('button', { name: /自主交接/ }).click();
+  await page
+    .getByLabel('工作指令', { exact: false })
+    .fill(
+      `不要调用工具。若当前节点是理解目标，只输出 ${leadMarker}；若当前节点是汇总报告，原样列出前序节点输出中的校验码。`,
+    );
+  await page.getByRole('button', { name: /专业智能体/ }).click();
+  await page
+    .getByLabel('工作指令', { exact: false })
+    .fill(`只用文字回答，不调用工具。你的每次最终输出只包含 ${workerMarker}。`);
+  await page.getByRole('button', { name: '保存团队', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('已保存到本机');
+  const [team] = await page.evaluate(() => window.evowork.listAgentWorkspace());
+  expect(team.kind).toBe('team');
+  expect(team.members.filter((member) => !member.lead)).toHaveLength(1);
+  await page.getByRole('tab', { name: '③ 运行监控', exact: true }).click();
+  await page.getByLabel('团队任务需求').fill('按团队角色完成一个文字校验任务。不要调用工具。');
+  await page.getByRole('button', { name: '开始运行', exact: true }).click();
+  await expect(page.getByRole('log')).toContainText('团队运行已完成', { timeout: 240_000 });
+  const run = await page.evaluate(
+    (agentId) => window.evowork.getAgentWorkspaceRun({ agentId }),
+    team.id,
+  );
+  expect(run.status).toBe('completed');
+  expect(run.nodes.map((node) => node.output).join('\n')).toContain(leadMarker);
+  expect(run.nodes.map((node) => node.output).join('\n')).toContain(workerMarker);
+  const { tasks } = await page.evaluate(() => window.evowork.getStartup());
+  expect(tasks.length).toBeGreaterThan(0);
+  expect(tasks.every((task) => task.modelId === selectRealModel().id)).toBe(true);
+  await attach(info, { run, model: selectRealModel().id });
+  await page.screenshot({ path: info.outputPath('team-save-real-result.png') });
+});
+
 test('MiMo 团队：真实输出经人工确认后交接并汇总，刷新恢复等待状态', async ({
   page,
   electronApp,
