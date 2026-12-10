@@ -48,8 +48,15 @@ test('同一次命令审批在用户等待时不重复堆积，拒绝后不执�
   });
   expect(pending.total).toBeGreaterThan(0);
   expect(pending.maxCopies, '同一工具调用只能有一张未决审批卡').toBe(1);
-  while (await cards.count())
-    await cards.first().getByRole('button', { name: '拒绝', exact: true }).click();
+  const reject = cards.first().getByRole('button', { name: '拒绝', exact: true });
+  await expect(reject).toBeVisible();
+  // 拒绝会立刻卸掉这张卡。Playwright 还在等按钮稳定时节点已经没了，会把这次成功点击报成超时。
+  const decision = reject.click({ timeout: 5_000 }).then(
+    () => 'clicked',
+    () => 'detached',
+  );
+  await expect(cards).toHaveCount(0, { timeout: 15_000 });
+  await decision;
   await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle');
   const history = await page.evaluate((threadId) => window.evowork.openTask({ threadId }), task.id);
   expect(
