@@ -61,6 +61,7 @@ export function AdminMembers(props: {
   const [classFor, setClassFor] = useState<AdminMember | undefined>();
   const [revokeAdminFor, setRevokeAdminFor] = useState<AdminMember | undefined>();
   const [removingFor, setRemovingFor] = useState<AdminMember | undefined>();
+  const [issued, setIssued] = useState<AdminInvite | undefined>();
 
   const loaded = useAsync<MembersData>(async () => {
     const [members, invites, classes, usage] = await Promise.all([
@@ -102,7 +103,7 @@ export function AdminMembers(props: {
           <section className="ew-card">
             <EmptyState
               title="这个租户里只有你"
-              description="邀请同事之后，他们登录就能用你配的默认模型。"
+              description="发一封邮件，或生成一个邀请码。对方验证邮箱后就能用你配的默认模型。"
               action={
                 <Button variant="primary" icon="plus" onClick={() => props.onInviteOpen(true)}>
                   邀请成员
@@ -197,67 +198,117 @@ export function AdminMembers(props: {
                   </thead>
                   <tbody>
                     {showInvites
-                      ? data.invites.map((invite) => (
-                          <tr key={invite.id} data-tone="pending">
-                            <td>
-                              <span className="ew-cell-stack">
-                                <span>{invite.email}</span>
-                                <span className="ew-micro">
-                                  {formatDay(invite.expiresAt)}前有效
-                                  {invite.invitedByEmail ? ` · ${invite.invitedByEmail} 发出` : ''}
+                      ? data.invites.map((invite) => {
+                          const isCode = invite.channel === 'code';
+                          return (
+                            <tr key={invite.id} data-tone="pending">
+                              <td>
+                                <span className="ew-cell-stack">
+                                  {isCode ? (
+                                    <span className="ew-mono">{invite.code ?? '邀请码'}</span>
+                                  ) : (
+                                    <span>{invite.email}</span>
+                                  )}
+                                  <span className="ew-micro">
+                                    {isCode
+                                      ? `邀请码 · ${inviteRole(invite.role)} · ${inviteUses(invite)} · `
+                                      : ''}
+                                    {formatDay(invite.expiresAt)}前有效
+                                    {invite.invitedByEmail
+                                      ? ` · ${invite.invitedByEmail} 发出`
+                                      : ''}
+                                  </span>
                                 </span>
-                              </span>
-                            </td>
-                            <td>
-                              <Badge tone="info">邀请中</Badge>
-                            </td>
-                            <td className="ew-muted">{invite.quotaClass}</td>
-                            <td className="ew-muted">—</td>
-                            <td data-align="right">
-                              <span className="ew-actions" data-align="end">
-                                <Button
-                                  size="sm"
-                                  busy={action.busy}
-                                  onClick={() =>
-                                    void action.run(
-                                      () =>
-                                        api('/v1/admin/invites/resend', {
-                                          method: 'POST',
-                                          body: JSON.stringify({ inviteId: invite.id }),
-                                        }),
-                                      () => {
-                                        props.onToast('已重发邀请，旧链接立刻失效');
-                                        loaded.reload();
-                                      },
-                                    )
-                                  }
-                                >
-                                  重发
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="danger-ghost"
-                                  busy={action.busy}
-                                  onClick={() =>
-                                    void action.run(
-                                      () =>
-                                        api('/v1/admin/invites/revoke', {
-                                          method: 'POST',
-                                          body: JSON.stringify({ inviteId: invite.id }),
-                                        }),
-                                      () => {
-                                        props.onToast('已撤回邀请');
-                                        loaded.reload();
-                                      },
-                                    )
-                                  }
-                                >
-                                  撤回
-                                </Button>
-                              </span>
-                            </td>
-                          </tr>
-                        ))
+                              </td>
+                              <td>
+                                <Badge tone="info">邀请中</Badge>
+                              </td>
+                              <td className="ew-muted">{invite.quotaClass}</td>
+                              <td className="ew-muted">—</td>
+                              <td data-align="right">
+                                <span className="ew-actions" data-align="end">
+                                  {isCode ? (
+                                    <>
+                                      {invite.code ? (
+                                        <Button
+                                          size="sm"
+                                          onClick={() =>
+                                            void copyInviteCode(invite.code!, props.onToast)
+                                          }
+                                        >
+                                          复制
+                                        </Button>
+                                      ) : null}
+                                      <Button
+                                        size="sm"
+                                        busy={action.busy}
+                                        onClick={() =>
+                                          void action.run(
+                                            () =>
+                                              api<{ invite: AdminInvite }>(
+                                                '/v1/admin/invites/rotate',
+                                                {
+                                                  method: 'POST',
+                                                  body: JSON.stringify({ inviteId: invite.id }),
+                                                },
+                                              ),
+                                            (data) => {
+                                              if (data.invite.code) setIssued(data.invite);
+                                              props.onToast('已更换邀请码，旧码立刻失效');
+                                              loaded.reload();
+                                            },
+                                          )
+                                        }
+                                      >
+                                        换码
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      busy={action.busy}
+                                      onClick={() =>
+                                        void action.run(
+                                          () =>
+                                            api('/v1/admin/invites/resend', {
+                                              method: 'POST',
+                                              body: JSON.stringify({ inviteId: invite.id }),
+                                            }),
+                                          () => {
+                                            props.onToast('已重发邀请，旧链接立刻失效');
+                                            loaded.reload();
+                                          },
+                                        )
+                                      }
+                                    >
+                                      重发
+                                    </Button>
+                                  )}
+                                  <Button
+                                    size="sm"
+                                    variant="danger-ghost"
+                                    busy={action.busy}
+                                    onClick={() =>
+                                      void action.run(
+                                        () =>
+                                          api('/v1/admin/invites/revoke', {
+                                            method: 'POST',
+                                            body: JSON.stringify({ inviteId: invite.id }),
+                                          }),
+                                        () => {
+                                          props.onToast(isCode ? '已撤回邀请码' : '已撤回邀请');
+                                          loaded.reload();
+                                        },
+                                      )
+                                    }
+                                  >
+                                    撤回
+                                  </Button>
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
                       : null}
 
                     {pageRows.map((member) => {
@@ -391,15 +442,44 @@ export function AdminMembers(props: {
           onCancel={() => props.onInviteOpen(false)}
           onSubmit={(body) =>
             void action.run(
-              () => api('/v1/admin/invites', { method: 'POST', body: JSON.stringify(body) }),
-              () => {
+              () =>
+                api<{ invite: AdminInvite }>('/v1/admin/invites', {
+                  method: 'POST',
+                  body: JSON.stringify(body),
+                }),
+              (data) => {
                 props.onInviteOpen(false);
-                props.onToast(`邀请已发往 ${body.email}`);
                 loaded.reload();
+                if (body.channel === 'code') {
+                  if (data.invite.code) setIssued(data.invite);
+                  else props.onToast('邀请码已生成');
+                  return;
+                }
+                props.onToast(`邀请已发往 ${body.email}`);
               },
             )
           }
         />
+      ) : null}
+
+      {issued?.code ? (
+        <Dialog
+          title="邀请码已生成"
+          confirmLabel="完成"
+          cancelLabel="关闭"
+          onCancel={() => setIssued(undefined)}
+          onConfirm={() => setIssued(undefined)}
+        >
+          <p className="ew-muted">
+            把这串码交给客户。对方在加入页填写自己的邮箱和密码，验证邮件通过后进入租户。
+            {formatDay(issued.expiresAt)}前有效
+            {issued.maxUses === 0 ? '，次数不限' : `，可用 ${issued.maxUses ?? 1} 次`}。
+          </p>
+          <p className="ew-mono">{issued.code}</p>
+          <Button onClick={() => void copyInviteCode(issued.code!, props.onToast)}>
+            复制邀请码
+          </Button>
+        </Dialog>
       ) : null}
 
       {quotaFor ? (
@@ -508,45 +588,90 @@ export function AdminMembers(props: {
   );
 }
 
+type InviteRequest =
+  | { channel: 'email'; email: string; role: string; quotaClass: string }
+  | { channel: 'code'; role: string; quotaClass: string; maxUses: number };
+
 function InviteDialog(props: {
   readonly classes: readonly QuotaClassView[];
   readonly busy: boolean;
   readonly error: string | undefined;
   readonly onCancel: () => void;
-  readonly onSubmit: (body: { email: string; role: string; quotaClass: string }) => void;
+  readonly onSubmit: (body: InviteRequest) => void;
 }) {
+  const [mode, setMode] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('member');
+  const [maxUses, setMaxUses] = useState('1');
   const defaultClass =
     props.classes.find((c) => c.name === 'default')?.name ?? props.classes[0]?.name ?? 'default';
   const [quotaClass, setQuotaClass] = useState(defaultClass);
   const classOptions: readonly QuotaClassView[] =
     props.classes.length > 0 ? props.classes : [{ name: 'default', tokensLimit: 0 }];
-  const valid = useMemo(() => /.+@.+\..+/.test(email), [email]);
+  const emailValid = useMemo(() => /.+@.+\..+/.test(email), [email]);
+  const uses = Number(maxUses.trim());
+  const usesValid = /^\d+$/.test(maxUses.trim()) && uses <= 10_000;
+  const valid = mode === 'email' ? emailValid : usesValid;
 
   return (
     <Dialog
       title="邀请成员"
-      confirmLabel="发出邀请"
+      confirmLabel={mode === 'email' ? '发出邀请' : '生成邀请码'}
       busy={props.busy}
       confirmDisabled={!valid}
-      confirmDisabledReason="先填一个有效的邮箱"
+      confirmDisabledReason={
+        mode === 'email' ? '先填一个有效的邮箱' : '可用次数要是 0 到 10000 的整数'
+      }
       onCancel={props.onCancel}
-      onConfirm={() => props.onSubmit({ email, role, quotaClass })}
+      onConfirm={() =>
+        props.onSubmit(
+          mode === 'email'
+            ? { channel: 'email', email, role, quotaClass }
+            : { channel: 'code', role, quotaClass, maxUses: uses },
+        )
+      }
     >
-      <p className="ew-muted">
-        对方<b>不需要先注册</b>
-        ：邮件里的链接能同时建号并加入租户。链接 7 天有效，重发会让旧链接立刻失效。
-      </p>
-      <Field
-        label="邮箱"
-        name="email"
-        type="email"
-        required
-        value={email}
-        onChange={setEmail}
-        placeholder="name@company.com"
-      />
+      <div className="ew-actions">
+        <FilterChip selected={mode === 'email'} onClick={() => setMode('email')}>
+          发邮件
+        </FilterChip>
+        <FilterChip selected={mode === 'code'} onClick={() => setMode('code')}>
+          邀请码
+        </FilterChip>
+      </div>
+      {mode === 'email' ? (
+        <p className="ew-muted">
+          对方<b>不需要先注册</b>
+          ：邮件里的链接能同时建号并加入租户。链接 7 天有效，重发会让旧链接立刻失效。
+        </p>
+      ) : (
+        <p className="ew-muted">
+          不用先知道对方邮箱。把码交给客户，对方在加入页填自己的邮箱和密码。邀请码
+          <b>不证明邮箱是他的</b>
+          ，所以仍要先点验证邮件，通过后才进租户，并带上这里的角色和配额班级。码 7 天有效，填 0
+          表示过期前不限次数。撤回或换码后，旧码立刻失效。
+        </p>
+      )}
+      {mode === 'email' ? (
+        <Field
+          label="邮箱"
+          name="email"
+          type="email"
+          required
+          value={email}
+          onChange={setEmail}
+          placeholder="name@company.com"
+        />
+      ) : (
+        <Field
+          label="可用次数"
+          name="maxUses"
+          value={maxUses}
+          onChange={setMaxUses}
+          placeholder="1"
+          hint="1 表示只能一个人用。0 表示在过期前不限次数。"
+        />
+      )}
       <div className="ew-field">
         <label className="ew-label" htmlFor="invite-role">
           角色
@@ -561,6 +686,9 @@ function InviteDialog(props: {
           <option value="admin">管理员</option>
         </select>
       </div>
+      {mode === 'code' && role === 'admin' ? (
+        <p className="ew-muted">拿到这个码的人会成为管理员，在次数用完或撤回之前都能用。</p>
+      ) : null}
       <div className="ew-field">
         <label className="ew-label" htmlFor="invite-class">
           配额班级
@@ -581,6 +709,28 @@ function InviteDialog(props: {
       {props.error ? <p className="ew-error ew-muted">{props.error}</p> : null}
     </Dialog>
   );
+}
+
+function inviteRole(role: string): string {
+  return role === 'admin' ? '管理员' : '成员';
+}
+
+function inviteUses(invite: AdminInvite): string {
+  const used = invite.useCount ?? 0;
+  const max = invite.maxUses ?? 1;
+  const pending = invite.pendingCount ?? 0;
+  const wait = pending > 0 ? ` · ${pending} 人待验证` : '';
+  if (max <= 0) return `已用 ${used} 次 · 不限次数${wait}`;
+  return `已用 ${used} / ${max}${wait}`;
+}
+
+async function copyInviteCode(code: string, onToast: (text: string) => void): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(code);
+    onToast('已复制邀请码');
+  } catch {
+    onToast('没能复制，请选中邀请码手动复制');
+  }
 }
 
 function QuotaDialog(props: {

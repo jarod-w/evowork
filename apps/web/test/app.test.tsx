@@ -210,6 +210,70 @@ describe('管理端', () => {
     expect(screen.getByText(/不需要先注册/)).toBeTruthy();
   });
 
+  it('邀请码不要求邮箱，列表里能看到码，并且不会去重发邮件', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://x');
+      if (url.pathname === '/v1/admin/invites' && init?.method === 'POST') {
+        const sent = JSON.parse(String(init.body)) as {
+          channel?: string;
+          email?: string;
+          maxUses?: number;
+        };
+        expect(sent.channel).toBe('code');
+        expect(sent.email).toBeUndefined();
+        expect(sent.maxUses).toBe(1);
+        return Response.json({
+          invite: {
+            id: 'ivc_1',
+            channel: 'code',
+            code: 'ABCD-2345',
+            role: 'member',
+            quotaClass: 'default',
+            createdAt: 1,
+            expiresAt: 1_800_000_000_000,
+            maxUses: 1,
+            useCount: 0,
+          },
+        });
+      }
+      if (url.pathname === '/v1/admin/members') {
+        return Response.json({
+          members: [{ id: 'u1', email: 'a@b.c', role: 'admin', quotaClass: 'default' }],
+        });
+      }
+      if (url.pathname === '/v1/admin/invites') {
+        return Response.json({
+          invites: [
+            {
+              id: 'ivc_0',
+              channel: 'code',
+              code: 'WXYZ-6789',
+              role: 'member',
+              quotaClass: 'default',
+              createdAt: 1,
+              expiresAt: 1_800_000_000_000,
+              maxUses: 1,
+              useCount: 0,
+            },
+          ],
+        });
+      }
+      return Response.json(EMPTY);
+    });
+    render(<App initialPath="/admin/members" />);
+    expect(await screen.findByText('WXYZ-6789')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '换码' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重发' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: '邀请成员' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '邀请码' }));
+    expect(screen.queryByLabelText('邮箱')).toBeNull();
+    expect(screen.getByText(/不证明邮箱是他的/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '生成邀请码' }));
+    expect(await screen.findByText('ABCD-2345')).toBeTruthy();
+  });
+
   it('用量页只有当期聚合：没有按天曲线，也没有明细导出（Q43=A / 第 24 条）', async () => {
     writeSession(ADMIN_SESSION);
     mockApi({ '/v1/admin/usage': { tenantUsed: 42, members: [] } });
@@ -425,6 +489,30 @@ describe('邀请页', () => {
     });
     expect(screen.queryByLabelText('设置密码')).toBeNull();
   });
+
+  it('没有链接令牌时改走邀请码，并且不带 authorization', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/invite-code/preview': {
+        tenantName: '示例科技',
+        role: 'member',
+        quotaClass: 'default',
+        expiresAt: 1_800_000_000,
+      },
+    });
+    render(<App initialPath="/invite" />);
+    fireEvent.change(screen.getByLabelText('邀请码'), { target: { value: 'ABCD-2345' } });
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '加入「示例科技」' })).toBeTruthy();
+    });
+    const call = fetchMock.mock.calls.find((item) =>
+      String(item[0]).includes('/v1/invite-code/preview'),
+    );
+    expect(new Headers(call?.[1]?.headers).get('authorization')).toBeNull();
+    expect(screen.getByLabelText('邮箱')).toBeTruthy();
+    expect(screen.getByText(/不会改掉已有密码/)).toBeTruthy();
+  });
 });
 
 describe('展示口径', () => {
@@ -516,6 +604,104 @@ describe('添加模型', () => {
     // 请求打在我们自己的 identity 上；厂商域名不该出现在浏览器发起的任何一次调用里
     const hosts = fetchMock.mock.calls.map((call) => new URL(String(call[0]), 'http://x').hostname);
     expect(hosts).not.toContain('api.deepseek.com');
+  });
+
+  it('测试连接拉回多个模型后支持多选勾选并逐条保存（留空显示名用各自模型名，填了作前缀）', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/admin/models/probe': {
+        ok: true,
+        models: ['deepseek/v4-flash', 'openai/gpt-5', 'anthropic/claude-4'],
+      },
+      '/v1/admin/models': { id: 'mdl_1', models: [] },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(await screen.findByLabelText('上游 base_url'), {
+      target: { value: 'https://api.lyrouter.com' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'sk-multi' } });
+    fireEvent.click(screen.getByText('测试连接'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/拉到 3 个模型/)).toBeTruthy();
+    });
+
+    // 多选之前保存按钮禁用，勾选两个模型后可保存
+    const saveBefore = screen.getByRole('button', { name: '保存模型' }) as HTMLButtonElement;
+    expect(saveBefore.disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText('deepseek/v4-flash'));
+    fireEvent.click(screen.getByLabelText('openai/gpt-5'));
+
+    const saveMulti = screen.getByRole('button', { name: '保存 2 个模型' }) as HTMLButtonElement;
+    expect(saveMulti.disabled).toBe(false);
+    fireEvent.click(saveMulti);
+
+    await waitFor(() => {
+      const postBodies = fetchMock.mock.calls
+        .filter(
+          ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(postBodies).toHaveLength(2);
+      expect(postBodies[0]).toMatchObject({
+        modelId: 'deepseek/v4-flash',
+        displayName: 'deepseek/v4-flash',
+        upstreamModel: 'deepseek/v4-flash',
+      });
+      expect(postBodies[1]).toMatchObject({
+        modelId: 'openai/gpt-5',
+        displayName: 'openai/gpt-5',
+        upstreamModel: 'openai/gpt-5',
+      });
+    });
+  });
+
+  it('多选时填写显示名作为前缀，且列表超过 6 个模型时提供搜索筛选与全选匹配', async () => {
+    writeSession(ADMIN_SESSION);
+    const models = [
+      'deepseek/v4-flash',
+      'deepseek/r1',
+      'openai/gpt-5',
+      'openai/o3',
+      'anthropic/claude-4',
+      'zhipu/glm-5',
+      'moonshot/kimi-k3',
+    ];
+    const fetchMock = mockApi({
+      '/v1/admin/models/probe': { ok: true, models },
+      '/v1/admin/models': { id: 'mdl_1', models: [] },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    fireEvent.change(await screen.findByLabelText('显示名'), { target: { value: 'LyRouter' } });
+    fireEvent.change(screen.getByLabelText('上游 base_url'), {
+      target: { value: 'https://api.lyrouter.com' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'sk-multi' } });
+    fireEvent.click(screen.getByText('测试连接'));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('筛选模型名称')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('筛选模型名称'), { target: { value: 'deepseek' } });
+    fireEvent.click(screen.getByRole('button', { name: '全选匹配' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存 2 个模型' }));
+
+    await waitFor(() => {
+      const postBodies = fetchMock.mock.calls
+        .filter(
+          ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(postBodies).toHaveLength(2);
+      expect(postBodies.map((b) => b.displayName)).toEqual([
+        'LyRouter · deepseek/v4-flash',
+        'LyRouter · deepseek/r1',
+      ]);
+    });
   });
 
   it('「替换密钥…」会回填既有模型名与上游模型，保存时沿用原 modelId', async () => {

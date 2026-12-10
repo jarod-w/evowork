@@ -9,6 +9,7 @@ import { generateEs256KeyPair } from '@evowork/account';
 import { describe, expect, it } from 'vitest';
 
 import { openIdentityDb } from '../src/db.js';
+import { sha256Hex } from '../src/ids.js';
 import { isTokenMail, memoryMailer, type MailMessage } from '../src/mailer.js';
 import { TEST_ARGON } from '../src/password.js';
 import { parseMasterKey } from '../src/secret-box.js';
@@ -170,6 +171,202 @@ describe('成员邀请', () => {
     const invited = events.find((row) => row.action === 'invite-member');
     expect(invited?.targetRef).toBe('e@example.com');
     expect(JSON.stringify(events)).not.toMatch(/thread|artifact|prompt|cwd/i);
+  });
+});
+
+describe('邀请码', () => {
+  function verifyToken(mail: { readonly sent: MailMessage[] }, to: string): string {
+    const message = mail.sent.find(
+      (item) => isTokenMail(item) && item.template === 'verify' && item.to === to,
+    );
+    if (!message || !isTokenMail(message)) throw new Error('没有发出验证邮件');
+    return message.token;
+  }
+
+  it('生成的码能复制，库里只有哈希和密文，审计不记明文', () => {
+    const h = harness();
+    const issued = h.identity.createInviteCode(h.adminId, { role: 'member', maxUses: 1 });
+    expect(issued.channel).toBe('code');
+    expect(issued.code).toMatch(
+      /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/,
+    );
+    const raw = issued.code!.replace('-', '');
+    const stored = h.db
+      .prepare(`SELECT code_hash, code_enc FROM invite_codes WHERE id = ?`)
+      .get(issued.id) as {
+      code_hash: string;
+      code_enc: string;
+    };
+    expect(stored.code_hash).toBe(sha256Hex(raw));
+    expect(stored.code_enc).not.toContain(raw);
+    expect(stored.code_enc).not.toContain(issued.code);
+
+    const events = h.identity.listAudit(h.adminId);
+    const row = events.find((item) => item.action === 'issue-invite-code');
+    expect(row?.targetRef).toBe(issued.id);
+    expect(JSON.stringify(events)).not.toContain(raw);
+    expect(JSON.stringify(events)).not.toMatch(/thread|artifact|prompt|cwd/i);
+    expect(h.identity.listInvites(h.adminId).map((item) => item.code)).toContain(issued.code);
+  });
+
+  it('新客户要先验证邮箱，通过后才带上码里的角色；验证之前不算成员', () => {
+    const h = harness();
+    const issued = h.identity.createInviteCode(h.adminId, {
+      role: 'admin',
+      quotaClass: 'field',
+      maxUses: 1,
+    });
+    const out = h.identity.redeemInviteCode({
+      code: issued.code!,
+      email: 'client@example.com',
+      password: 'a-real-password-1',
+    });
+    expect(out.status).toBe('verify-email');
+    const user = h.db
+      .prepare(`SELECT email_verified FROM users WHERE email = ?`)
+      .get('client@example.com') as {
+      email_verified: number;
+    };
+    expect(user.email_verified).toBe(0);
+    expect(
+      h.identity.listMembers(h.adminId).some((member) => member.email === 'client@example.com'),
+    ).toBe(false);
+
+    h.identity.verifyEmail(verifyToken(h.mail, 'client@example.com'));
+    const joined = h.identity
+      .listMembers(h.adminId)
+      .find((member) => member.email === 'client@example.com');
+    expect(joined?.role).toBe('admin');
+    expect(joined?.quotaClass).toBe('field');
+    expect(h.identity.listInvites(h.adminId)).toHaveLength(0);
+  });
+
+  it('次数用完后别人不能再用，同一个人重试不重复占名额', () => {
+    const h = harness();
+    const issued = h.identity.createInviteCode(h.adminId, { maxUses: 1 });
+    h.identity.redeemInviteCode({
+      code: issued.code!,
+      email: 'one@example.com',
+      password: 'a-real-password-1',
+    });
+    h.identity.redeemInviteCode({
+      code: issued.code!,
+      email: 'one@example.com',
+      password: 'a-real-password-1',
+    });
+    const used = h.db.prepare(`SELECT use_count FROM invite_codes WHERE id = ?`).get(issued.id) as {
+      use_count: number;
+    };
+    expect(used.use_count).toBe(1);
+    expect(() =>
+      h.identity.redeemInviteCode({
+        code: issued.code!,
+        email: 'two@example.com',
+        password: 'a-real-password-1',
+      }),
+    ).toThrow(IdentityError);
+  });
+
+  it('验证邮件没发出去时退回名额，同一码可以再给这个邮箱', () => {
+    const h = harness();
+    const issued = h.identity.createInviteCode(h.adminId, { maxUses: 1 });
+    const out = h.identity.redeemInviteCode({
+      code: issued.code!,
+      email: 'retry@example.com',
+      password: 'a-real-password-1',
+    });
+    expect(out.undo?.createdUser).toBe(true);
+    h.identity.rollbackCodeRedeem(out.undo!);
+    expect(
+      h.db.prepare(`SELECT id FROM users WHERE email = ?`).get('retry@example.com'),
+    ).toBeUndefined();
+    const again = h.identity.redeemInviteCode({
+      code: issued.code!,
+      email: 'retry@example.com',
+      password: 'a-real-password-1',
+    });
+    expect(again.status).toBe('verify-email');
+  });
+
+  it('已经验证但还没进租户的人，对上密码就加入，不改验证状态', () => {
+    const h = harness();
+    const signed = h.identity.signup({ email: 'old@example.com', password: 'already-mine-1' });
+    h.identity.verifyEmail(verifyToken(h.mail, 'old@example.com'));
+    h.db.prepare(`DELETE FROM memberships WHERE user_id = ?`).run(signed.userId);
+    const issued = h.identity.createInviteCode(h.adminId, { role: 'admin', quotaClass: 'field' });
+    const out = h.identity.redeemInviteCode({
+      code: issued.code!,
+      email: 'old@example.com',
+      password: 'already-mine-1',
+    });
+    expect(out.status).toBe('joined');
+    expect(
+      h.identity.listMembers(h.adminId).find((member) => member.email === 'old@example.com')?.role,
+    ).toBe('admin');
+  });
+
+  it('密码不对、已经是成员、或被移出的人，都加不进来', () => {
+    const h = harness();
+    const signed = h.identity.signup({ email: 'stay@example.com', password: 'already-mine-1' });
+    h.identity.verifyEmail(verifyToken(h.mail, 'stay@example.com'));
+    const issued = h.identity.createInviteCode(h.adminId, { maxUses: 5 });
+    expect(() =>
+      h.identity.redeemInviteCode({
+        code: issued.code!,
+        email: 'stay@example.com',
+        password: 'wrong-password-1',
+      }),
+    ).toThrow(IdentityError);
+    expect(() =>
+      h.identity.redeemInviteCode({
+        code: issued.code!,
+        email: 'stay@example.com',
+        password: 'already-mine-1',
+      }),
+    ).toThrow(/已经是本租户成员/);
+    h.identity.removeMember(h.adminId, signed.userId);
+    expect(() =>
+      h.identity.redeemInviteCode({
+        code: issued.code!,
+        email: 'stay@example.com',
+        password: 'already-mine-1',
+      }),
+    ).toThrow(/不能把你加回来/);
+    expect(
+      h.identity.listMembers(h.adminId).some((member) => member.email === 'stay@example.com'),
+    ).toBe(false);
+  });
+
+  it('撤回和换码都会让旧码立刻失效', () => {
+    const h = harness();
+    const issued = h.identity.createInviteCode(h.adminId, {});
+    const rotated = h.identity.rotateInviteCode(h.adminId, issued.id);
+    expect(rotated.code).not.toBe(issued.code);
+    expect(() => h.identity.inviteCodeInfo(issued.code!)).toThrow(IdentityError);
+    expect(h.identity.inviteCodeInfo(rotated.code!).tenantName).toBe('示例科技');
+    h.identity.revokeInvite(h.adminId, issued.id);
+    expect(() => h.identity.inviteCodeInfo(rotated.code!)).toThrow(/撤回/);
+    expect(h.identity.listInvites(h.adminId)).toHaveLength(0);
+  });
+
+  it('过期的邀请码要管理员换一个，不是含糊的无效', () => {
+    const h = harness();
+    const issued = h.identity.createInviteCode(h.adminId, {});
+    h.advance(8 * DAY);
+    try {
+      h.identity.inviteCodeInfo(issued.code!);
+      throw new Error('过期的邀请码不该还能用');
+    } catch (err) {
+      expect((err as IdentityError).code).toBe('expired');
+      expect((err as IdentityError).message).toContain('换一个');
+    }
+  });
+
+  it('普通成员不能发邀请码', () => {
+    const h = harness();
+    const signed = h.identity.signup({ email: 'member@example.com', password: 'already-mine-1' });
+    h.identity.verifyEmail(verifyToken(h.mail, 'member@example.com'));
+    expect(() => h.identity.createInviteCode(signed.userId, {})).toThrow(IdentityError);
   });
 });
 

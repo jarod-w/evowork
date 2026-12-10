@@ -26,7 +26,15 @@ import {
 
 import type { BootstrapConfig } from './config.js';
 import type { SqliteLike } from './db.js';
-import { newId, randomSecret, sha256Hex } from './ids.js';
+import {
+  formatInviteCode,
+  inviteCodeIsWellFormed,
+  newId,
+  normalizeInviteCode,
+  randomInviteCode,
+  randomSecret,
+  sha256Hex,
+} from './ids.js';
 import { desktopContinuation, sendMail, type Mailer } from './mailer.js';
 import {
   hashPassword,
@@ -177,15 +185,28 @@ export function createIdentity(deps: IdentityDeps) {
           .get(tenantId, user.email, now()) as
           { id: string; role: Role; quota_class: string; invited_by: string } | undefined)
       : undefined;
+    // 点名邀请优先于邀请码：邮箱是管理员写死的，码只是同一段时间里谁先来。
+    const codeJoin = user.email && !invite ? pendingCodeJoin(tenantId, user.email) : undefined;
     deps.db
       .prepare(
         `INSERT INTO memberships (user_id, tenant_id, role, quota_class, created_at)
          VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(userId, tenantId, invite?.role ?? 'member', invite?.quota_class || 'default', now());
+      .run(
+        userId,
+        tenantId,
+        invite?.role ?? codeJoin?.role ?? 'member',
+        invite?.quota_class || codeJoin?.quota_class || 'default',
+        now(),
+      );
     if (invite) {
       deps.db.prepare(`UPDATE invites SET accepted_at = ? WHERE id = ?`).run(now(), invite.id);
       recordAudit(invite.invited_by, 'add-member', { targetUserId: userId });
+    } else if (codeJoin) {
+      deps.db
+        .prepare(`UPDATE invite_code_redemptions SET accepted_at = ? WHERE id = ?`)
+        .run(now(), codeJoin.id);
+      recordAudit(codeJoin.invited_by, 'add-member', { targetUserId: userId });
     }
   }
 
@@ -370,6 +391,7 @@ export function createIdentity(deps: IdentityDeps) {
     };
     return {
       id: row.id,
+      channel: 'email',
       email: row.email,
       role: row.role,
       quotaClass: row.quota_class || 'default',
@@ -405,6 +427,389 @@ export function createIdentity(deps: IdentityDeps) {
     if (row.expires_at < now())
       throw new IdentityError('expired', '邀请链接已过期，请让管理员重发。');
     return row;
+  }
+
+  interface InviteCodeRow {
+    id: string;
+    tenant_id: string;
+    role: Role;
+    quota_class: string;
+    max_uses: number;
+    use_count: number;
+    invited_by: string;
+    expires_at: number;
+    revoked_at: number | null;
+  }
+
+  function changesOf(res: unknown): number {
+    return Number((res as { changes?: number | bigint } | undefined)?.changes ?? 0);
+  }
+
+  function requireMailbox(raw: string): string {
+    const email = raw.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new IdentityError('invalid', '请输入有效的邮箱地址。');
+    }
+    return email;
+  }
+
+  function parseMaxUses(value: number | undefined): number {
+    if (value === undefined) return 1;
+    if (!Number.isInteger(value) || value < 0 || value > 10_000) {
+      throw new IdentityError('invalid', '可用次数要是 0 到 10000 的整数，0 表示不限。');
+    }
+    return value;
+  }
+
+  function loadInviteCode(raw: string): InviteCodeRow {
+    const normalized = normalizeInviteCode(raw);
+    if (!inviteCodeIsWellFormed(normalized)) {
+      throw new IdentityError('invalid', '邀请码是 8 位，形如 ABCD-2345。');
+    }
+    const row = deps.db
+      .prepare(
+        `SELECT id, tenant_id, role, quota_class, max_uses, use_count, invited_by, expires_at, revoked_at
+         FROM invite_codes WHERE code_hash = ?`,
+      )
+      .get(sha256Hex(normalized)) as InviteCodeRow | undefined;
+    if (!row || row.revoked_at !== null) {
+      throw new IdentityError('not-found', '邀请码无效或已被撤回。');
+    }
+    if (row.expires_at < now()) {
+      throw new IdentityError('expired', '邀请码已过期，请让管理员换一个。');
+    }
+    return row;
+  }
+
+  function codeRedemption(
+    codeId: string,
+    email: string,
+  ): { id: string; accepted_at: number | null } | undefined {
+    return deps.db
+      .prepare(
+        `SELECT id, accepted_at FROM invite_code_redemptions WHERE code_id = ? AND email = ?`,
+      )
+      .get(codeId, email) as { id: string; accepted_at: number | null } | undefined;
+  }
+
+  /** 这个邮箱已经占过名额时，次数用完也允许把验证走完。 */
+  function codeHasRoom(row: InviteCodeRow, email?: string): boolean {
+    if (email && codeRedemption(row.id, email)) return true;
+    return row.max_uses === 0 || row.use_count < row.max_uses;
+  }
+
+  function claimCodeUse(codeId: string): void {
+    const changed = changesOf(
+      deps.db
+        .prepare(
+          `UPDATE invite_codes SET use_count = use_count + 1
+           WHERE id = ? AND revoked_at IS NULL AND expires_at > ?
+             AND (max_uses = 0 OR use_count < max_uses)`,
+        )
+        .run(codeId, now()),
+    );
+    if (changed !== 1) throw new IdentityError('conflict', '这个邀请码已经用完了。');
+  }
+
+  function releaseCodeUse(codeId: string): void {
+    deps.db
+      .prepare(`UPDATE invite_codes SET use_count = use_count - 1 WHERE id = ? AND use_count > 0`)
+      .run(codeId);
+  }
+
+  function reserveRedemption(
+    row: InviteCodeRow,
+    email: string,
+    userId: string | undefined,
+    accepted: boolean,
+  ): { id: string; created: boolean } {
+    const prior = codeRedemption(row.id, email);
+    if (prior) {
+      if (userId) {
+        deps.db
+          .prepare(
+            `UPDATE invite_code_redemptions SET user_id = ? WHERE id = ? AND user_id IS NULL`,
+          )
+          .run(userId, prior.id);
+      }
+      if (accepted && prior.accepted_at === null) {
+        deps.db
+          .prepare(`UPDATE invite_code_redemptions SET accepted_at = ? WHERE id = ?`)
+          .run(now(), prior.id);
+      }
+      return { id: prior.id, created: false };
+    }
+    claimCodeUse(row.id);
+    const id = newId('ivr');
+    try {
+      deps.db
+        .prepare(
+          `INSERT INTO invite_code_redemptions
+             (id, code_id, email, user_id, created_at, accepted_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, row.id, email, userId ?? null, now(), accepted ? now() : null);
+    } catch (err) {
+      releaseCodeUse(row.id);
+      throw err;
+    }
+    return { id, created: true };
+  }
+
+  function pendingCodeJoin(
+    tenantId: string,
+    email: string,
+  ): { id: string; role: Role; quota_class: string; invited_by: string } | undefined {
+    return deps.db
+      .prepare(
+        `SELECT r.id AS id, c.role AS role, c.quota_class AS quota_class, c.invited_by AS invited_by
+         FROM invite_code_redemptions r
+         JOIN invite_codes c ON c.id = r.code_id
+         WHERE r.email = ? AND r.accepted_at IS NULL
+           AND c.tenant_id = ? AND c.revoked_at IS NULL AND c.expires_at > ?
+         ORDER BY r.created_at DESC
+         LIMIT 1`,
+      )
+      .get(email, tenantId, now()) as
+      { id: string; role: Role; quota_class: string; invited_by: string } | undefined;
+  }
+
+  function assertCanJoinByCode(userId: string, tenantId: string): void {
+    if (wasRemovedFromTenant(userId)) {
+      throw new IdentityError('forbidden', '你已被移出这个租户，邀请码不能把你加回来。');
+    }
+    const other = membership(userId);
+    if (other && other.tenant_id !== tenantId) {
+      throw new IdentityError('other-tenant', '你已经属于另一个租户，要换租户得先退出。');
+    }
+    if (other) throw new IdentityError('conflict', '你已经是本租户成员了。');
+  }
+
+  function codeInviteView(id: string): AdminInvite {
+    const row = deps.db
+      .prepare(
+        `SELECT c.id, c.role, c.quota_class, c.max_uses, c.use_count, c.code_enc,
+                c.created_at, c.expires_at, u.email AS by_email,
+                (SELECT COUNT(*) FROM invite_code_redemptions r
+                  WHERE r.code_id = c.id AND r.accepted_at IS NULL) AS pending
+         FROM invite_codes c LEFT JOIN users u ON u.id = c.invited_by
+         WHERE c.id = ?`,
+      )
+      .get(id) as {
+      id: string;
+      role: Role;
+      quota_class: string;
+      max_uses: number;
+      use_count: number;
+      code_enc: string;
+      created_at: number;
+      expires_at: number;
+      by_email: string | null;
+      pending: number;
+    };
+    let code: string | undefined;
+    try {
+      code = formatInviteCode(decryptSecret(deps.masterKey, row.code_enc));
+    } catch {
+      code = undefined;
+    }
+    return {
+      id: row.id,
+      channel: 'code',
+      ...(code ? { code } : {}),
+      role: row.role,
+      quotaClass: row.quota_class || 'default',
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      maxUses: Number(row.max_uses),
+      useCount: Number(row.use_count),
+      pendingCount: Number(row.pending),
+      ...(row.by_email ? { invitedByEmail: row.by_email } : {}),
+    };
+  }
+
+  function insertFreshCode(
+    tenantId: string,
+    role: Role,
+    quotaClass: string,
+    maxUses: number,
+    actorId: string,
+  ): string {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const raw = randomInviteCode();
+      const id = newId('ivc');
+      try {
+        deps.db
+          .prepare(
+            `INSERT INTO invite_codes
+               (id, tenant_id, code_hash, code_enc, role, quota_class, max_uses, use_count,
+                invited_by, created_at, expires_at, revoked_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL)`,
+          )
+          .run(
+            id,
+            tenantId,
+            sha256Hex(raw),
+            encryptSecret(deps.masterKey, raw),
+            role,
+            quotaClass,
+            maxUses,
+            actorId,
+            now(),
+            now() + INVITE_TTL_MS,
+          );
+        return id;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (!/UNIQUE/i.test(message)) throw err;
+      }
+    }
+    throw new IdentityError('conflict', '邀请码没有生成成功，请再试一次。');
+  }
+
+  function resendVerificationMail(email: string, continuation?: string): void {
+    const user = findUserByIdentifier(email);
+    if (!user || user.email_verified) return;
+    const recent = deps.db
+      .prepare(
+        `SELECT expires_at FROM email_tokens WHERE user_id = ? AND purpose = 'verify' ORDER BY expires_at DESC LIMIT 1`,
+      )
+      .get(user.id) as { expires_at: number } | undefined;
+    if (recent && recent.expires_at - EMAIL_TOKEN_TTL_MS > now() - 60_000) {
+      throw new IdentityError('locked', '请稍等一分钟再重发验证邮件。');
+    }
+    const token = randomSecret();
+    deps.db
+      .prepare(
+        `UPDATE email_tokens SET consumed_at = ? WHERE user_id = ? AND purpose = 'verify' AND consumed_at IS NULL`,
+      )
+      .run(now(), user.id);
+    deps.db
+      .prepare(
+        `INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, consumed_at) VALUES (?, ?, 'verify', ?, ?, NULL)`,
+      )
+      .run(newId('em'), user.id, sha256Hex(token), now() + EMAIL_TOKEN_TTL_MS);
+    const next = desktopContinuation(continuation);
+    sendMail(deps.mailer, {
+      to: user.email!,
+      template: 'verify',
+      token,
+      ...(next ? { continuation: next } : {}),
+    });
+  }
+
+  function completeCodeRedeemNew(
+    row: InviteCodeRow,
+    email: string,
+    passwordHash: string,
+  ): InviteCodeRedeemResult {
+    if (findUserByIdentifier(email)) {
+      throw new IdentityError('conflict', '这个邮箱已经注册过。');
+    }
+    const reserved = reserveRedemption(row, email, undefined, false);
+    const userId = newId('usr');
+    try {
+      deps.db
+        .prepare(
+          `INSERT INTO users (id, email, phone, password_hash, email_verified, must_change_password, created_at)
+           VALUES (?, ?, NULL, ?, 0, 0, ?)`,
+        )
+        .run(userId, email, passwordHash, now());
+      deps.db
+        .prepare(`UPDATE invite_code_redemptions SET user_id = ? WHERE id = ?`)
+        .run(userId, reserved.id);
+      const token = randomSecret();
+      deps.db
+        .prepare(
+          `INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, consumed_at)
+           VALUES (?, ?, 'verify', ?, ?, NULL)`,
+        )
+        .run(newId('em'), userId, sha256Hex(token), now() + EMAIL_TOKEN_TTL_MS);
+      sendMail(deps.mailer, { to: email, template: 'verify', token });
+    } catch (err) {
+      deps.db.prepare(`DELETE FROM email_tokens WHERE user_id = ?`).run(userId);
+      deps.db.prepare(`DELETE FROM users WHERE id = ?`).run(userId);
+      if (reserved.created) {
+        deps.db.prepare(`DELETE FROM invite_code_redemptions WHERE id = ?`).run(reserved.id);
+        releaseCodeUse(row.id);
+      }
+      throw err;
+    }
+    return {
+      status: 'verify-email',
+      undo: {
+        userId,
+        redemptionId: reserved.id,
+        codeId: row.id,
+        createdUser: true,
+      },
+    };
+  }
+
+  function completeCodeRedeemExisting(
+    row: InviteCodeRow,
+    user: UserRow,
+    email: string,
+  ): InviteCodeRedeemResult {
+    assertCanJoinByCode(user.id, row.tenant_id);
+    if (user.email_verified === 1) {
+      reserveRedemption(row, email, user.id, true);
+      deps.db
+        .prepare(
+          `INSERT INTO memberships (user_id, tenant_id, role, quota_class, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        )
+        .run(user.id, row.tenant_id, row.role, row.quota_class || 'default', now());
+      recordAudit(row.invited_by, 'add-member', { targetUserId: user.id });
+      return { status: 'joined' };
+    }
+    const reserved = reserveRedemption(row, email, user.id, false);
+    try {
+      resendVerificationMail(email);
+    } catch (err) {
+      if (!(err instanceof IdentityError) || err.code !== 'locked') throw err;
+    }
+    return {
+      status: 'verify-email',
+      ...(reserved.created
+        ? {
+            undo: {
+              userId: user.id,
+              redemptionId: reserved.id,
+              codeId: row.id,
+              createdUser: false,
+            },
+          }
+        : {}),
+    };
+  }
+
+  function redeemInviteCodePrepared(
+    input: { code: string; email: string; password?: string | undefined },
+    hashNew: (password: string) => string,
+    passwordMatches: (password: string, passwordHash: string) => boolean,
+  ): InviteCodeRedeemResult {
+    const email = requireMailbox(input.email);
+    const row = loadInviteCode(input.code);
+    if (!codeHasRoom(row, email)) {
+      throw new IdentityError('conflict', '这个邀请码已经用完了。');
+    }
+    const password = input.password ?? '';
+    if (!password) {
+      throw new IdentityError(
+        'needs-password',
+        '请填写密码。新账号用它设置密码，已有账号填当前密码。邀请码不会改掉已有密码。',
+      );
+    }
+    const existing = findUserByIdentifier(email);
+    if (!existing) {
+      assertPasswordStrength(password);
+      return completeCodeRedeemNew(row, email, hashNew(password));
+    }
+    if (!passwordMatches(password, existing.password_hash)) {
+      throw new IdentityError('invalid-credentials', '邮箱或密码不对。');
+    }
+    return completeCodeRedeemExisting(row, existing, email);
   }
 
   function requireAdmin(actorId: string): MembershipRow {
@@ -806,34 +1211,7 @@ export function createIdentity(deps: IdentityDeps) {
     },
 
     resendVerification(email: string, continuation?: string): void {
-      const user = findUserByIdentifier(email);
-      if (!user || user.email_verified) return;
-      const recent = deps.db
-        .prepare(
-          `SELECT expires_at FROM email_tokens WHERE user_id = ? AND purpose = 'verify' ORDER BY expires_at DESC LIMIT 1`,
-        )
-        .get(user.id) as { expires_at: number } | undefined;
-      if (recent && recent.expires_at - EMAIL_TOKEN_TTL_MS > now() - 60_000) {
-        throw new IdentityError('locked', '请稍等一分钟再重发验证邮件。');
-      }
-      const token = randomSecret();
-      deps.db
-        .prepare(
-          `UPDATE email_tokens SET consumed_at = ? WHERE user_id = ? AND purpose = 'verify' AND consumed_at IS NULL`,
-        )
-        .run(now(), user.id);
-      deps.db
-        .prepare(
-          `INSERT INTO email_tokens (id, user_id, purpose, token_hash, expires_at, consumed_at) VALUES (?, ?, 'verify', ?, ?, NULL)`,
-        )
-        .run(newId('em'), user.id, sha256Hex(token), now() + EMAIL_TOKEN_TTL_MS);
-      const next = desktopContinuation(continuation);
-      sendMail(deps.mailer, {
-        to: user.email!,
-        template: 'verify',
-        token,
-        ...(next ? { continuation: next } : {}),
-      });
+      resendVerificationMail(email, continuation);
     },
 
     verifyEmail(token: string): void {
@@ -1411,14 +1789,32 @@ export function createIdentity(deps: IdentityDeps) {
 
     listInvites(actorId: string): readonly AdminInvite[] {
       const actor = requireAdmin(actorId);
-      const rows = deps.db
+      const emails = deps.db
         .prepare(
           `SELECT id FROM invites
            WHERE tenant_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
            ORDER BY created_at DESC`,
         )
         .all(actor.tenant_id, now()) as { id: string }[];
-      return rows.map((row) => inviteView(row.id));
+      const codes = deps.db
+        .prepare(
+          `SELECT id FROM invite_codes
+           WHERE tenant_id = ? AND revoked_at IS NULL AND expires_at > ?
+             AND (
+               max_uses = 0
+               OR use_count < max_uses
+               OR EXISTS (
+                 SELECT 1 FROM invite_code_redemptions r
+                 WHERE r.code_id = invite_codes.id AND r.accepted_at IS NULL
+               )
+             )
+           ORDER BY created_at DESC`,
+        )
+        .all(actor.tenant_id, now()) as { id: string }[];
+      return [
+        ...emails.map((row) => inviteView(row.id)),
+        ...codes.map((row) => codeInviteView(row.id)),
+      ].sort((a, b) => b.createdAt - a.createdAt);
     },
 
     revokeInvite(actorId: string, inviteId: string): void {
@@ -1426,11 +1822,19 @@ export function createIdentity(deps: IdentityDeps) {
       const row = deps.db
         .prepare(`SELECT id, tenant_id, email FROM invites WHERE id = ?`)
         .get(inviteId) as { id: string; tenant_id: string; email: string } | undefined;
-      if (!row || row.tenant_id !== actor.tenant_id) {
+      if (row && row.tenant_id === actor.tenant_id) {
+        deps.db.prepare(`UPDATE invites SET revoked_at = ? WHERE id = ?`).run(now(), inviteId);
+        recordAudit(actorId, 'revoke-invite', { targetRef: row.email });
+        return;
+      }
+      const code = deps.db
+        .prepare(`SELECT id, tenant_id FROM invite_codes WHERE id = ?`)
+        .get(inviteId) as { id: string; tenant_id: string } | undefined;
+      if (!code || code.tenant_id !== actor.tenant_id) {
         throw new IdentityError('not-found', '没有这条邀请。');
       }
-      deps.db.prepare(`UPDATE invites SET revoked_at = ? WHERE id = ?`).run(now(), inviteId);
-      recordAudit(actorId, 'revoke-invite', { targetRef: row.email });
+      deps.db.prepare(`UPDATE invite_codes SET revoked_at = ? WHERE id = ?`).run(now(), inviteId);
+      recordAudit(actorId, 'revoke-invite', { targetRef: code.id });
     },
 
     /** 重发 = **换一个 token**，旧链接立刻失效。不换的话"撤回"就形同虚设。 */
@@ -1448,6 +1852,12 @@ export function createIdentity(deps: IdentityDeps) {
           }
         | undefined;
       if (!row || row.tenant_id !== actor.tenant_id) {
+        const code = deps.db
+          .prepare(`SELECT id, tenant_id FROM invite_codes WHERE id = ?`)
+          .get(inviteId) as { id: string; tenant_id: string } | undefined;
+        if (code && code.tenant_id === actor.tenant_id) {
+          throw new IdentityError('invalid', '这是邀请码，不会发邮件。要让旧码失效，请换一个码。');
+        }
         throw new IdentityError('not-found', '没有这条邀请。');
       }
       if (row.accepted_at !== null) throw new IdentityError('conflict', '这条邀请已经被接受了。');
@@ -1463,6 +1873,129 @@ export function createIdentity(deps: IdentityDeps) {
         tenantName: tenantName(actor.tenant_id),
       });
       return inviteView(inviteId);
+    },
+
+    /**
+     * 邀请码：管理员不必先知道客户邮箱。明文只加密后给管理端复制，
+     * 查找走哈希。码不证明邮箱控制权，所以新账号仍要验证邮件。
+     */
+    createInviteCode(
+      actorId: string,
+      input: { role?: Role; quotaClass?: string; maxUses?: number },
+    ): AdminInvite {
+      const actor = requireAdmin(actorId);
+      const maxUses = parseMaxUses(input.maxUses);
+      const quotaClass = (input.quotaClass ?? 'default').trim() || 'default';
+      if (quotaClass.length > 64) throw new IdentityError('invalid', '配额班级名称过长。');
+      const role: Role = input.role === 'admin' ? 'admin' : 'member';
+      const id = insertFreshCode(actor.tenant_id, role, quotaClass, maxUses, actorId);
+      recordAudit(actorId, 'issue-invite-code', { targetRef: id });
+      return codeInviteView(id);
+    },
+
+    /** 换码 = 换秘密并重新计 7 天。已占的名额不退，否则撤回换个皮就能无限加人。 */
+    rotateInviteCode(actorId: string, inviteId: string): AdminInvite {
+      const actor = requireAdmin(actorId);
+      const row = deps.db
+        .prepare(`SELECT id, tenant_id, revoked_at FROM invite_codes WHERE id = ?`)
+        .get(inviteId) as { id: string; tenant_id: string; revoked_at: number | null } | undefined;
+      if (!row || row.tenant_id !== actor.tenant_id) {
+        throw new IdentityError('not-found', '没有这条邀请码。');
+      }
+      if (row.revoked_at !== null) throw new IdentityError('conflict', '这条邀请码已经撤回了。');
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const raw = randomInviteCode();
+        try {
+          deps.db
+            .prepare(
+              `UPDATE invite_codes SET code_hash = ?, code_enc = ?, expires_at = ? WHERE id = ?`,
+            )
+            .run(
+              sha256Hex(raw),
+              encryptSecret(deps.masterKey, raw),
+              now() + INVITE_TTL_MS,
+              inviteId,
+            );
+          recordAudit(actorId, 'rotate-invite-code', { targetRef: inviteId });
+          return codeInviteView(inviteId);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (!/UNIQUE/i.test(message)) throw err;
+        }
+      }
+      throw new IdentityError('conflict', '邀请码没有生成成功，请再试一次。');
+    },
+
+    /** 加入页在客户登录前就要看租户名。不返回码、不返回成员名单。 */
+    inviteCodeInfo(code: string): InviteCodeInfo {
+      const row = loadInviteCode(code);
+      if (!codeHasRoom(row)) {
+        throw new IdentityError('conflict', '这个邀请码已经用完了。');
+      }
+      return {
+        tenantName: tenantName(row.tenant_id),
+        expiresAt: row.expires_at,
+        role: row.role,
+        quotaClass: row.quota_class || 'default',
+      };
+    },
+
+    redeemInviteCode(input: {
+      code: string;
+      email: string;
+      password?: string;
+    }): InviteCodeRedeemResult {
+      return redeemInviteCodePrepared(
+        input,
+        (password) => hashPassword(password, deps.argon),
+        (password, passwordHash) => verifyPassword(password, passwordHash),
+      );
+    },
+
+    async redeemInviteCodeAsync(input: {
+      code: string;
+      email: string;
+      password?: string;
+    }): Promise<InviteCodeRedeemResult> {
+      const email = requireMailbox(input.email);
+      const row = loadInviteCode(input.code);
+      if (!codeHasRoom(row, email)) {
+        throw new IdentityError('conflict', '这个邀请码已经用完了。');
+      }
+      const password = input.password ?? '';
+      if (!password) {
+        throw new IdentityError(
+          'needs-password',
+          '请填写密码。新账号用它设置密码，已有账号填当前密码。邀请码不会改掉已有密码。',
+        );
+      }
+      const existing = findUserByIdentifier(email);
+      if (!existing) {
+        assertPasswordStrength(password);
+        return completeCodeRedeemNew(row, email, await hashPasswordAsync(password, deps.argon));
+      }
+      if (!(await verifyPasswordAsync(password, existing.password_hash))) {
+        throw new IdentityError('invalid-credentials', '邮箱或密码不对。');
+      }
+      return completeCodeRedeemExisting(row, existing, email);
+    },
+
+    /** 验证邮件没发出去时把刚占的名额退回。已进租户的不退。 */
+    rollbackCodeRedeem(undo: InviteCodeRedeemUndo): void {
+      const redemption = deps.db
+        .prepare(`SELECT accepted_at FROM invite_code_redemptions WHERE id = ?`)
+        .get(undo.redemptionId) as { accepted_at: number | null } | undefined;
+      if (redemption && redemption.accepted_at === null) {
+        deps.db.prepare(`DELETE FROM invite_code_redemptions WHERE id = ?`).run(undo.redemptionId);
+        releaseCodeUse(undo.codeId);
+      }
+      if (!undo.createdUser) return;
+      const user = deps.db
+        .prepare(`SELECT email_verified FROM users WHERE id = ?`)
+        .get(undo.userId) as { email_verified: number } | undefined;
+      if (!user || user.email_verified === 1 || membership(undo.userId)) return;
+      deps.db.prepare(`DELETE FROM email_tokens WHERE user_id = ?`).run(undo.userId);
+      deps.db.prepare(`DELETE FROM users WHERE id = ?`).run(undo.userId);
     },
 
     /**
@@ -2538,6 +3071,8 @@ export type IdentityAuditAction =
   | 'issue-policy-pack'
   | 'revoke-policy-pack'
   | 'invite-member'
+  | 'issue-invite-code'
+  | 'rotate-invite-code'
   | 'revoke-invite'
   | 'add-member'
   | 'remove-member'
@@ -2574,15 +3109,40 @@ export interface AdminUsage {
   readonly members: readonly AdminUsageMember[];
 }
 
-/** 待接受的邀请。没有任务 / 产物 / prompt。 */
+/** 待接受的邀请。没有任务 / 产物 / prompt。邮件邀请带 email，邀请码带 code。 */
 export interface AdminInvite {
   readonly id: string;
-  readonly email: string;
+  readonly channel: 'email' | 'code';
+  readonly email?: string | undefined;
+  readonly code?: string | undefined;
   readonly role: Role;
   readonly quotaClass: string;
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly invitedByEmail?: string | undefined;
+  readonly maxUses?: number | undefined;
+  readonly useCount?: number | undefined;
+  readonly pendingCount?: number | undefined;
+}
+
+/** 客户在加入页看到的邀请码。没有成员名单，也没有码本身。 */
+export interface InviteCodeInfo {
+  readonly tenantName: string;
+  readonly expiresAt: number;
+  readonly role: Role;
+  readonly quotaClass: string;
+}
+
+export interface InviteCodeRedeemUndo {
+  readonly userId: string;
+  readonly redemptionId: string;
+  readonly codeId: string;
+  readonly createdUser: boolean;
+}
+
+export interface InviteCodeRedeemResult {
+  readonly status: 'joined' | 'verify-email';
+  readonly undo?: InviteCodeRedeemUndo | undefined;
 }
 
 /** 一台还停在旧策略包上的设备。只有设备身份，没有它在做什么。 */
