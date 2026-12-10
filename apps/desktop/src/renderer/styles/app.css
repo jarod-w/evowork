@@ -6133,6 +6133,12 @@ html[data-platform='macos'] .ew-sidebar-titlebar::before {
   color: var(--text-secondary);
   font-size: var(--font-micro-size);
 }
+.ew-agents-project-pick {
+  display: flex;
+}
+.ew-agents-field > .ew-agents-project-pick {
+  align-self: flex-start;
+}
 .ew-agents-editor-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) calc(var(--space-64) * 4 + var(--space-24));
@@ -6333,6 +6339,9 @@ html[data-platform='macos'] .ew-sidebar-titlebar::before {
   margin-top: var(--space-4);
 }
 .ew-agents-add-member {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
   margin-top: var(--space-16);
 }
 .ew-agents-add-member > button {

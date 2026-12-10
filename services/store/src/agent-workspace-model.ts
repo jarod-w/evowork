@@ -12,6 +12,11 @@ interface AgentBase extends AgentRole {
   revision?: number | undefined;
   example: boolean;
   icon: string;
+  /**
+   * 这个智能体发起的任务使用的项目。
+   * `null` 表示明确不使用项目；缺省表示仍沿用打开页面时的当前项目。
+   */
+  workspaceId?: string | null | undefined;
 }
 export interface SingleAgentDraft extends AgentBase {
   kind: 'single';

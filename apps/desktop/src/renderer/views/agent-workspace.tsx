@@ -20,23 +20,36 @@ import {
   AGENT_SKILLS,
   agentFlowBatches,
   memberFromAgent,
+  newProfessionalMember,
   newSingleAgent,
   newTeamAgent,
   validateAgentDraft,
   type AgentCapability,
   type AgentFlowNode,
   type AgentRole,
+  type AgentTeamMember,
   type AgentWorkspaceItem,
   type SingleAgentDraft,
   type TeamAgentDraft,
 } from './agent-workspace-state.js';
 
+export interface AgentProjectOption {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly disabledReason?: string | undefined;
+}
+
 export interface AgentWorkspacePageProps {
   readonly actions?: Partial<AgentWorkspaceActions> | undefined;
   readonly modelId?: string | undefined;
   readonly workspaceId?: string | undefined;
+  readonly projects?: readonly AgentProjectOption[] | undefined;
+  readonly onPickProject?: (() => Promise<string | undefined>) | undefined;
   readonly onOpenTask?: ((id: string) => void) | undefined;
-  readonly onConversation?: ((id: string, text: string) => Promise<void>) | undefined;
+  readonly onConversation?:
+    ((id: string, text: string, workspaceId?: string) => Promise<void>) | undefined;
   readonly items: readonly AgentWorkspaceItem[];
   readonly onItemsChange: (items: readonly AgentWorkspaceItem[]) => void;
   readonly onRegisterLeaveGuard?: ((guard: SettingsLeaveGuard | null) => void) | undefined;
@@ -62,6 +75,44 @@ const EMPTY_RUN: RunPreview = { status: 'idle', batch: 0, completed: [], confirm
 const copy = <T,>(value: T): T => structuredClone(value);
 const capabilityNames = (ids: readonly string[]) =>
   ids.map((id) => AGENT_SKILLS.find((s) => s.id === id)?.name ?? id);
+const NO_PROJECT = 'no-project';
+
+/** 表单里显示的项目。未保存过的配置沿用当前任务所选项目。 */
+function projectChoice(
+  agent: { readonly workspaceId?: string | null | undefined },
+  inherited?: string,
+): string {
+  if (agent.workspaceId === null) return NO_PROJECT;
+  if (agent.workspaceId) return agent.workspaceId;
+  return inherited || NO_PROJECT;
+}
+
+function projectForRun(choice: string): string | undefined {
+  return choice === NO_PROJECT ? undefined : choice;
+}
+
+function withSavedProject<T extends { workspaceId?: string | null | undefined }>(
+  agent: T,
+  inherited?: string,
+): T {
+  if (agent.workspaceId !== undefined) return agent;
+  return { ...agent, workspaceId: inherited ?? null };
+}
+
+function projectLabel(choice: string, projects: readonly AgentProjectOption[]): string {
+  if (choice === NO_PROJECT) return '不使用项目';
+  const project = projects.find((item) => item.id === choice);
+  if (!project) return '项目已失效';
+  return project.disabled ? `${project.label}（目录已失效）` : project.label;
+}
+
+function savedProjectLabel(
+  agent: { readonly workspaceId?: string | null | undefined },
+  projects: readonly AgentProjectOption[],
+): string | undefined {
+  if (agent.workspaceId === undefined) return undefined;
+  return projectLabel(projectChoice(agent), projects);
+}
 
 /** 本机配置与真实任务运行视图。 */
 export function AgentWorkspacePage({
@@ -69,6 +120,8 @@ export function AgentWorkspacePage({
   actions,
   modelId,
   workspaceId,
+  projects = [],
+  onPickProject,
   onConversation,
   onOpenTask,
   onItemsChange,
@@ -87,6 +140,7 @@ export function AgentWorkspacePage({
   const [picked, setPicked] = useState<string[]>([]);
   const [chat, setChat] = useState<SingleAgentDraft | null>(null);
   const [chatPrompt, setChatPrompt] = useState('');
+  const [chatProject, setChatProject] = useState(NO_PROJECT);
   const [busy, setBusy] = useState(false);
   const [runPrompt, setRunPrompt] = useState('');
   const [leavePrompt, setLeavePrompt] = useState(false);
@@ -241,7 +295,10 @@ export function AgentWorkspacePage({
   };
   const save = async (start = false) => {
     if (!editor || busy) return;
-    if (editor.kind === 'single' && !form.current?.reportValidity()) return;
+    if (form.current && !form.current.reportValidity()) {
+      setFeedback('还有必填项没写完，请补齐后再保存。');
+      return;
+    }
     const invalid = validateAgentDraft(editor);
     if (invalid) {
       setFeedback(invalid);
@@ -253,7 +310,9 @@ export function AgentWorkspacePage({
     }
     setBusy(true);
     try {
-      const value = await actions.saveAgentWorkspace({ agent: editor });
+      const value = await actions.saveAgentWorkspace({
+        agent: withSavedProject(editor, workspaceId),
+      });
       onItemsChange(
         items.some((a) => a.id === value.id)
           ? items.map((a) => (a.id === value.id ? value : a))
@@ -269,6 +328,7 @@ export function AgentWorkspacePage({
         if (start) {
           setChat(value);
           setChatPrompt('');
+          setChatProject(projectChoice(value, workspaceId));
         }
       }
       return value;
@@ -291,12 +351,13 @@ export function AgentWorkspacePage({
     }
     setBusy(true);
     try {
+      const projectId = projectForRun(projectChoice(team, workspaceId));
       setRealRun(
         await actions.startAgentWorkspaceRun({
           agentId: team.id,
           prompt: runPrompt,
           modelId,
-          workspaceId,
+          ...(projectId ? { workspaceId: projectId } : {}),
         }),
       );
       setFeedback(null);
@@ -334,9 +395,59 @@ export function AgentWorkspacePage({
         members: team.members.map((m) => (m.id === teamMember.id ? { ...m, ...change } : m)),
       });
   };
+  const addMembers = (added: AgentTeamMember[]) => {
+    if (!team || added.length === 0) return;
+    if (running || busy) {
+      setFeedback('请先停止运行，再修改配置。');
+      return;
+    }
+    if (team.members.length + added.length > 12) {
+      setFeedback('团队最多 12 位成员。');
+      return;
+    }
+    if (team.nodes.length + added.length > 20) {
+      setFeedback('最多支持 20 个节点，请先在流程编排中调整。');
+      return;
+    }
+    const nodes = [...team.nodes];
+    for (const member of added) {
+      const node: AgentFlowNode = {
+        id: crypto.randomUUID(),
+        name: member.name || '专业处理',
+        memberId: member.id,
+        input: '主控分派的任务与必要材料',
+        output: '包含依据的结构化分析结论',
+        condition: 'success',
+      };
+      nodes.splice(Math.max(0, nodes.length - 1), 0, node);
+    }
+    updateTeam({
+      members: [...team.members, ...added],
+      nodes,
+      skills: [...new Set([...team.skills, ...added.flatMap((member) => member.skills)])],
+    });
+    setMemberId(added[0]!.id);
+    setPicking(false);
+    setFeedback(null);
+  };
+  const addProfessionalMember = () => {
+    if (!team) return;
+    const names = new Set(team.members.map((member) => member.name));
+    let name = '专业智能体';
+    for (let index = 2; names.has(name) && index < 30; index += 1) name = `专业智能体 ${index}`;
+    addMembers([newProfessionalMember(name)]);
+  };
   const updateNode = (change: Partial<AgentFlowNode>) => {
     if (team && node)
       updateTeam({ nodes: team.nodes.map((n) => (n.id === node.id ? { ...n, ...change } : n)) });
+  };
+  const setProject = (id: string) => {
+    if (editor?.kind === 'team' && (running || busy)) {
+      setFeedback('请先停止运行，再修改配置。');
+      return;
+    }
+    const next = id === NO_PROJECT ? null : id;
+    setEditor((previous) => (previous ? { ...previous, workspaceId: next } : previous));
   };
   const openConversation = (agent: AgentWorkspaceItem) => {
     setFeedback(null);
@@ -346,6 +457,7 @@ export function AgentWorkspacePage({
     } else {
       setChat(agent);
       setChatPrompt('');
+      setChatProject(projectChoice(agent, workspaceId));
     }
   };
   const visibleItems = items.filter(
@@ -485,60 +597,64 @@ export function AgentWorkspacePage({
               />
             </div>
             <div className="ew-agents-grid">
-              {visibleItems.map((agent) => (
-                <article className="ew-agents-card" key={agent.id} aria-label={agent.name}>
-                  <div className="ew-agents-card-heading">
-                    <span
-                      className="ew-agents-avatar"
-                      data-tone={
-                        agent.icon === 'pie-chart'
-                          ? 'info'
-                          : agent.icon === 'shield'
-                            ? 'warning'
-                            : undefined
-                      }
-                    >
-                      {renderIcon(agent.icon)}
-                    </span>
-                    <div>
-                      <h3>{agent.name}</h3>
-                      <p>
-                        {agent.kind === 'team'
-                          ? `${agent.members.length} 个成员 · 协作团队`
-                          : '单个智能体'}
-                        {' · 本机配置'}
-                      </p>
-                    </div>
-                    <IconButton
-                      label={`管理${agent.name}`}
-                      icon={renderIcon('more-horizontal')}
-                      onClick={() => {
-                        setFeedback(null);
-                        setManageTarget(agent);
-                      }}
-                    />
-                  </div>
-                  <p className="ew-agents-description">{agent.description}</p>
-                  <SkillTags skills={agent.skills} />
-                  <div className="ew-agents-card-footer">
-                    <span>
-                      {agent.kind === 'team' ? '分工协作 · 结果汇总' : '角色、技能与连接器组合'}
-                    </span>
-                    <div className="ew-agents-actions">
-                      <PillButton variant="ghost" onClick={() => open(agent)}>
-                        编辑
-                      </PillButton>
-                      <PillButton
-                        variant="accent"
-                        trailing={renderIcon('arrow-right')}
-                        onClick={() => openConversation(agent)}
+              {visibleItems.map((agent) => {
+                const boundProject = savedProjectLabel(agent, projects);
+                return (
+                  <article className="ew-agents-card" key={agent.id} aria-label={agent.name}>
+                    <div className="ew-agents-card-heading">
+                      <span
+                        className="ew-agents-avatar"
+                        data-tone={
+                          agent.icon === 'pie-chart'
+                            ? 'info'
+                            : agent.icon === 'shield'
+                              ? 'warning'
+                              : undefined
+                        }
                       >
-                        {agent.kind === 'team' ? '查看协作' : '开始对话'}
-                      </PillButton>
+                        {renderIcon(agent.icon)}
+                      </span>
+                      <div>
+                        <h3>{agent.name}</h3>
+                        <p>
+                          {agent.kind === 'team'
+                            ? `${agent.members.length} 个成员 · 协作团队`
+                            : '单个智能体'}
+                          {' · 本机配置'}
+                          {boundProject ? ` · ${boundProject}` : ''}
+                        </p>
+                      </div>
+                      <IconButton
+                        label={`管理${agent.name}`}
+                        icon={renderIcon('more-horizontal')}
+                        onClick={() => {
+                          setFeedback(null);
+                          setManageTarget(agent);
+                        }}
+                      />
                     </div>
-                  </div>
-                </article>
-              ))}
+                    <p className="ew-agents-description">{agent.description}</p>
+                    <SkillTags skills={agent.skills} />
+                    <div className="ew-agents-card-footer">
+                      <span>
+                        {agent.kind === 'team' ? '分工协作 · 结果汇总' : '角色、技能与连接器组合'}
+                      </span>
+                      <div className="ew-agents-actions">
+                        <PillButton variant="ghost" onClick={() => open(agent)}>
+                          编辑
+                        </PillButton>
+                        <PillButton
+                          variant="accent"
+                          trailing={renderIcon('arrow-right')}
+                          onClick={() => openConversation(agent)}
+                        >
+                          {agent.kind === 'team' ? '查看协作' : '开始对话'}
+                        </PillButton>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
               {!visibleItems.length ? (
                 <EmptyState
                   icon={renderIcon('agent')}
@@ -574,6 +690,13 @@ export function AgentWorkspacePage({
                   title="专家角色"
                   description="告诉智能体它是谁，以及应该如何完成工作。"
                 >
+                  <ProjectField
+                    value={projectChoice(editor, workspaceId)}
+                    projects={projects}
+                    {...(onPickProject ? { onPickProject } : {})}
+                    hint="这个智能体发起的任务会在所选项目里工作。不使用项目时，每个任务使用独立目录。"
+                    onChange={setProject}
+                  />
                   <RoleFields
                     role={editor}
                     onChange={(change) => setEditor({ ...editor, ...change })}
@@ -614,6 +737,10 @@ export function AgentWorkspacePage({
                 <p>{editor.description || '角色说明会展示在这里，让你一眼了解它的工作定位。'}</p>
                 <SkillTags skills={editor.skills} />
                 <div className="ew-agents-preview-rule">
+                  <strong>工作项目</strong>
+                  <p>{projectLabel(projectChoice(editor, workspaceId), projects)}</p>
+                </div>
+                <div className="ew-agents-preview-rule">
                   <strong>工作配置</strong>
                   <p>
                     {editor.skills.length} 项技能 · {editor.connectors.length} 个连接器
@@ -643,7 +770,13 @@ export function AgentWorkspacePage({
             </footer>
           </form>
         ) : team ? (
-          <>
+          <form
+            ref={form}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
             <div className="ew-agents-tabs">
               <SegmentedControl
                 variant="dark"
@@ -656,12 +789,21 @@ export function AgentWorkspacePage({
             {teamTab === 'team' ? (
               <>
                 <AgentPanel>
+                  <ProjectField
+                    value={projectChoice(team, workspaceId)}
+                    projects={projects}
+                    {...(onPickProject ? { onPickProject } : {})}
+                    disabled={running || busy}
+                    hint="团队里的每个节点都在这个项目里工作。不使用项目时，每个任务使用独立目录。"
+                    onChange={setProject}
+                  />
                   <div className="ew-agents-two-col">
                     <label className="ew-agents-field">
                       <span>
                         团队名称 <em>*</em>
                       </span>
                       <input
+                        required
                         value={team.name}
                         maxLength={40}
                         onChange={(event) => updateTeam({ name: event.target.value })}
@@ -673,6 +815,7 @@ export function AgentWorkspacePage({
                         团队目标 <em>*</em>
                       </span>
                       <input
+                        required
                         value={team.description}
                         maxLength={500}
                         onChange={(event) => updateTeam({ description: event.target.value })}
@@ -728,6 +871,9 @@ export function AgentWorkspacePage({
                       ))}
                     </div>
                     <div className="ew-agents-add-member">
+                      <PillButton icon={renderIcon('plus')} onClick={addProfessionalMember}>
+                        新建专业成员
+                      </PillButton>
                       <PillButton
                         icon={renderIcon('plus')}
                         onClick={() => {
@@ -735,7 +881,7 @@ export function AgentWorkspacePage({
                           setPicking(true);
                         }}
                       >
-                        添加专业智能体
+                        添加已有智能体
                       </PillButton>
                     </div>
                     <p className="ew-agents-note">
@@ -969,6 +1115,14 @@ export function AgentWorkspacePage({
                     </PillButton>
                   </div>
                 </div>
+                <ProjectField
+                  value={projectChoice(team, workspaceId)}
+                  projects={projects}
+                  {...(onPickProject ? { onPickProject } : {})}
+                  disabled={running || busy}
+                  hint="下次运行使用这个项目。更改后先保存团队，再开始运行。"
+                  onChange={setProject}
+                />
                 <label className="ew-agents-field">
                   <span>团队任务需求</span>
                   <textarea
@@ -1117,10 +1271,11 @@ export function AgentWorkspacePage({
                 ) : null}
               </div>
             </footer>
-          </>
+          </form>
         ) : null}
         <p className="ew-agents-footnote">
-          {renderIcon('shield')}配置保存在本机；任务沿用模型、技能安装状态与工具审批设置。
+          {renderIcon('shield')}
+          配置保存在本机；任务在所选项目中运行，并沿用模型、技能安装状态与工具审批设置。
         </p>
       </div>
       {manageTarget ? (
@@ -1182,13 +1337,13 @@ export function AgentWorkspacePage({
           confirmDisabled={!picked.length}
           onCancel={() => setPicking(false)}
           onConfirm={() => {
-            const added = singles.filter((a) => picked.includes(a.id)).map(memberFromAgent);
-            updateTeam({ members: [...team.members, ...added] });
-            setMemberId(added[0]?.id ?? memberId);
-            setPicking(false);
+            addMembers(singles.filter((a) => picked.includes(a.id)).map(memberFromAgent));
           }}
         >
-          <p>选择一个或多个已有智能体加入团队。</p>
+          <p>选择已有智能体，或直接新建一位专业成员。不用先离开这个页面。</p>
+          <PillButton icon={renderIcon('plus')} onClick={addProfessionalMember}>
+            新建专业成员
+          </PillButton>
           <div className="ew-agents-picker">
             {singles
               .filter((a) => !team.members.some((m) => m.sourceAgentId === a.id))
@@ -1212,8 +1367,13 @@ export function AgentWorkspacePage({
                   />
                 </label>
               ))}
-            {singles.every((a) => team.members.some((m) => m.sourceAgentId === a.id)) ? (
-              <p>所有可用智能体均已加入。可先创建新的单个智能体。</p>
+            {singles.filter((a) => !team.members.some((m) => m.sourceAgentId === a.id)).length ===
+            0 ? (
+              <p>
+                {singles.length === 0
+                  ? '还没有已保存的单个智能体。可以直接新建专业成员。'
+                  : '所有可用智能体均已加入。可以直接新建专业成员。'}
+              </p>
             ) : null}
           </div>
         </Dialog>
@@ -1231,16 +1391,21 @@ export function AgentWorkspacePage({
           onConfirm={() => {
             if (busy || !onConversation) return;
             setBusy(true);
-            void onConversation(chat.id, chatPrompt)
+            void onConversation(chat.id, chatPrompt, projectForRun(chatProject))
               .then(() => setChat(null))
               .catch(fail)
               .finally(() => setBusy(false));
           }}
         >
           {feedback ? <p role="alert">{feedback}</p> : null}
-          <p className="ew-agents-note">
-            使用已保存的角色配置创建真实任务，沿用当前选择的模型与项目。
-          </p>
+          <p className="ew-agents-note">使用已保存的角色配置创建真实任务，沿用当前选择的模型。</p>
+          <ProjectField
+            value={chatProject}
+            projects={projects}
+            {...(onPickProject ? { onPickProject } : {})}
+            hint="本次任务在这个项目里工作。要让以后也用它，请在编辑里保存。"
+            onChange={setChatProject}
+          />
           <label className="ew-agents-field">
             <span>任务需求</span>
             <textarea
@@ -1270,6 +1435,71 @@ export function AgentWorkspacePage({
   );
 }
 
+function ProjectField({
+  value,
+  projects,
+  onChange,
+  onPickProject,
+  hint,
+  disabled = false,
+}: {
+  readonly value: string;
+  readonly projects: readonly AgentProjectOption[];
+  readonly onChange: (id: string) => void;
+  readonly onPickProject?: (() => Promise<string | undefined>) | undefined;
+  readonly hint: string;
+  readonly disabled?: boolean | undefined;
+}) {
+  const [picking, setPicking] = useState(false);
+  const known = value === NO_PROJECT || projects.some((project) => project.id === value);
+  const selected = projects.find((project) => project.id === value);
+  return (
+    <label className="ew-agents-field">
+      <span>项目</span>
+      <select
+        aria-label="选择项目"
+        value={value}
+        disabled={disabled || picking}
+        title={selected?.description}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value={NO_PROJECT}>不使用项目</option>
+        {projects.map((project) => (
+          <option
+            key={project.id}
+            value={project.id}
+            disabled={project.disabled && project.id !== value}
+            title={project.disabled ? project.disabledReason : project.description}
+          >
+            {project.disabled ? `${project.label}（目录已失效）` : project.label}
+          </option>
+        ))}
+        {!known ? <option value={value}>项目已失效</option> : null}
+      </select>
+      <small>{hint}</small>
+      {onPickProject ? (
+        <div className="ew-agents-project-pick">
+          <PillButton
+            variant="ghost"
+            icon={renderIcon('folder')}
+            disabled={disabled || picking}
+            disabledReason={picking ? '正在选择文件夹…' : undefined}
+            onClick={() => {
+              setPicking(true);
+              void onPickProject()
+                .then((id) => {
+                  if (id) onChange(id);
+                })
+                .finally(() => setPicking(false));
+            }}
+          >
+            选择文件夹…
+          </PillButton>
+        </div>
+      ) : null}
+    </label>
+  );
+}
 function AgentPanel({
   step,
   title,
