@@ -144,7 +144,7 @@ upstream_base_url = ""
 所以能力位收敛到一张按 **(协议适配类型, 上游真实模型名)** 索引的表（[`services/gateway/src/known-models.ts`](../../services/gateway/src/known-models.ts)），三层共用：
 
 - **认得出来的按表走**；`P0_MODELS` 也从这张表派生（派生而不是"两处保持一致"——后者靠人记着）
-- **认不出来的才落到保守默认**。`private`（其他 OpenAI 兼容 endpoint）**一律认不出来**：同一个模型名后面可能是自建代理、微调版或换了权重的同名模型，按名字安上官方能力位等于替一个我们不了解的 endpoint 担保
+- **认不出来的才落到保守默认**。`private`（其他 OpenAI 兼容 endpoint）**一律认不出来**：同一个模型名后面可能是自建代理、微调版或换了权重的同名模型，按名字安上官方能力位等于替一个我们不了解的 endpoint 担保。账号目录是窄例外：托管模型存成 `private` + `厂商/型号` 时，只有 `findHostedUpstreamModel` 里写明的 id 在租户目录解析时按厂商文档补能力位；`findKnownModel('private', …)` 仍然返回 undefined，用户自己加的私有 endpoint 不会因此沾上官方结论
 - 每条结论标 `evidence`：`probe`（我们实测过）→ `verified: true` + 日期；`vendor-doc`（只读过厂商文档）→ **`verified` 仍是 false**，能力位可用但如实说没实测过
 - **下架 ≠ 删能力知识**：我们从目录下架一个型号，只去掉它的 `builtinId`，能力结论留着 —— 用户 `models.toml` 里可能还存着它。**厂商退役型号是另一回事**：`deepseek-v4-flash` 2026-09-06 从目录下架时曾留在表里且 `imageInput: false`（"接受但看不见"，总纲 §D2）；2026-10-05 厂商退役了那个型号、旧名路由到 `deepseek-flash`，复测旧名能读图，于是并为 `deepseek-flash` 的别名。名字背后的型号换了，结论就跟着换；依据必须是厂商的路由声明加实测，不能是"名字像"
 - **已经存坏的 `models.toml` 自己会好**：读文件时按表重算，不等用户去删了重加（他不会知道要这么做）

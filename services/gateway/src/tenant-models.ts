@@ -5,7 +5,7 @@
  * 真要转发时，本机网关把整段请求转到 `EVOWORK_UPSTREAM_BASE_URL`，由**云端网关**持 key。
  */
 import type { ModelRegistryEntry, ProviderId } from './capabilities.js';
-import { ALL_CAPABILITY_KEYS, findKnownModel } from './known-models.js';
+import { ALL_CAPABILITY_KEYS, findHostedUpstreamModel, findKnownModel } from './known-models.js';
 
 export const TENANT_MODELS_ENV = 'EVOWORK_TENANT_MODELS';
 export const UPSTREAM_BASE_URL_ENV = 'EVOWORK_UPSTREAM_BASE_URL';
@@ -53,8 +53,14 @@ export function parseTenantModels(raw: string | undefined): {
      * 2026-09-26 之前这里写死"三个高级能力全 false" —— 与 ③ 层当时那个保守默认
      * 同一个毛病：租户管理员配了一条 `moonshot/kimi-k3`，用户拿到的是一条不会读图的
      * Kimi K3。认得出来的型号按能力表走，认不出来的才保持"什么都不承诺"。
+     *
+     * 账号目录把托管模型存成 `private` + `厂商/型号`。`findKnownModel` 对 private
+     * 一律不认，所以那几条写明了的 id 再查一次托管表。用户自己加的 private
+     * endpoint 不经过这里。
      */
-    const known = findKnownModel(provider, upstreamModel);
+    const known =
+      findKnownModel(provider, upstreamModel) ??
+      (provider === 'private' ? findHostedUpstreamModel(upstreamModel) : undefined);
     specs.push({
       id,
       provider,

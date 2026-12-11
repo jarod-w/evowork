@@ -35,6 +35,7 @@ export {
 export {
   ALL_CAPABILITY_KEYS,
   builtinModelEntries,
+  findHostedUpstreamModel,
   findKnownModel,
   KNOWN_MODELS,
   knownContextEntries,

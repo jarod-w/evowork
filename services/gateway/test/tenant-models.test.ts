@@ -89,4 +89,25 @@ describe('租户默认模型的能力位也走能力表', () => {
     expect(spec?.capabilities.imageInput).toBe(false);
     expect(spec?.unverified.length).toBeGreaterThanOrEqual(7);
   });
+
+  it('账号目录的 private/厂商/型号 按写明的文档补能力位，下拉不再整行划掉', () => {
+    const ids = [
+      'deepseek/deepseek-v4.1-flash-1017',
+      'minimax/minimax-m3.1-flash',
+      'minimax/MiniMax-M4',
+      'moonshotai/kimi-k3',
+      'moonshotai/kimi-k3.1-pro',
+      'qwen/qwen3.8-max',
+      'qwen/qwen4-max',
+    ];
+    for (const upstreamModel of ids) {
+      const spec = parseTenantModels(
+        JSON.stringify([{ id: `hosted/${upstreamModel}`, provider: 'private', upstreamModel }]),
+      ).specs[0];
+      expect(spec?.capabilities.reasoning, upstreamModel).toBe(true);
+      expect(spec?.capabilities.imageInput, upstreamModel).toBe(true);
+      expect(spec?.capabilities.parallelToolCalls, upstreamModel).toBe(true);
+      expect(spec?.provider, upstreamModel).toBe('private');
+    }
+  });
 });
