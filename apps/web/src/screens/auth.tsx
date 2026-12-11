@@ -21,6 +21,7 @@ import {
   syncSessionFromMe,
   webDeviceId,
   writeSession,
+  type InviteCodeInfo,
   type InviteInfo,
   type Session,
 } from '../api.js';
@@ -258,6 +259,17 @@ export function SignInPage(props: {
           <p className="ew-muted">
             用邮箱注册并完成验证后，你会加入这个部署的租户，登录就能用管理员配的默认模型。自己的模型密钥仍然可以用。
           </p>
+          <p className="ew-muted">
+            <a
+              href="/invite"
+              onClick={(e) => {
+                e.preventDefault();
+                props.onGo('/invite');
+              }}
+            >
+              有邀请码？用邀请码加入
+            </a>
+          </p>
         </section>
       </main>
     </div>
@@ -352,6 +364,17 @@ export function SignUpPage(props: {
           </Button>
         </div>
       </form>
+      <p className="ew-muted">
+        <a
+          href="/invite"
+          onClick={(e) => {
+            e.preventDefault();
+            props.onGo('/invite');
+          }}
+        >
+          有邀请码？用邀请码加入
+        </a>
+      </p>
       {email ? (
         <Button
           busy={action.busy}
@@ -748,6 +771,164 @@ export function InviteAcceptPage(props: {
   readonly onGo: (path: string) => void;
 }) {
   const token = new URLSearchParams(props.search).get('token') ?? '';
+  if (!token) return <InviteCodePage onGo={props.onGo} />;
+  return <InviteLinkPage token={token} onGo={props.onGo} />;
+}
+
+function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
+  const action = useAction();
+  const [code, setCode] = useState('');
+  const [info, setInfo] = useState<InviteCodeInfo | undefined>();
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [done, setDone] = useState<'joined' | 'verify-email' | undefined>();
+  const codeReady = code.replace(/[\s-]/g, '').length >= 8;
+
+  if (done === 'verify-email' && info) {
+    return (
+      <AuthCard title="请查收验证邮件">
+        <Banner tone="success">
+          验证邮件已经发出。点开链接后，你会加入「{info.tenantName}」，角色是
+          {info.role === 'admin' ? '管理员' : '成员'}。邀请码不会代替邮箱验证。
+        </Banner>
+        <Button variant="primary" size="lg" block onClick={() => props.onGo('/signin')}>
+          去登录
+        </Button>
+      </AuthCard>
+    );
+  }
+
+  if (done === 'joined' && info) {
+    return (
+      <AuthCard title="已加入">
+        <Banner tone="success">
+          你已经是「{info.tenantName}」的{info.role === 'admin' ? '管理员' : '成员'}
+          。登录后就能用管理员配置的默认模型。
+        </Banner>
+        <Button variant="primary" size="lg" block onClick={() => props.onGo('/signin')}>
+          去登录
+        </Button>
+      </AuthCard>
+    );
+  }
+
+  return (
+    <AuthCard
+      title={info ? `加入「${info.tenantName}」` : '用邀请码加入'}
+      lede={
+        info
+          ? `${formatDay(info.expiresAt)}前有效。角色是${info.role === 'admin' ? '管理员' : '成员'}，配额班级是 ${info.quotaClass}。`
+          : '向管理员要一串邀请码。码不证明邮箱是你的，新账号仍要先点验证邮件。'
+      }
+    >
+      {info ? (
+        <>
+          <Field
+            label="邮箱"
+            name="email"
+            type="email"
+            value={email}
+            onChange={setEmail}
+            required
+          />
+          <Field
+            label="密码"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            value={pw}
+            onChange={setPw}
+            hint="新账号用它设置密码；已有账号填当前密码。邀请码不会改掉已有密码。"
+          />
+          <Field
+            label="再输入一次密码"
+            name="confirm"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={setConfirm}
+          />
+          {action.error ? <p className="ew-error ew-muted">{action.error}</p> : null}
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            busy={action.busy}
+            disabled={!/.+@.+\..+/.test(email) || pw === '' || pw !== confirm}
+            disabledReason={
+              !/.+@.+\..+/.test(email)
+                ? '先填一个有效的邮箱'
+                : pw === ''
+                  ? '请填写密码'
+                  : '两次输入的密码要一致'
+            }
+            onClick={() =>
+              void action.run(
+                () =>
+                  publicApi<{ status: 'joined' | 'verify-email' }>('/v1/invite-code/redeem', {
+                    method: 'POST',
+                    body: JSON.stringify({ code, email, password: pw }),
+                  }),
+                (data) => setDone(data.status),
+              )
+            }
+          >
+            加入
+          </Button>
+          <Button
+            onClick={() => {
+              setInfo(undefined);
+              action.clearError();
+            }}
+          >
+            换一个邀请码
+          </Button>
+        </>
+      ) : (
+        <>
+          <Field
+            label="邀请码"
+            name="code"
+            value={code}
+            onChange={setCode}
+            placeholder="ABCD-2345"
+            mono
+            autoComplete="off"
+          />
+          {action.error ? <p className="ew-error ew-muted">{action.error}</p> : null}
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            busy={action.busy}
+            disabled={!codeReady}
+            disabledReason="邀请码是 8 位"
+            onClick={() =>
+              void action.run(
+                () =>
+                  publicApi<InviteCodeInfo>('/v1/invite-code/preview', {
+                    method: 'POST',
+                    body: JSON.stringify({ code }),
+                  }),
+                (data) => setInfo(data),
+              )
+            }
+          >
+            继续
+          </Button>
+        </>
+      )}
+      <p className="ew-muted">
+        加入之后，管理员能看到你的邮箱、角色与当期 token 用量 ——{' '}
+        <b>看不到你的任务、产物或 prompt</b>。
+      </p>
+    </AuthCard>
+  );
+}
+
+function InviteLinkPage(props: { readonly token: string; readonly onGo: (path: string) => void }) {
+  const token = props.token;
   const action = useAction();
   const [info, setInfo] = useState<InviteInfo | undefined>();
   const [failed, setFailed] = useState<string | undefined>();

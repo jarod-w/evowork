@@ -56,13 +56,13 @@ export function useAsync<T>(
 export function useAction(): {
   busy: boolean;
   error: string | undefined;
-  run: (fn: () => Promise<ApiResult<unknown>>, onOk?: () => void) => Promise<boolean>;
+  run: <T>(fn: () => Promise<ApiResult<T>>, onOk?: (data: T) => void) => Promise<boolean>;
   clearError: () => void;
 } {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  const run = useCallback(async (fn: () => Promise<ApiResult<unknown>>, onOk?: () => void) => {
+  const run = useCallback(async <T>(fn: () => Promise<ApiResult<T>>, onOk?: (data: T) => void) => {
     setBusy(true);
     setError(undefined);
     const out = await fn();
@@ -71,7 +71,7 @@ export function useAction(): {
       setError(out.error.message);
       return false;
     }
-    onOk?.();
+    onOk?.(out.data);
     return true;
   }, []);
 

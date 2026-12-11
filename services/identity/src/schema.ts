@@ -156,6 +156,34 @@ CREATE TABLE IF NOT EXISTS invites (
   revoked_at INTEGER
 );
 
+-- 邀请码。管理员不必先知道客户邮箱。明文只以主密钥加密存在 code_enc，
+-- 查找走 code_hash。码本身不证明邮箱控制权，所以新账号仍要验证邮件。
+-- max_uses = 0 表示过期前不限次数。
+CREATE TABLE IF NOT EXISTS invite_codes (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  code_hash TEXT NOT NULL UNIQUE,
+  code_enc TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'member',
+  quota_class TEXT NOT NULL DEFAULT 'default',
+  max_uses INTEGER NOT NULL DEFAULT 1,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  invited_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS invite_code_redemptions (
+  id TEXT PRIMARY KEY,
+  code_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  user_id TEXT,
+  created_at INTEGER NOT NULL,
+  accepted_at INTEGER,
+  UNIQUE (code_id, email)
+);
+
 CREATE TABLE IF NOT EXISTS tenant_settings (
   tenant_id TEXT PRIMARY KEY,
   warn_member INTEGER NOT NULL DEFAULT 1,

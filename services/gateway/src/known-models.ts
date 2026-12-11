@@ -334,10 +334,174 @@ const BY_KEY: ReadonlyMap<string, KnownModel> = (() => {
  * **`private` 一律认不出来**：那是"其他 OpenAI 兼容 endpoint"，同一个模型名后面
  * 可能是任何东西（自建代理、微调版、换了权重的同名模型）。按名字给它安上
  * 官方型号的能力位，就是在替一个我们完全不了解的 endpoint 做担保。
+ * 账号目录里那几个写明的 `厂商/型号` 不走这里，见 `findHostedUpstreamModel`。
  */
 export function findKnownModel(provider: string, upstreamModel: string): KnownModel | undefined {
   if (provider === 'private') return undefined;
   return BY_KEY.get(`${provider}\u0000${upstreamModel.trim().toLowerCase()}`);
+}
+
+/**
+ * 账号目录（`account.nucleant.cn` 的 `/v1/catalog`）里的托管模型。
+ *
+ * 管理员把它们存成 `provider = private`、上游名是 `厂商/型号`
+ * （下拉里就是 `private/qwen/qwen4-max` 这种）。`findKnownModel` 对 `private`
+ * 直接返回 undefined，于是推理、读图、并行工具全被划掉 —— 而这几条的厂商文档
+ * 写明了这三项。
+ *
+ * **只给租户目录用。** 用户在设置页自己加的 private endpoint 仍然走
+ * `findKnownModel`，同名也不会沾上这里的结论。没写进这张表的托管 id 继续
+ * 什么都不承诺。
+ *
+ * Kimi 两条指回上面的官方条目（同一份结论，含实测）。其余只读过厂商文档，
+ * 不进内置目录，也不标成实测过。
+ */
+const HOSTED_UPSTREAM_ALIASES: ReadonlyMap<
+  string,
+  { readonly provider: ProviderId; readonly upstreamModel: string }
+> = new Map([
+  ['moonshotai/kimi-k3', { provider: 'moonshot', upstreamModel: 'kimi-k3' }],
+  ['moonshotai/kimi-k3.1-pro', { provider: 'moonshot', upstreamModel: 'kimi-k3.1-pro' }],
+  [
+    'moonshotai/kimi-k3.1-pro-highspeed',
+    { provider: 'moonshot', upstreamModel: 'kimi-k3.1-pro-highspeed' },
+  ],
+]);
+
+const HOSTED_UPSTREAM_MODELS: readonly KnownModel[] = [
+  {
+    provider: 'private',
+    upstreamModel: 'deepseek/deepseek-v4.1-flash-1017',
+    displayName: 'DeepSeek V4.1 Flash 1017',
+    tier: 'standard',
+    evidence: 'vendor-doc',
+    unverified: ALL_CAPABILITY_KEYS,
+    notes:
+      '厂商模型卡（huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017，2026-12-11 核对）：' +
+      'DeepSeek-V4.1-Flash 的小版本更新，原生处理图像与文本；上下文写「one million / 1M」，' +
+      '没有精确 token 数，按小的那种读法记 1,000,000' +
+      '（Cloudflare Workers AI 的同名模型页写 1,048,576，估大比估小危险，不采用）。' +
+      '同仓库 encoding/README.md 的工具调用示例在同一个 calls 块里放了两个 invoke，故并行工具调用标 true。' +
+      '思考模式产出推理。Cloudflare 同名模型页的单价含 cached input，记为支持提示缓存。没有实测。',
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: true,
+      reasoning: true,
+      promptCache: true,
+      imageInput: true,
+      maxContextTokens: 1_000_000,
+    },
+  },
+  {
+    provider: 'private',
+    upstreamModel: 'minimax/minimax-m3.1-flash',
+    displayName: 'MiniMax M3.1 Flash',
+    tier: 'standard',
+    evidence: 'vendor-doc',
+    unverified: ALL_CAPABILITY_KEYS,
+    notes:
+      '厂商文档（platform.minimax.io 的 OpenAI SDK 与 Prompt Caching，2026-12-11 核对）' +
+      '与阿里云百炼 MiniMax 页：模型 ID `MiniMax-M3.1-Flash`；上下文表写 1,000,000；' +
+      '支持图片与视频输入；思考内容在 `reasoning_content`。' +
+      '百炼页写明不支持用 `parallel_tool_calls` 把调用收成串行，一轮仍可能返回多个 `tool_calls`，故并行标 true。' +
+      '官方 Prompt Caching 写自动前缀缓存，命中在 `usage.prompt_tokens_details.cached_tokens`；' +
+      '百炼页写上下文缓存、命中折扣 10%。没有实测。',
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: true,
+      reasoning: true,
+      promptCache: true,
+      imageInput: true,
+      maxContextTokens: 1_000_000,
+    },
+  },
+  {
+    provider: 'private',
+    upstreamModel: 'minimax/minimax-m4',
+    displayName: 'MiniMax M4',
+    tier: 'flagship',
+    evidence: 'vendor-doc',
+    unverified: ALL_CAPABILITY_KEYS,
+    notes:
+      '厂商文档（platform.minimax.io 的模型调用与 OpenAI SDK，2026-12-11 核对）' +
+      '与阿里云百炼 MiniMax 页：模型 ID `MiniMax-M4`；上下文表写 1,000,000；' +
+      '支持图片与视频输入；思考模式开启，内容在 `reasoning_content`' +
+      '（百炼页同时写简单工具调用可能不返回该字段，能力位仍按会推理记）。' +
+      '百炼页写明不支持用 `parallel_tool_calls` 把调用收成串行，一轮仍可能返回多个 `tool_calls`，故并行标 true。' +
+      '官方 Prompt Caching 写自动前缀缓存；百炼页写上下文缓存、命中折扣 6%。没有实测。',
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: true,
+      reasoning: true,
+      promptCache: true,
+      imageInput: true,
+      maxContextTokens: 1_000_000,
+    },
+  },
+  {
+    provider: 'private',
+    upstreamModel: 'qwen/qwen3.8-max',
+    displayName: 'Qwen3.8 Max',
+    tier: 'flagship',
+    evidence: 'vendor-doc',
+    unverified: ALL_CAPABILITY_KEYS,
+    notes:
+      '厂商模型页（qwencloud.com/models/qwen3.8-max，2026-12-11 核对）与 docs.qwencloud.com 的文本生成、OpenAI Chat：' +
+      '上下文写「1M」、最大输入 991K，按小的那种读法记 1,000,000。输入含文本、图像、视频。' +
+      '默认开启思考，思考内容在 `reasoning_content`。模型页有 Cache，并单列隐式缓存与显式缓存价格。' +
+      '函数调用指南写 `parallel_tool_calls` 默认 true、一轮可以返回多个 tool_calls；' +
+      '点名不能用该参数收成串行的名单里没有本型号。没有实测。',
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: true,
+      reasoning: true,
+      promptCache: true,
+      imageInput: true,
+      maxContextTokens: 1_000_000,
+    },
+  },
+  {
+    provider: 'private',
+    upstreamModel: 'qwen/qwen4-max',
+    displayName: 'Qwen4 Max',
+    tier: 'flagship',
+    evidence: 'vendor-doc',
+    unverified: ALL_CAPABILITY_KEYS,
+    notes:
+      '厂商文档（docs.qwencloud.com 的 Qwen4-Max 页，2026-12-11 核对）：' +
+      '上下文长度写 1,000,000 tokens；图像与视频理解；默认思考。' +
+      '同页写 parallel tool calls、implicit caching，能力表另有 Explicit cache。没有实测。',
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: true,
+      reasoning: true,
+      promptCache: true,
+      imageInput: true,
+      maxContextTokens: 1_000_000,
+    },
+  },
+];
+
+const HOSTED_BY_ID: ReadonlyMap<string, KnownModel> = (() => {
+  const map = new Map<string, KnownModel>();
+  for (const [id, ref] of HOSTED_UPSTREAM_ALIASES) {
+    const known = BY_KEY.get(`${ref.provider}\u0000${ref.upstreamModel}`);
+    if (known) map.set(id, known);
+  }
+  for (const model of HOSTED_UPSTREAM_MODELS) {
+    map.set(model.upstreamModel.toLowerCase(), model);
+  }
+  return map;
+})();
+
+/** 账号目录里这个 `厂商/型号` 我们有没有写明的能力结论。大小写不敏感。用户自建 endpoint 不要调用。 */
+export function findHostedUpstreamModel(upstreamModel: string): KnownModel | undefined {
+  return HOSTED_BY_ID.get(upstreamModel.trim().toLowerCase());
 }
 
 /** 能力表里一个名字（正名或别名）对应的上下文。 */

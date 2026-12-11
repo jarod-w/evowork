@@ -78,12 +78,24 @@ export interface AdminMember {
 
 export interface AdminInvite {
   readonly id: string;
-  readonly email: string;
+  readonly channel?: 'email' | 'code';
+  readonly email?: string;
+  readonly code?: string;
   readonly role: Role;
   readonly quotaClass: string;
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly invitedByEmail?: string;
+  readonly maxUses?: number;
+  readonly useCount?: number;
+  readonly pendingCount?: number;
+}
+
+export interface InviteCodeInfo {
+  readonly tenantName: string;
+  readonly expiresAt: number;
+  readonly role: Role;
+  readonly quotaClass: string;
 }
 
 export interface DeviceRow {
@@ -499,6 +511,8 @@ const AUDIT_LABELS: Record<string, string> = {
   'issue-policy-pack': '签发策略包',
   'revoke-policy-pack': '撤销策略包',
   'invite-member': '邀请成员',
+  'issue-invite-code': '生成邀请码',
+  'rotate-invite-code': '更换邀请码',
   'revoke-invite': '撤回邀请',
   'add-member': '加入成员',
   'remove-member': '移出租户',

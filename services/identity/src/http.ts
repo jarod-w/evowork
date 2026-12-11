@@ -34,7 +34,7 @@ import {
   responsesTargetUrl,
   responsesToChatRequest,
 } from './chat-adapter.js';
-import { IdentityError, type Identity } from './service.js';
+import { IdentityError, type Identity, type InviteCodeRedeemUndo } from './service.js';
 import { newId } from './ids.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
 import { PasswordBusyError } from './password.js';
@@ -745,6 +745,47 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       return;
     }
 
+    // 邀请码同样在客户登录前使用，不读 session。码放在请求体里，不进 URL。
+    if (req.method === 'POST' && path === '/v1/invite-code/preview') {
+      if (!enforceRateLimit(req, res, 'invite-code-preview', rateRules.auth)) return;
+      const code = str((await readJson(req)).code);
+      if (!code) {
+        json(res, 400, { error: { message: '需要邀请码', code: 'bad-request' } });
+        return;
+      }
+      json(res, 200, identity.inviteCodeInfo(code));
+      return;
+    }
+
+    if (req.method === 'POST' && path === '/v1/invite-code/redeem') {
+      if (!enforceRateLimit(req, res, 'invite-code-redeem', rateRules.mail)) return;
+      const body = await readJson(req);
+      const code = str(body.code);
+      const email = str(body.email);
+      const password = str(body.password);
+      if (!code || !email) {
+        json(res, 400, { error: { message: '需要邀请码和邮箱', code: 'bad-request' } });
+        return;
+      }
+      let undo: InviteCodeRedeemUndo | undefined;
+      try {
+        const out = await withMailDelivery(async () => {
+          const result = await identity.redeemInviteCodeAsync({
+            code,
+            email,
+            ...(password ? { password } : {}),
+          });
+          undo = result.undo;
+          return result;
+        });
+        json(res, 200, { status: out.status });
+      } catch (err) {
+        if (err instanceof MailDeliveryError && undo) identity.rollbackCodeRedeem(undo);
+        throw err;
+      }
+      return;
+    }
+
     const actor = actorFrom(req);
     if (!actor) {
       if (req.method === 'POST' && path === '/v1/responses') {
@@ -1290,6 +1331,19 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
     if (req.method === 'POST' && path === '/v1/admin/invites') {
       const body = await readJson(req);
+      if (str(body.channel) === 'code') {
+        const role = str(body.role) === 'admin' ? 'admin' : 'member';
+        const quotaClass = str(body.quotaClass);
+        const maxUses = typeof body.maxUses === 'number' ? body.maxUses : undefined;
+        json(res, 200, {
+          invite: identity.createInviteCode(actorId, {
+            role,
+            ...(quotaClass ? { quotaClass } : {}),
+            ...(maxUses !== undefined ? { maxUses } : {}),
+          }),
+        });
+        return;
+      }
       const email = str(body.email);
       if (!email) {
         json(res, 400, { error: { message: '邀请需要一个邮箱', code: 'bad-request' } });
@@ -1325,6 +1379,15 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       }
       identity.revokeInvite(actorId, inviteId);
       json(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === 'POST' && path === '/v1/admin/invites/rotate') {
+      const inviteId = str((await readJson(req)).inviteId);
+      if (!inviteId) {
+        json(res, 400, { error: { message: '需要 inviteId', code: 'bad-request' } });
+        return;
+      }
+      json(res, 200, { invite: identity.rotateInviteCode(actorId, inviteId) });
       return;
     }
     if (req.method === 'POST' && path === '/v1/admin/invites/resend') {

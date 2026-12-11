@@ -59,7 +59,7 @@ EVOWORK_WEB_ORIGIN=<用户实际打开的账号页地址>
 生产 `EVOWORK_WEB_ORIGIN=https://account.nucleant.cn`；该配置为 HTTPS 时，浏览器会话 Cookie 增加 `Secure`，保留 `HttpOnly` / `SameSite=Lax`。不依据客户端传入的代理头切换 Cookie 策略。
 
 465 直接 TLS；587 强制 STARTTLS，校验证书。不开 SMTP debug，不记录密码、邮件正文或验证链接。
-注册、重发验证、找回密码和邀请接口等待投递服务接受；失败返回 `503 mail-unavailable`，页面不会报已发送。
+注册、重发验证、找回密码、邮件邀请和邀请码注册接口等待投递服务接受；失败返回 `503 mail-unavailable`，页面不会报已发送。邀请码本身不发邮件，客户用码注册时才发验证信。
 邮箱验证可限频重发；重置密码同时吊销旧 refresh 和浏览器会话，旧 access 最长保留到自身过期。
 
 API 模式为 `EVOWORK_MAIL_TRANSPORT=api`，配置 `EVOWORK_MAIL_API_KEY`、`EVOWORK_MAIL_FROM`；

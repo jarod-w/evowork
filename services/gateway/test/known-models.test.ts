@@ -15,6 +15,7 @@ import { P0_MODELS } from '../src/capabilities.js';
 import {
   ALL_CAPABILITY_KEYS,
   builtinModelEntries,
+  findHostedUpstreamModel,
   findKnownModel,
   KNOWN_MODELS,
 } from '../src/known-models.js';
@@ -85,10 +86,48 @@ describe('认不出来的一律不猜', () => {
   it('`private` 永远认不出来 —— 同名模型后面可能是任何东西', () => {
     // 自建代理 / 微调版 / 换了权重的同名模型：按名字安上官方能力位 = 替陌生 endpoint 担保
     expect(findKnownModel('private', 'kimi-k3')).toBeUndefined();
+    expect(findKnownModel('private', 'moonshotai/kimi-k3')).toBeUndefined();
+    expect(findKnownModel('private', 'qwen/qwen4-max')).toBeUndefined();
   });
 
   it('没听说过的模型名返回 undefined，而不是一条"看起来合理"的条目', () => {
     expect(findKnownModel('moonshot', 'kimi-k9')).toBeUndefined();
+  });
+});
+
+describe('账号目录里写明的托管型号', () => {
+  const documented = [
+    'deepseek/deepseek-v4.1-flash-1017',
+    'minimax/minimax-m3.1-flash',
+    'minimax/minimax-m4',
+    'qwen/qwen3.8-max',
+    'qwen/qwen4-max',
+  ] as const;
+
+  it('厂商文档写明推理、读图、并行工具的，三项都可用；没写进表的不猜', () => {
+    for (const id of documented) {
+      const model = findHostedUpstreamModel(id);
+      expect(model?.capabilities.reasoning, id).toBe(true);
+      expect(model?.capabilities.imageInput, id).toBe(true);
+      expect(model?.capabilities.parallelToolCalls, id).toBe(true);
+      expect(model?.capabilities.maxContextTokens, id).toBe(1_000_000);
+      expect(model?.evidence, id).toBe('vendor-doc');
+      expect(model?.verifiedAt, id).toBeUndefined();
+      expect(model?.builtinId, id).toBeUndefined();
+      expect(model?.unverified, id).toEqual(ALL_CAPABILITY_KEYS);
+    }
+    expect(findHostedUpstreamModel('qwen/qwen9-max')).toBeUndefined();
+    expect(findHostedUpstreamModel('kimi-k3')).toBeUndefined();
+  });
+
+  it('moonshotai/kimi-k3 指回官方那一条，不另写一套能力位', () => {
+    expect(findHostedUpstreamModel('MoonshotAI/Kimi-K3')).toBe(
+      findKnownModel('moonshot', 'kimi-k3'),
+    );
+    expect(findHostedUpstreamModel('moonshotai/kimi-k3.1-pro')?.evidence).toBe('vendor-doc');
+    expect(findHostedUpstreamModel('moonshotai/kimi-k3.1-pro-highspeed')?.upstreamModel).toBe(
+      'kimi-k3.1-pro-highspeed',
+    );
   });
 });
 
