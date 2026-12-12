@@ -103,12 +103,7 @@ import {
   type ModeId,
   type SelectOption,
 } from './components/composer.js';
-import type {
-  Attachment,
-  ComposerPlugin,
-  MentionCandidate,
-  SlashCommand,
-} from './components/composer.js';
+import type { ComposerPlugin, MentionCandidate, SlashCommand } from './components/composer.js';
 import { Dialog, EmptyState, IconButton } from './components/primitives.js';
 import { GOAL_STATUS_LABELS, parseGoalCommand } from '../shared/goal-command.js';
 import { MemoryImportDialog, type MemoryImportPorts } from './components/memory-import.js';
@@ -3645,7 +3640,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           .interrupt(interactionTaskId)
           .catch((error: unknown) => reportFailure(error, '没能停下。'));
       },
-      attachments: gatedAttachments as readonly Attachment[],
+      attachments: gatedAttachments,
       skillInstalling,
       onInstallAttachmentSkill: bridge.installAttachmentSkill
         ? (attachmentId: string) =>

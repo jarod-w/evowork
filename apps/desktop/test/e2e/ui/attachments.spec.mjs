@@ -58,6 +58,8 @@ test('选 23 个：前 20 个就绪、后 3 个说清原因；发出去的请求
   await expect(alert).toContainText('《笔记16.txt》《笔记17.txt》《笔记18.txt》');
   await expect(alert).toContainText('另起一批');
   await expect(page.getByRole('button', { name: '以原始文件引用' })).toHaveCount(0);
+  const sendNote = page.locator('.ew-privacy-note');
+  await expect(sendNote).toContainText('有附件没添加上');
 
   // 用户照着提示把那 3 个移掉
   for (const name of ['笔记16.txt', '笔记17.txt', '笔记18.txt']) {
@@ -65,6 +67,17 @@ test('选 23 个：前 20 个就绪、后 3 个说清原因；发出去的请求
   }
   await expect(chips).toHaveCount(20);
   await expect(page.getByRole('alert').filter({ hasText: '前 20 个照常处理' })).toHaveCount(0);
+  await expect(sendNote).toContainText('19 份文档摘要及路径、4 张文档插图、1 张图片');
+  await expect(sendNote).not.toContainText('走势图.png');
+  const lines = await sendNote.evaluate((note) => {
+    const range = document.createRange();
+    range.selectNodeContents(note);
+    return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
+  });
+  expect(lines).toBeLessThanOrEqual(2);
+  const composer = page.locator('.ew-composer-shell');
+  await expect(composer).toBeVisible();
+  expect(await composer.evaluate((box) => box.scrollHeight <= box.clientHeight)).toBe(true);
 
   // ③ 发送，然后看网关收到了什么
   const marker = `MULTI-ATTACH-${Date.now()}`;

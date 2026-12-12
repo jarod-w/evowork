@@ -23,6 +23,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { renderIcon } from './icons.js';
 import { parseGoalCommand } from '../../shared/goal-command.js';
 import { isImportCommand } from '../../shared/import-command.js';
+import type { ComposerReferenceView } from '../../shared/ipc.js';
 import { isMemoriesCommand } from '../../shared/memory-command.js';
 import { tokenSpans } from '../../shared/reference-token.js';
 import { skillToken } from '../../shared/skill-token.js';
@@ -31,9 +32,6 @@ import { Menu, InlineSelect, ModelSelect, Popover, type ModelOption } from './me
 import { Badge, Banner, Dialog, GhostButton, PillButton } from './primitives.js';
 
 export const COMPOSER_PLACEHOLDER = '输入需求，或描述你想完成的工作';
-
-/** 03 §4.4：K6/Q3 的对外表达点。**这句话必须为真**，改它之前先改 08 §4。 */
-export const LOCAL_PARSE_PROMISE = '文件在本机解析，原始文件不上传。';
 
 export type AttachmentKind = 'image' | 'document' | 'code' | 'archive';
 export type AttachmentState = 'parsing' | 'ready' | 'failed';
@@ -52,6 +50,8 @@ export interface Attachment {
   readonly kind: AttachmentKind;
   readonly sizeLabel: string;
   readonly state: AttachmentState;
+  /** 与发送共用当前模型筛选后的引用，原文件引用和 OCR 结果可能与文件类型不同。 */
+  readonly references?: readonly ComposerReferenceView[] | undefined;
   /** 0–100，仅 `parsing` 时有意义 */
   readonly progress?: number | undefined;
   readonly error?: string | undefined;
@@ -62,7 +62,7 @@ export interface Attachment {
    */
   readonly rawReference?: unknown;
   /**
-   * 附件照常发送、但有一部分没发出去时的说明（接在《文件名》后面读）。
+   * 附件照常发送、但有一部分没发出去时的说明。
    * 现在只有一种：当前模型读不了图，文档里的插图被留下了（03 §8）。
    */
   readonly notice?: string | undefined;
@@ -377,16 +377,46 @@ export function failureReasons(
   return [...byReason].map(([reason, names]) => ({ reason, names }));
 }
 
-/** 同 `failureReasons`，给照常发送但带说明的附件。 */
-export function attachmentNotices(
-  attachments: readonly Attachment[],
-): readonly { readonly notice: string; readonly names: readonly string[] }[] {
-  const byNotice = new Map<string, string[]>();
-  for (const attachment of attachments) {
-    if (attachment.state !== 'ready' || !attachment.notice) continue;
-    byNotice.set(attachment.notice, [...(byNotice.get(attachment.notice) ?? []), attachment.name]);
+function attachmentSendNote(attachments: readonly Attachment[]): string {
+  if (attachments.some((a) => a.state === 'failed')) return UNADDED_ATTACHMENT_BLOCKS_SEND;
+  if (attachments.some((a) => a.state === 'parsing')) {
+    return attachments.some((a) => a.state === 'parsing' && a.textProcessing)
+      ? '正在本机识别文字，完成后才能发送。'
+      : '正在本机解析附件，完成后才能发送。';
   }
-  return [...byNotice].map(([notice, names]) => ({ notice, names }));
+  // 摘要和路径按文件合计，文档插图按实际发出的张数统计。
+  const counts = new Map<string, number>();
+  const count = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1);
+  const notices = new Set<string>();
+  let hasPaths = false;
+  let hasEdits = false;
+  for (const { references = [], kind, textProcessing, notice } of attachments) {
+    if (notice) notices.add(notice);
+    const hasPath = references.some((ref) => ref.type === 'mention');
+    hasPaths ||= hasPath;
+    if (references.some((ref) => ref.type === 'text')) {
+      const ocr = textProcessing?.state === 'complete' || textProcessing?.state === 'partial';
+      const label = ocr ? '份识别文字摘录' : '份文档摘要';
+      count(hasPath ? label + '及路径' : label);
+    } else if (hasPath) {
+      count('个文件的路径');
+    }
+    for (const ref of references) {
+      if (ref.type === 'skill') count('个技能引用');
+      if (ref.type !== 'localImage') continue;
+      if (ref.purpose === 'imageEdit') {
+        hasEdits = true;
+        count('张待编辑图片的文件名和引用');
+      } else {
+        count(kind === 'image' ? '张图片' : '张文档插图');
+      }
+    }
+  }
+  const parts = [...counts].map(([label, n]) => `${n} ${label}`);
+  if (!parts.length) return '此附件没有可发送的内容。';
+  if (hasEdits) notices.add('待编辑图片经确认后才上传。');
+  if (hasPaths) notices.add('后续读取的内容也可能发给模型。');
+  return `将向对话模型发送 ${parts.join('、')}。${[...notices].join('')}`;
 }
 
 /**
@@ -874,13 +904,9 @@ export function Composer(props: ComposerProps) {
                   {reason}
                 </p>
               ))}
-              {attachmentNotices(attachments).map(({ notice, names }) => (
-                <p key={notice} className="ew-attachment-note">
-                  {names.map((name) => `《${name}》`).join('')}
-                  {notice}
-                </p>
-              ))}
-              <p className="ew-privacy-note">{LOCAL_PARSE_PROMISE}</p>
+              <p className="ew-privacy-note" aria-live="polite">
+                {attachmentSendNote(attachments)}
+              </p>
             </>
           ) : null}
 
@@ -1079,7 +1105,7 @@ export function Composer(props: ComposerProps) {
                           {
                             id: 'attach',
                             label: '添加本地文件',
-                            description: LOCAL_PARSE_PROMISE,
+                            description: '文件在本机处理，图片或文字可能随消息发给模型',
                             group: 'content',
                           },
                         ]

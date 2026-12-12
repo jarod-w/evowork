@@ -2981,6 +2981,7 @@ describe('侧边栏的六个入口都要有落点', () => {
       expect(
         await screen.findByText('《截图.png》当前模型不支持图片输入，可切换模型。'),
       ).toBeTruthy();
+      expect(screen.queryByText(/将向对话模型发送/)).toBeNull();
       fireEvent.keyDown(screen.getByLabelText('需求输入'), { key: 'Enter' });
       expect(bridge.send).not.toHaveBeenCalled();
 
@@ -2988,6 +2989,7 @@ describe('侧边栏的六个入口都要有落点', () => {
       fireEvent.click(screen.getByLabelText('选择模型'));
       fireEvent.click(screen.getByRole('menuitem', { name: /moonshot\/kimi-k3/ }));
       await waitFor(() => expect(screen.queryByText(/当前模型不支持图片输入/)).toBeNull());
+      expect(screen.getByText('将向对话模型发送 1 张图片。')).toBeTruthy();
       fireEvent.keyDown(screen.getByLabelText('需求输入'), { key: 'Enter' });
       await waitFor(() =>
         expect(bridge.send).toHaveBeenCalledWith(
@@ -3002,6 +3004,9 @@ describe('侧边栏的六个入口都要有落点', () => {
     it('被拦下的图片改用原始文件引用后发出去的是路径，不是图片', async () => {
       const bridge = await attach(vi.fn(async () => [SCREENSHOT]));
       fireEvent.click(await screen.findByRole('button', { name: '以原始文件引用' }));
+      expect(
+        screen.getByText('将向对话模型发送 1 个文件的路径。后续读取的内容也可能发给模型。'),
+      ).toBeTruthy();
       fireEvent.keyDown(screen.getByLabelText('需求输入'), { key: 'Enter' });
       await waitFor(() =>
         expect(bridge.send).toHaveBeenCalledWith(
@@ -3035,7 +3040,9 @@ describe('侧边栏的六个入口都要有落点', () => {
           },
         ]),
       );
-      expect(await screen.findByText(/《年报\.docx》里的图片不会发给当前模型/)).toBeTruthy();
+      expect(
+        await screen.findByText(/1 份文档摘要及路径。当前模型不支持读图，已排除文档插图/),
+      ).toBeTruthy();
       fireEvent.keyDown(screen.getByLabelText('需求输入'), { key: 'Enter' });
       await waitFor(() =>
         expect(bridge.send).toHaveBeenCalledWith(

@@ -2,7 +2,7 @@
  * Composer（03 §4）。
  *
  * 这组测试盯的是**做错了会让用户丢东西或被骗**的地方，不是"输入框能不能打字"：
- * `/` 的行首约束、解析中禁止发送、本机解析承诺的文案、Q45 审批三档、
+ * `/` 的行首约束、解析中禁止发送、附件发送内容提示、Q45 审批三档、
  * 未接通的权限选择器不得出现、模型不可用时不静默降级。
  */
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -14,7 +14,6 @@ import {
   Composer,
   COMPOSER_PLACEHOLDER,
   FULL_ACCESS_CONFIRM,
-  LOCAL_PARSE_PROMISE,
   composerModeOptions,
   detectTrigger,
   uploadMentionCandidates,
@@ -459,11 +458,76 @@ describe('附件与本机解析（03 §4.4，K6/Q3 的对外表达点）', () =>
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it('常驻一行「文件在本机解析，原始文件不上传。」', () => {
-    renderComposer({ attachments: [parsing] });
-    expect(screen.getByText(LOCAL_PARSE_PROMISE)).toBeTruthy();
-    // 这句话必须为真：08 §4 保证没有云端兜底路径。改它之前先改那份文档
-    expect(LOCAL_PARSE_PROMISE).toContain('不上传');
+  const image = { type: 'localImage', name: '图.png', path: '/w/图.png' } as const;
+  const photo = {
+    ...parsing,
+    name: image.name,
+    kind: 'image',
+    state: 'ready',
+    references: [image],
+  } as const;
+
+  it('同一图片从本机识别到失败，提示与发送状态同步', () => {
+    const { rerender } = renderComposer({ attachments: [parsing] });
+    expect(screen.getByText(/正在本机解析附件/)).toBeTruthy();
+    const recognizing = { ...photo, state: 'parsing' as const, textProcessing: { state: 'ocr' } };
+    rerender(<Harness over={{ attachments: [recognizing] }} />);
+    expect(screen.getByText(/正在本机识别文字/)).toBeTruthy();
+    rerender(
+      <Harness over={{ attachments: [photo, { ...parsing, id: 'bad', state: 'failed' }] }} />,
+    );
+    expect(screen.getByText(UNADDED_ATTACHMENT_BLOCKS_SEND)).toBeTruthy();
+    expect(screen.queryByText(/将向对话模型发送/)).toBeNull();
+    rerender(<Harness over={{ attachments: [] }} />);
+    expect(screen.queryByText(UNADDED_ATTACHMENT_BLOCKS_SEND)).toBeNull();
+  });
+
+  it.each(['complete', 'partial'])('使用 OCR 结果（%s）时说明摘录与路径', (state) => {
+    renderComposer({
+      attachments: [
+        {
+          ...photo,
+          kind: 'document',
+          textProcessing: { state },
+          references: [
+            { type: 'mention', name: image.name, path: '/w/ocr-content.md' },
+            { type: 'text', text: '识别正文：/w/ocr-content.md\n识别内容' },
+          ],
+        },
+      ],
+    });
+    expect(screen.getByText(/发送 1 份识别文字摘录及路径/)).toBeTruthy();
+    expect(screen.queryByText(/张图片|原始文件不上传/)).toBeNull();
+  });
+
+  it('混合附件按发送内容汇总数量，省略文件名，区分直接读图和编辑引用', () => {
+    renderComposer({
+      attachments: [
+        photo,
+        { ...photo, id: 'b', name: '图二.png' },
+        { ...photo, id: 'c', name: '待编辑.png', references: [{ ...image, purpose: 'imageEdit' }] },
+        {
+          ...parsing,
+          id: 'd',
+          state: 'ready',
+          references: [
+            { type: 'text', text: '附件说明' },
+            image,
+            { type: 'mention', name: '年报.pdf', path: '/w/report/' },
+          ],
+        },
+        {
+          ...photo,
+          id: 'e',
+          kind: 'code',
+          name: '脚本.py',
+          references: [{ type: 'mention', name: '脚本.py', path: '/w/脚本.py' }],
+        },
+      ],
+    });
+    expect(screen.getByText(/将向对话模型发送/).textContent).toBe(
+      '将向对话模型发送 2 张图片、1 张待编辑图片的文件名和引用、1 份文档摘要及路径、1 张文档插图、1 个文件的路径。待编辑图片经确认后才上传。后续读取的内容也可能发给模型。',
+    );
   });
 
   it('解析失败给出「以原始文件引用」这条出路，而不是只报错', () => {
@@ -537,22 +601,20 @@ describe('附件与本机解析（03 §4.4，K6/Q3 的对外表达点）', () =>
     expect(screen.getByRole('button', { name: '以原始文件引用' })).toBeTruthy();
   });
 
-  it('照常发送但留下了一部分的附件，附件区说一声（不是错误，不挡发送）', () => {
+  it('多个文档排除插图时仅提示一次，仍可发送摘要', () => {
     renderComposer({
       value: '总结一下',
-      attachments: [
-        {
-          ...parsing,
-          name: '年报.docx',
-          state: 'ready',
-          notice: '里的图片不会发给当前模型（它不支持图片输入），只发送解析出的文字。',
-        },
-      ],
+      attachments: ['年报.docx', '月报.docx'].map((name) => ({
+        ...parsing,
+        id: name,
+        name,
+        state: 'ready',
+        references: [{ type: 'text', text: '摘要' }],
+        notice: '当前模型不支持读图，已排除文档插图。',
+      })),
     });
     expect(
-      screen.getByText(
-        '《年报.docx》里的图片不会发给当前模型（它不支持图片输入），只发送解析出的文字。',
-      ),
+      screen.getByText('将向对话模型发送 2 份文档摘要。当前模型不支持读图，已排除文档插图。'),
     ).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect((screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(

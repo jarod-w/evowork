@@ -21,9 +21,7 @@ import type { ComposerAttachmentView, ModelOptionView } from '../shared/ipc.js';
 
 /** 03 §8 原话。 */
 export const IMAGE_INPUT_UNSUPPORTED = '当前模型不支持图片输入，可切换模型。';
-/** 接在《文件名》后面读。 */
-export const DOCUMENT_IMAGES_WITHHELD =
-  '里的图片不会发给当前模型（它不支持图片输入），只发送解析出的文字。';
+export const DOCUMENT_IMAGES_WITHHELD = '当前模型不支持读图，已排除文档插图。';
 
 export interface GatedAttachment extends ComposerAttachmentView {
   /** 附件照常发送，但有一部分没发出去时的说明 */

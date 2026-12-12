@@ -2192,11 +2192,15 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
+  /* 长列表单独滚动，给发送提示和输入区留出空间。 */
+  max-height: calc(2 * var(--layout-attachment-height) + var(--space-8));
+  overflow-y: auto;
   margin: 0 0 var(--space-8);
   padding: 0;
   list-style: none;
 }
 .ew-attachment {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -2237,12 +2241,6 @@ textarea {
   color: var(--text-secondary);
   font: inherit;
   cursor: pointer;
-}
-/* 附件照常发送、但有一部分没发出去（03 §8：模型读不了图时文档里的插图） */
-.ew-attachment-note {
-  margin: 0 0 var(--space-8);
-  font-size: var(--font-caption-size);
-  color: var(--text-secondary);
 }
 /* K6/Q3 的对外表达点（03 §4.4） */
 .ew-privacy-note {
