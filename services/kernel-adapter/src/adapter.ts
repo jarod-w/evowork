@@ -78,6 +78,7 @@ import {
   type CapabilityReport,
 } from './capabilities.js';
 import { createEventRouter, type SideEffect, type UiEvent } from './events.js';
+import { createContextRecovery } from './context-recovery.js';
 import {
   createApprovalRouter,
   type ApprovalFileChange,
@@ -554,10 +555,13 @@ export function createAdapter(options: AdapterOptions) {
     return pending;
   }
 
+  const contextRecovery = createContextRecovery(store);
   const events = createEventRouter({
     store,
     ephemeralThreadIds,
+    onContextOverflow: contextRecovery.mark,
     onUiEvent: (event) => {
+      contextRecovery.observe(event);
       if (
         'threadId' in event &&
         (event.type === 'turn-started' ||
@@ -679,6 +683,7 @@ export function createAdapter(options: AdapterOptions) {
     onNotice: (notice) => {
       desktopTurns.clear();
       if (notice.kind === 'kernel-lost') {
+        contextRecovery.cancelAll();
         memoryImporter.invalidate();
         memoryTextImporter.invalidate();
         activeTurns.clear();
@@ -806,6 +811,11 @@ export function createAdapter(options: AdapterOptions) {
     }
   >();
   const deliveryTimeout = options.deliveryTimeoutMs ?? 15_000;
+  function recoverContext(threadId: string) {
+    return contextRecovery.beforeSend(threadId, () =>
+      session.peer.request(METHOD.threadCompactStart, { threadId }, deliveryTimeout),
+    );
+  }
   let queueSequence = 0;
 
   /**
@@ -1253,8 +1263,17 @@ export function createAdapter(options: AdapterOptions) {
     const use =
       useMemories ??
       (saved === 'true' ? true : saved === 'false' ? false : memories.use_memories !== false);
+    // 整理任务继承线程的 Windows 沙箱，且不能向用户请求批准。没有后端时内核
+    // 会拒绝其工作区内的命令。仅为启用记忆的线程补上受限令牌，保留显式配置。
+    const features = record(config.features);
+    const needsMemorySandbox =
+      process.platform === 'win32' &&
+      features.memories === true &&
+      features.elevated_windows_sandbox !== true &&
+      record(config.windows).sandbox == null;
     return {
       ...DISABLE_SYSTEM_SKILLS_CONFIG,
+      ...(needsMemorySandbox ? { 'windows.sandbox': 'unelevated' } : {}),
       ...(selectedModel
         ? {
             'memories.extract_model':
@@ -1351,6 +1370,7 @@ export function createAdapter(options: AdapterOptions) {
     },
 
     async stop(): Promise<void> {
+      contextRecovery.cancelAll();
       memoryImporter.stop();
       memoryTextImporter.invalidate();
       desktopTurns.clear();
@@ -1424,6 +1444,7 @@ export function createAdapter(options: AdapterOptions) {
         approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
       });
       session.openThreads.add(threadId);
+      await recoverContext(threadId);
       return (await startDesktopTurn(threadId, expanded.params)).turn.id;
     },
     resolveCommunicationToolCall(threadId: string, tool: string, args: unknown) {
@@ -2359,6 +2380,7 @@ export function createAdapter(options: AdapterOptions) {
           approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
         });
 
+        await recoverContext(args.threadId);
         const auditFields = await auditMetadata(args.threadId, key, args.auditText);
         route('start');
         session.openThreads.add(args.threadId);
@@ -2529,7 +2551,13 @@ export function createAdapter(options: AdapterOptions) {
     },
 
     async startNextQueued(threadId: string): Promise<void> {
-      if (pausedQueues.has(threadId) || startingQueues.has(threadId)) return;
+      // 压缩也有独立的 turn/completed，不能让它把排队消息派到本轮追问之前。
+      if (
+        pausedQueues.has(threadId) ||
+        startingQueues.has(threadId) ||
+        contextRecovery.inProgress(threadId)
+      )
+        return;
       startingQueues.add(threadId);
       try {
         for (;;) {
@@ -2587,6 +2615,12 @@ export function createAdapter(options: AdapterOptions) {
               });
             }
           } else {
+            if (contextRecovery.needed(threadId)) {
+              await recoverContext(threadId);
+              if (pausedQueues.has(threadId)) return;
+              // 用户在压缩期间仍然可以编辑或移除排队项，重新取队首。
+              continue;
+            }
             localQueues.set(
               threadId,
               queued.map((entry) => (entry.id === next.id ? { ...entry, dispatchId } : entry)),

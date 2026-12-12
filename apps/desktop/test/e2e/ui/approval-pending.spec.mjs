@@ -1,6 +1,9 @@
 import { expect, startTaskInWorkspace, test } from './fixtures.mjs';
 
 test('同一次命令审批在用户等待时不重复堆积，拒绝后不执行', async ({ page, electronApp }, info) => {
+  await page.evaluate(() =>
+    window.evowork.setMemorySettings({ enabled: true, useMemories: true, generateMemories: false }),
+  );
   const marker = 'APPROVAL-PENDING-ONCE';
   await electronApp.evaluate((_, marker) => {
     globalThis.__evoworkE2E.gateway.scriptWhen(

@@ -175,9 +175,11 @@ test('预算在工具执行中耗尽：中断回合、停止后台命令且刷�
   page,
   electronApp,
 }) => {
+  // Windows 内核首次返回至少等待 10 秒；命令必须在预算通知到达时仍在后台。
+  const delaySeconds = process.platform === 'win32' ? 20 : 8;
   const command = localPythonCommand([
     '-c',
-    "from pathlib import Path; import time; Path('budget-started.txt').write_text('started'); time.sleep(8); Path('budget-leaked.txt').write_text('leaked')",
+    `from pathlib import Path; import time; Path('budget-started.txt').write_text('started'); time.sleep(${delaySeconds}); Path('budget-leaked.txt').write_text('leaked')`,
   ]);
   await electronApp.evaluate(
     (_, { command }) => {
@@ -232,7 +234,7 @@ test('预算在工具执行中耗尽：中断回合、停止后台命令且刷�
     await reopenGoalTask(page, task);
     await expect(page.getByLabel('持续目标')).toContainText('预算已耗尽');
     // 超过命令原定的完成时间，确认中断回合后命令没有继续落盘。
-    await page.waitForTimeout(9000);
+    await page.waitForTimeout((delaySeconds + 1) * 1000);
     expect(existsSync(join(workspace, 'budget-leaked.txt'))).toBe(false);
     const restored = await page.evaluate(
       (id) => window.evowork.openTask({ threadId: id }),

@@ -128,14 +128,14 @@ test('审计快照、单份存储、仅手动调用、更新和卸载经过真�
             expect(text).not.toMatch(/curl|wget|https?:\/\/|printenv/);
             await approval.getByRole('button', { name: '允许这一次', exact: true }).click();
           }
-          return existsSync(join(workspace, outputName));
+          return (
+            existsSync(join(workspace, outputName)) &&
+            (await page.getByLabel('输入区').getAttribute('data-run-state')) === 'idle'
+          );
         },
         { timeout: 180_000, intervals: [500, 1000, 2000] },
       )
       .toBe(true);
-    await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle', {
-      timeout: 180_000,
-    });
     expect(JSON.parse(readFileSync(join(workspace, outputName), 'utf8'))).toEqual({
       total:
         input.rows.reduce((sum, row) => sum + row.quantity * row.price, 0) - input.fee * version,

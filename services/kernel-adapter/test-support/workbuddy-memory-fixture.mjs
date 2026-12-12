@@ -13,16 +13,14 @@ export function workbuddyNotes(kernelHome) {
 }
 
 /** Scripted consolidation reads the actual native diff; no bypass through notes or preseeded summary. */
-export const workbuddyConsolidationCommand = `python3 - <<'PY'
-from pathlib import Path
+export const workbuddyConsolidationScript = `from pathlib import Path
 root = Path.cwd()
-text = (root / 'phase2_workspace_diff.md').read_text()
+text = (root / 'phase2_workspace_diff.md').read_text(encoding='utf-8')
 assert '- A extensions/ad_hoc/notes/' in text, 'Initial baseline hid imported notes'
 assert 'WORKBUDDY_NATIVE_EVIDENCE' in text, 'Native diff omitted imported fact'
-(root / 'MEMORY.md').write_text('# WorkBuddy imported memory\\n' + text)
+(root / 'MEMORY.md').write_text('# WorkBuddy imported memory\\n' + text, encoding='utf-8')
 (root / 'memory_summary.md').write_text('v1\\nWorkBuddy preference [ad-hoc note]: use violet reports; consult MEMORY.md for scope and evidence.\\n')
-print('WORKBUDDY_EVIDENCE_READ\\n' + text)
-PY`;
+print('WORKBUDDY_EVIDENCE_READ\\n' + text)`;
 
 /** Read-only diagnostics for disposable fixtures. Never persists native log bodies or credentials. */
 export function workbuddyRuntimeEvidence(kernelHome) {

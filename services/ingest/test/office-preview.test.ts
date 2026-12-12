@@ -37,7 +37,18 @@ it('版式转换使用独立副本、禁宏配置和隔离进程，返回 PDF �
   const fonts = join(directory, 'fonts');
   mkdirSync(fonts);
   writeFileSync(join(fonts, 'CJK.ttf'), 'font');
-  symlinkSync(source, join(fonts, 'outside.ttf'));
+  const outside = join(fonts, 'outside.ttf');
+  try {
+    symlinkSync(source, outside);
+  } catch (error) {
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM')
+      throw error;
+    // 无文件符号链接权限时，检查转换器也不会跟随伪装成字体的目录联接。
+    const external = join(directory, 'external');
+    mkdirSync(external);
+    writeFileSync(join(external, 'private.ttf'), 'not a bundled font');
+    symlinkSync(external, outside, 'junction');
+  }
   let temporary = '';
   const preview = createOfficeLayoutPreview({
     executable,

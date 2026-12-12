@@ -31,7 +31,9 @@ async function installSkillFromDir(page, electronApp, sourceDir, skillName) {
   await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: '安装', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: `管理 · ${skillName}`, exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: `管理 · ${skillName}`, exact: true }),
+  ).toBeVisible();
 }
 
 async function runNormalTaskAndWaitOutput(page, workspace, prompt, outputFile) {
@@ -51,15 +53,15 @@ async function runNormalTaskAndWaitOutput(page, workspace, prompt, outputFile) {
           expect(text).not.toMatch(/curl|wget|https?:\/\/|printenv/);
           await approval.getByRole('button', { name: '允许这一次', exact: true }).click();
         }
-        return existsSync(outputPath);
+        // 产物出现后还可能有校验命令需要确认。
+        return (
+          existsSync(outputPath) &&
+          (await page.getByLabel('输入区').getAttribute('data-run-state')) === 'idle'
+        );
       },
-      { timeout: 180_000, intervals: [500, 1000, 2000] },
+      { timeout: 270_000, intervals: [500, 1000, 2000] },
     )
     .toBe(true);
-
-  await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle', {
-    timeout: 180_000,
-  });
 
   return page.evaluate(async () => {
     const { tasks } = await window.evowork.getStartup();

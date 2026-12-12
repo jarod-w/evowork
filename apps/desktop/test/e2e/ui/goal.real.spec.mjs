@@ -30,7 +30,10 @@ test('真模型 goal：首轮未完成自动续跑，验证文件后完成，刷
   const task = await goalTask(page);
   try {
     await expect(page.getByLabel('持续目标')).toContainText('已完成', { timeout: 180_000 });
-    await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle');
+    // update_goal 完成后还要等待模型返回最终答复。
+    await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle', {
+      timeout: 120_000,
+    });
     expect(contents(join(workspace, 'goal-result.txt'))).toBe(`${marker}\n`);
     const { goal, history } = await attachGoalEvidence(page, testInfo, task);
     expect(goal.status).toBe('complete');

@@ -23,8 +23,10 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
   writeSync,
 } from 'node:fs';
@@ -713,9 +715,7 @@ export function createFsCatalogPorts(input: {
       const git = join(dest, '.git');
       if (existsSync(git)) rmSync(git, { recursive: true, force: true });
     },
-    removePath: (path) => {
-      rmSync(path, { recursive: true, force: true });
-    },
+    removePath: removeCatalogPath,
     renamePath: (from, to) => renameSync(from, to),
     writeText: (path, content, atomic = false) => {
       if (!atomic) return writeFileSync(path, content, 'utf8');
@@ -855,6 +855,23 @@ function defaultGitClone(
       } else resolve({ ok: false, error: stderr.trim() || `git clone 退出码 ${String(code)}` });
     });
   });
+}
+
+// Windows 下 Electron 的递归 rm 会进入备份中的 junction，清空它指向的新版技能。
+// 逐级 lstat，只遍历真实目录；失效的链接也只移除链接本身。
+function removeCatalogPath(path: string): void {
+  if (process.platform !== 'win32') {
+    rmSync(path, { recursive: true, force: true });
+    return;
+  }
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (!entry) return;
+  if (entry.isSymbolicLink() || !entry.isDirectory()) {
+    unlinkSync(path);
+    return;
+  }
+  for (const name of readdirSync(path)) removeCatalogPath(join(path, name));
+  rmdirSync(path);
 }
 
 function skillRoots(ports: CatalogPorts) {

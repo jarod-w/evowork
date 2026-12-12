@@ -1,10 +1,11 @@
 import { dirname, join } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { test, expect } from './fixtures.mjs';
+import { localPythonCommand } from './shell-commands.mjs';
 import { resizeWindow, horizontalOverflow } from './assertions.mjs';
 import {
   workbuddyNotes,
-  workbuddyConsolidationCommand,
+  workbuddyConsolidationScript,
 } from '../../../../../services/kernel-adapter/test-support/workbuddy-memory-fixture.mjs';
 import { memoryRuntimeDiagnostics } from '../../../../../services/kernel-adapter/test-support/memory-fixture.mjs';
 import { consolidatedMemory } from '../../../../../services/kernel-adapter/test-support/claude-memory-fixture.mjs';
@@ -207,7 +208,7 @@ async function verifyConsolidation(page, electronApp, injectRetry = false) {
         text: 'WorkBuddy notes consolidated.',
       });
     },
-    { cmd: workbuddyConsolidationCommand, injectRetry },
+    { cmd: localPythonCommand(['-X', 'utf8', '-c', workbuddyConsolidationScript]), injectRetry },
   );
   const project = (await page.evaluate(() => window.evowork.listProjects())).projects[0].id;
   const send = (text, useMemories) =>

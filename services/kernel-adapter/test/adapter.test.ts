@@ -533,6 +533,26 @@ describe('本地记忆（当前 Codex 基线）', () => {
     expect(view).toMatchObject({ disableOnExternalContext: false, extractModel: 'test/extract' });
   });
 
+  it.each([
+    { memories: false, windows: {}, elevated: false },
+    { memories: true, windows: { sandbox: 'elevated' }, elevated: false },
+    { memories: true, windows: {}, elevated: true },
+  ])(
+    '记忆关闭或已有沙箱配置时不覆盖 Windows 隔离方式：%j',
+    async ({ memories, windows, elevated }) => {
+      await adapter.start();
+      server.handlers.set('config/read', () => ({
+        config: { windows, features: { memories, elevated_windows_sandbox: elevated } },
+      }));
+      await adapter.createTask({
+        input: [{ type: 'text', text: '保留已有配置' }],
+        overrides: { cwd: '/w', model: 'test/byok' },
+      });
+      const config = server.received.findLast((r) => r.method === 'thread/start')?.params.config;
+      expect(Object.keys(config as object)).not.toContain('windows.sandbox');
+    },
+  );
+
   it('未指定记忆模型时显式使用任务模型，单任务禁读不修改全局设置', async () => {
     await adapter.start();
     const task = await adapter.createTask({
@@ -1137,6 +1157,62 @@ describe('发消息与排队（04 §5.4 / §5.5）', () => {
     await adapter.resumeQueued(threadId);
     expect(server.received.filter((r) => r.method === 'turn/start')).toHaveLength(before + 1);
     expect(await adapter.listQueuedInputs(threadId)).toHaveLength(0);
+  });
+
+  it('上下文超限后压缩中断不发送追问，再次发送须等同一任务压缩完成且不重复投递', async () => {
+    await adapter.start();
+    const { threadId } = await adapter.createTask({
+      overrides: { cwd: '/w' },
+      input: [{ type: 'text', text: '原始输入' }],
+    });
+    adapter.events.handle('turn/completed', {
+      threadId,
+      turn: {
+        id: 'overflow',
+        status: 'failed',
+        error: { message: 'too long', codexErrorInfo: 'contextWindowExceeded' },
+      },
+    });
+    const send = () =>
+      adapter.sendMessage({
+        threadId,
+        submissionId: 'resubmit',
+        input: [{ type: 'text', text: '继续' }],
+      });
+    const starts = () => server.received.filter((r) => r.method === 'turn/start').length;
+    let attempts = 0;
+    server.handlers.set('thread/compact/start', () => {
+      const id = `compact-${++attempts}`;
+      adapter.events.handle('turn/started', {
+        threadId,
+        turn: makeTurn({ id, status: 'inProgress' }),
+      });
+      return {};
+    });
+    const failed = expect(send()).rejects.toThrow('本条消息未发送');
+    await expect.poll(() => attempts).toBe(1);
+    adapter.events.handle('turn/completed', {
+      threadId,
+      turn: makeTurn({ id: 'compact-1', status: 'interrupted' }),
+    });
+    await failed;
+    expect(starts()).toBe(1);
+    const retry = send();
+    await expect.poll(() => attempts).toBe(2);
+    adapter.events.handle('item/completed', {
+      threadId,
+      turnId: 'compact-2',
+      item: { id: 'summary', type: 'contextCompaction' },
+    });
+    expect(starts()).toBe(1);
+    adapter.events.handle('turn/completed', {
+      threadId,
+      turn: makeTurn({ id: 'compact-2', status: 'completed' }),
+    });
+    await retry;
+    await send();
+    expect(starts()).toBe(2);
+    expect(attempts).toBe(2);
   });
 
   it('本机队列启动失败时保留输入，成功后才移除', async () => {

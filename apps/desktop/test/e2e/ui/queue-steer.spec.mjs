@@ -74,9 +74,12 @@ test('运行中：默认是排队而不是插话', async ({ page, electronApp })
 
   /*
    * 这个开关**只在运行中存在** —— 空闲时摆着它，等于承诺一个此刻做不到的动作。
-   * 用 Esc 停止而不是放行网关：停止是确定的，而"放行之后多久回到 idle"取决于内核，
-   * 把一个不确定的等待塞进断言只会换来偶发红。
+   * 有草稿时 Esc 不应停止任务；清空草稿后再用 Esc 停止。
    */
+  await input.press('Escape');
+  await expect(input).toHaveValue('补充一点');
+  await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'running');
+  await input.fill('');
   await input.press('Escape');
   await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle');
   await expect(modeTrigger).toHaveCount(0);

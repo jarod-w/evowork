@@ -211,7 +211,7 @@ test('⌘V 粘贴截图：输入框里能粘，发完一条焦点不在输入框
 
   await copyScreenshot(electronApp);
   await input.click();
-  await page.keyboard.press('Meta+v');
+  await page.keyboard.press('ControlOrMeta+v');
   await expect(ready).toHaveCount(1, { timeout: 30_000 });
   await page.getByRole('button', { name: /^移除附件：/ }).click();
   await expect(page.locator('.ew-attachment')).toHaveCount(0);
@@ -225,7 +225,7 @@ test('⌘V 粘贴截图：输入框里能粘，发完一条焦点不在输入框
   await expect(input).not.toBeFocused();
 
   await copyScreenshot(electronApp);
-  await page.keyboard.press('Meta+v');
+  await page.keyboard.press('ControlOrMeta+v');
   await expect(ready).toHaveCount(1, { timeout: 30_000 });
   await expect(input, '粘贴之后要能接着打字').toBeFocused();
 

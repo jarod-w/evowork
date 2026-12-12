@@ -4,6 +4,7 @@
  */
 import {
   existsSync,
+  linkSync,
   lstatSync,
   realpathSync,
   mkdirSync,
@@ -395,7 +396,20 @@ describe('技能目录安装审计（05 §3.3）', () => {
     }
   });
 
-  it('目录别名和元数据符号链接不会让安装回写来源文件', async () => {
+  it('清理技能备份只删除目录链接，保留指向的新版本及其内容', () => {
+    const p = ports();
+    const dest = join(root, 'current');
+    const backup = join(root, 'staging');
+    mkdirSync(dest);
+    mkdirSync(backup);
+    writeFileSync(join(dest, 'SKILL.md'), 'updated');
+    p.linkDir(dest, join(backup, 'previous'));
+    p.removePath(backup);
+    expect(existsSync(backup)).toBe(false);
+    expect(readFileSync(join(dest, 'SKILL.md'), 'utf8')).toBe('updated');
+  });
+
+  it('目录别名和元数据链接不会让安装回写来源文件', async () => {
     const src = join(root, 'source');
     mkdirSync(src);
     const original = join(root, 'original.md');
@@ -403,10 +417,21 @@ describe('技能目录安装审计（05 §3.3）', () => {
     writeFileSync(original, text);
     const marker = join(root, 'original-marker');
     writeFileSync(marker, '不能改写');
-    symlinkSync(original, join(src, 'SKILL.md'));
-    symlinkSync(marker, join(src, '.evowork-source'));
+    for (const [target, name] of [
+      [original, 'SKILL.md'],
+      [marker, '.evowork-source'],
+    ] as const) {
+      try {
+        symlinkSync(target, join(src, name));
+      } catch (error) {
+        // 未开启开发者模式的 Windows 不能创建文件符号链接，使用共享同一文件的硬链接。
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM')
+          throw error;
+        linkSync(target, join(src, name));
+      }
+    }
     const alias = join(root, 'alias');
-    symlinkSync(src, alias, 'dir');
+    ports().linkDir(src, alias);
     expect((await installSkill(ports(), { kind: 'directory', path: alias })).ok).toBe(true);
     expect(readFileSync(original, 'utf8')).toBe(text);
     expect(readFileSync(marker, 'utf8')).toBe('不能改写');

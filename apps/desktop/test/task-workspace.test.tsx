@@ -372,10 +372,8 @@ describe('说明与操作交错显示', () => {
         ]}
       />,
     );
-    expect(screen.getByRole('button', { name: /操作记录/ }).getAttribute('aria-expanded')).toBe(
-      'true',
-    );
-    fireEvent.click(screen.getByRole('button', { name: /加载更早操作/ }));
+    expect(screen.getByLabelText(/^操作记录：/).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByText(/加载更早操作/));
     expect(container.querySelectorAll('[data-kind="commandExecution"]')).toHaveLength(131);
   });
 

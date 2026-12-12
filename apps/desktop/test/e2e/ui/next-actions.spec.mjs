@@ -109,6 +109,10 @@ for (const request of ['介绍一下自己', '只在回复中给三步计划']) 
     await expect(page.getByText(answer, { exact: true })).toHaveCount(1);
     await expect(page.getByLabel('需求输入')).toHaveAttribute('placeholder', DEFAULT_PLACEHOLDER);
     const current = await task(page, marker);
+    // 正文可见时，内核历史的最后一次写入可能还没完成。
+    await expect
+      .poll(async () => (await history(page, current.id)).turns.map((turn) => turn.status))
+      .toEqual(['completed']);
     const result = await history(page, current.id);
     expect(result.turns).toHaveLength(1);
     expect(result.turns[0].status).toBe('completed');

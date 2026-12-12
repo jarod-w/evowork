@@ -54,4 +54,12 @@ test('真模型只从 @ 引用的文件里读出口令', async ({ page, electron
   await runUntilIdle(page);
   await expect(page.getByRole('main', { name: '对话区' })).toContainText(secret);
   await expect(page.getByRole('main', { name: '对话区' })).not.toContainText('先别停');
+  const usage = page.getByLabel('本次会话 Token 消耗');
+  const toggle = usage.getByRole('button');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(usage.getByText('缓存命中', { exact: true })).toBeVisible();
+  await expect(usage.getByText('输出', { exact: true })).toBeVisible();
+  await toggle.click();
+  await expect(usage.getByText('缓存命中', { exact: true })).toBeHidden();
 });
