@@ -5440,6 +5440,99 @@ html[data-platform='macos'] .ew-sidebar-titlebar::before {
   color: var(--text-secondary);
   font-size: var(--font-caption-size);
 }
+
+/* 对话结束后的极简 Token 消耗条：默认仅一行浅灰总计，点击原地展开细分割线与明细。 */
+.ew-session-usage {
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-8);
+}
+.ew-session-usage-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  color: var(--text-tertiary);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+  font-variant-numeric: tabular-nums;
+}
+.ew-session-usage-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  margin-left: calc(var(--space-4) * -1);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  transition: color var(--dur-fast);
+}
+.ew-session-usage-toggle:hover,
+.ew-session-usage-toggle[aria-expanded='true'] {
+  color: var(--text-primary);
+}
+.ew-session-usage-toggle:hover .ew-session-usage-total {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: var(--space-4);
+}
+.ew-session-usage-chevron {
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.ew-session-usage-toggle:hover .ew-session-usage-chevron,
+.ew-session-usage-toggle:focus-visible .ew-session-usage-chevron,
+.ew-session-usage-toggle[aria-expanded='true'] .ew-session-usage-chevron {
+  opacity: 0.8;
+}
+.ew-session-usage-time {
+  color: var(--text-tertiary);
+}
+.ew-session-usage-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-12) var(--space-24);
+  margin: var(--space-8) 0 0;
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.ew-session-usage-metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ew-session-usage-metric dt {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+}
+.ew-session-usage-metric dd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-body-size);
+  line-height: var(--font-body-line);
+  font-weight: var(--font-label-weight);
+}
+.ew-session-usage-metric dd[data-tone='good'] {
+  color: var(--success-text);
+}
+.ew-session-usage-metric dd small {
+  color: var(--text-tertiary);
+  font-size: var(--font-caption-size);
+  font-weight: var(--font-body-weight);
+}
+.ew-session-usage-metric[data-emphasis='total'] dd {
+  font-weight: var(--font-title-2-weight);
+}
 .ew-current-activity {
   display: flex;
   align-items: center;

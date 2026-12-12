@@ -69,6 +69,7 @@ import type {
   MemorySettingsInput,
   MemorySettingsView,
   OpenTaskResult,
+  SessionTokenUsageView,
   TurnView,
   PickAttachmentsInput,
   ProjectDetailView,
@@ -1009,6 +1010,9 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
   >({});
   const [diffScope, setDiffScope] = useState<DiffScope>('thread');
   const [turnsByTask, setTurnsByTask] = useState<Readonly<Record<string, readonly TurnView[]>>>({});
+  const [tokenUsageByTask, setTokenUsageByTask] = useState<
+    Readonly<Record<string, SessionTokenUsageView>>
+  >({});
   const [latestTurnByTask, setLatestTurnByTask] = useState<Readonly<Record<string, string>>>({});
   const [turnDiffByTask, setTurnDiffByTask] = useState<
     Readonly<Record<string, { readonly turnId: string; readonly diff: string }>>
@@ -1349,6 +1353,13 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
             ...previous,
             [event.taskId]: event.history.turns ?? [],
           }));
+          if (event.history.tokenUsage) {
+            const usage = event.history.tokenUsage;
+            setTokenUsageByTask((previous) => ({
+              ...previous,
+              [event.taskId]: usage,
+            }));
+          }
           setTurnRetries(dropTask(event.taskId));
           setItemsByTask((previous) => ({
             ...previous,
@@ -1407,6 +1418,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           setTurnFailures(remove);
           setLatestTurnByTask(remove);
           setTurnsByTask(remove);
+          setTokenUsageByTask(remove);
           setTurnDiffByTask(remove);
           setApprovals((previous) =>
             previous.filter((approval) => approval.threadId !== event.taskId),
@@ -1627,6 +1639,13 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
               .then(setCatalog)
               .catch(() => undefined);
           }
+          return;
+        }
+        if (event.type === 'token-usage') {
+          setTokenUsageByTask((previous) => ({
+            ...previous,
+            [event.taskId]: event.usage,
+          }));
           return;
         }
         // Other consumers handle metadata-only events, including communication receipts.
@@ -1934,6 +1953,21 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           ...previous,
           [threadId]: mergeTurnViews(previous[threadId] ?? [], result.turns ?? []),
         }));
+        if (result.tokenUsage) {
+          const restoredUsage = result.tokenUsage;
+          setTokenUsageByTask((previous) => {
+            const current = previous[threadId];
+            if (current && current.totalTokens > restoredUsage.totalTokens) return previous;
+            if (
+              current &&
+              current.totalTokens === restoredUsage.totalTokens &&
+              current.reasoningOutputTokens &&
+              !restoredUsage.reasoningOutputTokens
+            )
+              return previous;
+            return { ...previous, [threadId]: restoredUsage };
+          });
+        }
         const latestTurnId =
           result.latestTurnId ??
           [...result.items].reverse().find((item) => typeof item._turnId === 'string')?._turnId;
@@ -4589,6 +4623,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           contextBar={skillExtraction.contextBar}
           taskId={activeTaskId}
           turns={turnsByTask[activeTaskId] ?? []}
+          tokenUsage={tokenUsageByTask[activeTaskId]}
           title={active?.title ?? null}
           status={active?.status ?? 'idle'}
           {...(isSubagent && active?.parentThreadId

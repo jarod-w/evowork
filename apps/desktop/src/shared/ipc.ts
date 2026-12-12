@@ -198,6 +198,8 @@ export type RendererEvent =
    */
   | { readonly type: 'task-results-updated'; readonly taskId: string }
   | { readonly type: 'task-goal-changed'; readonly taskId: string; readonly goal?: TaskGoalView }
+  /** 会话累计 Token 用量变化（来自内核 `thread/tokenUsage/updated`）。 */
+  | { readonly type: 'token-usage'; readonly taskId: string; readonly usage: SessionTokenUsageView }
   /** 技能目录变化；Composer 据此重读内核清单，不保留陈旧路径。 */
   | { readonly type: 'skills-changed' }
   /** MCP 启动或 OAuth 状态变化；目录页重读权威运行态。 */
@@ -558,6 +560,15 @@ export interface TurnView {
   readonly durationMs?: number | undefined;
 }
 
+/** 会话累计 Token 消耗（供对话结束后的折叠用量条使用）。 */
+export interface SessionTokenUsageView {
+  readonly inputTokens: number;
+  readonly cachedInputTokens: number;
+  readonly outputTokens: number;
+  readonly reasoningOutputTokens?: number | undefined;
+  readonly totalTokens: number;
+}
+
 export interface OpenTaskResult {
   readonly turns?: readonly TurnView[] | undefined;
   readonly items: readonly RenderItemView[];
@@ -565,6 +576,8 @@ export interface OpenTaskResult {
   readonly latestTurnId?: string | undefined;
   readonly turnFailure?:
     { readonly message: string; readonly details?: string | undefined } | undefined;
+  /** 本机投影表保存的会话累计 Token 消耗；打开历史任务时恢复显示。 */
+  readonly tokenUsage?: SessionTokenUsageView | undefined;
   /**
    * 权威列表没拉到时，items 是快显缓存（可能只有摘要），这条是给用户看的原因。
    * 没有这条 = 列表就是完整历史（哪怕长度为 0：这个任务真的还没有消息）。

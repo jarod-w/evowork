@@ -831,3 +831,88 @@ describe('2.7.3–2.7.5 补齐项', () => {
     expect(onSaveCopy).toHaveBeenCalledWith('art-1');
   });
 });
+
+describe('对话结束后的会话 Token 消耗展示', () => {
+  it('默认折叠只显示总 token 数，点击后原地展开输入、缓存命中、缓存率、输出与合计', () => {
+    renderWorkspace({
+      taskId: 't-usage-1',
+      status: 'completed',
+      items: [{ id: 'm1', type: 'agentMessage', completed: true, text: 'Hey! What can I help you with today?' }],
+      turns: [{ id: 'turn-1', status: 'completed', completedAtMs: new Date(2026, 11, 12, 10, 47).getTime() }],
+      tokenUsage: {
+        inputTokens: 15188,
+        cachedInputTokens: 0,
+        outputTokens: 12,
+        totalTokens: 15200,
+      },
+    });
+
+    const toggle = screen.getByRole('button', { name: /15\.2k tokens/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText('10:47')).toBeTruthy();
+    expect(screen.queryByText('缓存命中')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('输入')).toBeTruthy();
+    expect(screen.getByText('15,188')).toBeTruthy();
+    expect(screen.getByText('缓存命中')).toBeTruthy();
+    expect(screen.getByText('缓存率')).toBeTruthy();
+    expect(screen.getByText('0%')).toBeTruthy();
+    expect(screen.getByText('输出')).toBeTruthy();
+    expect(screen.getByText('12')).toBeTruthy();
+    expect(screen.getByText('合计')).toBeTruthy();
+    expect(screen.getByText('15,200')).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('缓存命中')).toBeNull();
+  });
+
+  it('多轮会话显示「会话合计」、缓存命中率与推理输出，且切换任务时自动收起', () => {
+    const view = renderWorkspace({
+      taskId: 't-usage-2',
+      status: 'completed',
+      items: [{ id: 'm2', type: 'agentMessage', completed: true, text: '已完成修改。' }],
+      turns: [
+        { id: 'turn-1', status: 'completed' },
+        { id: 'turn-2', status: 'completed' },
+      ],
+      tokenUsage: {
+        inputTokens: 42600,
+        cachedInputTokens: 33400,
+        outputTokens: 5600,
+        reasoningOutputTokens: 1800,
+        totalTokens: 48200,
+      },
+    });
+
+    const toggle = screen.getByRole('button', { name: /48\.2k tokens/ });
+    fireEvent.click(toggle);
+    expect(screen.getByText('78.4%')).toBeTruthy();
+    expect(screen.getByText('含推理 1,800')).toBeTruthy();
+    expect(screen.getByText('会话合计')).toBeTruthy();
+    expect(screen.getByText('48,200')).toBeTruthy();
+
+    view.rerender(<TaskWorkspace {...view.props} taskId="t-usage-3" />);
+    expect(screen.getByRole('button', { name: /48\.2k tokens/ }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  it('对话进行中不显示会话 Token 消耗栏', () => {
+    renderWorkspace({
+      taskId: 't-usage-running',
+      status: 'running',
+      items: [{ id: 'm1', type: 'agentMessage', completed: false, text: '思考中…' }],
+      tokenUsage: {
+        inputTokens: 1000,
+        cachedInputTokens: 500,
+        outputTokens: 200,
+        totalTokens: 1200,
+      },
+    });
+
+    expect(screen.queryByLabelText('本次会话 Token 消耗')).toBeNull();
+  });
+});
