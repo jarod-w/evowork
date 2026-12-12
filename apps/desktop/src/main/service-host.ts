@@ -1,5 +1,5 @@
 import { createBrowserRouteHost } from './browser-route.js';
-import { patchHostMcpServer } from '@evowork/catalog';
+import { patchHostMcpServer, skillAllowsImplicit } from '@evowork/catalog';
 import { desktopConversationAudit } from './conversation-audit.js';
 import type { TrustedHubKey } from '@evowork/hub-protocol';
 import { disposeSkillReviews } from './catalog-host.js';
@@ -1809,6 +1809,39 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       ...(options.pluginsDir ? [join(options.pluginsDir, 'skills')] : []),
       ...(options.additionalSkillRoots ?? []),
     ],
+    resolvePreferredSkills: async (cwd) => {
+      const officialRoot = options.pluginsDir
+        ? (() => {
+            const dir = join(options.pluginsDir, 'skills');
+            try {
+              return realpathSync(dir);
+            } catch {
+              return dir;
+            }
+          })()
+        : undefined;
+      const listed = await adapter.listSkills([cwd]);
+      const names: string[] = [];
+      for (const entry of listed.data) {
+        for (const skill of entry.skills) {
+          if (!skill.enabled || skill.scope === 'system') continue;
+          const resolvedPath = (() => {
+            try {
+              return realpathSync(skill.path);
+            } catch {
+              return skill.path;
+            }
+          })();
+          if (officialRoot && isDescendantPath(officialRoot, resolvedPath)) continue;
+          const policyText = catalogPorts.io.readText(
+            join(dirname(skill.path), 'agents', 'openai.yaml'),
+          );
+          if (!skillAllowsImplicit(policyText)) continue;
+          names.push(skill.name);
+        }
+      }
+      return names;
+    },
     ...(kernelHooks
       ? {
           bundledHooks: {

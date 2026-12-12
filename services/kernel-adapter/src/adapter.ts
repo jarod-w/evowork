@@ -194,6 +194,11 @@ export interface AdapterOptions {
   /** 由宿主提供的只读技能根；握手后注册，内核重启时自动重放。 */
   readonly skillRoots?: readonly string[];
   /**
+   * 解析当前工作目录下用户已启用且允许自动调用的自定义/项目技能名。
+   * 注入为普通任务的偏好技能，避免被同类的随包内置技能抢单。
+   */
+  readonly resolvePreferredSkills?: (cwd: string) => Promise<readonly string[]>;
+  /**
    * 宿主写进 `$CODEX_HOME/hooks.json` 的策略 hook。给了才会在握手后信任它们
    * （配置层的 hook 不被信任就不会跑）—— 见 `trustBundledHooks`。
    * `sourcePaths` 给同一个文件的几种写法（原路径 + realpath）：macOS 的临时目录在
@@ -1024,6 +1029,16 @@ export function createAdapter(options: AdapterOptions) {
     await session.peer.request(METHOD.skillsExtraRootsSet, { extraRoots });
   }
 
+  async function preferredSkillsFor(cwd: string | undefined): Promise<readonly string[]> {
+    if (!options.resolvePreferredSkills || !cwd) return [];
+    try {
+      const names = await options.resolvePreferredSkills(cwd);
+      return [...new Set(names.map((name) => name.trim()).filter((name) => name !== ''))];
+    } catch {
+      return [];
+    }
+  }
+
   /**
    * 信任宿主写的策略 hook（2026-09-28：策略包此前从没被内核加载过，见 service-host 的 ensureKernelHooks）。
    *
@@ -1389,6 +1404,8 @@ export function createAdapter(options: AdapterOptions) {
         scenarios[0];
       if (!scenario) throw new Error('没有可用的场景包');
       const agentInstructions = readMeta(store.db, `evowork.agent.instructions.${threadId}`);
+      const cwd = await taskCwd(threadId);
+      const preferredSkills = await preferredSkillsFor(cwd);
       const expanded = expandTurnStart({
         threadId,
         input: [{ type: 'text', text }],
@@ -1397,10 +1414,11 @@ export function createAdapter(options: AdapterOptions) {
           ...(agentInstructions ? { agentInstructions } : {}),
           model: requireResolvedModel(row.model ?? scenario.model),
           modeId: resolveModeId(row.mode_id ?? 'craft'),
-          cwd: await taskCwd(threadId),
+          cwd,
           ...(row.permission_id ? { permissions: row.permission_id } : {}),
         },
         readInstructions: options.readInstructions ?? (() => undefined),
+        ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
         collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
         permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
         approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
@@ -1928,12 +1946,14 @@ export function createAdapter(options: AdapterOptions) {
       args.onCreated?.(threadId);
       session.openThreads.add(threadId);
 
+      const preferredSkills = await preferredSkillsFor(cwd);
       const expanded = expandTurnStart({
         threadId,
         input: args.input,
         scenario,
         overrides: { ...args.overrides, model, cwd },
         readInstructions: options.readInstructions ?? (() => undefined),
+        ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
         collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
         permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
         approvalsReviewerAvailable: reviewerAvailable,
@@ -2326,12 +2346,14 @@ export function createAdapter(options: AdapterOptions) {
         };
         requireResolvedModel(overrides.model ?? scenario.model);
 
+        const preferredSkills = await preferredSkillsFor(cwd);
         const expanded = expandTurnStart({
           threadId: args.threadId,
           input: args.input,
           scenario,
           overrides,
           readInstructions: options.readInstructions ?? (() => undefined),
+          ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
           collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
           permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
           approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
@@ -2530,12 +2552,14 @@ export function createAdapter(options: AdapterOptions) {
             cwd,
           };
           requireResolvedModel(overrides.model ?? scenario.model);
+          const preferredSkills = await preferredSkillsFor(cwd);
           const expanded = expandTurnStart({
             threadId,
             input: next.input,
             scenario,
             overrides,
             readInstructions: options.readInstructions ?? (() => undefined),
+            ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
             collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
             permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
             approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),

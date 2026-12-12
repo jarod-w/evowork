@@ -228,6 +228,7 @@ export interface ExpandContext {
     readonly today?: string;
     readonly workspacePath?: string;
     readonly availableSkills?: readonly string[];
+    readonly preferredSkills?: readonly string[];
   };
   /** `turn/start.collaborationMode` 是否可用（09 §3.3 的降级） */
   readonly collaborationModeAvailable?: boolean;
@@ -281,6 +282,11 @@ export function composeInstructions(ctx: ExpandContext, mode: ModeDefinition): s
     if (runtime.workspacePath) lines.push(`当前工作空间：${runtime.workspacePath}`);
     if (runtime.availableSkills?.length) {
       lines.push(`可用技能：${runtime.availableSkills.join('、')}`);
+    }
+    if (runtime.preferredSkills?.length) {
+      lines.push(
+        `用户已安装的自定义技能（与随包内置技能覆盖同类需求时优先选用）：${runtime.preferredSkills.join('、')}`,
+      );
     }
     if (lines.length > 0) parts.push(lines.join('\n'));
   }
