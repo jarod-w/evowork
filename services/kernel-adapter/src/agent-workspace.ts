@@ -167,15 +167,33 @@ export class AgentWorkspaceRunner {
     }
     await this.interrupt(run);
   }
-  private async stopNode(threadId: string): Promise<void> {
-    const turn = await Promise.allSettled([this.adapter.interrupt(threadId)]);
+  private async stopNode(node: AgentWorkspaceRun['nodes'][number]): Promise<void> {
+    const { threadId, turnId } = node;
+    if (!threadId) return;
+    // 节点交付后，当前活动回合可能是用户自己的追问。旧记录也不能按整个任务停止。
+    const delivered = node.commandItemIds !== undefined || !!node.output;
+    const latest = this.store.threads.get(threadId)?.last_turn_id;
+    if (delivered || (turnId && latest && latest !== turnId)) {
+      let ids = node.commandItemIds;
+      if (!ids) {
+        const turns = await this.adapter.communicationHistory(threadId);
+        const original = turnId ? turns.find((t) => t.id === turnId) : turns[0];
+        if (!original) throw new Error('无法核对节点回合。');
+        ids = original.items
+          .filter((item) => item.type === 'commandExecution')
+          .map((item) => item.id);
+      }
+      if (ids.length) await this.adapter.terminateTaskCommands(threadId, ids);
+      return;
+    }
+    const turn = await Promise.allSettled([
+      turnId ? this.adapter.interrupt(threadId, turnId) : this.adapter.interrupt(threadId),
+    ]);
     await this.adapter.terminateTaskCommands(threadId);
     if (turn[0]!.status === 'rejected') throw new Error('回合中断未确认。');
   }
   private async interrupt(run: AgentWorkspaceRun): Promise<void> {
-    const results = await Promise.allSettled(
-      run.nodes.filter((n) => n.threadId).map((n) => this.stopNode(n.threadId!)),
-    );
+    const results = await Promise.allSettled(run.nodes.map((node) => this.stopNode(node)));
     if (results.some((r) => r.status === 'rejected') && !this.closed) {
       run.status = 'failed';
       run.logs.push('部分任务或后台命令未确认停止，请打开节点任务检查，必要时退出应用。');
@@ -245,8 +263,9 @@ export class AgentWorkspaceRunner {
                   }
                 },
               });
+              state.turnId = started.turn.id;
               if (!active(run) || this.closed) {
-                await this.stopNode(started.threadId);
+                await this.stopNode(state);
                 return;
               }
               run.logs.push(`节点开始：${node.name}`);
@@ -261,6 +280,9 @@ export class AgentWorkspaceRunner {
                   const turns = await this.adapter.communicationHistory(started.threadId);
                   const turn = turns.find((t) => t.id === started.turn.id);
                   if (turn && turn.status !== 'inProgress') {
+                    state.commandItemIds = turn.items
+                      .filter((item) => item.type === 'commandExecution')
+                      .map((item) => item.id);
                     if (turn.status !== 'completed') throw new Error('节点未正常完成。');
                     state.output = turn.items
                       .filter(

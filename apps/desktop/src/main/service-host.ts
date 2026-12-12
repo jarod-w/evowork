@@ -2007,6 +2007,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     readonly kind: string;
     readonly threadId?: string;
     readonly status?: string;
+    readonly turnId?: string;
     readonly item?: unknown;
   }): void {
     if (effect.kind === 'automation-run-finished' && effect.threadId) {
@@ -2036,7 +2037,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           }
         | undefined;
       if (cwd && item?.type === 'fileChange') {
-        services.ingestFileChanges(cwd, effect.threadId, item.changes ?? []);
+        services.ingestFileChanges(cwd, effect.threadId, item.changes ?? [], effect.turnId);
       }
     }
   }

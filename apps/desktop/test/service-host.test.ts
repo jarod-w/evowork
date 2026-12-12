@@ -708,6 +708,7 @@ describe('FileChange → 产物索引', () => {
       method: 'item/completed',
       params: {
         threadId: 't1',
+        turnId: 'file-turn',
         item: {
           id: 'fc1',
           type: 'fileChange',
@@ -722,6 +723,9 @@ describe('FileChange → 产物索引', () => {
       thread_id: string | null;
     }[];
     expect(rows).toEqual([{ path: join(workspace, 'report.docx'), thread_id: 't1' }]);
+    await expect(host.actions.getTaskResults({ threadId: 't1' })).resolves.toMatchObject({
+      artifacts: [{ turnId: 'file-turn' }],
+    });
   });
 
   it('mark_artifact 上报在回合结束前入库，并立即通知界面重读产物', async () => {
@@ -783,7 +787,9 @@ describe('FileChange → 产物索引', () => {
     await new Promise((done) => setImmediate(done));
 
     await expect(host.actions.getTaskResults({ threadId: 't-report' })).resolves.toMatchObject({
-      artifacts: [{ name: '分析报告', path: report }],
+      artifacts: [
+        { name: '分析报告', path: report, turnId: 'turn-report', createdAt: expect.any(Number) },
+      ],
     });
     expect(
       emitted.some(

@@ -18,7 +18,7 @@
  * 4. **审批卡内联在时间线上**（不是模态），同时顶部有 `z-400` 吸顶条（04 §5.3 / 10 §3.5）。
  */
 import { LAYOUT } from '@evowork/tokens';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
   activityIcon,
@@ -26,7 +26,12 @@ import {
   activityState,
   describeActivity,
 } from '../../shared/activity.js';
-import type { SessionTokenUsageView, TaskGoalView, TurnView } from '../../shared/ipc.js';
+import type {
+  SessionTokenUsageView,
+  TaskGoalView,
+  TaskResultsView,
+  TurnView,
+} from '../../shared/ipc.js';
 import { webSourcesByItem, type WebSource } from '../../shared/web-sources.js';
 
 import { GOAL_STATUS_LABELS } from '../../shared/goal-command.js';
@@ -166,6 +171,40 @@ export const PROCESS_ITEM_TYPES = Object.freeze(
     'collabAgentToolCall',
   ]),
 );
+
+type TimelineArtifact = Omit<TaskResultsView['artifacts'][number], 'path'> & {
+  readonly path?: string | undefined;
+};
+
+/** 卡片跟随生成回合的最后一条消息。先在完整历史定位，再分页，避免旧卡片跳到新回合。 */
+function artifactsByLastItem(
+  items: readonly RenderItem[],
+  turns: readonly TurnView[],
+  artifacts: readonly TimelineArtifact[],
+) {
+  const groups = new Map<string, TimelineArtifact[]>();
+  const last = items.at(-1);
+  if (!last || !artifacts.length) return groups;
+  const lastByTurn = new Map<string, string>();
+  for (const item of items) {
+    if (typeof item._turnId === 'string') lastByTurn.set(item._turnId, item.id);
+  }
+  for (const artifact of artifacts) {
+    // 旧索引没有回合编号，按产物创建时已经开始的最近一个回合定位。
+    const { createdAt } = artifact;
+    const turnId =
+      artifact.turnId ??
+      (createdAt === undefined
+        ? undefined
+        : turns.findLast((turn) => turn.startedAtMs !== undefined && turn.startedAtMs <= createdAt)
+            ?.id);
+    const anchor = (turnId && lastByTurn.get(turnId)) || last.id;
+    const group = groups.get(anchor);
+    if (group) group.push(artifact);
+    else groups.set(anchor, [artifact]);
+  }
+  return groups;
+}
 
 type TimelineEntry =
   | { readonly kind: 'item'; readonly item: RenderItem }
@@ -512,13 +551,7 @@ export interface TaskWorkspaceProps {
   }[];
   readonly onOpenSubtask?: ((threadId: string) => void) | undefined;
   readonly focusItemId?: string | undefined;
-  readonly artifacts?: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly path?: string | undefined;
-    readonly artifactType: string;
-    readonly version: number;
-  }[];
+  readonly artifacts?: readonly TimelineArtifact[] | undefined;
   readonly onOpenArtifact?: ((id: string) => void) | undefined;
   readonly artifactOpenActions?: ArtifactOpenActions | undefined;
   /**
@@ -756,6 +789,10 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
     return props.items.slice(start);
   }, [props.items, visibleCount]);
   const hiddenItemCount = props.items.length - mountedItems.length;
+  const artifactsByItem = useMemo(
+    () => artifactsByLastItem(props.items, props.turns ?? [], props.artifacts ?? []),
+    [props.items, props.turns, props.artifacts],
+  );
   const timeline = useMemo(() => {
     const entries = groupTimelineItems(mountedItems);
     const seen = new Set<string>();
@@ -774,9 +811,10 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
           ? props.turns?.find((candidate) => candidate.id === turnId)
           : undefined;
       if (turn) seen.add(turn.id);
-      return { entry, turn, afterTurn };
+      const last = entry.kind === 'item' ? entry.item : entry.items.at(-1);
+      return { entry, turn, afterTurn, artifacts: last && artifactsByItem.get(last.id) };
     });
-  }, [mountedItems, props.turns]);
+  }, [mountedItems, props.turns, artifactsByItem]);
   const sourceContexts = useMemo(() => webSourcesByItem(props.items), [props.items]);
 
   const resizeResult = (clientX: number): void => {
@@ -1132,29 +1170,76 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                 />
               ) : null}
 
-              {timeline.map(({ entry, turn, afterTurn }) => (
-                <div key={entry.kind === 'item' ? entry.item.id : entry.key}>
-                  {turn ? <TurnHeader turn={turn} /> : null}
-                  {entry.kind === 'item' ? (
-                    <div data-task-item-id={entry.item.id}>
-                      <ItemRenderer
-                        item={entry.item}
-                        context={{
-                          ...props.itemContext,
-                          webSources: sourceContexts.get(entry.item.id),
-                        }}
+              {timeline.map(({ entry, turn, afterTurn, artifacts }) => (
+                <Fragment key={entry.kind === 'item' ? entry.item.id : entry.key}>
+                  <div>
+                    {turn ? <TurnHeader turn={turn} /> : null}
+                    {entry.kind === 'item' ? (
+                      <div data-task-item-id={entry.item.id}>
+                        <ItemRenderer
+                          item={entry.item}
+                          context={{
+                            ...props.itemContext,
+                            webSources: sourceContexts.get(entry.item.id),
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <ProcessGroup
+                        items={entry.items}
+                        context={props.itemContext}
+                        sourceContexts={sourceContexts}
+                        focusItemId={props.focusItemId}
                       />
-                    </div>
-                  ) : (
-                    <ProcessGroup
-                      items={entry.items}
-                      context={props.itemContext}
-                      sourceContexts={sourceContexts}
-                      focusItemId={props.focusItemId}
-                    />
-                  )}
-                  {afterTurn ? <TurnHeader turn={afterTurn} /> : null}
-                </div>
+                    )}
+                    {afterTurn ? <TurnHeader turn={afterTurn} /> : null}
+                  </div>
+                  {artifacts ? (
+                    <section className="ew-timeline-artifacts" aria-label="任务产物">
+                      {artifacts.map((artifact) => (
+                        <div
+                          key={artifact.id}
+                          className="ew-timeline-artifact"
+                          role="group"
+                          aria-label={`任务产物：${artifact.name}`}
+                        >
+                          <button
+                            type="button"
+                            className="ew-timeline-artifact-main"
+                            onClick={() => props.onOpenArtifact?.(artifact.id)}
+                          >
+                            <span
+                              className="ew-timeline-artifact-badge"
+                              data-artifact-type={artifact.artifactType}
+                              aria-hidden="true"
+                            >
+                              {renderIcon(artifactIconName(artifact))}
+                            </span>
+                            <span className="ew-timeline-artifact-info">
+                              <strong>{artifact.name}</strong>
+                              <span className="ew-timeline-artifact-kind">
+                                {artifactFormatLabel(artifact)} · 版本 {artifact.version} · 打开预览
+                              </span>
+                            </span>
+                          </button>
+                          <ArtifactOpenMenu
+                            artifactId={artifact.id}
+                            artifactName={artifact.name}
+                            actions={{
+                              ...props.artifactOpenActions,
+                              onOpenPreview: props.onOpenArtifact,
+                              onOpenFile:
+                                props.artifactOpenActions?.onOpenFile ??
+                                (props.onOpenArtifact
+                                  ? (id) => props.onOpenArtifact?.(id)
+                                  : undefined),
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </section>
+                  ) : null}
+                </Fragment>
               ))}
               {(props.turns ?? [])
                 .filter(
@@ -1183,50 +1268,6 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                   }
                   turnCount={props.turns?.length}
                 />
-              ) : null}
-
-              {props.items.length > 0 && (props.artifacts ?? []).length > 0 ? (
-                <section className="ew-timeline-artifacts" aria-label="任务产物">
-                  {(props.artifacts ?? []).map((artifact) => (
-                    <div
-                      key={artifact.id}
-                      className="ew-timeline-artifact"
-                      role="group"
-                      aria-label={`任务产物：${artifact.name}`}
-                    >
-                      <button
-                        type="button"
-                        className="ew-timeline-artifact-main"
-                        onClick={() => props.onOpenArtifact?.(artifact.id)}
-                      >
-                        <span
-                          className="ew-timeline-artifact-badge"
-                          data-artifact-type={artifact.artifactType}
-                          aria-hidden="true"
-                        >
-                          {renderIcon(artifactIconName(artifact))}
-                        </span>
-                        <span className="ew-timeline-artifact-info">
-                          <strong>{artifact.name}</strong>
-                          <span className="ew-timeline-artifact-kind">
-                            {artifactFormatLabel(artifact)} · 版本 {artifact.version} · 打开预览
-                          </span>
-                        </span>
-                      </button>
-                      <ArtifactOpenMenu
-                        artifactId={artifact.id}
-                        artifactName={artifact.name}
-                        actions={{
-                          ...props.artifactOpenActions,
-                          onOpenPreview: props.onOpenArtifact,
-                          onOpenFile:
-                            props.artifactOpenActions?.onOpenFile ??
-                            (props.onOpenArtifact ? (id) => props.onOpenArtifact?.(id) : undefined),
-                        }}
-                      />
-                    </div>
-                  ))}
-                </section>
               ) : null}
 
               {props.status === 'interrupted' ? (

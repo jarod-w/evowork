@@ -592,6 +592,8 @@ export interface TaskResultsView {
     readonly id: string;
     readonly name: string;
     readonly path: string;
+    readonly turnId?: string | undefined;
+    readonly createdAt?: number | undefined;
     readonly artifactType: string;
     readonly version: number;
   }[];

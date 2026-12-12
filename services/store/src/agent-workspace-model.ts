@@ -25,6 +25,12 @@ export interface AgentTeamMember extends AgentRole {
   sourceAgentId?: string | undefined;
   lead: boolean;
 }
+export const AGENT_NODE_TEXT_LIMIT = 4000;
+
+export function teamSkills(members: readonly AgentTeamMember[]): string[] {
+  return [...new Set(members.flatMap((member) => member.skills))];
+}
+
 export interface AgentFlowNode {
   id: string;
   name: string;
@@ -55,6 +61,8 @@ export type AgentRunStatus =
   'running' | 'waiting' | 'completed' | 'stopped' | 'failed' | 'interrupted';
 export interface AgentNodeRun {
   nodeId: string;
+  turnId?: string;
+  commandItemIds?: string[];
   threadId?: string | undefined;
   status: 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'stopped';
   output: string;

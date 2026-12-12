@@ -194,6 +194,7 @@ test('上游明确失败：展示失败且不交接，刷新保持失败，仍�
   await page.getByLabel('需求输入').waitFor();
   await monitor(page, agent);
   await expect(page.getByRole('log')).toContainText('节点执行失败');
+  await expect(page.locator('.ew-agents-run-row').first()).toContainText('失败');
   await page.getByRole('tab', { name: '② 流程编排', exact: true }).click();
   await page.getByLabel('节点名称', { exact: false }).fill('修正后的入口');
   await page.getByRole('button', { name: '保存团队', exact: true }).click();
@@ -218,7 +219,8 @@ test('并行架构遵守用户的一路并发：前序输出到达后才启动�
         `serial-${index}`,
         (r) => r.tools.includes('exec_command') && r.text.includes(node.input),
         index === 1
-          ? { kind: 'hold', text: '处理中' }
+          ? // 只挂起回合收尾，先交付可写入历史的完整消息，释放后节点才能正常交接。
+            { kind: 'hold', text: '批次结果-1', completeMessage: true }
           : { kind: 'text', text: `批次结果-${index}` },
       );
     }
@@ -234,12 +236,16 @@ test('并行架构遵守用户的一路并发：前序输出到达后才启动�
   expect(pending.concurrencyLimit).toBe(1);
   expect(pending.nodes[0].status).toBe('completed');
   expect(pending.nodes[2].threadId).toBeUndefined();
+  const rows = page.locator('.ew-agents-run-row');
+  await expect(rows.nth(1)).toContainText('运行中');
+  await expect(rows.nth(2)).toContainText('等待中');
   await electronApp.evaluate(() => globalThis.__evoworkE2E.gateway.releaseScriptedTurn());
   const completed = await runStatus(page, agent, 'completed');
   const finalBody = await electronApp.evaluate(() =>
     globalThis.__evoworkE2E.gateway.matchedBody('serial-3'),
   );
   expect(finalBody).toContain('批次结果-0');
+  expect(finalBody).toContain('批次结果-1');
   expect(finalBody).toContain('批次结果-2');
   expect(completed.nodes.every((n) => n.status === 'completed')).toBe(true);
   await evidence(info, { pending, completed });

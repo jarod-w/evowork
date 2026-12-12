@@ -26,7 +26,7 @@ import type { ComputerUseStatusView } from '../shared/ipc.js';
  * 不需要 router。
  */
 import { mergeTurnViews } from '../shared/turn-view.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   AgentsMemoView,
@@ -148,7 +148,11 @@ import {
   type CatalogTab,
 } from './views/catalog.js';
 import type { LibraryRow } from '@evowork/artifacts/library.js';
-import { AgentWorkspacePage, type AgentProjectOption } from './views/agent-workspace.js';
+import {
+  AgentWorkspacePage,
+  type AgentProjectOption,
+  type AgentConversationInput,
+} from './views/agent-workspace.js';
 import { type AgentWorkspaceItem } from './views/agent-workspace-state.js';
 import { AutomationsPage } from './views/automations.js';
 import { Home, type Scenario } from './views/home.js';
@@ -881,6 +885,16 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         if (target.scenario) setScenarioId(target.scenario);
         if (target.prefill) {
           // 只写入，**不发送**（规则 2）
+          if (currentDraftTask.current !== null) {
+            composerNavigation.current++;
+            parkedDrafts.current.delete(null);
+            currentDraftTask.current = null;
+            draftIdentity.current = crypto.randomUUID();
+            pendingSubmission.current = undefined;
+            setAttachments([]);
+            setReferences([]);
+            setWorkspaceId(undefined);
+          }
           setDraft(target.prefill);
           pushToast({ tone: 'info', text: '已把内容填进输入框，确认之后再发送。' });
         }
@@ -1162,13 +1176,58 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
     }
   }, [activeTaskId, draft, draftExpertId, workspaceId, attachments, references]);
   const currentDraftTask = useRef(activeTaskId);
-  useEffect(() => {
-    if (currentDraftTask.current !== activeTaskId) {
-      draftIdentity.current = crypto.randomUUID();
-      if (activeTaskId !== null) setDraftExpertId(undefined);
+  const composerNavigation = useRef(0);
+  // 导航只切换草稿。首发成功、恢复待确认发送时已经显式绑定了目标任务。
+  const parkedDrafts = useRef(
+    new Map<
+      string | null,
+      {
+        id: string;
+        text: string;
+        expertId: typeof draftExpertId;
+        project: typeof workspaceId;
+        memory: typeof draftMemoryUse;
+        attachments: typeof attachments;
+        references: typeof references;
+        pending: PendingSend | undefined;
+      }
+    >(),
+  );
+  useLayoutEffect(() => {
+    const previous = currentDraftTask.current;
+    if (previous === activeTaskId) return;
+    composerNavigation.current++;
+    if (
+      (previous === null || !deletedTaskIds.current.has(previous)) &&
+      (draft ||
+        attachments.length ||
+        references.length ||
+        draftExpertId ||
+        pendingSubmission.current)
+    ) {
+      parkedDrafts.current.set(previous, {
+        id: draftIdentity.current,
+        text: draft,
+        expertId: draftExpertId,
+        project: workspaceId,
+        memory: draftMemoryUse,
+        attachments,
+        references,
+        pending: pendingSubmission.current,
+      });
     }
+    const next = parkedDrafts.current.get(activeTaskId);
+    parkedDrafts.current.delete(activeTaskId);
     currentDraftTask.current = activeTaskId;
-  }, [activeTaskId]);
+    draftIdentity.current = next?.id ?? crypto.randomUUID();
+    pendingSubmission.current = next?.pending;
+    setDraft(next?.text ?? '');
+    setDraftExpertId(next?.expertId);
+    setDraftMemoryUse(next?.memory ?? 'default');
+    if (!activeTaskId) setWorkspaceId(next?.project);
+    setAttachments(next?.attachments ?? []);
+    setReferences(next?.references ?? []);
+  }, [activeTaskId, draft, draftExpertId, draftMemoryUse, workspaceId, attachments, references]);
   useEffect(() => {
     if (!bridge.getPendingSend) return;
     let cancelled = false;
@@ -1225,21 +1284,29 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
   }, [bridge, reportFailure]);
 
   const startDraft = useCallback(
-    (text = '', expertId?: string) =>
+    (text = '', expertId?: string, resumeHome = false) =>
       afterSettingsGuard(() => {
-        if (!pendingEnvironment.current)
-          void bridge
-            .discardComposerDraft?.({ draftId: draftIdentity.current })
-            .catch((error) => reportFailure(error, '没能清理草稿附件。'));
-        draftIdentity.current = crypto.randomUUID();
-        setWorkspaceId(undefined);
+        const returning =
+          resumeHome && (currentDraftTask.current !== null || currentView.current !== 'task');
+        if (!returning) {
+          composerNavigation.current++;
+          currentDraftTask.current = null;
+          pendingSubmission.current = undefined;
+          parkedDrafts.current.delete(null);
+          if (!pendingEnvironment.current)
+            void bridge
+              .discardComposerDraft?.({ draftId: draftIdentity.current })
+              .catch((error) => reportFailure(error, '没能清理草稿附件。'));
+          draftIdentity.current = crypto.randomUUID();
+          setWorkspaceId(undefined);
+          setDraftMemoryUse('default');
+          setDraft(text);
+          setDraftExpertId(expertId);
+          setReferences([]);
+          setAttachments([]);
+          setPendingAttachmentSkill(null);
+        }
         setActiveTaskId(null);
-        setDraftMemoryUse('default');
-        setDraft(text);
-        setDraftExpertId(expertId);
-        setReferences([]);
-        setAttachments([]);
-        setPendingAttachmentSkill(null);
         setModelOverridden(false);
         setNotices((previous) => previous.filter((notice) => notice.scope !== 'task'));
         setFocusItemId(undefined);
@@ -1249,6 +1316,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
     [bridge, reportFailure, afterSettingsGuard],
   );
   const beginNewTask = useCallback(() => startDraft(), [startDraft]);
+  const openHomeDraft = useCallback(() => startDraft('', undefined, true), [startDraft]);
 
   /*
    * 冷启动那条深链走**拉**不走推：推的时候 React 还没订阅事件，会丢
@@ -1393,6 +1461,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         }
         if (event.type === 'task-removed') {
           deletedTaskIds.current.add(event.taskId);
+          parkedDrafts.current.delete(event.taskId);
           setTasks((previous) => previous.filter((task) => task.id !== event.taskId));
           subtaskRevisions.current.delete(event.taskId);
           setSubtasksByTask((previous) =>
@@ -2792,7 +2861,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         setSendReason(result.degradations?.join(' ') || undefined);
         setDraft((previous) => (previous === draft ? '' : previous));
         try {
-          localStorage.removeItem(COMPOSER_DRAFT_KEY);
+          if (!activeTaskId) localStorage.removeItem(COMPOSER_DRAFT_KEY);
         } catch {
           // 浏览器存储不可用不影响已发送的任务。
         }
@@ -3184,7 +3253,6 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           return;
         }
         if (!item.threadId) return;
-        draftIdentity.current = crypto.randomUUID();
         setActiveTaskId(item.threadId);
         setViewDirect('task');
       });
@@ -3446,7 +3514,11 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
   const addAttachments = useCallback(
     async (action: (id: string) => Promise<readonly ComposerAttachmentView[] | undefined>) => {
       if (pendingEnvironment.current) {
-        attachmentQueue.current.push(action);
+        // 首发成功后排队附件仍属于同一个会话，导航到其他任务时不得转交。
+        const navigation = composerNavigation.current;
+        attachmentQueue.current.push(async (id) =>
+          navigation === composerNavigation.current ? action(id) : undefined,
+        );
         return;
       }
       const identity = draftIdentity.current;
@@ -4063,7 +4135,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
             onClick={() => setSidebarCollapsed(false)}
           />
           {platform === 'windows' ? (
-            <IconButton label="新建任务" icon={renderIcon('new-task')} onClick={beginNewTask} />
+            <IconButton label="新建任务" icon={renderIcon('new-task')} onClick={openHomeDraft} />
           ) : null}
         </div>
       ) : (
@@ -4077,12 +4149,11 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           activeNavId={navIdForView(view, activeTaskId)}
           onSelect={(id) =>
             afterSettingsGuard(() => {
-              draftIdentity.current = crypto.randomUUID();
               setActiveTaskId(id);
               setViewDirect('task');
             })
           }
-          onNewTask={beginNewTask}
+          onNewTask={openHomeDraft}
           projects={(startup?.workspaces ?? []).map((project) => ({
             id: project.id,
             name: project.name,
@@ -4203,6 +4274,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         <MainPage
           view={view}
           agentWorkspaceActions={bridge}
+          agentWorkspaceModels={models}
           agentWorkspaceModelId={modelId}
           agentWorkspaceProjectId={workspaceId}
           agentProjects={workspaces.map((project): AgentProjectOption => ({
@@ -4215,13 +4287,19 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
               : {}),
           }))}
           onAgentPickProject={pickAgentProject}
-          onAgentConversation={async (agentId, text, projectId) => {
-            const result = await bridge.send({
-              agentId,
-              text,
-              modelId,
-              ...(projectId ? { workspaceId: projectId } : {}),
-            });
+          onAgentConversation={async (input) => {
+            const result = await bridge.send(input);
+            if (result.unconfirmed)
+              throw new Error('发送结果尚未确认，请保留原需求重试以核对任务。');
+            await bridge
+              .acknowledgeSend?.({ submissionId: input.submissionId })
+              .catch(() => undefined);
+            void bridge.discardComposerDraft?.({ draftId: input.draftId }).catch(() => undefined);
+            // 新任务侧栏行可能晚于发送回执，首条追问也要沿用刚选的模型。
+            if (input.modelId !== modelId) {
+              setModelId(input.modelId);
+              setModelOverridden(true);
+            }
             setActiveTaskId(result.threadId);
             setView('task');
           }}
@@ -5133,11 +5211,12 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
  */
 function MainPage(props: {
   readonly agentWorkspaceActions: Partial<AgentWorkspaceActions>;
+  readonly agentWorkspaceModels: readonly ModelOptionView[];
   readonly agentWorkspaceModelId?: string | undefined;
   readonly agentWorkspaceProjectId?: string | undefined;
   readonly agentProjects: readonly AgentProjectOption[];
   readonly onAgentPickProject: () => Promise<string | undefined>;
-  readonly onAgentConversation: (id: string, text: string, workspaceId?: string) => Promise<void>;
+  readonly onAgentConversation: (input: AgentConversationInput) => Promise<void>;
   readonly agentWorkspaceItems: readonly AgentWorkspaceItem[];
   readonly onAgentWorkspaceItemsChange: (items: readonly AgentWorkspaceItem[]) => void;
   readonly onRegisterLeaveGuard: (guard: SettingsLeaveGuard | null) => void;
@@ -5439,6 +5518,7 @@ function MainPage(props: {
       return (
         <AgentWorkspacePage
           actions={props.agentWorkspaceActions}
+          models={props.agentWorkspaceModels}
           modelId={props.agentWorkspaceModelId}
           workspaceId={props.agentWorkspaceProjectId}
           projects={props.agentProjects}

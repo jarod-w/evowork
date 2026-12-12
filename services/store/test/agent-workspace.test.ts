@@ -86,7 +86,7 @@ describe('智能体权威配置', () => {
         architecture: 'custom',
         members: [
           { ...single, lead: true },
-          { ...single, id: 'b', lead: false },
+          { ...single, id: 'b', lead: false, skills: ['charts'] },
         ],
         nodes: [
           { id: 'n', name: '处理', memberId: 'b', input: '', output: '', condition: 'human' },
@@ -98,6 +98,22 @@ describe('智能体权威配置', () => {
           nodes: [{ id: 'n', name: '悬空', memberId: 'missing', condition: 'success' }],
         }),
       ).toThrow();
+      expect(team.skills).toEqual(['charts']);
+      expect(() =>
+        repo.save({
+          ...team,
+          nodes: [
+            {
+              id: 'n',
+              name: '处理',
+              memberId: 'b',
+              input: '',
+              output: '甲'.repeat(4001),
+              condition: 'human',
+            },
+          ],
+        }),
+      ).toThrow('第 1 个节点的输出要求不能超过 4000 字');
       repo.remove(saved.id, saved.revision!);
       expect(repo.get(team.id)).toEqual(team);
     } finally {

@@ -562,6 +562,7 @@ export interface RendererBridgeOptions {
           readonly version: number;
           readonly fileState: 'PRESENT' | 'MISSING' | 'MOVED';
           readonly threadId?: string | undefined;
+          readonly turnId?: string | undefined;
           readonly createdAt: number;
         }[];
         readonly listAutomations: () => readonly Record<string, unknown>[];
@@ -3036,6 +3037,8 @@ export function createRendererActions(options: RendererBridgeOptions) {
             id: artifact.id,
             name: artifact.title || basename(artifact.path),
             path: artifact.path,
+            turnId: artifact.turnId,
+            createdAt: artifact.createdAt,
             artifactType: artifact.artifactType,
             version: artifact.version,
           })),

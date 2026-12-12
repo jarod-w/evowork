@@ -3326,6 +3326,24 @@ it('原生分页已给出明确完成时不能被迟到的活动标记盖回运�
 });
 
 describe('工作台停止后的后台命令确认', () => {
+  it('只清理节点回合的命令，跳过同一任务内由追问启动的命令', async () => {
+    await adapter.start();
+    let removed = false;
+    server.handlers.set('thread/backgroundTerminals/list', () => ({
+      data: [
+        { itemId: 'manual', processId: '222' },
+        ...(removed ? [] : [{ itemId: 'node', processId: '111' }]),
+      ],
+      nextCursor: null,
+    }));
+    server.handlers.set('thread/backgroundTerminals/terminate', ({ params }) => {
+      expect(params.processId).toBe('111');
+      removed = true;
+      return { terminated: true };
+    });
+    await adapter.terminateTaskCommands('agent-task', ['node']);
+    expect(removed).toBe(true);
+  });
   it('只枚举目标任务，逐个终止 processId 并复查；进程自然退出的 false 由空列表确认', async () => {
     await adapter.start();
     let listed = 0;

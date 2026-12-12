@@ -1,7 +1,12 @@
 import type { AgentWorkspaceActions } from '../../shared/ipc.js';
-import type { AgentWorkspaceRun } from '@evowork/store/agent-workspace-model';
+import {
+  AGENT_NODE_TEXT_LIMIT,
+  teamSkills,
+  type AgentWorkspaceRun,
+} from '@evowork/store/agent-workspace-model';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { ModelSelect, type ModelOption } from '../components/menu.js';
 import { renderIcon } from '../components/icons.js';
 import {
   Badge,
@@ -41,15 +46,24 @@ export interface AgentProjectOption {
   readonly disabledReason?: string | undefined;
 }
 
+export interface AgentConversationInput {
+  readonly draftId: string;
+  readonly submissionId: string;
+  readonly agentId: string;
+  readonly text: string;
+  readonly workspaceId?: string | undefined;
+  readonly modelId: string;
+}
+
 export interface AgentWorkspacePageProps {
   readonly actions?: Partial<AgentWorkspaceActions> | undefined;
+  readonly models: readonly ModelOption[];
   readonly modelId?: string | undefined;
   readonly workspaceId?: string | undefined;
   readonly projects?: readonly AgentProjectOption[] | undefined;
   readonly onPickProject?: (() => Promise<string | undefined>) | undefined;
   readonly onOpenTask?: ((id: string) => void) | undefined;
-  readonly onConversation?:
-    ((id: string, text: string, workspaceId?: string) => Promise<void>) | undefined;
+  readonly onConversation?: ((input: AgentConversationInput) => Promise<void>) | undefined;
   readonly items: readonly AgentWorkspaceItem[];
   readonly onItemsChange: (items: readonly AgentWorkspaceItem[]) => void;
   readonly onRegisterLeaveGuard?: ((guard: SettingsLeaveGuard | null) => void) | undefined;
@@ -57,7 +71,6 @@ export interface AgentWorkspacePageProps {
 type TeamTab = 'team' | 'flow' | 'monitor';
 type RunPreview = {
   status: 'idle' | 'running' | 'waiting' | 'completed' | 'stopped' | 'failed' | 'interrupted';
-  batch: number;
   completed: string[];
   confirmed: string[];
   logs: string[];
@@ -71,7 +84,7 @@ const RUN_COPY = {
   completed: '已完成',
   stopped: '已停止',
 } as const;
-const EMPTY_RUN: RunPreview = { status: 'idle', batch: 0, completed: [], confirmed: [], logs: [] };
+const EMPTY_RUN: RunPreview = { status: 'idle', completed: [], confirmed: [], logs: [] };
 const copy = <T,>(value: T): T => structuredClone(value);
 const capabilityNames = (ids: readonly string[]) =>
   ids.map((id) => AGENT_SKILLS.find((s) => s.id === id)?.name ?? id);
@@ -118,6 +131,7 @@ function savedProjectLabel(
 export function AgentWorkspacePage({
   items,
   actions,
+  models,
   modelId,
   workspaceId,
   projects = [],
@@ -141,14 +155,23 @@ export function AgentWorkspacePage({
   const [chat, setChat] = useState<SingleAgentDraft | null>(null);
   const [chatPrompt, setChatPrompt] = useState('');
   const [chatProject, setChatProject] = useState(NO_PROJECT);
+  const [modelOverride, setModelOverride] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [runPrompt, setRunPrompt] = useState('');
+  const chatAttempt = useRef<AgentConversationInput | null>(null);
+  const [teamDrafts, setTeamDrafts] = useState<ReadonlyMap<string, string>>(new Map());
+  const runPrompt = editor ? (teamDrafts.get(editor.id) ?? '') : '';
+  const [latestRun, setRealRun] = useState<AgentWorkspaceRun | null>(null);
+  const realRun = latestRun?.agent.id === editor?.id ? latestRun : null;
+  // 启动或决策已返回后，之前发出的查询即使更晚返回也已过期。
+  const runVersion = useRef(0);
+  const acceptRun = (value: AgentWorkspaceRun) => {
+    runVersion.current++;
+    setRealRun(value);
+  };
   const [leavePrompt, setLeavePrompt] = useState(false);
-  const [realRun, setRealRun] = useState<AgentWorkspaceRun | null>(null);
   const run: RunPreview = realRun
     ? {
         status: realRun.status,
-        batch: realRun.batch,
         completed: realRun.nodes.filter((n) => n.status === 'completed').map((n) => n.nodeId),
         confirmed: realRun.nodes.filter((n) => n.confirmed).map((n) => n.nodeId),
         logs: realRun.logs,
@@ -179,11 +202,12 @@ export function AgentWorkspacePage({
     const refresh = async () => {
       if (pending) return;
       pending = true;
+      const version = runVersion.current;
       try {
         const value = await actions.getAgentWorkspaceRun!({ agentId: editor.id });
-        if (!cancelled) setRealRun(value ?? null);
+        if (!cancelled && version === runVersion.current) setRealRun(value ?? null);
       } catch (error) {
-        if (!cancelled) fail(error);
+        if (!cancelled && version === runVersion.current) fail(error);
       } finally {
         pending = false;
       }
@@ -199,7 +223,7 @@ export function AgentWorkspacePage({
     if (!realRun || !actions?.decideAgentWorkspaceRun || busy) return;
     setBusy(true);
     try {
-      setRealRun(await actions.decideAgentWorkspaceRun({ runId: realRun.id, nodeId, action }));
+      acceptRun(await actions.decideAgentWorkspaceRun({ runId: realRun.id, nodeId, action }));
     } catch (error) {
       fail(error);
     } finally {
@@ -245,11 +269,15 @@ export function AgentWorkspacePage({
     if (scroll.current) scroll.current.scrollTop = 0;
   }, [editor?.id, editor?.kind, teamTab]);
 
-  const team =
-    editor?.kind === 'team' ? (teamTab === 'monitor' && realRun ? realRun.agent : editor) : null;
+  const team = editor?.kind === 'team' ? editor : null;
+  // 历史快照只用于还原当次运行。下次启动、保存和导出始终使用当前配置。
+  const runningTeam = team && running ? realRun : null;
+  const runNodes = realRun?.agent.nodes ?? team?.nodes ?? [];
+  const runMembers = realRun?.agent.members ?? team?.members ?? [];
+  const selectedModel = runningTeam?.modelId ?? modelOverride ?? modelId;
+  const modelAvailable = models.some((model) => model.id === selectedModel);
   const batches = team ? agentFlowBatches(team) : [];
-  const currentBatch = batches[run.batch] ?? [];
-  const waitingNode = team?.nodes.find((n) =>
+  const waitingNode = runNodes.find((n) =>
     realRun?.nodes.some((state) => state.nodeId === n.id && state.status === 'waiting'),
   );
   const finishLeave = (allowed: boolean) => {
@@ -272,6 +300,7 @@ export function AgentWorkspacePage({
     const draft = copy(value);
     baseline.current = JSON.stringify(draft);
     setEditor(draft);
+    setModelOverride(undefined);
     setTeamTab('team');
     setRealRun(null);
     setFeedback(null);
@@ -290,8 +319,16 @@ export function AgentWorkspacePage({
       setFeedback('请先停止运行，再修改配置。');
       return;
     }
-    setRealRun(null);
+    if (change.members) change.skills = teamSkills(change.members);
     setEditor((previous) => (previous?.kind === 'team' ? { ...previous, ...change } : previous));
+  };
+  const openChat = (agent: SingleAgentDraft) => {
+    setModelOverride(undefined);
+    setFeedback(null);
+    chatAttempt.current = null;
+    setChat(agent);
+    setChatPrompt('');
+    setChatProject(projectChoice(agent, workspaceId));
   };
   const save = async (start = false) => {
     if (!editor || busy) return;
@@ -325,11 +362,7 @@ export function AgentWorkspacePage({
         setEditor(null);
         setFilter('all');
         setQuery('');
-        if (start) {
-          setChat(value);
-          setChatPrompt('');
-          setChatProject(projectChoice(value, workspaceId));
-        }
+        if (start) openChat(value);
       }
       return value;
     } catch (error) {
@@ -340,7 +373,7 @@ export function AgentWorkspacePage({
     }
   };
   const startRun = async () => {
-    if (!team || busy || !runPrompt.trim()) return;
+    if (!team || running || busy || !modelAvailable || !runPrompt.trim()) return;
     if (dirty) {
       setFeedback('请先保存团队配置，再启动运行。');
       return;
@@ -352,14 +385,19 @@ export function AgentWorkspacePage({
     setBusy(true);
     try {
       const projectId = projectForRun(projectChoice(team, workspaceId));
-      setRealRun(
+      acceptRun(
         await actions.startAgentWorkspaceRun({
           agentId: team.id,
           prompt: runPrompt,
-          modelId,
+          modelId: selectedModel,
           ...(projectId ? { workspaceId: projectId } : {}),
         }),
       );
+      setTeamDrafts((previous) => {
+        const next = new Map(previous);
+        next.delete(team.id);
+        return next;
+      });
       setFeedback(null);
     } catch (error) {
       fail(error);
@@ -424,7 +462,6 @@ export function AgentWorkspacePage({
     updateTeam({
       members: [...team.members, ...added],
       nodes,
-      skills: [...new Set([...team.skills, ...added.flatMap((member) => member.skills)])],
     });
     setMemberId(added[0]!.id);
     setPicking(false);
@@ -455,18 +492,41 @@ export function AgentWorkspacePage({
       open(agent);
       setTeamTab('monitor');
     } else {
-      setChat(agent);
-      setChatPrompt('');
-      setChatProject(projectChoice(agent, workspaceId));
+      openChat(agent);
     }
   };
-  const visibleItems = items.filter(
-    (a) =>
-      (filter === 'all' || a.kind === filter) &&
-      `${a.name} ${a.description} ${capabilityNames(a.skills).join(' ')}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+  const modelField = (
+    <div className="ew-agents-field">
+      <span>模型</span>
+      {models.length > 0 ? (
+        <ModelSelect
+          field
+          models={models}
+          value={selectedModel}
+          disabled={busy || !!runningTeam}
+          onChange={setModelOverride}
+        />
+      ) : null}
+      {!modelAvailable ? (
+        <small role="status">
+          {runningTeam
+            ? '运行中的模型不在当前可用列表里。'
+            : models.length
+              ? '请选择可用的模型。'
+              : '暂无可用模型，请在设置中检查模型接入。'}
+        </small>
+      ) : null}
+    </div>
   );
+  const visibleItems = items
+    .map((item) => (item.kind === 'team' ? { ...item, skills: teamSkills(item.members) } : item))
+    .filter(
+      (a) =>
+        (filter === 'all' || a.kind === filter) &&
+        `${a.name} ${a.description} ${capabilityNames(a.skills).join(' ')}`
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
+    );
   const tabs = [
     { id: 'team', label: '① 组建团队' },
     { id: 'flow', label: '② 流程编排' },
@@ -532,7 +592,7 @@ export function AgentWorkspacePage({
             )}
           </div>
         </header>
-        {feedback ? (
+        {feedback && !chat ? (
           <p className="ew-agents-feedback" role="status">
             {feedback}
           </p>
@@ -752,7 +812,9 @@ export function AgentWorkspacePage({
               </aside>
             </div>
             <footer className="ew-agents-form-footer">
-              <span>{dirty ? '有未保存的修改' : '配置已保存到本机'}</span>
+              <span>
+                {!editor.revision ? '尚未保存' : dirty ? '有未保存的修改' : '配置已保存到本机'}
+              </span>
               <div className="ew-agents-actions">
                 <PillButton onClick={back}>取消</PillButton>
                 <PillButton disabled={busy} onClick={() => void save(true)}>
@@ -836,7 +898,6 @@ export function AgentWorkspacePage({
                       aria-pressed={team.architecture === architecture.id}
                       onClick={() => {
                         updateTeam({ architecture: architecture.id });
-                        setRealRun(null);
                       }}
                     >
                       {renderIcon(architecture.icon)}
@@ -957,7 +1018,6 @@ export function AgentWorkspacePage({
                       nodes.splice(Math.max(0, nodes.length - 1), 0, added);
                       updateTeam({ nodes });
                       setNodeId(added.id);
-                      setRealRun(null);
                     }}
                   >
                     添加节点
@@ -1043,7 +1103,8 @@ export function AgentWorkspacePage({
                         <span>输入 / 任务说明</span>
                         <textarea
                           value={node.input}
-                          maxLength={5000}
+                          maxLength={AGENT_NODE_TEXT_LIMIT}
+                          placeholder={`最多 ${AGENT_NODE_TEXT_LIMIT} 字`}
                           onChange={(event) => updateNode({ input: event.target.value })}
                         />
                       </label>
@@ -1051,7 +1112,8 @@ export function AgentWorkspacePage({
                         <span>输出要求</span>
                         <textarea
                           value={node.output}
-                          maxLength={5000}
+                          maxLength={AGENT_NODE_TEXT_LIMIT}
+                          placeholder={`最多 ${AGENT_NODE_TEXT_LIMIT} 字`}
                           onChange={(event) => updateNode({ output: event.target.value })}
                         />
                       </label>
@@ -1078,7 +1140,6 @@ export function AgentWorkspacePage({
                           const nodes = team.nodes.filter((n) => n.id !== node.id);
                           updateTeam({ nodes });
                           setNodeId(nodes[0]?.id ?? '');
-                          setRealRun(null);
                         }}
                       >
                         删除节点
@@ -1107,8 +1168,12 @@ export function AgentWorkspacePage({
                     <PillButton
                       variant="accent"
                       icon={renderIcon('play')}
-                      disabled={running || busy || !runPrompt.trim() || dirty}
-                      disabledReason="请先保存配置、填写需求，并等待当前运行结束"
+                      disabled={running || busy || !modelAvailable || !runPrompt.trim() || dirty}
+                      disabledReason={
+                        modelAvailable
+                          ? '请先保存配置、填写需求，并等待当前运行结束'
+                          : '请先选择可用模型'
+                      }
                       onClick={() => void startRun()}
                     >
                       开始运行
@@ -1116,38 +1181,46 @@ export function AgentWorkspacePage({
                   </div>
                 </div>
                 <ProjectField
-                  value={projectChoice(team, workspaceId)}
+                  value={projectChoice(runningTeam?.agent ?? team, workspaceId)}
                   projects={projects}
                   {...(onPickProject ? { onPickProject } : {})}
                   disabled={running || busy}
-                  hint="下次运行使用这个项目。更改后先保存团队，再开始运行。"
+                  hint={
+                    running
+                      ? '本次运行使用的项目。'
+                      : '下次运行使用这个项目。更改后先保存团队，再开始运行。'
+                  }
                   onChange={setProject}
                 />
+                {modelField}
                 <label className="ew-agents-field">
                   <span>团队任务需求</span>
                   <textarea
                     aria-label="团队任务需求"
-                    value={runPrompt}
+                    value={runningTeam?.prompt ?? runPrompt}
                     disabled={running || busy}
                     maxLength={16000}
-                    onChange={(event) => setRunPrompt(event.target.value)}
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      setTeamDrafts((previous) => new Map(previous).set(team.id, text));
+                    }}
                   />
                 </label>
                 <div className="ew-agents-metrics">
                   <Metric label="本次任务状态" value={RUN_COPY[run.status]} hint="本机真实任务" />
                   <Metric
                     label="执行节点"
-                    value={`${run.completed.length} / ${team.nodes.length}`}
-                    hint="按当前流程统计"
+                    value={`${run.completed.length} / ${runNodes.length}`}
+                    hint="按本次流程统计"
                   />
                   <Metric
                     label="参与智能体"
-                    value={String(team.members.length)}
+                    value={String(runMembers.length)}
                     hint="主控与专业成员"
                   />
                   <Metric
                     label="人工确认"
-                    value={`${run.confirmed.length} / ${team.nodes.filter((n) => n.condition === 'human').length}`}
+                    value={`${run.confirmed.length} / ${runNodes.filter((n) => n.condition !== 'success').length}`}
                     hint="由节点完成条件决定"
                   />
                 </div>
@@ -1161,53 +1234,47 @@ export function AgentWorkspacePage({
                     }
                   >
                     <div>
-                      {team.nodes.map((n, index) => {
-                        const completed = run.completed.includes(n.id);
-                        const active = running && currentBatch.some((a) => a.id === n.id);
+                      {runNodes.map((n, index) => {
+                        const state = realRun?.nodes.find((entry) => entry.nodeId === n.id);
+                        const threadId = state?.threadId;
+                        const completed = state?.status === 'completed';
+                        const status = state?.status ?? 'pending';
+                        const label =
+                          status === 'pending'
+                            ? run.status === 'stopped' ||
+                              run.status === 'failed' ||
+                              run.status === 'interrupted'
+                              ? '未执行'
+                              : '等待中'
+                            : run.status === 'interrupted' &&
+                                (status === 'running' || status === 'waiting')
+                              ? '已中断'
+                              : RUN_COPY[status];
                         return (
                           <div
                             className="ew-agents-run-row"
                             key={n.id}
-                            data-state={completed ? 'done' : active ? 'running' : 'idle'}
+                            data-state={completed ? 'done' : status === 'pending' ? 'idle' : status}
                           >
                             <span className="ew-agents-run-index">
                               {completed ? renderIcon('check') : index + 1}
                             </span>
                             <div>
                               <strong>{n.name}</strong>
-                              <small>{team.members.find((m) => m.id === n.memberId)?.name}</small>
-                              {realRun?.nodes.find((state) => state.nodeId === n.id)?.threadId ? (
-                                <PillButton
-                                  onClick={() =>
-                                    onOpenTask?.(
-                                      realRun.nodes.find((state) => state.nodeId === n.id)!
-                                        .threadId!,
-                                    )
-                                  }
-                                >
+                              <small>{runMembers.find((m) => m.id === n.memberId)?.name}</small>
+                              {threadId ? (
+                                <PillButton onClick={() => onOpenTask?.(threadId)}>
                                   查看节点任务
                                 </PillButton>
                               ) : null}
-                              {realRun?.nodes.find((state) => state.nodeId === n.id)?.output ? (
+                              {state?.output ? (
                                 <details>
                                   <summary>节点输出</summary>
-                                  <pre>
-                                    {realRun.nodes.find((state) => state.nodeId === n.id)!.output}
-                                  </pre>
+                                  <pre>{state.output}</pre>
                                 </details>
                               ) : null}
                             </div>
-                            <span>
-                              {completed
-                                ? '已完成'
-                                : run.status === 'waiting' && waitingNode?.id === n.id
-                                  ? '等待确认'
-                                  : active
-                                    ? '运行中'
-                                    : run.status === 'stopped'
-                                      ? '已停止'
-                                      : '等待中'}
-                            </span>
+                            <span>{label}</span>
                           </div>
                         );
                       })}
@@ -1215,7 +1282,10 @@ export function AgentWorkspacePage({
                     {run.status === 'waiting' && waitingNode ? (
                       <div className="ew-agents-confirm-run">
                         <strong>流程等待人工确认</strong>
-                        <p>{waitingNode.name}已提交真实输出，请复核后继续。</p>
+                        <p>
+                          {waitingNode.name}
+                          已提交输出。确认后将交接下方内容，节点内的追问不会替换它。
+                        </p>
                         <pre>{realRun?.nodes.find((n) => n.nodeId === waitingNode.id)?.output}</pre>
                         <div className="ew-agents-actions">
                           <PillButton
@@ -1384,31 +1454,52 @@ export function AgentWorkspacePage({
           confirmLabel="开始任务"
           cancelLabel="关闭"
           closable
-          confirmDisabled={busy || !chatPrompt.trim()}
+          confirmDisabled={busy || !modelAvailable || !chatPrompt.trim()}
           onCancel={() => {
             if (!busy) setChat(null);
           }}
           onConfirm={() => {
-            if (busy || !onConversation) return;
+            if (busy || !onConversation || !selectedModel || !modelAvailable) return;
             setBusy(true);
-            void onConversation(chat.id, chatPrompt, projectForRun(chatProject))
+            const previous = chatAttempt.current;
+            const projectId = projectForRun(chatProject);
+            if (
+              !previous ||
+              previous.text !== chatPrompt ||
+              previous.workspaceId !== projectId ||
+              previous.modelId !== selectedModel
+            ) {
+              chatAttempt.current = {
+                draftId: crypto.randomUUID(),
+                submissionId: crypto.randomUUID(),
+                agentId: chat.id,
+                text: chatPrompt,
+                workspaceId: projectId,
+                modelId: selectedModel,
+              };
+            }
+            setFeedback(null);
+            void onConversation(chatAttempt.current!)
               .then(() => setChat(null))
               .catch(fail)
               .finally(() => setBusy(false));
           }}
         >
           {feedback ? <p role="alert">{feedback}</p> : null}
-          <p className="ew-agents-note">使用已保存的角色配置创建真实任务，沿用当前选择的模型。</p>
+          <p className="ew-agents-note">使用已保存的角色配置创建任务。</p>
           <ProjectField
+            disabled={busy}
             value={chatProject}
             projects={projects}
             {...(onPickProject ? { onPickProject } : {})}
             hint="本次任务在这个项目里工作。要让以后也用它，请在编辑里保存。"
             onChange={setChatProject}
           />
+          {modelField}
           <label className="ew-agents-field">
             <span>任务需求</span>
             <textarea
+              disabled={busy}
               value={chatPrompt}
               maxLength={16000}
               onChange={(event) => setChatPrompt(event.target.value)}

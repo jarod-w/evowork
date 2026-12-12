@@ -921,18 +921,34 @@ export function createAdapter(options: AdapterOptions) {
     }
   }
 
-  async function terminateTaskCommands(threadId: string): Promise<void> {
-    type Terminals = { data: readonly { processId: string }[] };
+  async function terminateTaskCommands(
+    threadId: string,
+    commandItemIds?: readonly string[],
+  ): Promise<void> {
+    type Terminals = {
+      data: readonly { processId: string; itemId?: string }[];
+      nextCursor?: string | null;
+    };
+    const owned = commandItemIds ? new Set(commandItemIds) : undefined;
+    let cursor: string | undefined;
     for (let page = 0; page < 20; page += 1) {
       const listed = await callExperimental<Terminals | undefined>(
         EXPERIMENTAL_METHOD.threadBackgroundTerminalsList,
-        { threadId, limit: 100 },
+        { threadId, limit: 100, ...(cursor ? { cursor } : {}) },
         () => undefined,
       );
       if (!listed || !Array.isArray(listed.data))
         throw new Error('后台命令枚举不可用，停止未确认。');
-      if (listed.data.length === 0) return;
-      for (const entry of listed.data) {
+      if (owned && listed.data.some((entry) => !entry.itemId))
+        throw new Error('后台命令所属回合未知，停止未确认。');
+      const entries = owned ? listed.data.filter((entry) => owned.has(entry.itemId!)) : listed.data;
+      if (!entries.length) {
+        if (!listed.nextCursor) return;
+        cursor = listed.nextCursor;
+        continue;
+      }
+      cursor = undefined;
+      for (const entry of entries) {
         if (typeof entry.processId !== 'string' || !entry.processId)
           throw new Error('后台命令标识无效，停止未确认。');
         const result = await callExperimental<{ terminated: boolean } | undefined>(
@@ -2625,8 +2641,10 @@ export function createAdapter(options: AdapterOptions) {
      * 时只能用它。带真实 `turnId` 时内核**等到 `TurnAborted` 才应答**，
      * 因此那条路径上 Promise resolve 意味着真的停住了。
      */
-    async interrupt(threadId: string): Promise<void> {
-      await interruptTask(threadId);
+    async interrupt(threadId: string, expectedTurnId?: string): Promise<void> {
+      const current = activeTurnId(threadId);
+      if (expectedTurnId && current && current !== expectedTurnId) return;
+      await interruptTask(threadId, expectedTurnId);
     },
 
     /** 回合停止不等于统一执行的后台进程退出。只操作这个任务的官方 processId。 */

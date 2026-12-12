@@ -148,7 +148,12 @@ export type SideEffect =
   | { readonly kind: 'notify'; readonly reason: 'PENDING_APPROVAL' | 'TURN_DONE' | 'TURN_FAILED' }
   | { readonly kind: 'concurrency'; readonly delta: 1 | -1 }
   | { readonly kind: 'budget-check'; readonly threadId: string }
-  | { readonly kind: 'artifact-scan'; readonly threadId: string; readonly item: ThreadItem }
+  | {
+      readonly kind: 'artifact-scan';
+      readonly threadId: string;
+      readonly turnId?: string;
+      readonly item: ThreadItem;
+    }
   | {
       readonly kind: 'automation-run-finished';
       readonly threadId: string;
@@ -550,7 +555,14 @@ export function createEventRouter(options: EventRouterOptions) {
       });
       // FileChange → 产物识别的信号 ②（08 §2.2）
       return !ephemeral && p.item.type === 'fileChange'
-        ? [{ kind: 'artifact-scan', threadId: p.threadId, item: p.item }]
+        ? [
+            {
+              kind: 'artifact-scan',
+              threadId: p.threadId,
+              ...(p.turnId ? { turnId: p.turnId } : {}),
+              item: p.item,
+            },
+          ]
         : [];
     },
 

@@ -1,12 +1,18 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentWorkspacePage } from '../src/renderer/views/agent-workspace.js';
 import {
   newSingleAgent,
+  newTeamAgent,
   type AgentWorkspaceItem,
 } from '../src/renderer/views/agent-workspace-state.js';
 import type { AgentWorkspaceActions } from '../src/shared/ipc.js';
+
+const models = [
+  { id: 'default', provider: 'p', label: '默认模型', capabilities: [] },
+  { id: 'alternate', provider: 'p', label: '备用模型', capabilities: [] },
+];
 
 function fixture() {
   let saved: AgentWorkspaceItem[] = [];
@@ -26,6 +32,8 @@ function fixture() {
     const [items, setItems] = useState<readonly AgentWorkspaceItem[]>([]);
     return (
       <AgentWorkspacePage
+        models={models}
+        modelId="default"
         items={items}
         onItemsChange={setItems}
         actions={actions}
@@ -67,7 +75,14 @@ describe('智能体真实后台界面', () => {
     fireEvent.change(within(dialog).getByLabelText('任务需求'), { target: { value: '整理周报' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '开始任务' }));
     await waitFor(() =>
-      expect(conversation).toHaveBeenCalledWith(expect.any(String), '整理周报', undefined),
+      expect(conversation).toHaveBeenCalledWith({
+        draftId: expect.any(String),
+        submissionId: expect.any(String),
+        agentId: expect.any(String),
+        text: '整理周报',
+        workspaceId: undefined,
+        modelId: 'default',
+      }),
     );
   });
   it('创建单个智能体和协作团队时可以选择项目，开始对话使用这次选择', async () => {
@@ -80,6 +95,8 @@ describe('智能体真实后台界面', () => {
           items={items}
           onItemsChange={setItems}
           actions={actions}
+          models={models}
+          modelId="default"
           workspaceId="p-1"
           projects={[
             { id: 'p-1', label: '经营分析', description: '/work/biz' },
@@ -120,7 +137,14 @@ describe('智能体真实后台界面', () => {
     fireEvent.change(within(dialog).getByLabelText('任务需求'), { target: { value: '只看这次' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '开始任务' }));
     await waitFor(() =>
-      expect(conversation).toHaveBeenCalledWith(expect.any(String), '只看这次', undefined),
+      expect(conversation).toHaveBeenCalledWith({
+        draftId: expect.any(String),
+        submissionId: expect.any(String),
+        agentId: expect.any(String),
+        text: '只看这次',
+        workspaceId: undefined,
+        modelId: 'default',
+      }),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -158,14 +182,193 @@ describe('智能体真实后台界面', () => {
       }),
     );
     fireEvent.click(screen.getByRole('tab', { name: '③ 运行监控' }));
+    fireEvent.click(screen.getByLabelText('选择模型'));
+    fireEvent.click(screen.getByRole('menuitem', { name: /备用模型/ }));
     fireEvent.change(screen.getByLabelText('团队任务需求'), { target: { value: '汇总本周进展' } });
     fireEvent.click(screen.getByRole('button', { name: '开始运行' }));
     await waitFor(() =>
       expect(actions.startAgentWorkspaceRun).toHaveBeenCalledWith(
-        expect.objectContaining({ prompt: '汇总本周进展', workspaceId: 'p-2' }),
+        expect.objectContaining({
+          prompt: '汇总本周进展',
+          workspaceId: 'p-2',
+          modelId: 'alternate',
+        }),
       ),
     );
   });
+  it('没有可用模型时说明原因，填写需求也不会提交', () => {
+    const conversation = vi.fn();
+    render(
+      <AgentWorkspacePage
+        models={[]}
+        onItemsChange={vi.fn()}
+        onConversation={conversation}
+        items={[{ ...newSingleAgent(), revision: 1, name: '周报助手' }]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '开始对话' }));
+    fireEvent.change(screen.getByLabelText('任务需求'), { target: { value: '整理周报' } });
+    expect(screen.getByText(/暂无可用模型/)).toBeTruthy();
+    const start = screen.getByRole('button', { name: '开始任务' });
+    expect(start).toHaveProperty('disabled', true);
+    fireEvent.click(start);
+    expect(conversation).not.toHaveBeenCalled();
+  });
+  it('单体首发时锁定内容，回执失败后原样重试沿用同一身份', async () => {
+    const { Workspace, conversation } = fixture();
+    let reject!: (err: Error) => void;
+    conversation.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, fail) => {
+          reject = fail;
+        }),
+    );
+    render(<Workspace />);
+    fireEvent.click(screen.getByRole('button', { name: '新建智能体' }));
+    expect(await screen.findByText('尚未保存')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/智能体名称/), { target: { value: '对话助手' } });
+    fireEvent.change(screen.getByLabelText(/角色说明/), { target: { value: '整理' } });
+    fireEvent.change(screen.getByLabelText(/^工作指令/), { target: { value: '核对' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存并开始对话' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByRole('alert')).toBeNull();
+    const text = dialog.getByLabelText('任务需求');
+    const submit = dialog.getByRole('button', { name: '开始任务' });
+    fireEvent.change(text, { target: { value: '同一条需求' } });
+    fireEvent.click(submit);
+    for (const element of [
+      text,
+      dialog.getByLabelText('选择项目'),
+      dialog.getByLabelText('选择模型'),
+    ])
+      expect(element).toHaveProperty('disabled', true);
+    reject(new Error('回执丢失'));
+    await dialog.findByRole('alert');
+    expect(text).toHaveProperty('disabled', false);
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(conversation).toHaveBeenCalledTimes(2);
+    expect(conversation.mock.calls[1]).toEqual(conversation.mock.calls[0]);
+  });
+
+  it('各团队保留自己的未发送需求，切换团队不能沿用上一份需求', async () => {
+    const { Workspace, actions } = fixture();
+    const teams = ['甲组', '乙组'].map((name) => ({ ...newTeamAgent([]), name, revision: 1 }));
+    actions.listAgentWorkspace = async () => teams;
+    render(<Workspace />);
+    const openTeam = async (name: string) =>
+      fireEvent.click(
+        within(await screen.findByRole('article', { name })).getByRole('button', {
+          name: '查看协作',
+        }),
+      );
+    await openTeam('甲组');
+    fireEvent.change(screen.getByLabelText('团队任务需求'), { target: { value: '仅给甲组' } });
+    fireEvent.click(screen.getByRole('button', { name: '返回智能体' }));
+    await openTeam('乙组');
+    expect(screen.getByLabelText('团队任务需求')).toHaveProperty('value', '');
+    expect(screen.getByRole('button', { name: '开始运行' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: '返回智能体' }));
+    await openTeam('甲组');
+    expect(screen.getByLabelText('团队任务需求')).toHaveProperty('value', '仅给甲组');
+  });
+
+  it('旧轮询不能覆盖启动回执，监控取真实节点、当前运行需求和复核数量', async () => {
+    const { Workspace, actions } = fixture();
+    const team = { ...newTeamAgent([]), name: '状态团队', revision: 1 };
+    team.nodes[0]!.condition = 'review';
+    actions.listAgentWorkspace = async () => [team];
+    let release!: () => void;
+    actions.getAgentWorkspaceRun = () =>
+      new Promise((resolve) => {
+        release = () => resolve(undefined);
+      });
+    actions.startAgentWorkspaceRun = async () => ({
+      id: 'r',
+      agent: team,
+      cwd: '/tmp',
+      status: 'running',
+      createdAt: 1,
+      prompt: '当次运行',
+      batch: 1,
+      logs: [],
+      nodes: team.nodes.map((node, i) => ({
+        nodeId: node.id,
+        status: i === 0 ? 'completed' : i === 1 ? 'running' : 'pending',
+        output: '',
+        confirmed: i === 0,
+      })),
+    });
+    render(<Workspace />);
+    fireEvent.click(await screen.findByRole('button', { name: '查看协作' }));
+    fireEvent.change(screen.getByLabelText('团队任务需求'), { target: { value: '输入' } });
+    fireEvent.click(screen.getByRole('button', { name: '开始运行' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '停止' })).toHaveProperty('disabled', false),
+    );
+    await act(async () => release());
+    expect(screen.getByLabelText('团队任务需求')).toHaveProperty('value', '当次运行');
+    expect(screen.getByRole('button', { name: '停止' })).toHaveProperty('disabled', false);
+    expect(screen.getByText('1 / 1')).toBeTruthy();
+    expect(screen.getByText('等待中')).toBeTruthy();
+  });
+
+  it('历史运行展示原状态，下次执行使用新项目', async () => {
+    const { actions } = fixture();
+    const team = { ...newTeamAgent([]), name: '项目团队', revision: 1, workspaceId: 'old' };
+    actions.listAgentWorkspace = async () => [team];
+    const history = {
+      id: 'past',
+      agent: team,
+      cwd: '/old',
+      status: 'failed' as const,
+      prompt: '历史需求',
+      batch: 0,
+      createdAt: 1,
+      logs: [],
+      nodes: [
+        { nodeId: team.nodes[0]!.id, status: 'failed' as const, confirmed: false, output: '' },
+      ],
+    };
+    actions.getAgentWorkspaceRun = async () => history;
+    actions.startAgentWorkspaceRun = vi.fn(async () => history);
+    function Page() {
+      const [items, setItems] = useState<readonly AgentWorkspaceItem[]>([]);
+      return (
+        <AgentWorkspacePage
+          items={items}
+          onItemsChange={setItems}
+          actions={actions}
+          models={models}
+          modelId="default"
+          projects={[
+            { id: 'old', label: '甲项目' },
+            { id: 'new', label: '乙项目' },
+          ]}
+        />
+      );
+    }
+    render(<Page />);
+    fireEvent.click(await screen.findByRole('button', { name: '查看协作' }));
+    await screen.findByRole('button', { name: '开始运行' });
+    await waitFor(() =>
+      expect(
+        screen.getByText(team.nodes[0]!.name).closest('.ew-agents-run-row')?.textContent,
+      ).toContain('失败'),
+    );
+    fireEvent.change(screen.getByLabelText('选择项目'), { target: { value: 'new' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存团队' }));
+    await screen.findByText('已保存到本机。');
+    expect(screen.getByLabelText('选择项目')).toHaveProperty('value', 'new');
+    fireEvent.change(screen.getByLabelText('团队任务需求'), { target: { value: '新需求' } });
+    fireEvent.click(screen.getByRole('button', { name: '开始运行' }));
+    await waitFor(() =>
+      expect(actions.startAgentWorkspaceRun).toHaveBeenCalledWith(
+        expect.objectContaining({ workspaceId: 'new', prompt: '新需求' }),
+      ),
+    );
+  });
+
   it('后台拒绝保存时保留编辑内容，不显示虚假成功', async () => {
     const { Workspace, actions } = fixture();
     actions.saveAgentWorkspace = vi.fn(async () => {
