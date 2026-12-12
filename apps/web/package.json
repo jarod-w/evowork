@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prototype": "node ../../scripts/conversation-prototype.mjs",
     "build": "vite build",
     "test": "vitest run"
   },

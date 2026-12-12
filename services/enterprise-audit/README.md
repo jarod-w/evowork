@@ -26,8 +26,30 @@
 
 用独立维护账号每天执行 `psql -v ON_ERROR_STOP=1 -v metadata_days=180 -f services/enterprise-audit/retention.sql`，按合同配置元数据期限。维护账号需能跨租户清理，例如由受控作业使用表所有者权限。配置 Kafka 容量和过期、备份轮转及恢复后清理。相同事件 ID 载荷冲突时保留首次归档并在 `audit.conflict` 留痕，应监控 `audit_event_conflict`。中途失去网关的请求可能只有已确认分段而没有终止记录，调查时按未知结果处理。
 
+## 开启管理端调阅
+
+仅适用于上面的企业审计部署。先完成告知和授权，明确对话二次用于生成技能时的模型、用途和留存期。开启调阅不会补采历史消息。账号库不保存对话，账号服务不需要解密密钥。
+
+1. 在审计库用迁移账号重新执行 `schema.sql`。为同机调阅进程创建独立的非所有者登录账号，下例使用 `audit_web`。只授予以下权限，不授予表权限和 CLI 调查权限。将示例中的租户和用户 ID 换成实际值，用户 ID 可从管理端成员接口取得。删除对应的 `audit.web_investigator` 记录即可取消调查授权。
+
+```sql
+GRANT USAGE ON SCHEMA audit TO audit_web;
+GRANT EXECUTE ON FUNCTION
+  audit.web_page(text,text,text,text,timestamptz,timestamptz,timestamptz,text),
+  audit.web_history(text,text,bigint),
+  audit.web_start(text,text,text,text,text), audit.web_fetch(text,text,bigint)
+TO audit_web;
+INSERT INTO audit.web_investigator(login,tenant,user_id)
+VALUES ('audit_web','ten_example','usr_example') ON CONFLICT DO NOTHING;
+```
+
+2. 仅给调阅进程注入调查工具所需的两个变量，使用上述账号的 `DATABASE_URL` 和版本化的 `EVOWORK_AUDIT_READ_KEYS`。给调阅进程和账号服务注入相同的独立随机令牌 `EVOWORK_AUDIT_READER_TOKEN`，建议 32 随机字节转十六进制。两者使用同一网络命名空间，`EVOWORK_AUDIT_READER_PORT` 默认 8794。运行 `node services/enterprise-audit/reader.mjs`，只监听 127.0.0.1。不要把这个端口对外代理。重启已配置企业网关的账号服务，部署新版 Web。确保 Web 的 `/admin/conversations` 回落到账号入口，`/v1/admin/conversations/*` 经过 HTTPS 到账号服务，关闭请求和响应正文日志及缓存。
+3. 同时具备租户管理员和调查授权的用户可以按成员、会话号和日期查询。列表每页最多 20 条，仅显示提交索引。已归档表示已有模型请求的起止事件和分段齐全。缺失分段或未见请求结束时，最近 5 分钟内有记录则显示归档中，否则显示结果未知。填写事由后调阅单轮正文，`audit.access` 记录调查账号、管理员 ID、提交编号和操作用途。单轮超过 10000 个事件时使用 CLI 查阅。账号站点和浏览器应处于受控环境。
+4. 「操作记录」按当前租户和管理员展示本人的调阅和提炼请求，包含事由，每页最多 20 条。请求记录不能证明模型已成功生成草稿。正式页面不提供删除操作。
+5. 先调阅需提炼的回合，选择「提取 Skill」后检查并精简材料，最多 30000 字。常见邮箱、手机号和部分密钥仅做初步遮盖。管理员确认后，系统记录提炼操作并把审阅过的材料作为管理员的新回合经企业网关发给所选租户模型，计入管理员配额。材料和模型输出会被归档。审核生成的指令后可下载 `SKILL.md`，放入与技能名称同名的目录。下载文件由管理员保管，审计库到期清理不覆盖下载副本。
+
 ## 当前覆盖
 
-支持受管桌面手动提交、追加及本机排队派发的文本、模型可见文本、工具名/调用 ID、终态及用量和应用最终文本。不采集附件二进制、完整工具参数或隐藏推理。未持有有效回合回执的调用在受管网关拒绝；自动化、跨任务派发和未经验证的子代理回合应在覆盖验证后再接入。输入原文来自受管桌面的提交事件。回执校验提交者、设备、会话和回合；自建 API 客户端仍能自行构造输入，当前版本不能用其回执证明实际模型请求与申报原文一致。服务端策略通过部署配置下发，当前以独立受管租户部署为单位；多空间细分、管理界面和单机磁盘队列是后续选项。
+支持受管桌面手动提交、追加及本机排队派发的文本、模型可见文本、工具名/调用 ID、终态及用量和应用最终文本。不采集附件二进制、完整工具参数或隐藏推理。未持有有效回合回执的调用在受管网关拒绝；自动化、跨任务派发和未经验证的子代理回合应在覆盖验证后再接入。输入原文来自受管桌面的提交事件。回执校验提交者、设备、会话和回合；自建 API 客户端仍能自行构造输入，当前版本不能用其回执证明实际模型请求与申报原文一致。服务端策略通过部署配置下发，当前以独立受管租户部署为单位；多空间细分和单机磁盘队列是后续选项。
 
 使用一次性 PostgreSQL 测试库执行建表后，可运行 `node services/enterprise-audit/archive.integration.mjs` 验证事务回滚、重复消费、冲突、过期及调查授权。该测试写入独立的临时租户，仅用于测试库。

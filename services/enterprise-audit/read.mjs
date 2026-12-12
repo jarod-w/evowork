@@ -1,6 +1,6 @@
 // Authorized investigator CLI. DATABASE_URL must identify the individual DB login.
 // Output is sensitive; no content is printed before the access record commits.
-import { createDecipheriv, hkdfSync } from 'node:crypto';
+import { decrypt } from './decrypt.mjs';
 import pg from 'pg';
 
 const [tenant, thread, reason] = process.argv.slice(2);
@@ -18,29 +18,7 @@ try {
   const result = await db.query('SELECT * FROM audit.fetch_read($1)', [ticket.rows[0].id]);
   for (const row of result.rows) {
     const meta = row.metadata;
-    let content = null;
-    if (row.ciphertext) {
-      const key = hkdfSync(
-        'sha256',
-        Buffer.from(keys[meta.keyVersion], 'base64'),
-        tenant,
-        'audit-content',
-        32,
-      );
-      const decipher = createDecipheriv('aes-256-gcm', Buffer.from(key), row.nonce);
-      decipher.setAuthTag(row.tag);
-      decipher.setAAD(
-        Buffer.from(
-          JSON.stringify([
-            Object.entries(meta).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-            row.digest,
-          ]),
-        ),
-      );
-      content = JSON.parse(
-        Buffer.concat([decipher.update(row.ciphertext), decipher.final()]).toString(),
-      );
-    }
+    const content = decrypt(row, tenant, keys);
     process.stdout.write(JSON.stringify({ ...meta, content }) + '\n');
   }
 } catch {

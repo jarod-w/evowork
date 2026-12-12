@@ -8,7 +8,7 @@
  *
  * 两套骨架（01 §11「WEB 面」）：
  *   · 账号面 `.ew-auth*` —— 居中单列，一屏一件事，唯一对外的品牌面
- *   · 管理端 `.ew-admin*` —— 左导航 240 + 内容区，五个分区 = D9 四条云端职责的界面面
+ *   · 管理端 `.ew-admin*` —— 左导航 240 + 内容区
  */
 
 html,
@@ -1458,6 +1458,110 @@ a {
   flex-shrink: 0;
 }
 
+/* 对话审计。窄内容区上下排，够宽时左列表、右详情。 */
+.ew-conversations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  container-type: inline-size;
+}
+
+.ew-audit-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+@container (min-width: 48rem) {
+  .ew-audit-layout {
+    display: grid;
+    grid-template-columns: var(--layout-middle-max) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.ew-audit-filters {
+  display: flex;
+  gap: var(--space-12);
+  align-items: end;
+  flex-wrap: wrap;
+}
+.ew-audit-filters .ew-field {
+  flex: 1 1 10rem;
+}
+.ew-conversations :is(.ew-card, .ew-field, .ew-input, .ew-select, .ew-textarea, .ew-audit-item) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ew-audit-list {
+  max-height: 60vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.ew-audit-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-12);
+  text-align: left;
+  background: var(--bg-sunken);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.ew-audit-item[aria-current='true'] {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+}
+
+.ew-audit-item-title {
+  font-weight: var(--font-label-weight);
+}
+
+.ew-audit-gate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.ew-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.ew-transcript-block {
+  padding: var(--space-12) var(--space-16);
+  background: var(--bg-sunken);
+  border-radius: var(--r-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.ew-transcript-block header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.ew-transcript-block[data-kind='submitted'],
+.ew-transcript-block[data-kind='finalized'] {
+  background: var(--accent-weak);
+}
+
+.ew-transcript-block p {
+  white-space: pre-wrap;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /** 只给屏幕阅读器的标签（搜索框这类有可见图标、没有可见文字的控件）。 */
 .ew-visually-hidden {
   position: absolute;
@@ -1466,4 +1570,129 @@ a {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* 对话审计的独立演示入口和开发环境样例。 */
+.ew-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-20);
+}
+.ew-demo-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+.ew-conversations .ew-audit-item {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto;
+  column-gap: var(--space-8);
+  color: var(--text-primary);
+  font: inherit;
+}
+.ew-conversations .ew-audit-item > .ew-micro {
+  grid-column: 1/-1;
+}
+.ew-conversations .ew-audit-item .ew-badge {
+  grid-row: 1;
+  grid-column: 2;
+}
+.ew-conversations .ew-audit-item:hover {
+  border-color: var(--accent);
+}
+.ew-conversations .ew-card-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ew-reasons {
+  gap: var(--space-8);
+}
+.ew-reasons .ew-btn {
+  border-radius: var(--r-full);
+}
+.ew-demo .ew-audit-list {
+  max-height: none;
+}
+.ew-conversations .ew-audit-filters .ew-btn {
+  height: var(--space-40);
+}
+@container (max-width: 47.99rem) {
+  .ew-conversations .ew-audit-list {
+    max-height: 12rem;
+  }
+  .ew-conversations .ew-audit-filters .ew-field {
+    flex-basis: 40%;
+  }
+}
+
+.ew-access-history {
+  max-height: 55vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.ew-access-history > .ew-btn {
+  flex-shrink: 0;
+}
+
+.ew-conversations .ew-transcript-block header {
+  flex-wrap: wrap;
+}
+.ew-conversations .ew-card-head h2 {
+  min-width: 0;
+}
+
+.ew-prototype .ew-body {
+  max-width: 80rem;
+  margin-inline: auto;
+}
+.ew-prototype .ew-header {
+  padding-inline: max(var(--space-32), calc((100% - 80rem) / 2 + var(--space-32)));
+}
+@media (max-width: 40rem) {
+  .ew-prototype .ew-body,
+  .ew-prototype .ew-card {
+    padding: var(--space-12);
+  }
+  .ew-prototype .ew-header {
+    padding-inline: var(--space-12);
+    gap: var(--space-8);
+  }
+  .ew-prototype .ew-demo-toolbar {
+    gap: var(--space-8);
+  }
+  .ew-prototype .ew-demo-toolbar .ew-muted {
+    order: 1;
+  }
+}
+
+@media (max-width: 46rem) {
+  .ew-admin:has(.ew-conversations) {
+    flex-direction: column;
+  }
+  .ew-admin:has(.ew-conversations) .ew-nav {
+    display: grid;
+    width: 100%;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-8);
+    align-items: center;
+    border-right: 0;
+  }
+  .ew-admin:has(.ew-conversations) .ew-nav > .ew-grow {
+    display: none;
+  }
+  .ew-admin:has(.ew-conversations) .ew-nav-list {
+    grid-column: 1/-1;
+    grid-row: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .ew-admin:has(.ew-conversations) :is(.ew-body, .ew-card) {
+    padding: var(--space-12);
+  }
+  .ew-admin:has(.ew-conversations) .ew-header {
+    padding-inline: var(--space-12);
+  }
 }

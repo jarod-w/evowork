@@ -35,6 +35,7 @@ import {
   responsesToChatRequest,
 } from './chat-adapter.js';
 import { IdentityError, type Identity, type InviteCodeRedeemUndo } from './service.js';
+import { prepareSkillRequest } from './conversation-skill.js';
 import { newId } from './ids.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
 import { PasswordBusyError } from './password.js';
@@ -50,7 +51,11 @@ export interface IdentityRateLimits {
 }
 
 export interface IdentityServerOptions {
-  readonly auditGateway?: { origin: string; tenants: ReadonlySet<string> };
+  readonly auditGateway?: {
+    origin: string;
+    tenants: ReadonlySet<string>;
+    reader?: { port: number; token: string };
+  };
   readonly shareInternal?: { origin: string; token: string } | undefined;
   readonly identity: Identity;
   readonly keys: Es256KeyPair;
@@ -975,6 +980,86 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         });
         return;
       }
+      const operation = /^\/v1\/admin\/conversations\/(search|read|extract|history)$/.exec(
+        path,
+      )?.[1];
+      if (req.method === 'POST' && operation) {
+        res.setHeader('cache-control', 'no-store');
+        if (
+          actor.authKind !== 'bearer' ||
+          me.tenantId !== actor.tenant ||
+          !identity.checkHostedAccess(actor.sub, actor.tenant, actor.deviceId).ok
+        ) {
+          json(res, 403, {
+            error: { code: 'forbidden', message: '请使用当前租户的有效管理员账号重新登录。' },
+          });
+          return;
+        }
+        const audit = options.auditGateway;
+        if (!audit?.reader || !audit.tenants.has(actor.tenant)) {
+          json(res, 403, {
+            error: {
+              code: 'audit-disabled',
+              message: '本租户未开启企业对话审计或调阅服务。开启前的对话无法补查。',
+            },
+          });
+          return;
+        }
+        const extract = operation === 'extract';
+        const query = await readJson(req, extract ? 128 * 1024 : 8192);
+        const model = str(query.model) ?? '';
+        const material = str(query.material) ?? '';
+        if (
+          extract &&
+          (query.confirmed !== true ||
+            !material.trim() ||
+            material.length > 30000 ||
+            !model ||
+            !identity.hostedModelConfig(actor.tenant, model))
+        ) {
+          json(res, 400, {
+            error: { code: 'invalid-material', message: '请确认提炼授权、材料长度和可用模型。' },
+          });
+          return;
+        }
+        try {
+          const upstream = await fetch(`http://127.0.0.1:${audit.reader.port}/${operation}`, {
+            method: 'POST',
+            redirect: 'error',
+            signal: AbortSignal.timeout(20000),
+            headers: { 'content-type': 'application/json', 'x-audit-token': audit.reader.token },
+            body: JSON.stringify({
+              tenant: actor.tenant,
+              who: actor.sub,
+              query: extract ? { id: query.id, reason: query.reason } : query,
+            }),
+          });
+          const result = await upstream.text();
+          if (
+            !upstream.headers.get('content-type')?.startsWith('application/json') ||
+            result === '{}'
+          )
+            throw new Error();
+          if (!extract || !upstream.ok) {
+            res.writeHead(upstream.status, JSON_HEADERS);
+            res.end(result);
+            return;
+          }
+          if ((JSON.parse(result) as { authorized?: boolean }).authorized !== true) {
+            json(res, 403, {
+              error: { code: 'expired', message: '请先调阅该轮对话，并确认输入仍在留存期内。' },
+            });
+            return;
+          }
+        } catch {
+          json(res, 503, {
+            error: { code: 'audit-unavailable', message: '无法连接对话调阅服务，请检查服务配置。' },
+          });
+          return;
+        }
+        await proxyResponses(req, res, actor, { model, material });
+        return;
+      }
       await adminRoute(req, res, path, actor.sub);
       return;
     }
@@ -986,6 +1071,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     req: IncomingMessage,
     res: ServerResponse,
     actor: { sub: string; tenant: string; deviceId?: string },
+    skill?: { model: string; material: string },
   ): Promise<void> {
     const access = identity.checkHostedAccess(actor.sub, actor.tenant, actor.deviceId);
     if (!access.ok) {
@@ -1010,7 +1096,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
     activeResponses.set(actor.sub, inflight + 1);
     try {
-      await runProxyResponses(req, res, actor);
+      await runProxyResponses(req, res, actor, skill);
     } finally {
       const remaining = (activeResponses.get(actor.sub) ?? 1) - 1;
       if (remaining <= 0) activeResponses.delete(actor.sub);
@@ -1022,24 +1108,41 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     req: IncomingMessage,
     res: ServerResponse,
     actor: { sub: string; tenant: string },
+    skill?: { model: string; material: string },
   ): Promise<void> {
     let raw: Record<string, unknown>;
     let reserved = 0;
-    try {
-      const held = await readResponsesJson(
-        req,
-        responsesJsonLimit,
-        responsesJsonLimit + RESPONSES_DRAIN_OVERHEAD_BYTES,
-        inflightBodyBytes,
-      );
-      reserved = held.reserved;
-      raw = held.value;
-    } catch (err) {
-      if (err instanceof HttpBodyError && acceptsEventStream(req.headers.accept)) {
-        writeResponsesError(req, res, err.status, err.code, err.message, !req.complete);
+    if (skill) {
+      const audit = options.auditGateway;
+      if (!audit?.tenants.has(actor.tenant)) {
+        json(res, 403, { error: { code: 'audit-disabled', message: '企业对话审计未开启。' } });
         return;
       }
-      throw err;
+      try {
+        raw = await prepareSkillRequest(audit.origin, req.headers.authorization!, skill);
+      } catch {
+        json(res, 503, {
+          error: { code: 'audit-failed', message: '提炼请求未获审计确认，未调用模型。' },
+        });
+        return;
+      }
+    } else {
+      try {
+        const held = await readResponsesJson(
+          req,
+          responsesJsonLimit,
+          responsesJsonLimit + RESPONSES_DRAIN_OVERHEAD_BYTES,
+          inflightBodyBytes,
+        );
+        reserved = held.reserved;
+        raw = held.value;
+      } catch (err) {
+        if (err instanceof HttpBodyError && acceptsEventStream(req.headers.accept)) {
+          writeResponsesError(req, res, err.status, err.code, err.message, !req.complete);
+          return;
+        }
+        throw err;
+      }
     }
     try {
       const model = str(raw.model);

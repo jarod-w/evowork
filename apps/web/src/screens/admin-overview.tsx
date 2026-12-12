@@ -17,7 +17,7 @@ import {
   type PolicyReachView,
   type PublicModel,
 } from '../api.js';
-import { Async, Banner, Button, Icon, StatusDot } from '../components.js';
+import { Async, Banner, Button, StatusDot } from '../components.js';
 import { useAsync } from '../use-async.js';
 
 interface OverviewData {
@@ -167,29 +167,13 @@ export function AdminOverview(props: { readonly onGo: (path: string) => void }) 
 
               <aside className="ew-col-side">
                 <section className="ew-card" data-tone="accent">
-                  <h2>这个管理端看不到什么</h2>
+                  <h2>数据访问范围</h2>
                   <p className="ew-muted">
-                    不是「我们承诺不看」，是<b>结构上看不到</b>
-                    ：内容从不上云，这些接口的返回类型里没有能装内容的字段。
+                    账号服务管理成员、角色、模型、当期用量和管理操作记录。个人任务和产物保存在成员的电脑上。
                   </p>
-                  <span className="ew-cell">
-                    <Icon name="cross" size="sm" />
-                    <span className="ew-muted">成员的任务、对话与 prompt</span>
-                  </span>
-                  <span className="ew-cell">
-                    <Icon name="cross" size="sm" />
-                    <span className="ew-muted">产物文件与工作空间路径</span>
-                  </span>
-                  <span className="ew-cell">
-                    <Icon name="cross" size="sm" />
-                    <span className="ew-muted">谁在什么时候用了产品（按天的用量曲线）</span>
-                  </span>
-                  <span className="ew-cell">
-                    <Icon name="check" size="sm" />
-                    <span className="ew-muted">
-                      看得到的只有：成员、角色、当期 token 总量、管理动作审计
-                    </span>
-                  </span>
+                  <p className="ew-muted">
+                    启用企业对话审计后，获授权的管理员可按事由调阅受管对话。归档范围包括用户输入、模型可见输出和应用最终答复。
+                  </p>
                 </section>
 
                 <section className="ew-card">

@@ -1,7 +1,7 @@
 /**
  * WEB 账号页与管理端（11 §13.1）。
  *
- * 密码只出现在这里的表单里。没有任务 / 产物 —— 数据属于机器（D10）。
+ * 密码只出现在这里的表单里。账号应用没有任务 / 产物浏览入口，个人任务与产物留在本机。企业对话调阅另行授权（25）。
  *
  * **分享页不在这个应用里。** `/s/<id>` 是独立入口（`share.html` + `src/share/`），
  * 因为它要渲染不可信来源的元数据，旁边不该放着一把令牌（11 §13.10 C 第 1 条）。
@@ -47,6 +47,7 @@ const ADMIN_ROUTES: Record<string, AdminSection> = {
   '/admin/usage': 'usage',
   '/admin/data-protection': 'data-protection',
   '/admin/policy': 'policy',
+  '/admin/conversations': 'conversations',
 };
 
 export function App(props: AppProps = {}) {

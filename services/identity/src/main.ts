@@ -62,6 +62,16 @@ export function main(): void {
   const auditOrigin = env('EVOWORK_AUDIT_GATEWAY_ORIGIN');
   if (auditTenants && (!auditOrigin || new URL(auditOrigin).protocol !== 'https:'))
     throw new Error('EVOWORK_AUDIT_GATEWAY_ORIGIN must be a trusted HTTPS gateway');
+  const readerToken = env('EVOWORK_AUDIT_READER_TOKEN');
+  const readerPort = numberEnv('EVOWORK_AUDIT_READER_PORT') ?? 8794;
+  if (
+    readerToken &&
+    (readerToken.length < 32 ||
+      !Number.isInteger(readerPort) ||
+      readerPort < 1 ||
+      readerPort > 65535)
+  )
+    throw new Error('Invalid audit reader settings');
   const internalToken = env('EVOWORK_IDENTITY_INTERNAL_TOKEN');
   const shareInternalOrigin = env('EVOWORK_SHARE_INTERNAL_ORIGIN');
   const maxConcurrentResponsesPerUser = numberEnv('EVOWORK_MAX_CONCURRENT_RESPONSES_PER_USER');
@@ -72,6 +82,7 @@ export function main(): void {
       ? {
           auditGateway: {
             origin: new URL(auditOrigin).origin,
+            ...(readerToken ? { reader: { port: readerPort, token: readerToken } } : {}),
             tenants: new Set(auditTenants.split(',').map((t) => t.trim())),
           },
         }
