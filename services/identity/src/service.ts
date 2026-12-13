@@ -702,6 +702,7 @@ export function createIdentity(deps: IdentityDeps) {
     row: InviteCodeRow,
     email: string,
     passwordHash: string,
+    continuation?: string,
   ): InviteCodeRedeemResult {
     if (findUserByIdentifier(email)) {
       throw new IdentityError('conflict', '这个邮箱已经注册过。');
@@ -725,7 +726,13 @@ export function createIdentity(deps: IdentityDeps) {
            VALUES (?, ?, 'verify', ?, ?, NULL)`,
         )
         .run(newId('em'), userId, sha256Hex(token), now() + EMAIL_TOKEN_TTL_MS);
-      sendMail(deps.mailer, { to: email, template: 'verify', token });
+      const next = desktopContinuation(continuation);
+      sendMail(deps.mailer, {
+        to: email,
+        template: 'verify',
+        token,
+        ...(next ? { continuation: next } : {}),
+      });
     } catch (err) {
       deps.db.prepare(`DELETE FROM email_tokens WHERE user_id = ?`).run(userId);
       deps.db.prepare(`DELETE FROM users WHERE id = ?`).run(userId);
@@ -750,6 +757,7 @@ export function createIdentity(deps: IdentityDeps) {
     row: InviteCodeRow,
     user: UserRow,
     email: string,
+    continuation?: string,
   ): InviteCodeRedeemResult {
     assertCanJoinByCode(user.id, row.tenant_id);
     if (user.email_verified === 1) {
@@ -765,7 +773,7 @@ export function createIdentity(deps: IdentityDeps) {
     }
     const reserved = reserveRedemption(row, email, user.id, false);
     try {
-      resendVerificationMail(email);
+      resendVerificationMail(email, continuation);
     } catch (err) {
       if (!(err instanceof IdentityError) || err.code !== 'locked') throw err;
     }
@@ -785,7 +793,7 @@ export function createIdentity(deps: IdentityDeps) {
   }
 
   function redeemInviteCodePrepared(
-    input: { code: string; email: string; password?: string | undefined },
+    input: { code: string; email: string; password?: string; continuation?: string },
     hashNew: (password: string) => string,
     passwordMatches: (password: string, passwordHash: string) => boolean,
   ): InviteCodeRedeemResult {
@@ -804,12 +812,12 @@ export function createIdentity(deps: IdentityDeps) {
     const existing = findUserByIdentifier(email);
     if (!existing) {
       assertPasswordStrength(password);
-      return completeCodeRedeemNew(row, email, hashNew(password));
+      return completeCodeRedeemNew(row, email, hashNew(password), input.continuation);
     }
     if (!passwordMatches(password, existing.password_hash)) {
       throw new IdentityError('invalid-credentials', '邮箱或密码不对。');
     }
-    return completeCodeRedeemExisting(row, existing, email);
+    return completeCodeRedeemExisting(row, existing, email, input.continuation);
   }
 
   function requireAdmin(actorId: string): MembershipRow {
@@ -1944,6 +1952,7 @@ export function createIdentity(deps: IdentityDeps) {
       code: string;
       email: string;
       password?: string;
+      continuation?: string;
     }): InviteCodeRedeemResult {
       return redeemInviteCodePrepared(
         input,
@@ -1956,6 +1965,7 @@ export function createIdentity(deps: IdentityDeps) {
       code: string;
       email: string;
       password?: string;
+      continuation?: string;
     }): Promise<InviteCodeRedeemResult> {
       const email = requireMailbox(input.email);
       const row = loadInviteCode(input.code);
@@ -1972,12 +1982,17 @@ export function createIdentity(deps: IdentityDeps) {
       const existing = findUserByIdentifier(email);
       if (!existing) {
         assertPasswordStrength(password);
-        return completeCodeRedeemNew(row, email, await hashPasswordAsync(password, deps.argon));
+        return completeCodeRedeemNew(
+          row,
+          email,
+          await hashPasswordAsync(password, deps.argon),
+          input.continuation,
+        );
       }
       if (!(await verifyPasswordAsync(password, existing.password_hash))) {
         throw new IdentityError('invalid-credentials', '邮箱或密码不对。');
       }
-      return completeCodeRedeemExisting(row, existing, email);
+      return completeCodeRedeemExisting(row, existing, email, input.continuation);
     },
 
     /** 验证邮件没发出去时把刚占的名额退回。已进租户的不退。 */

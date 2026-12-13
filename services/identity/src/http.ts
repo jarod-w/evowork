@@ -772,12 +772,14 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         json(res, 400, { error: { message: '需要邀请码和邮箱', code: 'bad-request' } });
         return;
       }
+      const continuation = str(body.continuation);
       let undo: InviteCodeRedeemUndo | undefined;
       try {
         const out = await withMailDelivery(async () => {
           const result = await identity.redeemInviteCodeAsync({
             code,
             email,
+            ...(continuation ? { continuation } : {}),
             ...(password ? { password } : {}),
           });
           undo = result.undo;

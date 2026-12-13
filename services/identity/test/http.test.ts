@@ -489,6 +489,37 @@ describe('identity HTTP', () => {
 });
 
 describe('账号注册完整 HTTP 流程', () => {
+  it('邀请码注册的验证邮件只携带有效的桌面授权参数，验证后获得邀请角色', async () => {
+    const mail = memoryMailer();
+    const { identity } = await start(mail);
+    const admin = identity.login({
+      identifier: 'admin@example.com',
+      password: 'change-me',
+      deviceId: 'admin',
+    });
+    const { code } = identity.createInviteCode(admin.userId, { role: 'admin' });
+    const continuation = new URLSearchParams({
+      code_challenge: codeChallengeS256('v'.repeat(43)),
+      redirect_uri: 'http://127.0.0.1:4390/callback',
+      state: 'desktop-state',
+      device_id: 'desktop',
+      ignored: 'drop-me',
+    }).toString();
+    const email = 'invited@example.com';
+    const response = await fetch(baseUrl + '/v1/invite-code/redeem', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, email, password: 'original-password-123', continuation }),
+    });
+    expect(await response.json()).toEqual({ status: 'verify-email' });
+    const verification = mail.sent[0];
+    if (!verification || !isTokenMail(verification)) throw new Error('missing verification');
+    expect(verification.continuation).toContain('desktop-state');
+    expect(verification.continuation).not.toContain('drop-me');
+    identity.verifyEmail(verification.token);
+    expect(identity.listMembers(admin.userId).find((m) => m.email === email)?.role).toBe('admin');
+  });
+
   it('注册→验证→登录→PKCE换票→续期→重置密码吊销旧会话', async () => {
     const mail = memoryMailer();
     const { identity } = await start(mail);

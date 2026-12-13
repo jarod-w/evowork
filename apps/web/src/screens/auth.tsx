@@ -276,53 +276,155 @@ export function SignInPage(props: {
   );
 }
 
+type InviteStatus = 'joined' | 'verify-email';
+
+function previewInviteCode(code: string, signal?: AbortSignal) {
+  return publicApi<InviteCodeInfo>('/v1/invite-code/preview', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+function redeemInviteCode(code: string, email: string, password: string, continuation?: string) {
+  return publicApi<{ status: InviteStatus }>('/v1/invite-code/redeem', {
+    method: 'POST',
+    body: JSON.stringify({ code, email, password, continuation }),
+  });
+}
+
+function useSignupInvite() {
+  const [code, setCode] = useState('');
+  const [preview, setPreview] = useState<ApiResult<InviteCodeInfo>>();
+  const [attempt, setAttempt] = useState(0);
+  const filled = code.trim() !== '';
+  const complete = code.replace(/[\s-]/g, '').length === 8;
+
+  useEffect(() => {
+    if (!complete) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void previewInviteCode(code, controller.signal).then((result) => {
+        if (!controller.signal.aborted) setPreview(result);
+      });
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [code, complete, attempt]);
+
+  const info = preview?.ok ? preview.data : undefined;
+  let hint: ReactNode;
+  if (filled) {
+    if (!complete) hint = '请填写完整的 8 位邀请码，或留空直接注册。';
+    else if (!preview) hint = '正在校验邀请码…';
+    else if (!preview.ok) {
+      hint = (
+        <>
+          <span className="ew-error">{preview.error.message}</span>
+          {preview.status === 0 || preview.status >= 500 ? (
+            <Button
+              onClick={() => {
+                setPreview(undefined);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              重新校验
+            </Button>
+          ) : null}
+        </>
+      );
+    } else {
+      hint = `验证邮箱后，你将加入「${preview.data.tenantName}」，角色为${preview.data.role === 'admin' ? '管理员' : '成员'}。`;
+    }
+  }
+  return {
+    code,
+    filled,
+    info,
+    hint,
+    change(value: string) {
+      setPreview(undefined);
+      setCode(value);
+    },
+  };
+}
+
 export function SignUpPage(props: {
   readonly search: string;
   readonly onGo: (path: string) => void;
 }) {
   const action = useAction();
-  const [ok, setOk] = useState(false);
+  const invite = useSignupInvite();
+  const [done, setDone] = useState<InviteStatus>();
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
   const [email, setEmail] = useState('');
+  const continuation = pkceSearch(props.search);
+  const disabledReason = !isPasswordValid(pw)
+    ? '密码至少 12 位且包含字母与数字'
+    : pw !== confirm
+      ? '两次输入的密码要一致'
+      : invite.filled && !invite.info
+        ? '请填写有效的邀请码，或清空后注册'
+        : undefined;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const body = formData(e);
-    if (!isPasswordValid(pw) || pw !== confirm) return;
-    setEmail(body.email ?? '');
+    if (action.busy || disabledReason) return;
+    const address = formData(e).email ?? '';
+    if (invite.filled) {
+      await action.run(
+        () => redeemInviteCode(invite.code, address, pw, continuation),
+        ({ status }) => {
+          setEmail(address);
+          setDone(status);
+        },
+      );
+      return;
+    }
+    setEmail(address);
     await action.run(
       () =>
         publicApi('/v1/signup', {
           method: 'POST',
-          body: JSON.stringify({
-            email: body.email,
-            password: pw,
-            continuation: pkceSearch(props.search),
-          }),
+          body: JSON.stringify({ email: address, password: pw, continuation }),
         }),
-      () => setOk(true),
+      () => setDone('verify-email'),
     );
   }
 
-  if (ok) {
+  const resend = email ? (
+    <Button
+      busy={action.busy}
+      onClick={() =>
+        void action.run(
+          () =>
+            publicApi('/v1/resend-verification', {
+              method: 'POST',
+              body: JSON.stringify({ email, continuation }),
+            }),
+          () => setDone('verify-email'),
+        )
+      }
+    >
+      重新发送验证邮件
+    </Button>
+  ) : null;
+
+  if (done) {
     return (
-      <AuthCard title="请查收验证邮件">
-        <Banner tone="success">验证邮件已经发出。点开里面的链接就能登录了 —— 我们不发短信。</Banner>
+      <AuthCard title={done === 'joined' ? '已加入' : '请查收验证邮件'}>
+        <Banner tone="success">
+          {invite.info ? (
+            <InviteResult status={done} info={invite.info} />
+          ) : (
+            '验证邮件已发出。请点击邮件中的链接完成验证，然后登录。'
+          )}
+        </Banner>
         {action.error ? <p className="ew-error ew-muted">{action.error}</p> : null}
-        <Button
-          busy={action.busy}
-          onClick={() =>
-            void action.run(() =>
-              publicApi('/v1/resend-verification', {
-                method: 'POST',
-                body: JSON.stringify({ email, continuation: pkceSearch(props.search) }),
-              }),
-            )
-          }
-        >
-          重新发送验证邮件
-        </Button>
+        {done === 'verify-email' ? resend : null}
         <Button variant="primary" size="lg" block onClick={() => props.onGo('/signin')}>
           去登录
         </Button>
@@ -331,23 +433,38 @@ export function SignUpPage(props: {
   }
 
   return (
-    <AuthCard
-      title="注册"
-      lede="用邮箱注册。验证通过后你会成为本租户的成员。我们会发一封验证邮件，不发短信。"
-    >
+    <AuthCard title="注册" lede="使用邮箱注册，完成邮箱验证后即可登录。">
       <form onSubmit={(e) => void onSubmit(e)}>
-        <Field label="邮箱" name="email" type="email" autoComplete="email" required />
-        <NewPasswordFields
-          name="password"
-          label="密码"
-          confirmLabel="确认密码"
-          value={pw}
-          confirm={confirm}
-          onValue={setPw}
-          onConfirm={setConfirm}
-        />
-        {action.error ? <p className="ew-error ew-muted">{action.error}</p> : null}
-        <div className="ew-actions">
+        <fieldset className="ew-signup-fields" disabled={action.busy}>
+          <Field label="邮箱" name="email" type="email" autoComplete="email" required />
+          <NewPasswordFields
+            name="password"
+            label="密码"
+            confirmLabel="确认密码"
+            value={pw}
+            confirm={confirm}
+            onValue={setPw}
+            onConfirm={setConfirm}
+          />
+          <Field
+            label="邀请码（选填）"
+            name="code"
+            value={invite.code}
+            onChange={(value) => {
+              invite.change(value);
+              setEmail('');
+              action.clearError();
+            }}
+            placeholder="ABCD-2345"
+            mono
+            autoComplete="off"
+            hint={<span role="status">{invite.hint}</span>}
+          />
+          {action.error ? (
+            <p role="alert" className="ew-error ew-muted">
+              {action.error}
+            </p>
+          ) : null}
           <Button
             type="submit"
             variant="primary"
@@ -355,43 +472,14 @@ export function SignUpPage(props: {
             block
             busy={action.busy}
             busyLabel="注册中…"
-            disabled={!isPasswordValid(pw) || pw !== confirm}
-            disabledReason={
-              !isPasswordValid(pw) ? '密码至少 12 位且包含字母与数字' : '两次输入的密码要一致'
-            }
+            disabled={!!disabledReason}
+            disabledReason={disabledReason}
           >
             注册
           </Button>
-        </div>
+        </fieldset>
       </form>
-      <p className="ew-muted">
-        <a
-          href="/invite"
-          onClick={(e) => {
-            e.preventDefault();
-            props.onGo('/invite');
-          }}
-        >
-          有邀请码？用邀请码加入
-        </a>
-      </p>
-      {email ? (
-        <Button
-          busy={action.busy}
-          onClick={() =>
-            void action.run(
-              () =>
-                publicApi('/v1/resend-verification', {
-                  method: 'POST',
-                  body: JSON.stringify({ email, continuation: pkceSearch(props.search) }),
-                }),
-              () => setOk(true),
-            )
-          }
-        >
-          重新发送验证邮件
-        </Button>
-      ) : null}
+      {resend}
       <Button onClick={() => props.onGo('/signin')}>已有账号，去登录</Button>
     </AuthCard>
   );
@@ -775,6 +863,19 @@ export function InviteAcceptPage(props: {
   return <InviteLinkPage token={token} onGo={props.onGo} />;
 }
 
+function InviteResult({
+  status,
+  info,
+}: {
+  readonly status: InviteStatus;
+  readonly info: InviteCodeInfo;
+}) {
+  const role = info.role === 'admin' ? '管理员' : '成员';
+  return status === 'joined'
+    ? `你已经是「${info.tenantName}」的${role}。登录后就能用管理员配置的默认模型。`
+    : `请点击验证邮件中的链接。验证后，你将加入「${info.tenantName}」，角色为${role}。`;
+}
+
 function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
   const action = useAction();
   const [code, setCode] = useState('');
@@ -782,29 +883,14 @@ function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [done, setDone] = useState<'joined' | 'verify-email' | undefined>();
+  const [done, setDone] = useState<InviteStatus>();
   const codeReady = code.replace(/[\s-]/g, '').length >= 8;
 
-  if (done === 'verify-email' && info) {
+  if (done && info) {
     return (
-      <AuthCard title="请查收验证邮件">
+      <AuthCard title={done === 'joined' ? '已加入' : '请查收验证邮件'}>
         <Banner tone="success">
-          验证邮件已经发出。点开链接后，你会加入「{info.tenantName}」，角色是
-          {info.role === 'admin' ? '管理员' : '成员'}。邀请码不会代替邮箱验证。
-        </Banner>
-        <Button variant="primary" size="lg" block onClick={() => props.onGo('/signin')}>
-          去登录
-        </Button>
-      </AuthCard>
-    );
-  }
-
-  if (done === 'joined' && info) {
-    return (
-      <AuthCard title="已加入">
-        <Banner tone="success">
-          你已经是「{info.tenantName}」的{info.role === 'admin' ? '管理员' : '成员'}
-          。登录后就能用管理员配置的默认模型。
+          <InviteResult status={done} info={info} />
         </Banner>
         <Button variant="primary" size="lg" block onClick={() => props.onGo('/signin')}>
           去登录
@@ -865,11 +951,7 @@ function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
             }
             onClick={() =>
               void action.run(
-                () =>
-                  publicApi<{ status: 'joined' | 'verify-email' }>('/v1/invite-code/redeem', {
-                    method: 'POST',
-                    body: JSON.stringify({ code, email, password: pw }),
-                  }),
+                () => redeemInviteCode(code, email, pw),
                 (data) => setDone(data.status),
               )
             }
@@ -906,11 +988,7 @@ function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
             disabledReason="邀请码是 8 位"
             onClick={() =>
               void action.run(
-                () =>
-                  publicApi<InviteCodeInfo>('/v1/invite-code/preview', {
-                    method: 'POST',
-                    body: JSON.stringify({ code }),
-                  }),
+                () => previewInviteCode(code),
                 (data) => setInfo(data),
               )
             }
