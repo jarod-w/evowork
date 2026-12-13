@@ -179,7 +179,9 @@ test.describe('显式共享目录', () => {
     const copies = catalog.skills.filter((skill) => skill.id === 'duplicate-pdf');
     expect(copies).toHaveLength(2);
     const second = copies[1];
-    await cards.getByRole('button', { name: '管理 · duplicate-pdf', exact: true }).click();
+    const manage = cards.getByRole('button', { name: '管理 · duplicate-pdf', exact: true });
+    const drawer = page.getByRole('complementary', { name: '插件详情' });
+    await manage.click();
     await page.getByRole('button', { name: '副本 2 · 已启用' }).click();
     await expect(page.getByText(`位置：${second.skillPath}`)).toBeVisible();
     await page.getByRole('button', { name: '停用', exact: true }).click();
@@ -196,11 +198,16 @@ test.describe('显式共享目录', () => {
       BrowserWindow.getAllWindows()[0].setSize(480, 900),
     );
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(480);
+    // 窄窗下详情抽屉覆盖侧栏，先关闭，再从同一张卡重新打开。
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
     await page.getByRole('button', { name: '折叠侧边栏', exact: true }).click();
-    await expect(page.getByRole('button', { name: '副本 2 · 已停用' })).toBeVisible();
+    await manage.click();
+    await expect(drawer.getByRole('button', { name: '副本 2 · 已停用' })).toBeVisible();
     expect(
-      await page
-        .locator('.ew-catalog-detail')
+      await drawer
+        .locator('.ew-catalog-detail-scroll')
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBe(true);
     expect(
@@ -211,13 +218,16 @@ test.describe('显式共享目录', () => {
     const installedTab = await page.getByRole('tab', { name: /我的已装/ }).boundingBox();
     expect(installedTab.x + installedTab.width).toBeLessThanOrEqual(480);
     await page.screenshot({ path: testInfo.outputPath('shared-copies-detail-480.png') });
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
     await page.reload();
     await page.getByRole('button', { name: '插件', exact: true }).click();
     await page.getByRole('button', { name: '折叠侧边栏', exact: true }).click();
     await page.getByRole('searchbox', { name: '搜索技能' }).fill('duplicate-pdf');
     await expect(cards).toHaveCount(1);
-    await cards.getByRole('button', { name: '管理 · duplicate-pdf', exact: true }).click();
-    await expect(page.getByRole('button', { name: '副本 2 · 已停用' })).toBeVisible();
+    await manage.click();
+    await expect(drawer.getByRole('button', { name: '副本 2 · 已停用' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: '副本 1 · 已启用' })).toBeVisible();
     expect(paths.every((path) => existsSync(path))).toBe(true);
   });
 });

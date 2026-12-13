@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /** 真实 Chrome + 本机合成页面；不使用用户 profile、真实网站或实际业务数据。 */
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +24,12 @@ const blocked = createServer((_request, response) => {
 });
 await new Promise((resolve) => blocked.listen(0, '127.0.0.1', resolve));
 const blockedUrl = `http://127.0.0.1:${blocked.address().port}`;
+const workerActions = new Map([
+  ['/worker', "new Worker('/worker.js')"],
+  ['/shared-worker', "new SharedWorker('/worker.js')"],
+  ['/service-worker', "navigator.serviceWorker.register('/worker.js')"],
+  ['/worker?slow', "new Worker('/worker.js?slow')"],
+]);
 const server = createServer(async (request, response) => {
   requests++;
   if (request.url.startsWith('/research-side')) {
@@ -61,20 +69,18 @@ const server = createServer(async (request, response) => {
     response.end();
     return;
   }
-  if (request.url === '/worker.js') {
+  if (request.url === '/worker.js' || request.url === '/worker.js?slow') {
+    // 模拟脚本比旧的 3 秒轮询窗口更晚到达。此时 Chrome 尚未创建可暂停的目标。
+    if (request.url === '/worker.js?slow')
+      await new Promise((resolve) => setTimeout(resolve, 3500));
     response.writeHead(200, { 'content-type': 'text/javascript' });
     response.end(`fetch('${blockedUrl}')`);
     return;
   }
-  if (['/worker', '/shared-worker', '/service-worker'].includes(request.url)) {
+  const workerAction = workerActions.get(request.url);
+  if (workerAction) {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    const action =
-      request.url === '/worker'
-        ? "new Worker('/worker.js')"
-        : request.url === '/shared-worker'
-          ? "new SharedWorker('/worker.js')"
-          : "navigator.serviceWorker.register('/worker.js')";
-    response.end(`<button onclick="${action}">启动 worker</button>`);
+    response.end(`<button onclick="${workerAction}">启动 worker</button>`);
     return;
   }
   if (request.url === '/popup') {
@@ -247,10 +253,17 @@ try {
     guarded.stop();
   }
   // 三类 worker 各重复三次，抓「先断 CDP 释放暂停、后停 Chrome」的竞态。
-  for (const workerPath of ['/worker', '/shared-worker', '/service-worker']) {
-    for (let iteration = 0; iteration < 3; iteration++) {
+  for (const workerPath of workerActions.keys()) {
+    const repetitions = workerPath === '/worker?slow' ? 1 : 3;
+    for (let iteration = 0; iteration < repetitions; iteration++) {
+      let chrome;
       const workerSession = createBrowserSession({
-        driver: createBrowserDriver(),
+        driver: createBrowserDriver({
+          launchChrome(...args) {
+            chrome = spawn(...args);
+            return chrome;
+          },
+        }),
         ask: async () => true,
         assessAction: assessComputerUseAction,
       });
@@ -264,23 +277,24 @@ try {
         } catch (error) {
           assert.match(error.message, /USER_STOPPED|BROWSER_ACTION_FAILED/);
         }
-        // 可见窗口在后台时，worker 创建可能晚于点击回执。等待关闭事件，仍要求零外发。
-        const deadline = Date.now() + 3000;
-        while (Date.now() < deadline && !blockedRequests) {
-          await new Promise((resolve) => setTimeout(resolve, 100));
+        // 点击回执不代表 worker 已创建。等专用进程实际退出，不用快照轮询干扰关闭。
+        // 快速路径可能在点击返回前就已退出。超时和任何外发都必须报错。
+        if (chrome.exitCode === null && chrome.signalCode === null) {
           try {
-            await workerSession.call('browser_snapshot', {});
+            await once(chrome, 'exit', { signal: AbortSignal.timeout(10000) });
           } catch (error) {
-            assert.match(error.message, /USER_STOPPED|BROWSER_ACTION_FAILED/);
-            break;
+            if (error.name !== 'AbortError') throw error;
+            assert.fail(
+              `${workerPath} 未在 10 秒内停止 Chrome，跨 origin 请求数 ${blockedRequests}`,
+            );
           }
         }
+        assert.equal(blockedRequests, 0, `${workerPath} 在暂停释放后执行了跨 origin fetch`);
         await assert.rejects(
           workerSession.call('browser_snapshot', {}),
           /USER_STOPPED/,
           workerPath,
         );
-        assert.equal(blockedRequests, 0, `${workerPath} 在暂停释放后执行了跨 origin fetch`);
       } finally {
         workerSession.stop();
       }
@@ -308,8 +322,9 @@ try {
   } finally {
     declining.stop();
   }
+  assert.equal(blockedRequests, 0, '关闭后仍收到跨 origin 请求');
   console.log(
-    `真实 Chrome 验收通过：搜索结构、正文与来源编号、拒绝 HTTP 错误/非网页、研究零脚本/子资源、导航、元素快照、批准输入、状态消费、PNG 截图、滚动、有限按键、发送前确认、表单提交、显式下载、拒绝后零请求、导航/下载跨 origin 拦截、新窗口/worker 暂停关闭（${requests} 次本机请求）。`,
+    `真实 Chrome 验收通过：搜索结构、正文与来源编号、拒绝 HTTP 错误/非网页、研究零脚本/子资源、导航、元素快照、批准输入、状态消费、PNG 截图、滚动、有限按键、发送前确认、表单提交、显式下载、拒绝后零请求、导航/下载跨 origin 拦截、新窗口/worker 暂停关闭（含延迟脚本，${requests} 次本机请求，${blockedRequests} 次违规请求）。`,
   );
 } finally {
   session.stop();

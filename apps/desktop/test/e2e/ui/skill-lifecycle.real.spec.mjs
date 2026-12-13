@@ -42,6 +42,11 @@ test('审计快照、单份存储、仅手动调用、更新和卸载经过真�
   const openCatalog = async () => page.getByRole('button', { name: '插件', exact: true }).click();
   const detail = async () =>
     page.getByRole('button', { name: `管理 · ${name}`, exact: true }).click();
+  const drawer = page.getByRole('complementary', { name: '插件详情' });
+  const manualMode = drawer
+    .locator('.ew-catalog-fact-card')
+    .filter({ has: page.getByText('调用方式', { exact: true }) })
+    .getByText('仅手动调用', { exact: true });
   const beginInstall = async () => {
     await electronApp.evaluate((_electron, path) => {
       globalThis.__evoworkE2E.pickedDirectory = path;
@@ -70,17 +75,21 @@ test('审计快照、单份存储、仅手动调用、更新和卸载经过真�
   expect(realpathSync(legacy)).toBe(realpathSync(installed));
   await detail();
   await page.getByRole('button', { name: '设为仅手动调用', exact: true }).click();
-  await expect(page.getByText('调用方式：仅手动调用', { exact: true })).toBeVisible();
+  await expect(manualMode).toBeVisible();
   await electronApp.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setSize(480, 900),
   );
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(480);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
   await page.getByRole('button', { name: '折叠侧边栏', exact: true }).click();
+  await detail();
+  await expect(manualMode).toBeVisible();
   const toasts = page.getByRole('button', { name: '关闭提示', exact: true });
   while (await toasts.count()) await toasts.first().click();
   expect(
-    await page
-      .locator('.ew-catalog-detail')
+    await drawer
+      .locator('.ew-catalog-detail-scroll')
       .evaluate((element) => element.scrollWidth <= element.clientWidth),
   ).toBe(true);
   await page.screenshot({ path: info.outputPath('manual-skill-480.png') });
@@ -96,7 +105,7 @@ test('审计快照、单份存储、仅手动调用、更新和卸载经过真�
       makeVersion(2);
       await confirmInstall(await beginInstall());
       await detail();
-      await expect(page.getByText('调用方式：仅手动调用', { exact: true })).toBeVisible();
+      await expect(manualMode).toBeVisible();
     }
     const input = {
       rows: Array.from({ length: 5 }, () => ({
