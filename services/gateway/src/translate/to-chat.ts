@@ -244,7 +244,24 @@ export function toChatRequest(
         } else {
           flushReasoningAtBoundary();
           if (role === 'user') currentTurnStart = messages.length;
-          messages.push({ role, content: contentToChat(msg.content, capabilities) });
+          const content = contentToChat(msg.content, capabilities);
+          // 后台整理继承通用底稿，但没有前台的计划与编辑工具。只在原消息内
+          // 补充运行环境提示，不把用户内容提升为 system，也不改工具权限。
+          const windowsConsolidation =
+            role === 'user' &&
+            typeof content === 'string' &&
+            content.startsWith('## Memory Writing Agent: Phase 2 (Consolidation)') &&
+            /Folder structure \(under [A-Za-z]:[\\/]/.test(content) &&
+            request.tools?.some((tool) => tool.name === 'exec_command') &&
+            !request.tools.some(
+              (tool) => tool.name === 'apply_patch' || tool.name === 'update_plan',
+            );
+          messages.push({
+            role,
+            content: windowsConsolidation
+              ? `${content}\n\nWindows consolidation environment: update_plan and apply_patch are unavailable. Do not look for external tools or search outside the memory folder. Use exec_command with PowerShell in the current folder for permitted file operations. Read UTF-8 with Get-Content -Raw -Encoding UTF8. For required updates use UTF-8 without BOM via [IO.File]::WriteAllText with an absolute path under the memory folder. Keep the summary concise, preserve scope and literal user preferences, verify the required files, then finish.`
+              : content,
+          });
         }
         break;
       }

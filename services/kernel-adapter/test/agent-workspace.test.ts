@@ -125,6 +125,21 @@ describe('团队真实节点编排', () => {
     repo.remove('team', 1);
     expect(repo.list()).toEqual([]);
   });
+  it('停止团队时保留已交付和待复核节点的独立追问，只清理原回合的后台命令', async () => {
+    const { port, finish } = setup({
+      ...team,
+      architecture: 'custom',
+      nodes: team.nodes.map((node, i) => (i === 1 ? { ...node, condition: 'review' } : node)),
+    });
+    const run = runner.start({ agentId: 'team', prompt: '验证', cwd: '/tmp/test' });
+    finish('1');
+    await vi.waitFor(() => expect(port.createTask).toHaveBeenCalledTimes(2));
+    finish('2');
+    await vi.waitFor(() => expect(runner.get('team')?.status).toBe('waiting'));
+    await runner.decide({ runId: run.id, action: 'stop' });
+    expect(port.interrupt).not.toHaveBeenCalled();
+    expect(port.terminateTaskCommands).not.toHaveBeenCalled();
+  });
   it('停止时仍在创建的任务返回后也必须中断，不能推进下一节点', async () => {
     const { port, finish } = setup();
     const run = runner.start({ agentId: 'team', prompt: '执行', cwd: '/tmp/test' });

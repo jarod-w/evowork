@@ -61,6 +61,99 @@ afterEach(async () => {
 });
 
 describe('identity HTTP', () => {
+  it('企业调阅绑定真实登录身份和租户，按授权提炼并等待网关回执', async () => {
+    const calls: { path: string; body: Record<string, unknown> }[] = [];
+    let authorized = false;
+    let receipt = '';
+    const local = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const path = req.url!;
+      calls.push({ path, body: JSON.parse(Buffer.concat(chunks).toString()) });
+      if (path === '/v1/responses') {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end('data: {"type":"response.completed"}\n\n');
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify(
+          path === '/extract'
+            ? { authorized }
+            : path === '/search' || path === '/history'
+              ? { items: [], more: false }
+              : { receipt },
+        ),
+      );
+    });
+    await new Promise<void>((resolve) => local.listen(0, '127.0.0.1', resolve));
+    try {
+      const port = (local.address() as AddressInfo).port;
+      const tenants = new Set<string>();
+      const { identity } = await start(memoryMailer(), undefined, {
+        origin: 'http://127.0.0.1:' + port,
+        tenants,
+        reader: { port, token: 't'.repeat(32) },
+      });
+      const login = (password: string) =>
+        identity.login({ identifier: 'admin@example.com', password, deviceId: 'audit-test' });
+      let actor = login('change-me');
+      const post = (path: string, body: unknown) =>
+        fetch(baseUrl + '/v1/admin/conversations/' + path, {
+          method: 'POST',
+          headers: { authorization: 'Bearer ' + actor.accessToken },
+          body: JSON.stringify(body),
+        });
+      expect((await post('search', {})).status).toBe(403);
+      identity.changePassword(actor.userId, 'change-me', 'new-pass-1234');
+      actor = login('new-pass-1234');
+      expect((await post('search', {})).status).toBe(403);
+      expect(calls).toHaveLength(0);
+      tenants.add(actor.tenantId!);
+      const query = { tenant: 'fake', who: 'other' };
+      const response = await post('search', query);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(calls[0]?.body).toEqual({ tenant: actor.tenantId, who: actor.userId, query });
+      const history = await post('history', query);
+      expect(history.headers.get('cache-control')).toBe('no-store');
+      expect(await history.json()).toEqual({ items: [], more: false });
+      expect(calls.at(-1)).toEqual({
+        path: '/history',
+        body: { tenant: actor.tenantId, who: actor.userId, query },
+      });
+      identity.upsertHostedModel(actor.userId, {
+        modelId: 'evowork/test',
+        displayName: '测试',
+        provider: 'private',
+        upstreamModel: 'test',
+        adapter: 'private',
+        baseUrl: 'https://model.invalid',
+        apiKey: 'fake',
+      });
+      const extract = {
+        id: 'submission',
+        reason: 'check',
+        material: 'reviewed',
+        model: 'evowork/test',
+        confirmed: true,
+      };
+      expect((await post('extract', { ...extract, confirmed: false })).status).toBe(400);
+      expect((await post('extract', extract)).status).toBe(403);
+      authorized = true;
+      expect((await post('extract', extract)).status).toBe(503);
+      expect(calls.some((c) => c.path === '/v1/responses')).toBe(false);
+      receipt = 'test-receipt';
+      const generated = await post('extract', extract);
+      expect(await generated.text()).toContain('response.completed');
+      expect(calls.at(-3)?.body.query).toEqual({ id: 'submission', reason: 'check' });
+      expect(calls.at(-2)?.body.text).toContain('reviewed');
+      expect(calls.at(-1)?.body).toMatchObject({ tools: [], store: false, model: 'evowork/test' });
+      expect(JSON.stringify(calls.at(-1)?.body.client_metadata)).toContain('test-receipt');
+    } finally {
+      local.close();
+    }
+  });
+
   it('登录后目录没有 apiKey；内部端点才返回上游', async () => {
     await start();
     const login = await fetch(`${baseUrl}/v1/login`, {

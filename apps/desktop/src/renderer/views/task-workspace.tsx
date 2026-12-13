@@ -18,7 +18,7 @@
  * 4. **审批卡内联在时间线上**（不是模态），同时顶部有 `z-400` 吸顶条（04 §5.3 / 10 §3.5）。
  */
 import { LAYOUT } from '@evowork/tokens';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
   activityIcon,
@@ -26,8 +26,12 @@ import {
   activityState,
   describeActivity,
 } from '../../shared/activity.js';
-import type { TurnView } from '../../shared/ipc.js';
-import type { TaskGoalView } from '../../shared/ipc.js';
+import type {
+  SessionTokenUsageView,
+  TaskGoalView,
+  TaskResultsView,
+  TurnView,
+} from '../../shared/ipc.js';
 import { webSourcesByItem, type WebSource } from '../../shared/web-sources.js';
 
 import { GOAL_STATUS_LABELS } from '../../shared/goal-command.js';
@@ -167,6 +171,40 @@ export const PROCESS_ITEM_TYPES = Object.freeze(
     'collabAgentToolCall',
   ]),
 );
+
+type TimelineArtifact = Omit<TaskResultsView['artifacts'][number], 'path'> & {
+  readonly path?: string | undefined;
+};
+
+/** 卡片跟随生成回合的最后一条消息。先在完整历史定位，再分页，避免旧卡片跳到新回合。 */
+function artifactsByLastItem(
+  items: readonly RenderItem[],
+  turns: readonly TurnView[],
+  artifacts: readonly TimelineArtifact[],
+) {
+  const groups = new Map<string, TimelineArtifact[]>();
+  const last = items.at(-1);
+  if (!last || !artifacts.length) return groups;
+  const lastByTurn = new Map<string, string>();
+  for (const item of items) {
+    if (typeof item._turnId === 'string') lastByTurn.set(item._turnId, item.id);
+  }
+  for (const artifact of artifacts) {
+    // 旧索引没有回合编号，按产物创建时已经开始的最近一个回合定位。
+    const { createdAt } = artifact;
+    const turnId =
+      artifact.turnId ??
+      (createdAt === undefined
+        ? undefined
+        : turns.findLast((turn) => turn.startedAtMs !== undefined && turn.startedAtMs <= createdAt)
+            ?.id);
+    const anchor = (turnId && lastByTurn.get(turnId)) || last.id;
+    const group = groups.get(anchor);
+    if (group) group.push(artifact);
+    else groups.set(anchor, [artifact]);
+  }
+  return groups;
+}
 
 type TimelineEntry =
   | { readonly kind: 'item'; readonly item: RenderItem }
@@ -346,6 +384,99 @@ function TurnHeader({ turn }: { readonly turn: TurnView }) {
   );
 }
 
+export function formatCompactTokenCount(tokens: number): string {
+  const safe = Math.max(0, tokens);
+  if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(1)}M`;
+  if (safe >= 1_000) return `${(safe / 1_000).toFixed(1)}k`;
+  return String(Math.round(safe));
+}
+
+export function formatCacheHitRate(cachedInputTokens: number, inputTokens: number): string {
+  if (inputTokens <= 0 || cachedInputTokens <= 0) return '0%';
+  return `${Math.min(100, (cachedInputTokens / inputTokens) * 100).toFixed(1)}%`;
+}
+
+function formatClockTime(timestampMs: number): string {
+  const date = new Date(timestampMs);
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+/**
+ * 会话结束后的极简 Token 消耗栏：默认只显示总 token 数，点击原地展开细分割线与明细。
+ */
+function SessionTokenUsage({
+  taskId,
+  usage,
+  completedAtMs,
+  turnCount,
+}: {
+  readonly taskId?: string | undefined;
+  readonly usage: SessionTokenUsageView;
+  readonly completedAtMs?: number | undefined;
+  readonly turnCount?: number | undefined;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    setExpanded(false);
+  }, [taskId]);
+  const cacheRate = formatCacheHitRate(usage.cachedInputTokens, usage.inputTokens);
+  const cacheGood = usage.inputTokens > 0 && usage.cachedInputTokens / usage.inputTokens >= 0.5;
+  return (
+    <section className="ew-session-usage" aria-label="本次会话 Token 消耗">
+      <div className="ew-session-usage-bar">
+        <button
+          type="button"
+          className="ew-session-usage-toggle"
+          aria-expanded={expanded}
+          title={expanded ? '收起 Token 明细' : '展开查看本次会话 Token 明细'}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <span className="ew-session-usage-total">
+            {formatCompactTokenCount(usage.totalTokens)} tokens
+          </span>
+          <span className="ew-session-usage-chevron" aria-hidden="true">
+            {expanded ? '▴' : '▾'}
+          </span>
+        </button>
+        {completedAtMs !== undefined ? (
+          <span className="ew-session-usage-time">{formatClockTime(completedAtMs)}</span>
+        ) : null}
+      </div>
+      {expanded ? (
+        <dl className="ew-session-usage-details">
+          <div className="ew-session-usage-metric">
+            <dt>输入</dt>
+            <dd>{usage.inputTokens.toLocaleString('en-US')}</dd>
+          </div>
+          <div className="ew-session-usage-metric">
+            <dt>缓存命中</dt>
+            <dd>{usage.cachedInputTokens.toLocaleString('en-US')}</dd>
+          </div>
+          <div className="ew-session-usage-metric">
+            <dt>缓存率</dt>
+            <dd data-tone={cacheGood ? 'good' : undefined}>{cacheRate}</dd>
+          </div>
+          <div className="ew-session-usage-metric">
+            <dt>输出</dt>
+            <dd>
+              <span>{usage.outputTokens.toLocaleString('en-US')}</span>
+              {usage.reasoningOutputTokens ? (
+                <small>含推理 {usage.reasoningOutputTokens.toLocaleString('en-US')}</small>
+              ) : null}
+            </dd>
+          </div>
+          <div className="ew-session-usage-metric" data-emphasis="total">
+            <dt>{(turnCount ?? 0) > 1 ? '会话合计' : '合计'}</dt>
+            <dd>{usage.totalTokens.toLocaleString('en-US')}</dd>
+          </div>
+        </dl>
+      ) : null}
+    </section>
+  );
+}
+
 export interface TaskWorkspaceProps {
   readonly onExtractSkill?: (() => void) | undefined;
   readonly contextBar?: React.ReactNode | undefined;
@@ -364,6 +495,8 @@ export interface TaskWorkspaceProps {
     | undefined;
   readonly items: readonly RenderItem[];
   readonly turns?: readonly TurnView[] | undefined;
+  /** 本次会话累计 Token 消耗；仅在对话结束后以可折叠行内条展示。 */
+  readonly tokenUsage?: SessionTokenUsageView | undefined;
   readonly pendingApprovals: readonly ApprovalViewModel[];
   readonly onDecide: (id: string, decision: ApprovalDecision) => void;
   readonly onAnswer?: (
@@ -418,13 +551,7 @@ export interface TaskWorkspaceProps {
   }[];
   readonly onOpenSubtask?: ((threadId: string) => void) | undefined;
   readonly focusItemId?: string | undefined;
-  readonly artifacts?: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly path?: string | undefined;
-    readonly artifactType: string;
-    readonly version: number;
-  }[];
+  readonly artifacts?: readonly TimelineArtifact[] | undefined;
   readonly onOpenArtifact?: ((id: string) => void) | undefined;
   readonly artifactOpenActions?: ArtifactOpenActions | undefined;
   /**
@@ -662,6 +789,10 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
     return props.items.slice(start);
   }, [props.items, visibleCount]);
   const hiddenItemCount = props.items.length - mountedItems.length;
+  const artifactsByItem = useMemo(
+    () => artifactsByLastItem(props.items, props.turns ?? [], props.artifacts ?? []),
+    [props.items, props.turns, props.artifacts],
+  );
   const timeline = useMemo(() => {
     const entries = groupTimelineItems(mountedItems);
     const seen = new Set<string>();
@@ -680,9 +811,10 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
           ? props.turns?.find((candidate) => candidate.id === turnId)
           : undefined;
       if (turn) seen.add(turn.id);
-      return { entry, turn, afterTurn };
+      const last = entry.kind === 'item' ? entry.item : entry.items.at(-1);
+      return { entry, turn, afterTurn, artifacts: last && artifactsByItem.get(last.id) };
     });
-  }, [mountedItems, props.turns]);
+  }, [mountedItems, props.turns, artifactsByItem]);
   const sourceContexts = useMemo(() => webSourcesByItem(props.items), [props.items]);
 
   const resizeResult = (clientX: number): void => {
@@ -1038,29 +1170,76 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                 />
               ) : null}
 
-              {timeline.map(({ entry, turn, afterTurn }) => (
-                <div key={entry.kind === 'item' ? entry.item.id : entry.key}>
-                  {turn ? <TurnHeader turn={turn} /> : null}
-                  {entry.kind === 'item' ? (
-                    <div data-task-item-id={entry.item.id}>
-                      <ItemRenderer
-                        item={entry.item}
-                        context={{
-                          ...props.itemContext,
-                          webSources: sourceContexts.get(entry.item.id),
-                        }}
+              {timeline.map(({ entry, turn, afterTurn, artifacts }) => (
+                <Fragment key={entry.kind === 'item' ? entry.item.id : entry.key}>
+                  <div>
+                    {turn ? <TurnHeader turn={turn} /> : null}
+                    {entry.kind === 'item' ? (
+                      <div data-task-item-id={entry.item.id}>
+                        <ItemRenderer
+                          item={entry.item}
+                          context={{
+                            ...props.itemContext,
+                            webSources: sourceContexts.get(entry.item.id),
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <ProcessGroup
+                        items={entry.items}
+                        context={props.itemContext}
+                        sourceContexts={sourceContexts}
+                        focusItemId={props.focusItemId}
                       />
-                    </div>
-                  ) : (
-                    <ProcessGroup
-                      items={entry.items}
-                      context={props.itemContext}
-                      sourceContexts={sourceContexts}
-                      focusItemId={props.focusItemId}
-                    />
-                  )}
-                  {afterTurn ? <TurnHeader turn={afterTurn} /> : null}
-                </div>
+                    )}
+                    {afterTurn ? <TurnHeader turn={afterTurn} /> : null}
+                  </div>
+                  {artifacts ? (
+                    <section className="ew-timeline-artifacts" aria-label="任务产物">
+                      {artifacts.map((artifact) => (
+                        <div
+                          key={artifact.id}
+                          className="ew-timeline-artifact"
+                          role="group"
+                          aria-label={`任务产物：${artifact.name}`}
+                        >
+                          <button
+                            type="button"
+                            className="ew-timeline-artifact-main"
+                            onClick={() => props.onOpenArtifact?.(artifact.id)}
+                          >
+                            <span
+                              className="ew-timeline-artifact-badge"
+                              data-artifact-type={artifact.artifactType}
+                              aria-hidden="true"
+                            >
+                              {renderIcon(artifactIconName(artifact))}
+                            </span>
+                            <span className="ew-timeline-artifact-info">
+                              <strong>{artifact.name}</strong>
+                              <span className="ew-timeline-artifact-kind">
+                                {artifactFormatLabel(artifact)} · 版本 {artifact.version} · 打开预览
+                              </span>
+                            </span>
+                          </button>
+                          <ArtifactOpenMenu
+                            artifactId={artifact.id}
+                            artifactName={artifact.name}
+                            actions={{
+                              ...props.artifactOpenActions,
+                              onOpenPreview: props.onOpenArtifact,
+                              onOpenFile:
+                                props.artifactOpenActions?.onOpenFile ??
+                                (props.onOpenArtifact
+                                  ? (id) => props.onOpenArtifact?.(id)
+                                  : undefined),
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </section>
+                  ) : null}
+                </Fragment>
               ))}
               {(props.turns ?? [])
                 .filter(
@@ -1072,48 +1251,23 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                   <TurnHeader key={turn.id} turn={turn} />
                 ))}
 
-              {props.items.length > 0 && (props.artifacts ?? []).length > 0 ? (
-                <section className="ew-timeline-artifacts" aria-label="任务产物">
-                  {(props.artifacts ?? []).map((artifact) => (
-                    <div
-                      key={artifact.id}
-                      className="ew-timeline-artifact"
-                      role="group"
-                      aria-label={`任务产物：${artifact.name}`}
-                    >
-                      <button
-                        type="button"
-                        className="ew-timeline-artifact-main"
-                        onClick={() => props.onOpenArtifact?.(artifact.id)}
-                      >
-                        <span
-                          className="ew-timeline-artifact-badge"
-                          data-artifact-type={artifact.artifactType}
-                          aria-hidden="true"
-                        >
-                          {renderIcon(artifactIconName(artifact))}
-                        </span>
-                        <span className="ew-timeline-artifact-info">
-                          <strong>{artifact.name}</strong>
-                          <span className="ew-timeline-artifact-kind">
-                            {artifactFormatLabel(artifact)} · 版本 {artifact.version} · 打开预览
-                          </span>
-                        </span>
-                      </button>
-                      <ArtifactOpenMenu
-                        artifactId={artifact.id}
-                        artifactName={artifact.name}
-                        actions={{
-                          ...props.artifactOpenActions,
-                          onOpenPreview: props.onOpenArtifact,
-                          onOpenFile:
-                            props.artifactOpenActions?.onOpenFile ??
-                            (props.onOpenArtifact ? (id) => props.onOpenArtifact?.(id) : undefined),
-                        }}
-                      />
-                    </div>
-                  ))}
-                </section>
+              {props.tokenUsage &&
+              props.tokenUsage.totalTokens > 0 &&
+              props.items.length > 0 &&
+              props.status !== 'running' &&
+              props.status !== 'planning' &&
+              props.status !== 'pending' &&
+              !(props.turns ?? []).some((turn) => turn.status === 'inProgress') ? (
+                <SessionTokenUsage
+                  taskId={props.taskId}
+                  usage={props.tokenUsage}
+                  completedAtMs={
+                    [...(props.turns ?? [])]
+                      .reverse()
+                      .find((turn) => turn.completedAtMs !== undefined)?.completedAtMs
+                  }
+                  turnCount={props.turns?.length}
+                />
               ) : null}
 
               {props.status === 'interrupted' ? (

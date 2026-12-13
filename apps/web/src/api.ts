@@ -373,6 +373,9 @@ async function send<T>(path: string, init: RequestInit, withAuth: boolean): Prom
   } catch {
     return { ok: false, error: { message: '连不上账号服务', code: 'network' }, status: 0 };
   }
+  if (res.ok && res.headers.get('content-type')?.startsWith('text/event-stream')) {
+    return { ok: true, data: text as T };
+  }
   let body: unknown = {};
   if (text !== '') {
     try {

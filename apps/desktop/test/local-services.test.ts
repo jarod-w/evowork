@@ -321,6 +321,7 @@ describe('文件变化 ↔ 产物索引', () => {
   it('生成前上报等待真正落盘后发布，首版归属和任务命名都保留', () => {
     const { services, adapter } = make();
     seedThread('t1');
+    store.threads.applyTurnStarted('t1', 'first');
     const path = join(dir, 'work', 'pending.md');
     services.reportArtifact({
       threadId: 't1',
@@ -331,10 +332,14 @@ describe('文件变化 ↔ 产物索引', () => {
       title: '稍后生成的报告',
     });
     expect(store.db.prepare('SELECT * FROM artifact').all()).toHaveLength(0);
+    store.threads.applyTurnStarted('t1', 'next');
     writeFileSync(path, 'finished');
     services.flushArtifactReports();
-    expect(store.db.prepare('SELECT thread_id, version, file_state FROM artifact').get()).toEqual({
+    expect(
+      store.db.prepare('SELECT thread_id, turn_id, version, file_state FROM artifact').get(),
+    ).toEqual({
       thread_id: 't1',
+      turn_id: 'first',
       version: 1,
       file_state: 'PRESENT',
     });

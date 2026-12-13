@@ -824,6 +824,29 @@ describe('Responses → Chat：instructions / 工具结果 / 未知条目', () =
     expect(request.messages).toHaveLength(1);
   });
 
+  it('Windows 后台整理只提示实际工具边界，不改普通消息或提升角色', () => {
+    const prompt =
+      '## Memory Writing Agent: Phase 2 (Consolidation)\r\nFolder structure (under C:\\test\\memories/):';
+    const translate = (text: string, names: string[]) =>
+      toChatRequest(
+        {
+          model: 'm',
+          input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text }] }],
+          tools: names.map((name) => ({ type: 'function' as const, name })),
+        },
+        'upstream',
+        FULL,
+      ).request.messages;
+    expect(translate(prompt, ['exec_command'])).toEqual([
+      { role: 'user', content: expect.stringContaining('PowerShell') },
+    ]);
+    expect(translate(prompt, ['exec_command', 'apply_patch'])).toEqual([
+      { role: 'user', content: prompt },
+    ]);
+    const quoted = `解释这份模板：${prompt}`;
+    expect(translate(quoted, ['exec_command'])).toEqual([{ role: 'user', content: quoted }]);
+  });
+
   it('不支持并行时**显式传 false**，而不是不传', () => {
     const { request, degradations } = toChatRequest(
       {

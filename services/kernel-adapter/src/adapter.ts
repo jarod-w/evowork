@@ -78,6 +78,7 @@ import {
   type CapabilityReport,
 } from './capabilities.js';
 import { createEventRouter, type SideEffect, type UiEvent } from './events.js';
+import { createContextRecovery } from './context-recovery.js';
 import {
   createApprovalRouter,
   type ApprovalFileChange,
@@ -193,6 +194,11 @@ export interface AdapterOptions {
   readonly store: Store;
   /** 由宿主提供的只读技能根；握手后注册，内核重启时自动重放。 */
   readonly skillRoots?: readonly string[];
+  /**
+   * 解析当前工作目录下用户已启用且允许自动调用的自定义/项目技能名。
+   * 注入为普通任务的偏好技能，避免被同类的随包内置技能抢单。
+   */
+  readonly resolvePreferredSkills?: (cwd: string) => Promise<readonly string[]>;
   /**
    * 宿主写进 `$CODEX_HOME/hooks.json` 的策略 hook。给了才会在握手后信任它们
    * （配置层的 hook 不被信任就不会跑）—— 见 `trustBundledHooks`。
@@ -549,10 +555,13 @@ export function createAdapter(options: AdapterOptions) {
     return pending;
   }
 
+  const contextRecovery = createContextRecovery(store);
   const events = createEventRouter({
     store,
     ephemeralThreadIds,
+    onContextOverflow: contextRecovery.mark,
     onUiEvent: (event) => {
+      contextRecovery.observe(event);
       if (
         'threadId' in event &&
         (event.type === 'turn-started' ||
@@ -674,6 +683,7 @@ export function createAdapter(options: AdapterOptions) {
     onNotice: (notice) => {
       desktopTurns.clear();
       if (notice.kind === 'kernel-lost') {
+        contextRecovery.cancelAll();
         memoryImporter.invalidate();
         memoryTextImporter.invalidate();
         activeTurns.clear();
@@ -801,6 +811,11 @@ export function createAdapter(options: AdapterOptions) {
     }
   >();
   const deliveryTimeout = options.deliveryTimeoutMs ?? 15_000;
+  function recoverContext(threadId: string) {
+    return contextRecovery.beforeSend(threadId, () =>
+      session.peer.request(METHOD.threadCompactStart, { threadId }, deliveryTimeout),
+    );
+  }
   let queueSequence = 0;
 
   /**
@@ -921,18 +936,34 @@ export function createAdapter(options: AdapterOptions) {
     }
   }
 
-  async function terminateTaskCommands(threadId: string): Promise<void> {
-    type Terminals = { data: readonly { processId: string }[] };
+  async function terminateTaskCommands(
+    threadId: string,
+    commandItemIds?: readonly string[],
+  ): Promise<void> {
+    type Terminals = {
+      data: readonly { processId: string; itemId?: string }[];
+      nextCursor?: string | null;
+    };
+    const owned = commandItemIds ? new Set(commandItemIds) : undefined;
+    let cursor: string | undefined;
     for (let page = 0; page < 20; page += 1) {
       const listed = await callExperimental<Terminals | undefined>(
         EXPERIMENTAL_METHOD.threadBackgroundTerminalsList,
-        { threadId, limit: 100 },
+        { threadId, limit: 100, ...(cursor ? { cursor } : {}) },
         () => undefined,
       );
       if (!listed || !Array.isArray(listed.data))
         throw new Error('后台命令枚举不可用，停止未确认。');
-      if (listed.data.length === 0) return;
-      for (const entry of listed.data) {
+      if (owned && listed.data.some((entry) => !entry.itemId))
+        throw new Error('后台命令所属回合未知，停止未确认。');
+      const entries = owned ? listed.data.filter((entry) => owned.has(entry.itemId!)) : listed.data;
+      if (!entries.length) {
+        if (!listed.nextCursor) return;
+        cursor = listed.nextCursor;
+        continue;
+      }
+      cursor = undefined;
+      for (const entry of entries) {
         if (typeof entry.processId !== 'string' || !entry.processId)
           throw new Error('后台命令标识无效，停止未确认。');
         const result = await callExperimental<{ terminated: boolean } | undefined>(
@@ -1006,6 +1037,16 @@ export function createAdapter(options: AdapterOptions) {
     ];
     if (extraRoots.length === 0) return;
     await session.peer.request(METHOD.skillsExtraRootsSet, { extraRoots });
+  }
+
+  async function preferredSkillsFor(cwd: string | undefined): Promise<readonly string[]> {
+    if (!options.resolvePreferredSkills || !cwd) return [];
+    try {
+      const names = await options.resolvePreferredSkills(cwd);
+      return [...new Set(names.map((name) => name.trim()).filter((name) => name !== ''))];
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -1222,8 +1263,17 @@ export function createAdapter(options: AdapterOptions) {
     const use =
       useMemories ??
       (saved === 'true' ? true : saved === 'false' ? false : memories.use_memories !== false);
+    // 整理任务继承线程的 Windows 沙箱，且不能向用户请求批准。没有后端时内核
+    // 会拒绝其工作区内的命令。仅为启用记忆的线程补上受限令牌，保留显式配置。
+    const features = record(config.features);
+    const needsMemorySandbox =
+      process.platform === 'win32' &&
+      features.memories === true &&
+      features.elevated_windows_sandbox !== true &&
+      record(config.windows).sandbox == null;
     return {
       ...DISABLE_SYSTEM_SKILLS_CONFIG,
+      ...(needsMemorySandbox ? { 'windows.sandbox': 'unelevated' } : {}),
       ...(selectedModel
         ? {
             'memories.extract_model':
@@ -1320,6 +1370,7 @@ export function createAdapter(options: AdapterOptions) {
     },
 
     async stop(): Promise<void> {
+      contextRecovery.cancelAll();
       memoryImporter.stop();
       memoryTextImporter.invalidate();
       desktopTurns.clear();
@@ -1373,6 +1424,8 @@ export function createAdapter(options: AdapterOptions) {
         scenarios[0];
       if (!scenario) throw new Error('没有可用的场景包');
       const agentInstructions = readMeta(store.db, `evowork.agent.instructions.${threadId}`);
+      const cwd = await taskCwd(threadId);
+      const preferredSkills = await preferredSkillsFor(cwd);
       const expanded = expandTurnStart({
         threadId,
         input: [{ type: 'text', text }],
@@ -1381,15 +1434,17 @@ export function createAdapter(options: AdapterOptions) {
           ...(agentInstructions ? { agentInstructions } : {}),
           model: requireResolvedModel(row.model ?? scenario.model),
           modeId: resolveModeId(row.mode_id ?? 'craft'),
-          cwd: await taskCwd(threadId),
+          cwd,
           ...(row.permission_id ? { permissions: row.permission_id } : {}),
         },
         readInstructions: options.readInstructions ?? (() => undefined),
+        ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
         collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
         permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
         approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
       });
       session.openThreads.add(threadId);
+      await recoverContext(threadId);
       return (await startDesktopTurn(threadId, expanded.params)).turn.id;
     },
     resolveCommunicationToolCall(threadId: string, tool: string, args: unknown) {
@@ -1912,12 +1967,14 @@ export function createAdapter(options: AdapterOptions) {
       args.onCreated?.(threadId);
       session.openThreads.add(threadId);
 
+      const preferredSkills = await preferredSkillsFor(cwd);
       const expanded = expandTurnStart({
         threadId,
         input: args.input,
         scenario,
         overrides: { ...args.overrides, model, cwd },
         readInstructions: options.readInstructions ?? (() => undefined),
+        ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
         collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
         permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
         approvalsReviewerAvailable: reviewerAvailable,
@@ -2310,17 +2367,20 @@ export function createAdapter(options: AdapterOptions) {
         };
         requireResolvedModel(overrides.model ?? scenario.model);
 
+        const preferredSkills = await preferredSkillsFor(cwd);
         const expanded = expandTurnStart({
           threadId: args.threadId,
           input: args.input,
           scenario,
           overrides,
           readInstructions: options.readInstructions ?? (() => undefined),
+          ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
           collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
           permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
           approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
         });
 
+        await recoverContext(args.threadId);
         const auditFields = await auditMetadata(args.threadId, key, args.auditText);
         route('start');
         session.openThreads.add(args.threadId);
@@ -2491,7 +2551,13 @@ export function createAdapter(options: AdapterOptions) {
     },
 
     async startNextQueued(threadId: string): Promise<void> {
-      if (pausedQueues.has(threadId) || startingQueues.has(threadId)) return;
+      // 压缩也有独立的 turn/completed，不能让它把排队消息派到本轮追问之前。
+      if (
+        pausedQueues.has(threadId) ||
+        startingQueues.has(threadId) ||
+        contextRecovery.inProgress(threadId)
+      )
+        return;
       startingQueues.add(threadId);
       try {
         for (;;) {
@@ -2514,12 +2580,14 @@ export function createAdapter(options: AdapterOptions) {
             cwd,
           };
           requireResolvedModel(overrides.model ?? scenario.model);
+          const preferredSkills = await preferredSkillsFor(cwd);
           const expanded = expandTurnStart({
             threadId,
             input: next.input,
             scenario,
             overrides,
             readInstructions: options.readInstructions ?? (() => undefined),
+            ...(preferredSkills.length > 0 ? { runtime: { preferredSkills } } : {}),
             collaborationModeAvailable: capabilities.isUsable('turn/start.collaborationMode'),
             permissionsFieldAvailable: capabilities.isUsable('turn/start.permissions'),
             approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
@@ -2547,6 +2615,12 @@ export function createAdapter(options: AdapterOptions) {
               });
             }
           } else {
+            if (contextRecovery.needed(threadId)) {
+              await recoverContext(threadId);
+              if (pausedQueues.has(threadId)) return;
+              // 用户在压缩期间仍然可以编辑或移除排队项，重新取队首。
+              continue;
+            }
             localQueues.set(
               threadId,
               queued.map((entry) => (entry.id === next.id ? { ...entry, dispatchId } : entry)),
@@ -2625,8 +2699,10 @@ export function createAdapter(options: AdapterOptions) {
      * 时只能用它。带真实 `turnId` 时内核**等到 `TurnAborted` 才应答**，
      * 因此那条路径上 Promise resolve 意味着真的停住了。
      */
-    async interrupt(threadId: string): Promise<void> {
-      await interruptTask(threadId);
+    async interrupt(threadId: string, expectedTurnId?: string): Promise<void> {
+      const current = activeTurnId(threadId);
+      if (expectedTurnId && current && current !== expectedTurnId) return;
+      await interruptTask(threadId, expectedTurnId);
     },
 
     /** 回合停止不等于统一执行的后台进程退出。只操作这个任务的官方 processId。 */

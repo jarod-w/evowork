@@ -364,4 +364,14 @@ describe('智能体工作指令', () => {
       }),
     ).toThrow('不支持智能体工作指令');
   });
+
+  it('将用户已安装的自定义技能注入 developer_instructions 优先选用提示', () => {
+    const result = expandTurnStart({
+      ...base,
+      runtime: { preferredSkills: ['corp-word-layout', 'corp-ppt-layout'] },
+    });
+    expect(result.params.collaborationMode?.settings?.developer_instructions).toContain(
+      '用户已安装的自定义技能（与随包内置技能覆盖同类需求时优先选用）：corp-word-layout、corp-ppt-layout',
+    );
+  });
 });

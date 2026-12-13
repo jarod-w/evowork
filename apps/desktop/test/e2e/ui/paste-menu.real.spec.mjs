@@ -83,7 +83,7 @@ test('右键粘贴纯蓝图，发送过程中再粘一张仍在，MiMo 只答蓝
   await page.getByRole('button', { name: '发送', exact: true }).click();
   // 点发送的同步段已经占上环境锁；这一下若被丢掉，用户消息出现后输入区不会再有附件
   await copyBlue(electronApp);
-  await page.keyboard.press('Meta+v');
+  await page.keyboard.press('ControlOrMeta+v');
 
   const conversation = page.getByRole('main', { name: '对话区' });
   await expect(conversation.locator('.ew-item-user').first()).toBeVisible({ timeout: 60_000 });

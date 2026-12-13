@@ -1,5 +1,5 @@
 /**
- * 账号页有密码框；管理端看不到内容面；没有分享页（Q41 跟分享上传同一切片）。
+ * 账号页有密码框；管理端说明企业审计范围；没有分享页（Q41 跟分享上传同一切片）。
  *
  * 断言写**后果**：改密之后还能进管理端、401 之后按钮还能用、撤销之前必须确认。
  * 这些都是"改掉它就破坏了某条决策"的地方，不是形状快照。
@@ -82,7 +82,7 @@ describe('登录表单', () => {
   it('登录页把三条对外承诺摆在门面上，不藏在登录之后', () => {
     render(<App initialPath="/signin" />);
     expect(screen.getByText(/任务和产物在你的电脑上/)).toBeTruthy();
-    expect(screen.getByText(/结构上看不到/)).toBeTruthy();
+    expect(screen.getByText(/企业对话审计/)).toBeTruthy();
     expect(screen.getByText(/不登录也能用/)).toBeTruthy();
   });
 
@@ -162,14 +162,14 @@ describe('access 令牌续期（15 分钟那个缺陷）', () => {
 });
 
 describe('管理端', () => {
-  it('概览把「看不到什么」写在管理员每天看得到的地方，且没有充值', async () => {
+  it('概览说明本机存储与企业对话审计的范围，且没有充值', async () => {
     writeSession(ADMIN_SESSION);
     mockApi({});
     render(<App initialPath="/admin" />);
     await waitFor(() => {
-      expect(screen.getByText(/结构上看不到/)).toBeTruthy();
+      expect(screen.getByText(/企业对话审计/)).toBeTruthy();
     });
-    expect(screen.getByText(/成员的任务、对话与 prompt/)).toBeTruthy();
+    expect(screen.getByText(/个人任务和产物保存在成员的电脑上/)).toBeTruthy();
     expect(screen.queryByText(/充值/)).toBeNull();
     expect(screen.queryByText(/升级套餐/)).toBeNull();
   });
@@ -183,7 +183,7 @@ describe('管理端', () => {
     expect(screen.queryByText('签发新策略包')).toBeNull();
   });
 
-  it('五个分区 = D9 四条云端职责的界面面，不多不少', async () => {
+  it('常驻分区保持原有云端职责，包括企业对话审计入口', async () => {
     writeSession(ADMIN_SESSION);
     mockApi({});
     render(<App initialPath="/admin" />);
@@ -191,7 +191,15 @@ describe('管理端', () => {
     const labels = within(nav)
       .getAllByRole('link')
       .map((node) => node.textContent?.replace(/\d+$/, '').trim());
-    expect(labels).toEqual(['概览', '成员', '默认模型', '用量与配额', '数据保护', '策略与审计']);
+    expect(labels).toEqual([
+      '概览',
+      '成员',
+      '默认模型',
+      '用量与配额',
+      '数据保护',
+      '策略与审计',
+      '对话审计',
+    ]);
   });
 
   it('邀请成员只按邮箱，不要求手粘 userId', async () => {

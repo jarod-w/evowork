@@ -2536,6 +2536,10 @@ textarea {
   flex-wrap: wrap;
 }
 
+.ews-brain-step-top .ews-badge-neutral {
+  white-space: normal;
+}
+
 .ews-brain-step h3 {
   margin: 0;
   font-size: 1.0625rem;

@@ -289,7 +289,7 @@ describe('09 §3.4 的分发表逐行', () => {
     expect(digest[0]?.summary).toBe('改动 1 个文件');
     // 路径不进摘要（文件名可能含客户名）
     expect(JSON.stringify(digest)).not.toContain('report.docx');
-    expect(effects[0]?.kind).toBe('artifact-scan');
+    expect(effects[0]).toMatchObject({ kind: 'artifact-scan', turnId: 'turn1' });
   });
 
   it('agentMessage 摘要被截断 —— 投影表不是正文仓库', () => {

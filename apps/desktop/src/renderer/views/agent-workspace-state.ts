@@ -1,3 +1,4 @@
+import { AGENT_NODE_TEXT_LIMIT, teamSkills } from '@evowork/store/agent-workspace-model';
 /** 智能体编辑辅助；运行协议与校验由本机服务负责。 */
 export interface AgentCapability {
   readonly id: string;
@@ -117,7 +118,7 @@ export function newTeamAgent(singles: readonly SingleAgentDraft[]): TeamAgentDra
     kind: 'team',
     name: '',
     description: '多位专家分析业务数据与行业变化，复核后形成经营分析报告。',
-    skills: [...new Set(members.flatMap((m) => m.skills))],
+    skills: teamSkills(members),
     icon: 'team',
     example: false,
     architecture: 'supervisor',
@@ -146,5 +147,11 @@ export function validateAgentDraft(agent: AgentWorkspaceItem): string | undefine
     agent.nodes.some((n) => !n.name.trim() || !agent.members.some((m) => m.id === n.memberId))
   )
     return '请补齐节点名称与执行角色。';
+  for (const node of agent.nodes) {
+    if (node.input.length > AGENT_NODE_TEXT_LIMIT)
+      return `「${node.name}」的输入 / 任务说明不能超过 ${AGENT_NODE_TEXT_LIMIT} 字。`;
+    if (node.output.length > AGENT_NODE_TEXT_LIMIT)
+      return `「${node.name}」的输出要求不能超过 ${AGENT_NODE_TEXT_LIMIT} 字。`;
+  }
   return undefined;
 }

@@ -24,7 +24,12 @@ test('过期签名目录显示真实到期与维护指引，最近检查不会�
   await page.getByRole('button', { name: /目录已过期/ }).click();
   const popover = page.getByRole('dialog', { name: '精选目录状态' });
   await expect(popover.getByText(/最近检查/)).toBeVisible();
-  await expect(popover.getByText(/目录有效期至 2026-10-15/)).toBeVisible();
+  const expiry = new Date(expiresAt * 1000);
+  const localDate = [expiry.getFullYear(), expiry.getMonth() + 1, expiry.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
+  await expect(popover.getByText('目录有效期至', { exact: true })).toBeVisible();
+  await expect(popover.locator('dt + dd').filter({ hasText: localDate })).toBeVisible();
   await page.getByRole('tab', { name: '发现', exact: true }).click();
   await expect(page.getByText('目录已过期，暂不能安装', { exact: true })).toBeVisible();
   await electronApp.evaluate(({ BrowserWindow }) =>

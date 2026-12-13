@@ -84,7 +84,7 @@ import {
   type ThreadLite,
 } from '@evowork/projects';
 import type { Logger } from '@evowork/logging';
-import type { ThreadItem, Turn, UserInput } from '@evowork/protocol';
+import type { ThreadItem, TokenUsageBreakdown, Turn, UserInput } from '@evowork/protocol';
 import { nextFire } from '@evowork/scheduler/cron.js';
 import {
   FollowUpStore,
@@ -139,6 +139,7 @@ import type {
   DeviceView,
   OpenTaskInput,
   OpenTaskResult,
+  SessionTokenUsageView,
   PickAttachmentsInput,
   PreferencesInput,
   PreferencesView,
@@ -561,6 +562,7 @@ export interface RendererBridgeOptions {
           readonly version: number;
           readonly fileState: 'PRESENT' | 'MISSING' | 'MOVED';
           readonly threadId?: string | undefined;
+          readonly turnId?: string | undefined;
           readonly createdAt: number;
         }[];
         readonly listAutomations: () => readonly Record<string, unknown>[];
@@ -809,6 +811,37 @@ export function createEventTranslator(store: Store, now: () => number) {
       ...(raw ? { projectId: (JSON.parse(raw) as { projectId: string | null }).projectId } : {}),
     };
   };
+  const toSessionTokenUsage = (
+    total: TokenUsageBreakdown | undefined,
+  ): SessionTokenUsageView | undefined => {
+    if (!total) return undefined;
+    const inputTokens = Math.max(0, total.inputTokens ?? 0);
+    const cachedInputTokens = Math.max(0, total.cachedInputTokens ?? 0);
+    const outputTokens = Math.max(0, total.outputTokens ?? 0);
+    const reasoningOutputTokens =
+      typeof total.reasoningOutputTokens === 'number' && total.reasoningOutputTokens > 0
+        ? total.reasoningOutputTokens
+        : undefined;
+    const totalTokens = Math.max(0, total.totalTokens ?? inputTokens + outputTokens);
+    if (totalTokens <= 0 && inputTokens <= 0 && outputTokens <= 0) return undefined;
+    return {
+      inputTokens,
+      cachedInputTokens,
+      outputTokens,
+      ...(reasoningOutputTokens !== undefined ? { reasoningOutputTokens } : {}),
+      totalTokens,
+    };
+  };
+  const storedTokenUsage = (threadId: string): SessionTokenUsageView | undefined => {
+    const row = store.threads.get(threadId);
+    if (!row) return undefined;
+    const inputTokens = Math.max(0, row.token_input ?? 0);
+    const cachedInputTokens = Math.max(0, row.token_cached ?? 0);
+    const outputTokens = Math.max(0, row.token_output ?? 0);
+    const totalTokens = inputTokens + outputTokens;
+    if (totalTokens <= 0) return undefined;
+    return { inputTokens, cachedInputTokens, outputTokens, totalTokens };
+  };
   return function translate(event: UiEvent): readonly RendererEvent[] {
     switch (event.type) {
       case 'task-disconnected':
@@ -818,6 +851,7 @@ export function createEventTranslator(store: Store, now: () => number) {
         if (event.type === 'task-disconnected')
           return [{ type: 'task-disconnected', taskId: event.threadId }];
         const turn = event.latestTurn;
+        const tokenUsage = storedTokenUsage(event.threadId);
         return [
           {
             type: 'task-restored',
@@ -831,6 +865,7 @@ export function createEventTranslator(store: Store, now: () => number) {
               }),
               turns: (event.turns ?? (turn ? [turn] : [])).map(toTurnView),
               ...(turn ? { latestTurnId: turn.id } : {}),
+              ...(tokenUsage ? { tokenUsage } : {}),
               ...(turn?.status === 'failed' && turn.error
                 ? {
                     turnFailure: {
@@ -1075,6 +1110,11 @@ export function createEventTranslator(store: Store, now: () => number) {
             ...(event.goal ? { goal: event.goal } : {}),
           },
         ];
+      case 'token-usage': {
+        const usage = toSessionTokenUsage(event.usage?.total);
+        if (!usage) return [];
+        return [{ type: 'token-usage', taskId: event.threadId, usage }];
+      }
       default:
         // 其余事件在当前 UI 上没有落点。适配层已经落库并记过日志，这里不再重复
         return [];
@@ -2558,6 +2598,21 @@ export function createRendererActions(options: RendererBridgeOptions) {
               : {}),
           }
         : {};
+      const storedUsageRow = store.threads.get(threadId);
+      const tokenUsage =
+        storedUsageRow &&
+        Math.max(0, storedUsageRow.token_input ?? 0) +
+          Math.max(0, storedUsageRow.token_output ?? 0) >
+          0
+          ? {
+              inputTokens: Math.max(0, storedUsageRow.token_input ?? 0),
+              cachedInputTokens: Math.max(0, storedUsageRow.token_cached ?? 0),
+              outputTokens: Math.max(0, storedUsageRow.token_output ?? 0),
+              totalTokens:
+                Math.max(0, storedUsageRow.token_input ?? 0) +
+                Math.max(0, storedUsageRow.token_output ?? 0),
+            }
+          : undefined;
       try {
         const listed = await items;
         return {
@@ -2566,6 +2621,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
             return toTaskHistoryItem(item, (owner ?? turn)?.status !== 'inProgress');
           }),
           turns: historyTurns.map(toTurnView),
+          ...(tokenUsage ? { tokenUsage } : {}),
           ...turnFields,
         };
       } catch (err: unknown) {
@@ -2573,6 +2629,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
         return {
           items: cached.map(digestToRenderItem),
           turns: historyTurns.map(toTurnView),
+          ...(tokenUsage ? { tokenUsage } : {}),
           incomplete: `读不到这个任务的完整历史：${reason}`,
           ...turnFields,
         };
@@ -2980,6 +3037,8 @@ export function createRendererActions(options: RendererBridgeOptions) {
             id: artifact.id,
             name: artifact.title || basename(artifact.path),
             path: artifact.path,
+            turnId: artifact.turnId,
+            createdAt: artifact.createdAt,
             artifactType: artifact.artifactType,
             version: artifact.version,
           })),

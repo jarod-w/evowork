@@ -1,3 +1,4 @@
+import { AGENT_NODE_TEXT_LIMIT, teamSkills } from './agent-workspace-model.js';
 import type { Store } from './store.js';
 import type { AgentWorkspaceItem, AgentWorkspaceRun, AgentRole } from './agent-workspace-model.js';
 
@@ -74,9 +75,16 @@ export function parseAgentWorkspace(value: unknown): AgentWorkspaceItem {
     throw new Error('成员标识必须唯一，且团队必须有一位主控。');
   if (!Array.isArray(r.nodes) || !r.nodes.length || r.nodes.length > 40)
     throw new Error('请配置 1 至 40 个流程节点。');
-  const nodes = r.nodes.map((v) => {
+  const nodes = r.nodes.map((v, index) => {
     const n = object(v);
     const memberId = str(n.memberId, 100);
+    for (const [label, text] of [
+      ['输入 / 任务说明', n.input],
+      ['输出要求', n.output],
+    ]) {
+      if (typeof text === 'string' && text.length > AGENT_NODE_TEXT_LIMIT)
+        throw new Error(`第 ${index + 1} 个节点的${label}不能超过 ${AGENT_NODE_TEXT_LIMIT} 字。`);
+    }
     if (
       !members.some((m) => m.id === memberId) ||
       !['success', 'review', 'human'].includes(String(n.condition))
@@ -86,8 +94,8 @@ export function parseAgentWorkspace(value: unknown): AgentWorkspaceItem {
       id: str(n.id, 100),
       name: str(n.name, 100),
       memberId,
-      input: str(n.input, 4000, false),
-      output: str(n.output, 4000, false),
+      input: str(n.input, AGENT_NODE_TEXT_LIMIT, false),
+      output: str(n.output, AGENT_NODE_TEXT_LIMIT, false),
       condition: n.condition as 'success' | 'review' | 'human',
     };
   });
@@ -95,6 +103,7 @@ export function parseAgentWorkspace(value: unknown): AgentWorkspaceItem {
   return {
     ...base,
     kind: 'team',
+    skills: teamSkills(members),
     architecture: r.architecture as 'supervisor' | 'handoff' | 'parallel' | 'custom',
     members,
     nodes,

@@ -22,7 +22,7 @@
  * 生成器跑一次。不 checkout、不动工作树（多个会话共用这一棵工作树）。
  */
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -133,7 +133,7 @@ try {
   if (ref === 'WORKTREE') {
     root = repo;
     commit = `${git('rev-parse', 'HEAD')}${git('status', '--porcelain') ? '+dirty' : ''}`;
-    appVersion = JSON.parse(git('show', 'HEAD:apps/desktop/package.json')).version;
+    appVersion = JSON.parse(readFileSync(join(root, 'apps/desktop/package.json'), 'utf8')).version;
   } else {
     root = join(work, 'src');
     mkdirSync(root);

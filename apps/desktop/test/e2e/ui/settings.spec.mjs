@@ -89,6 +89,33 @@ test('七个分类、模型标签与记忆渐进披露在三档窗口可用', as
   }
 });
 
+test('添加模型：中英文逗号分隔的型号去重，批量保存后刷新仍在', async ({ page }) => {
+  await openSettings(page);
+  // 隔离测试宿主没有系统密钥库；只写虚构凭据。
+  const fallback = page.getByRole('button', { name: /以明文文件保存/ });
+  if (await fallback.isVisible()) {
+    await fallback.click();
+    await expect(fallback).toBeHidden();
+  }
+  await page.getByRole('button', { name: '添加模型', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '添加模型' });
+  await dialog.getByRole('button', { name: '供应商' }).click();
+  await page.getByRole('menuitem', { name: '其他 OpenAI 兼容 API' }).click();
+  await dialog.getByLabel('API Key', { exact: true }).fill('test-only');
+  await dialog.getByLabel('endpoint 地址').fill('https://models.example/v1');
+  const input = dialog.getByLabel('模型名称');
+  await input.fill('batch-a,batch-b，batch-a');
+  await input.press('Enter');
+  await dialog.getByRole('button', { name: '保存 2 个模型' }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await page.getByLabel('需求输入').waitFor();
+  await openSettings(page);
+  for (const name of ['batch-a', 'batch-b']) {
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  }
+});
+
 test('预算失焦不写入，取消离开保留草稿，明确保存后刷新仍保留', async ({ page }, info) => {
   await openSettings(page, '用量与预算');
   const initial = await page.evaluate(() => window.evowork.getPreferences());

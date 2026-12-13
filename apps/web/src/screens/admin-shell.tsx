@@ -1,7 +1,8 @@
 /**
  * 管理端骨架：左导航 + 内容区。
  *
- * 五个分区 = D9 四条云端职责的界面面，**不多不少**（11 §13.10）。
+ * 常驻分区对应 D9 的云端职责（11 §13.10）。
+ * 企业对话调阅由独立审计库授权。
  * 原先是一页六段竖着堆 900 行 —— 那个顺序是后端端点的顺序，不是管理员的任务顺序。
  */
 import type { ReactNode } from 'react';
@@ -9,7 +10,7 @@ import type { ReactNode } from 'react';
 import { BrandMark, Icon, RowMenu, type IconName } from '../components.js';
 
 export type AdminSection =
-  'overview' | 'members' | 'models' | 'usage' | 'data-protection' | 'policy';
+  'overview' | 'members' | 'models' | 'usage' | 'data-protection' | 'policy' | 'conversations';
 
 export const ADMIN_SECTIONS: readonly {
   readonly id: AdminSection;
@@ -23,6 +24,7 @@ export const ADMIN_SECTIONS: readonly {
   { id: 'usage', label: '用量与配额', path: '/admin/usage', icon: 'usage' },
   { id: 'data-protection', label: '数据保护', path: '/admin/data-protection', icon: 'shield' },
   { id: 'policy', label: '策略与审计', path: '/admin/policy', icon: 'policy' },
+  { id: 'conversations', label: '对话审计', path: '/admin/conversations', icon: 'search' },
 ];
 
 export function AdminShell(props: {

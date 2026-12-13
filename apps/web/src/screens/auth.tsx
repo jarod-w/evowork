@@ -2,7 +2,7 @@
  * 账号面的表单页。**密码只在这些页面的 input[type=password] 里**（Q32=B / Q33=A）。
  *
  * 登录页是这个产品唯一的对外品牌面（K5）：左栏那三句话原先全藏在登录之后，
- * 而"文件不上云 / 管理员结构上看不到 / 不登录也能用"恰恰是企业第一个问的三件事。
+ * 而"文件不上云 / 企业审计范围 / 不登录也能用"恰恰是企业第一个问的三件事。
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
@@ -187,7 +187,7 @@ export function SignInPage(props: {
             <li>
               <Icon name="check" size="sm" />
               <span>
-                <b>管理员看不到你的任务 —— 结构上看不到。</b>管理端的接口类型里没有能装内容的字段。
+                <b>个人对话默认不归档。</b>开启企业对话审计后，获授权的管理员可以调阅受管对话。
               </span>
             </li>
             <li>

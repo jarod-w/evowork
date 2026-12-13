@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const testMarkers = (text) => [...new Set(text.match(/REALFOLLOW_[A-Z]+_[a-f0-9]+/g) ?? [])];
 
 /** Test-only upstream observation. No headers, credentials, prompt or response bodies are saved. */
-export function installFollowUpWire(path) {
+export function installFollowUpWire(path, inject413 = false) {
   const originalFetch = globalThis.fetch;
   let sequence = 0;
   globalThis.fetch = async function (input, init) {
@@ -78,6 +78,14 @@ export function installFollowUpWire(path) {
       }) + '\n',
     );
     let response;
+    if (inject413 && JSON.stringify(body.messages).includes('REALFOLLOW_OVERFLOW_')) {
+      inject413 = false;
+      appendFileSync(path, JSON.stringify({ type: 'injected', id, status: 413 }) + '\n');
+      return new Response('<html>Payload Too Large</html>', {
+        status: 413,
+        headers: { 'content-type': 'text/html' },
+      });
+    }
     try {
       response = await originalFetch.call(this, input, init);
     } catch (error) {
@@ -125,7 +133,7 @@ export function createFollowUpObservedGatewayEntry(home, repoRoot) {
       ? `process.env.EVOWORK_TOOL_DIAGNOSTICS = ${JSON.stringify(process.env.EVOWORK_TOOL_DIAGNOSTICS)};\nawait import(${JSON.stringify(new URL('./tool-call-wire.mjs', import.meta.url).href)});\n`
       : '') +
       `import { installFollowUpWire } from ${JSON.stringify(import.meta.url)};\n` +
-      `installFollowUpWire(${JSON.stringify(join(home, 'follow-up-wire.jsonl'))});\n` +
+      `installFollowUpWire(${JSON.stringify(join(home, 'follow-up-wire.jsonl'))}, ${process.env.EVOWORK_UI_INJECT_413 === '1'});\n` +
       `const { main } = await import(${JSON.stringify(pathToFileURL(join(repoRoot, 'dist/gateway/main.js')).href)});\nmain();\n`,
   );
   return entry;

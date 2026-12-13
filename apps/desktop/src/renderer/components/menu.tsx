@@ -486,10 +486,14 @@ export function ModelSelect({
   models,
   value,
   onChange,
+  field,
+  disabled,
   overridden,
   onResetOverride,
 }: {
   readonly models: readonly ModelOption[];
+  readonly field?: boolean | undefined;
+  readonly disabled?: boolean | undefined;
   readonly value?: string | undefined;
   readonly onChange: (id: string) => void;
   readonly overridden?: boolean | undefined;
@@ -498,11 +502,22 @@ export function ModelSelect({
   const [open, setOpen] = useState(false);
   const current = models.find((m) => m.id === value);
   return (
-    <span className="ew-model-select" data-open={open ? 'true' : undefined}>
+    <span
+      className="ew-model-select"
+      data-open={open ? 'true' : undefined}
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape') {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
       <button
         type="button"
         className="ew-inline-select-trigger"
         data-mono="true"
+        data-field={field ? 'true' : undefined}
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="选择模型"

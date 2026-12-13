@@ -240,26 +240,37 @@ export function createLocalServices(options: LocalServicesOptions) {
     readonly operationKind: 'create' | 'edit';
     readonly title?: string | undefined;
     readonly threadId?: string | undefined;
+    readonly turnId?: string | undefined;
   }): void {
     const artifactPath = canonicalPath(report.path);
-    let normalizedReport = { ...report, path: artifactPath };
+    const thread = report.threadId ? options.store.threads.get(report.threadId) : undefined;
+    // 技能可能先声明再落盘。首次接收时记住回合，延迟入库时不能改挂到追问上。
+    let normalizedReport = {
+      ...report,
+      path: artifactPath,
+      turnId: report.turnId ?? thread?.last_turn_id ?? undefined,
+    };
     const pending = pendingReports.get(artifactPath);
     if (pending && pending.threadId !== report.threadId) {
       // 两个并发任务都只声明了同一输出路径，尚不能证明最终文件由谁写入。
-      normalizedReport = { ...normalizedReport, threadId: undefined };
+      normalizedReport = { ...normalizedReport, threadId: undefined, turnId: undefined };
     }
     if (!hashFile(artifactPath)) {
       pendingReports.set(artifactPath, normalizedReport);
       return;
     }
-    const threadId = normalizedReport.threadId;
+    const { threadId, turnId } = normalizedReport;
     // A skill can mark an edit before writing. Keep its explicit provenance for subsequent
     // hashes until this turn ends; otherwise the polling update would become unowned.
-    if (threadId && options.store.threads.get(threadId)?.last_turn_status === 'inProgress')
+    if (
+      threadId &&
+      thread?.last_turn_status === 'inProgress' &&
+      (thread.last_turn_id ?? undefined) === turnId
+    )
       pendingReports.set(artifactPath, normalizedReport);
     else pendingReports.delete(artifactPath);
     const watcher = watcherFor(artifactPath);
-    const record = watcher?.ingestSkillReport(normalizedReport, { threadId });
+    const record = watcher?.ingestSkillReport(normalizedReport, { threadId, turnId });
     renameTaskAfter(record);
     announceArtifact(record);
   }
@@ -544,6 +555,7 @@ export function createLocalServices(options: LocalServicesOptions) {
       root: string,
       threadId: string,
       changes: readonly { readonly path: string; readonly kind?: unknown }[],
+      turnId = options.store.threads.get(threadId)?.last_turn_id ?? undefined,
     ): void {
       const canonicalRoot = canonicalPath(root);
       watchWorkspace(canonicalRoot);
@@ -555,7 +567,7 @@ export function createLocalServices(options: LocalServicesOptions) {
         if (!watcher) continue;
         const decoded = fileChangeKind(change.kind);
         const kind = decoded === 'delete' ? 'delete' : decoded === 'add' ? 'add' : 'modify';
-        announceArtifact(watcher.ingestPath(path, kind, { threadId }));
+        announceArtifact(watcher.ingestPath(path, kind, { threadId, turnId }));
       }
     },
 

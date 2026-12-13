@@ -3900,3 +3900,64 @@ it('子任务投影通知只携带该父任务的完整子任务元数据', () =
     },
   ]);
 });
+
+it('token-usage 事件翻译为渲染层会话用量，且 openTask 恢复投影表累计用量', async () => {
+  const store = memoryStore();
+  try {
+    store.db
+      .prepare(
+        'INSERT INTO thread_projection (thread_id,derived_status,token_input,token_output,token_cached) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run('t-usage', 'completed', 15188, 12, 3200);
+    const translate = createEventTranslator(store, () => 1000);
+    expect(
+      translate({
+        type: 'token-usage',
+        threadId: 't-usage',
+        usage: {
+          total: {
+            inputTokens: 15188,
+            cachedInputTokens: 3200,
+            outputTokens: 12,
+            reasoningOutputTokens: 4,
+            totalTokens: 15200,
+          },
+          last: {},
+        },
+      }),
+    ).toEqual([
+      {
+        type: 'token-usage',
+        taskId: 't-usage',
+        usage: {
+          inputTokens: 15188,
+          cachedInputTokens: 3200,
+          outputTokens: 12,
+          reasoningOutputTokens: 4,
+          totalTokens: 15200,
+        },
+      },
+    ]);
+
+    const actions = makeActions({
+      store,
+      adapter: fakeAdapter({
+        openTask: vi.fn(async () => ({
+          cached: [],
+          items: Promise.resolve([]),
+          latestTurn: Promise.resolve(undefined),
+          turns: Promise.resolve([]),
+        })),
+      }),
+    });
+    const opened = await actions.openTask({ threadId: 't-usage' });
+    expect(opened.tokenUsage).toEqual({
+      inputTokens: 15188,
+      cachedInputTokens: 3200,
+      outputTokens: 12,
+      totalTokens: 15200,
+    });
+  } finally {
+    store.close();
+  }
+});

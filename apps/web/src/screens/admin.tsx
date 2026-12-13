@@ -6,10 +6,12 @@
  */
 import { useState } from 'react';
 
-import { api, readSession } from '../api.js';
+import { api, readSession, type AdminMember, type PublicModel } from '../api.js';
 import { Banner, Button, Toasts, useToasts } from '../components.js';
 import { useAsync } from '../use-async.js';
 import { AuthCard, ChangePasswordForm } from './auth.js';
+import { AdminConversations } from './admin-conversations.js';
+import { AdminConversationsDemo } from './admin-conversations-demo.js';
 import { AdminDataProtection } from './admin-data-protection.js';
 import { AdminMembers } from './admin-members.js';
 import { AdminModels } from './admin-models.js';
@@ -25,13 +27,14 @@ const TITLES: Record<AdminSection, string> = {
   usage: '用量与配额',
   'data-protection': '数据保护',
   policy: '策略与审计',
+  conversations: '对话审计',
 };
 
 interface ShellInfo {
   readonly tenantName: string;
   readonly actorEmail: string;
-  readonly members: number;
-  readonly models: number;
+  readonly members: AdminMember[];
+  readonly models: PublicModel[];
 }
 
 export function AdminPage(props: {
@@ -52,24 +55,39 @@ export function AdminPage(props: {
     if (blocked) {
       return {
         ok: true as const,
-        data: { tenantName: '—', actorEmail: '—', members: 0, models: 0 },
+        data: { tenantName: '—', actorEmail: '—', members: [], models: [] },
       };
     }
     const [me, members, models] = await Promise.all([
       api<{ email?: string; tenantId: string | null }>('/v1/me'),
-      api<{ members: unknown[] }>('/v1/admin/members'),
-      api<{ models: unknown[] }>('/v1/admin/models'),
+      api<{ members: AdminMember[] }>('/v1/admin/members'),
+      api<{ models: PublicModel[] }>('/v1/admin/models'),
     ]);
     return {
       ok: true as const,
       data: {
         tenantName: me.ok ? (me.data.tenantId ?? '未加入租户') : '—',
         actorEmail: me.ok ? (me.data.email ?? '—') : '—',
-        members: members.ok ? members.data.members.length : 0,
-        models: models.ok ? models.data.models.length : 0,
+        members: members.ok ? members.data.members : [],
+        models: models.ok ? models.data.models : [],
       },
     };
   }, [blocked]);
+
+  if (import.meta.env.DEV && props.section === 'conversations' && !session) {
+    return (
+      <AdminShell
+        section="conversations"
+        title={TITLES.conversations}
+        tenantName="本地预览"
+        actorEmail="样例，无需登录"
+        onGo={props.onGo}
+        onSignOut={props.onSignOut}
+      >
+        <AdminConversationsDemo />
+      </AdminShell>
+    );
+  }
 
   if (!session || session.role !== 'admin') {
     return (
@@ -108,7 +126,7 @@ export function AdminPage(props: {
         title={TITLES[props.section]}
         tenantName={shell?.tenantName ?? '…'}
         actorEmail={shell?.actorEmail ?? '…'}
-        counts={{ members: shell?.members ?? 0, models: shell?.models ?? 0 }}
+        counts={{ members: shell?.members.length ?? 0, models: shell?.models.length ?? 0 }}
         onGo={props.onGo}
         onSignOut={props.onSignOut}
         headerActions={
@@ -144,6 +162,9 @@ export function AdminPage(props: {
         ) : null}
         {props.section === 'policy' ? (
           <AdminPolicy wizardOpen={wizardOpen} onWizardOpen={setWizardOpen} onToast={toasts.push} />
+        ) : null}
+        {props.section === 'conversations' ? (
+          <AdminConversations members={shell?.members ?? []} models={shell?.models ?? []} />
         ) : null}
       </AdminShell>
       <Toasts items={toasts.items} />

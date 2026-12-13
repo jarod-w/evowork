@@ -417,6 +417,8 @@ test('带引号和多行描述的技能安装后立即可启停，更新与卸�
   await installPickedFile();
   await openDetail();
   await expect(page.locator('.ew-catalog-detail-desc')).toHaveText('更新后的工作教练');
+  expect(readFileSync(userPath, 'utf8')).toContain('更新后的工作教练');
+  expect(readFileSync(nativePath, 'utf8')).toBe(readFileSync(userPath, 'utf8'));
   await page.getByRole('button', { name: '新建任务', exact: true }).click();
   await expectSkillCandidate(page, name);
   expect(

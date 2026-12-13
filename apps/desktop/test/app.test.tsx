@@ -32,6 +32,8 @@ import {
   type EvoworkBridge,
 } from '../src/renderer/app.js';
 
+import { newSingleAgent } from '../src/renderer/views/agent-workspace-state.js';
+
 describe('子代理交互归属根任务', () => {
   it('沿完整父链解析根任务，缺链或循环时不猜', () => {
     const tasks = [
@@ -841,8 +843,11 @@ describe('运行中的本次发送方式与回执', () => {
     await selectSteer();
     expect(screen.getByRole('button', { name: '立即插话' })).toBeTruthy();
     fireEvent.click(screen.getByText('second运行任务'));
+    expect(box).toHaveProperty('value', '');
+    fireEvent.change(box, { target: { value: '另一个任务的内容' } });
     await waitFor(() => expect(screen.getByRole('button', { name: '排队发送' })).toBeTruthy());
     fireEvent.click(screen.getByText('first运行任务'));
+    expect(box).toHaveProperty('value', '草稿');
     expect(screen.getByRole('button', { name: '排队发送' })).toBeTruthy();
     await selectSteer();
     expect(screen.getByRole('button', { name: '立即插话' })).toBeTruthy();
@@ -2768,6 +2773,73 @@ describe('侧边栏的六个入口都要有落点', () => {
    * 还没做的页面**说清是没做**，不留一个空白主区
    * （CLAUDE.md §9.1：降级、跳过、认不出来都要如实说）。
    */
+  it('智能体对话可单独选模型，取消不改默认值，开始后继续使用所选模型', async () => {
+    const { bridge } = fakeBridge({
+      pickAttachments: async () => [
+        {
+          id: 'old',
+          name: '旧草稿.txt',
+          kind: 'document',
+          sizeLabel: '1 KB',
+          state: 'ready',
+          references: [{ type: 'mention', name: '旧草稿.txt', path: '/tmp/旧草稿.txt' }],
+        },
+      ],
+    });
+    bridge.listAgentWorkspace = vi.fn(async () => [
+      { ...newSingleAgent(), id: 'saved', revision: 1, name: '周报助手' },
+    ]);
+    render(<App bridge={bridge} />);
+    fireEvent.change(await screen.findByLabelText('需求输入'), { target: { value: '首页未发送' } });
+    fireEvent.click(screen.getByRole('button', { name: '添加内容' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /添加本地文件/ }));
+    await screen.findByText('旧草稿.txt');
+    fireEvent.click(await screen.findByRole('button', { name: '智能体' }));
+    const start = await screen.findByRole('button', { name: '开始对话' });
+    const selectKimi = () => {
+      fireEvent.click(start);
+      const picker = screen.getByLabelText('选择模型');
+      expect(picker.textContent).toContain('deepseek/deepseek-v4-flash');
+      fireEvent.click(picker);
+      fireEvent.click(screen.getByRole('menuitem', { name: /moonshot\/kimi-k3/ }));
+    };
+    selectKimi();
+    const picker = screen.getByLabelText('选择模型');
+    fireEvent.click(picker);
+    fireEvent.keyDown(picker, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: '模型列表' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(bridge.send).not.toHaveBeenCalled();
+    selectKimi();
+    fireEvent.change(screen.getByLabelText('任务需求'), { target: { value: '整理周报' } });
+    fireEvent.click(screen.getByRole('button', { name: '开始任务' }));
+    await waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({ agentId: 'saved', text: '整理周报', modelId: 'evowork/kimi-k3' }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByLabelText('选择模型').textContent).toContain('moonshot/kimi-k3');
+    const input = screen.getByLabelText('需求输入');
+    expect(input).toHaveProperty('value', '');
+    expect(screen.queryByText('旧草稿.txt')).toBeNull();
+    fireEvent.change(input, { target: { value: '精简内容' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() =>
+      expect(bridge.send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ threadId: 't1', text: '精简内容', modelId: 'evowork/kimi-k3' }),
+      ),
+    );
+    expect(vi.mocked(bridge.send).mock.calls[1]?.[0].references).toBeUndefined();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: '侧边栏' })).getByRole('button', {
+        name: '新建任务',
+      }),
+    );
+    expect(screen.getByLabelText('需求输入')).toHaveProperty('value', '首页未发送');
+    expect(screen.getByText('旧草稿.txt')).toBeTruthy();
+  });
+
   it('智能体入口保留插件，后台配置跨导航恢复，保存不创建任务', async () => {
     const { bridge } = fakeBridge();
     let configurations: import('@evowork/store/agent-workspace-model').AgentWorkspaceItem[] = [];
