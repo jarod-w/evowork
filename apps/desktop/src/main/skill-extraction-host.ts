@@ -289,13 +289,10 @@ export function createSkillExtractionHost(options: {
         const env = await options.environments.prepare(id, snapshot.projectId ?? undefined);
         let draft: SkillExtractionView | undefined;
         try {
+          const instruction = `从“${snapshot.title}”提炼可复用技能。${focus ? '\n提炼重点：' + focus : ''}\n先调用 skill_drafts.get_skill_draft 读取所选记录与工作约定，然后通过 publish_skill_draft 发布完整草稿。只更新草稿，不改原产物、不安装技能。`;
           const result = await options.adapter().createTask({
-            input: [
-              {
-                type: 'text',
-                text: `从“${snapshot.title}”提炼可复用技能。${focus ? '\n提炼重点：' + focus : ''}\n先调用 skill_drafts.get_skill_draft 读取所选记录与工作约定，然后通过 publish_skill_draft 发布完整草稿。只更新草稿，不改原产物、不安装技能。`,
-              },
-            ],
+            input: [{ type: 'text', text: instruction }],
+            auditText: instruction,
             desktopInteractive: true,
             overrides: {
               cwd: env.cwd,
@@ -396,15 +393,13 @@ export function createSkillExtractionHost(options: {
         state: 'draft',
         error: null,
       });
+      const instruction =
+        '请补充原任务的新增完整记录。先调用 get_skill_draft 读取最新来源，结合现有草稿发布新修订并列出变化，不重复已完成操作。';
       await options.adapter().sendMessage({
         threadId: draft.threadId,
         desktopInteractive: true,
-        input: [
-          {
-            type: 'text',
-            text: '请补充原任务的新增完整记录。先调用 get_skill_draft 读取最新来源，结合现有草稿发布新修订并列出变化，不重复已完成操作。',
-          },
-        ],
+        input: [{ type: 'text', text: instruction }],
+        auditText: instruction,
       });
       return next;
     },
