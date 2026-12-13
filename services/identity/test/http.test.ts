@@ -2,8 +2,13 @@ import type { AddressInfo } from 'node:net';
 
 import { createServer } from 'node:http';
 
-import { codeChallengeS256, generateEs256KeyPair } from '@evowork/account';
-import { afterEach, describe, expect, it } from 'vitest';
+import {
+  ACCESS_TTL_SEC,
+  CLOCK_SKEW_SEC,
+  codeChallengeS256,
+  generateEs256KeyPair,
+} from '@evowork/account';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openIdentityDb } from '../src/db.js';
 import { createIdentityServer, type IdentityServerOptions } from '../src/http.js';
@@ -61,6 +66,65 @@ afterEach(async () => {
 });
 
 describe('identity HTTP', () => {
+  it('管理员令牌过期后只允许续期原账号，不使用另一标签页的成员 Cookie', async () => {
+    const mail = memoryMailer();
+    const { identity } = await start(mail);
+    const adminLogin = (password: string) =>
+      identity.login({ identifier: 'admin@example.com', password, deviceId: 'admin-tab' });
+    identity.changePassword(adminLogin('change-me').userId, 'change-me', 'new-pass-1234');
+    const admin = adminLogin('new-pass-1234');
+    const member = identity.signup({ email: 'member@example.com', password: 'member-pass-123' });
+    const verification = mail.sent[0];
+    if (!verification || !isTokenMail(verification)) throw new Error('missing verification');
+    identity.verifyEmail(verification.token);
+    const cookie = 'session=' + identity.createSession(member.userId);
+    const get = (path: string, token?: string) =>
+      fetch(baseUrl + path, {
+        headers: { cookie, ...(token ? { authorization: 'Bearer ' + token } : {}) },
+      });
+    expect((await get('/v1/admin/members', admin.accessToken)).status).toBe(200);
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.now() + (ACCESS_TTL_SEC + CLOCK_SKEW_SEC + 1) * 1000);
+    try {
+      expect((await get('/v1/me', admin.accessToken)).status).toBe(401);
+      expect((await get('/v1/admin/members', admin.accessToken)).status).toBe(401);
+      const renewal = await fetch(baseUrl + '/v1/oauth/token', {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: admin.refreshToken }),
+      });
+      expect(renewal.status).toBe(200);
+      const renewed = (await renewal.json()) as { accessToken: string };
+      expect(await (await get('/v1/me', renewed.accessToken)).json()).toMatchObject({
+        role: 'admin',
+        email: 'admin@example.com',
+      });
+      expect((await get('/v1/admin/members', renewed.accessToken)).status).toBe(200);
+      expect(await (await get('/v1/me')).json()).toMatchObject({
+        role: 'member',
+        email: 'member@example.com',
+      });
+      expect((await get('/v1/admin/members')).status).toBe(403);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('显式无效的 Authorization 不借用浏览器的管理员 Cookie', async () => {
+    const { identity } = await start();
+    const admin = identity.login({
+      identifier: 'admin@example.com',
+      password: 'change-me',
+      deviceId: 'admin',
+    });
+    const cookie = 'session=' + identity.createSession(admin.userId);
+    for (const authorization of ['Bearer invalid', 'Bearer', 'Basic invalid', '']) {
+      const response = await fetch(baseUrl + '/v1/me', { headers: { authorization, cookie } });
+      expect(response.status).toBe(401);
+    }
+  });
+
   it('企业调阅绑定真实登录身份和租户，按授权提炼并等待网关回执', async () => {
     const calls: { path: string; body: Record<string, unknown> }[] = [];
     let authorized = false;

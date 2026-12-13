@@ -1760,17 +1760,20 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         authKind: 'bearer' | 'cookie';
       }
     | undefined {
-    const token = bearer(req.headers.authorization);
-    if (token) {
+    // 标签页独立保存令牌，Cookie 却由整个浏览器共享。显式凭据失效时应返回
+    // 401，让原标签页续期，不能切换到另一个标签页最后登录的账号。
+    if (req.headers.authorization !== undefined) {
+      const token = bearer(req.headers.authorization);
+      if (!token) return undefined;
       const result = verifyAccessToken(token, { publicPem: keys.publicPem });
-      if (result.ok)
-        return {
-          sub: result.claims.sub,
-          tenant: result.claims.tenant,
-          role: result.claims.role,
-          ...(result.claims.deviceId ? { deviceId: result.claims.deviceId } : {}),
-          authKind: 'bearer',
-        };
+      if (!result.ok) return undefined;
+      return {
+        sub: result.claims.sub,
+        tenant: result.claims.tenant,
+        role: result.claims.role,
+        ...(result.claims.deviceId ? { deviceId: result.claims.deviceId } : {}),
+        authKind: 'bearer',
+      };
     }
     const sessionId = rawSessionCookie(req);
     if (!sessionId) return undefined;
