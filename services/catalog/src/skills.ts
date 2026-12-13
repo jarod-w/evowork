@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { JSON_SCHEMA, load, dump } from 'js-yaml';
 
-import { auditSkillFiles, type AuditFile } from './audit.js';
+import { auditSkillFiles, extractCapabilities, type AuditFile } from './audit.js';
 import type { SkillInterface, SkillRecord, SkillSource } from './types.js';
 
 export interface DirEntry {
@@ -120,11 +120,16 @@ export function parseInterfaceJson(
     const brandColor = typeof raw.brandColor === 'string' ? raw.brandColor : fallback.brandColor;
     const defaultPrompt =
       typeof raw.defaultPrompt === 'string' ? raw.defaultPrompt : fallback.defaultPrompt;
+    const version =
+      typeof raw.version === 'string' && raw.version.trim() !== ''
+        ? raw.version.trim()
+        : fallback.version;
     return {
       displayName,
       category,
       ...(brandColor !== undefined ? { brandColor } : {}),
       ...(defaultPrompt !== undefined ? { defaultPrompt } : {}),
+      ...(version !== undefined ? { version } : {}),
     };
   } catch {
     return fallback;
@@ -169,6 +174,11 @@ function scanRoot(
     const iface = parseInterfaceJson(io.readText(join(dir, 'interface.json')), fallback);
     const files = io.listFiles(dir, 3);
     const audit = auditSkillFiles(files);
+    const capabilities = extractCapabilities(files);
+    const filePaths = files
+      .map((f) => f.relativePath)
+      .filter((p) => p !== SOURCE_MARKER_FILE)
+      .sort((a, b) => a.localeCompare(b));
     const markerText = io.readText(join(dir, SOURCE_MARKER_FILE))?.trim();
     const marked = readSourceMarker(markerText, source);
     const hubRevoked = source !== 'official' && markerText === HUB_REVOKED_MARKER;
@@ -182,6 +192,8 @@ function scanRoot(
       featured: featuredPool,
       interface: iface,
       audit,
+      capabilities,
+      files: filePaths,
       ...(hubRevoked ? { hubRevoked: true } : {}),
     });
   }

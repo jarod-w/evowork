@@ -1128,6 +1128,7 @@ export function ItemCard({
   description,
   badges,
   tone = 'default',
+  selected,
   action,
   footer,
   onClick,
@@ -1138,6 +1139,7 @@ export function ItemCard({
   /** 角标行（§5.20：来源 · 风险等级 · 版本；项目卡用的是任务数 · 产物数 · 最近活动） */
   readonly badges?: readonly string[] | undefined;
   readonly tone?: 'default' | 'warning' | undefined;
+  readonly selected?: boolean | undefined;
   /** 右上角。§5.20 是 `+`，项目卡换成 `⋯` 菜单 */
   readonly action?: ReactNode | undefined;
   /** 底部的状态与独立文字按钮。 */
@@ -1149,12 +1151,17 @@ export function ItemCard({
     <div
       className="ew-item-card"
       data-tone={tone}
+      data-selected={selected ? 'true' : undefined}
       data-with-badges={hasBadges || footer ? 'true' : undefined}
       {...(onClick ? { role: 'button', tabIndex: 0, onClick } : {})}
       {...(onClick
         ? {
             onKeyDown: (event: KeyboardEvent) => {
-              if (event.key === 'Enter' || event.key === ' ') onClick();
+              if (event.target !== event.currentTarget) return;
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onClick();
+              }
             },
           }
         : {})}
@@ -1192,7 +1199,11 @@ export function ItemCard({
           ))}
         </p>
       ) : null}
-      {footer ? <div className="ew-item-card-footer">{footer}</div> : null}
+      {footer ? (
+        <div className="ew-item-card-footer" onClick={(event) => event.stopPropagation()}>
+          {footer}
+        </div>
+      ) : null}
     </div>
   );
 }

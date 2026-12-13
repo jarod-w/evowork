@@ -1,7 +1,7 @@
 {
   "name": "v0.6.9",
-  "ref": "WORKTREE",
-  "commit": "c3447ce84856385d230e47a262981eaf5b687f9a+dirty",
+  "ref": "58ce2086d1f8244a2de5350da0955c4bb4c00603",
+  "commit": "58ce2086d1f8244a2de5350da0955c4bb4c00603",
   "appVersion": "0.6.9",
   "generatedBy": "scripts/build-upgrade-fixture.mjs",
   "schema": {

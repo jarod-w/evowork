@@ -112,8 +112,10 @@ import type {
   AutomationsDataView,
   CaseView,
   CatalogDataView,
+  ConnectorToolDetailView,
   ConnectorView,
   CatalogMutationResult,
+  SkillDetailContentView,
   HubItemRef,
   ComposerAttachmentView,
   InstallAttachmentSkillInput,
@@ -183,16 +185,19 @@ import {
   missingPortsResult,
   readCatalog,
   readExperts,
+  readSkillDetailContent,
   removeConnectorAction,
   setConnectorToolPolicyAction,
   removeExpert,
   trustConnectorAction,
   uninstallSkill,
+  updateExpertInstructions,
   type AddConnectorInput,
   type CatalogPorts,
   type CreateExpertInput,
   type InstallSkillInput,
   type SetConnectorToolPolicyInput,
+  type UpdateExpertInstructionsInput,
 } from './catalog-host.js';
 import {
   canAutoFetch,
@@ -723,6 +728,8 @@ export interface RendererBridgeOptions {
     { readonly ports: UpdateHostPorts; readonly runtime: UpdateRuntime } | undefined;
   /** OAuth 授权地址只能由主进程交给系统浏览器。 */
   readonly openExternal?: ((url: string) => Promise<void>) | undefined;
+  /** 在访达 / 资源管理器里定位文件或打开目录（技能详情页用）。 */
+  readonly revealPath?: ((path: string) => Promise<void>) | undefined;
   readonly attachmentPorts?:
     | {
         pick(workspaceRoot: string): Promise<readonly ComposerAttachmentView[]>;
@@ -1219,10 +1226,47 @@ export function createRendererActions(options: RendererBridgeOptions) {
     };
   }
 
+  const knownSkillPaths = new Map<string, string>();
+
+  function extractToolDetails(
+    toolsMap: Readonly<Record<string, unknown>>,
+  ): readonly ConnectorToolDetailView[] {
+    return Object.keys(toolsMap)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => {
+        const raw = toolsMap[name];
+        const rec =
+          raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+        const description =
+          typeof rec?.description === 'string' && rec.description.trim() !== ''
+            ? rec.description.trim()
+            : undefined;
+        const ann =
+          rec?.annotations !== null && typeof rec?.annotations === 'object'
+            ? (rec.annotations as Record<string, unknown>)
+            : null;
+        const readOnly = ann?.readOnlyHint === true ? true : undefined;
+        const destructive = ann?.destructiveHint === true ? true : undefined;
+        return {
+          name,
+          ...(description !== undefined ? { description } : {}),
+          ...(readOnly !== undefined ? { readOnly } : {}),
+          ...(destructive !== undefined ? { destructive } : {}),
+        };
+      });
+  }
+
   async function catalogWithKernelSkills(): Promise<CatalogDataView> {
     composerSkills.clear();
     const base = options.catalogPorts ? readCatalog(options.catalogPorts) : emptyCatalog();
-    if (typeof adapter.listSkills !== 'function') return base;
+    if (typeof adapter.listSkills !== 'function') {
+      knownSkillPaths.clear();
+      for (const skill of base.skills) {
+        if (skill.skillPath)
+          knownSkillPaths.set(canonicalSkillPath(skill.skillPath), skill.skillPath);
+      }
+      return base;
+    }
     const [listed, bundleCatalog, connectorStatus] = await Promise.all([
       adapter.listSkills([], true),
       bundlePorts()
@@ -1248,18 +1292,34 @@ export function createRendererActions(options: RendererBridgeOptions) {
     const skills = options.catalogPorts
       ? mergeDiscoveredSkills(options.catalogPorts, base.skills, entry?.skills ?? [])
       : base.skills;
+    knownSkillPaths.clear();
+    for (const skill of skills) {
+      if (skill.skillPath)
+        knownSkillPaths.set(canonicalSkillPath(skill.skillPath), skill.skillPath);
+    }
     const disabled = new Set(
       // 应用模板仍对应本应用管理的副本；共享的同名技能不能替它启用或停用。
       base.skills
         .filter((skill) => skills.find((merged) => merged.id === skill.id)?.enabled === false)
         .map((skill) => `skill:${skill.id}`),
     );
+    // 4.7 ①：组织刚关掉官方源（策略包随登录 / 刷新更新）时，读目录这一刻就把已装的停掉
+    if (options.hubPorts) await enforceOrganizationPolicy(options.hubPorts).catch(() => 0);
+    const hubView = options.hubPorts ? hubCatalogView(options.hubPorts, hubRuntime) : undefined;
+    const hubConnectorDescriptions = new Map(
+      (hubView?.entries ?? [])
+        .filter((item) => item.kind === 'connector' && item.description.trim() !== '')
+        .map((item) => [item.id, item.description] as const),
+    );
     const statusByName = new Map(connectorStatus.value.data.map((status) => [status.name, status]));
     const connectors = base.connectors.map((connector) => {
-      if (!connector.trusted) return connector;
-      const live = statusByName.get(connector.id);
-      if (!live) return connector;
-      const tools = Object.keys(live.tools).sort((a, b) => a.localeCompare(b));
+      const description = connector.description ?? hubConnectorDescriptions.get(connector.id);
+      const withDesc = description !== undefined ? { ...connector, description } : connector;
+      if (!withDesc.trusted) return withDesc;
+      const live = statusByName.get(withDesc.id);
+      if (!live) return withDesc;
+      const toolDetails = extractToolDetails(live.tools);
+      const tools = toolDetails.map((item) => item.name);
       const status: ConnectorView['status'] =
         live.authStatus === 'notLoggedIn' || live.runtimeStatus === 'authenticationRequired'
           ? 'needs-auth'
@@ -1273,17 +1333,16 @@ export function createRendererActions(options: RendererBridgeOptions) {
                 ? 'connected'
                 : 'disconnected';
       return {
-        ...connector,
+        ...withDesc,
         status,
         tools,
+        toolDetails,
         toolCount: tools.length,
         authStatus: live.authStatus,
         ...(live.runtimeStatus ? { runtimeStatus: live.runtimeStatus } : {}),
         ...(live.toolsError ? { failureSummary: live.toolsError } : {}),
       };
     });
-    // 4.7 ①：组织刚关掉官方源（策略包随登录 / 刷新更新）时，读目录这一刻就把已装的停掉
-    if (options.hubPorts) await enforceOrganizationPolicy(options.hubPorts).catch(() => 0);
     const hubInstalled = options.hubPorts ? readHubState(options.hubPorts) : undefined;
     const hubExperts = new Set(
       (hubInstalled?.items ?? []).filter((i) => i.kind === 'expert').map((i) => i.id),
@@ -1300,7 +1359,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
     });
     return {
       ...base,
-      ...(options.hubPorts ? { hub: hubCatalogView(options.hubPorts, hubRuntime) } : {}),
+      ...(hubView ? { hub: hubView } : {}),
       ...(options.catalogPorts
         ? { skillBudget: skillBudgetView(options.catalogPorts, entry?.skills ?? [], contextWindow) }
         : {}),
@@ -3990,6 +4049,29 @@ export function createRendererActions(options: RendererBridgeOptions) {
       return catalogWithKernelSkills();
     },
 
+    async readSkillDetail(input: { readonly path: string }): Promise<SkillDetailContentView> {
+      const ports = options.catalogPorts;
+      if (!ports) return { ok: false, refused: '这个版本还没有技能目录。' };
+      const target = canonicalSkillPath(input.path);
+      if (!knownSkillPaths.has(target)) {
+        await catalogWithKernelSkills().catch(() => emptyCatalog());
+      }
+      const allowed = knownSkillPaths.get(target);
+      if (!allowed) return { ok: false, refused: '只能查看当前技能目录中的说明文件。' };
+      return readSkillDetailContent(ports, allowed);
+    },
+
+    async revealSkillPath(input: { readonly path: string }): Promise<void> {
+      if (!options.revealPath) throw new Error('这个版本不能在访达中打开技能目录。');
+      const target = canonicalSkillPath(input.path);
+      if (!knownSkillPaths.has(target)) {
+        await catalogWithKernelSkills().catch(() => emptyCatalog());
+      }
+      const allowed = knownSkillPaths.get(target);
+      if (!allowed) throw new Error('只能打开当前技能目录中的文件位置。');
+      await options.revealPath(allowed);
+    },
+
     async installSkill(input: InstallSkillInput): Promise<CatalogMutationResult> {
       const ports = options.catalogPorts;
       if (!ports) return missingPortsResult();
@@ -4206,6 +4288,25 @@ export function createRendererActions(options: RendererBridgeOptions) {
       const ports = options.catalogPorts;
       if (!ports) return Promise.resolve(missingPortsResult());
       return Promise.resolve(createExpert(ports, input));
+    },
+
+    async updateExpertInstructions(
+      input: UpdateExpertInstructionsInput,
+    ): Promise<CatalogMutationResult> {
+      const ports = options.catalogPorts;
+      if (!ports) return missingPortsResult();
+      if (isHubInstalled('expert', input.id)) {
+        return {
+          ok: false,
+          refused: '精选专家暂不支持直接编辑指令。',
+          catalog: await catalogWithKernelSkills().catch(() => emptyCatalog()),
+        };
+      }
+      const result = updateExpertInstructions(ports, input);
+      return {
+        ...result,
+        catalog: await catalogWithKernelSkills().catch(() => result.catalog),
+      };
     },
 
     removeExpert(input: { readonly id: string }): Promise<CatalogMutationResult> {

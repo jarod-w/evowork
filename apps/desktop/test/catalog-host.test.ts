@@ -32,11 +32,13 @@ import {
   mergeDiscoveredSkills,
   missingPortsResult,
   readCatalog,
+  readSkillDetailContent,
   refreshOfficialConnectors,
   removeConnectorAction,
   setConnectorToolPolicyAction,
   trustConnectorAction,
   uninstallSkill,
+  updateExpertInstructions,
 } from '../src/main/catalog-host.js';
 
 describe('技能目录安装审计（05 §3.3）', () => {
@@ -1005,5 +1007,92 @@ describe('官方 browser 连接器在用户机器上起得来（没有 node）',
     expect(updated).toContain('default_tools_approval_mode = "approve"');
     expect(updated).toContain('[mcp_servers.workspace_files]');
     expect(refreshOfficialConnectors(p)).toBe(false);
+  });
+});
+
+describe('插件详情读取与本地专家指令编辑', () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'ew-catalog-detail-'));
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const ports = () =>
+    createFsCatalogPorts({
+      pluginsDir: join(root, 'plugins'),
+      userRoot: join(root, 'user'),
+      kernelHome: join(root, 'kernel'),
+    });
+
+  it('readCatalog 返回技能估算 token、版本、能力面与文件清单，并可按路径读取 SKILL.md 正文', () => {
+    const dir = join(root, 'plugins', 'skills', 'weekly-report');
+    mkdirSync(join(dir, 'scripts'), { recursive: true });
+    writeFileSync(
+      join(dir, 'SKILL.md'),
+      '---\nname: weekly-report\ndescription: 整理周报\n---\n\n# 周报规范\n分三节输出。\n',
+    );
+    writeFileSync(
+      join(dir, 'interface.json'),
+      JSON.stringify({ displayName: '周报', category: '办公', version: '1.2.0' }),
+    );
+    writeFileSync(join(dir, 'scripts', 'check.py'), 'print("ok")\n');
+
+    const p = ports();
+    const skill = readCatalog(p).skills.find((s) => s.id === 'weekly-report');
+    expect(skill?.version).toBe('1.2.0');
+    expect(skill?.tokenCost).toBeGreaterThan(0);
+    expect(skill?.capabilities?.commands).toEqual(['scripts/check.py']);
+    expect(skill?.files).toContain('SKILL.md');
+    expect(skill?.files).toContain('scripts/check.py');
+
+    const detail = readSkillDetailContent(p, skill!.skillPath!);
+    expect(detail.ok).toBe(true);
+    expect(detail.markdown).toContain('# 周报规范');
+    expect(detail.files).toContain('scripts/check.py');
+  });
+
+  it('自定义连接器保存简介并在 readCatalog 中透传', () => {
+    const p = ports();
+    const res = addConnector(p, {
+      name: '企业工单',
+      description: '查询与创建内部工单',
+      transport: 'http',
+      url: 'https://mcp.internal.example/jira',
+    });
+    expect(res.ok).toBe(true);
+    const conn = res.catalog.connectors.find((c) => c.name === '企业工单');
+    expect(conn?.description).toBe('查询与创建内部工单');
+  });
+
+  it('本地专家支持更新角色指令并保留原有元信息，官方专家禁止编辑', () => {
+    const p = ports();
+    const created = createExpert(p, {
+      name: '财务复核顾问',
+      description: '拆解经营报表',
+      category: '财务',
+      sampleTasks: '核对月度费用,排查异常波动',
+      instructions: '旧指令',
+    });
+    expect(created.ok).toBe(true);
+    const localId = created.catalog.experts[0]!.id;
+    expect(created.catalog.experts[0]!.path).toMatch(/\.toml$/);
+
+    const updated = updateExpertInstructions(p, { id: localId, instructions: '新指令：先给结论' });
+    expect(updated.ok).toBe(true);
+    const expert = updated.catalog.experts.find((e) => e.id === localId);
+    expect(expert?.instructions).toBe('新指令：先给结论');
+    expect(expert?.description).toBe('拆解经营报表');
+    expect(expert?.sampleTasks).toEqual(['核对月度费用', '排查异常波动']);
+
+    mkdirSync(join(root, 'plugins', 'agents'), { recursive: true });
+    writeFileSync(
+      join(root, 'plugins', 'agents', 'official-role.toml'),
+      'name = "official-role"\ndescription = "官方"\ninstructions = "不可改"\n',
+    );
+    const refused = updateExpertInstructions(p, { id: 'official-role', instructions: '尝试修改' });
+    expect(refused.ok).toBe(false);
+    expect(refused.refused).toContain('官方专家');
   });
 });

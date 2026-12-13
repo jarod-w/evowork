@@ -4,4 +4,8 @@ BEGIN;
 DELETE FROM audit.payload WHERE expires_at <= now();
 DELETE FROM audit.event WHERE occurred_at < now() - (:'metadata_days'::integer * interval '1 day')
   AND expires_at <= now();
+-- Some organizations retain the investigation trail under a separate policy.
+\if :{?access_days}
+DELETE FROM audit.access WHERE accessed_at < now() - (:'access_days'::integer * interval '1 day');
+\endif
 COMMIT;

@@ -1,3 +1,5 @@
+import type { Capabilities } from './audit.js';
+
 /** 技能来源（05 §3.2：角标必须能一眼看出是谁给的）。 */
 export type SkillSource = 'official' | 'hub' | 'private' | 'local' | 'git';
 
@@ -14,6 +16,7 @@ export interface SkillInterface {
   readonly category: string;
   readonly brandColor?: string | undefined;
   readonly defaultPrompt?: string | undefined;
+  readonly version?: string | undefined;
 }
 
 export interface SkillRecord {
@@ -26,6 +29,8 @@ export interface SkillRecord {
   readonly featured: boolean;
   readonly interface: SkillInterface;
   readonly audit: AuditResult;
+  readonly capabilities?: Capabilities | undefined;
+  readonly files?: readonly string[] | undefined;
   /** Hub 装的、已被吊销（13 §5.4）：照样列出来让用户卸载，但**不再盖过**同名的随包技能。 */
   readonly hubRevoked?: boolean | undefined;
 }
@@ -57,6 +62,7 @@ export type ToolPolicy = 'approve' | 'allow';
 export interface ConnectorRecord {
   readonly id: string;
   readonly name: string;
+  readonly description?: string | undefined;
   readonly kind: ConnectorKind;
   readonly transport: ConnectorTransport;
   readonly command?: string | undefined;

@@ -1566,6 +1566,19 @@ export interface WriteAgentsMemoResult {
  * 渲染层只看这些字段。连接器的环境变量**值**不在这里（只有名），
  * 密钥不会进 XSS 面。
  */
+export interface SkillCapabilitiesView {
+  readonly network: readonly string[];
+  readonly commands: readonly string[];
+  readonly hooks: boolean;
+}
+
+export interface SkillDetailContentView {
+  readonly ok: boolean;
+  readonly markdown?: string | undefined;
+  readonly files?: readonly string[] | undefined;
+  readonly refused?: string | undefined;
+}
+
 export interface CatalogItemView {
   readonly id: string;
   readonly name: string;
@@ -1580,6 +1593,10 @@ export interface CatalogItemView {
   readonly findings: readonly string[];
   readonly worstCase?: string | undefined;
   readonly defaultPrompt?: string | undefined;
+  readonly version?: string | undefined;
+  readonly tokenCost?: number | undefined;
+  readonly capabilities?: SkillCapabilitiesView | undefined;
+  readonly files?: readonly string[] | undefined;
   readonly enabled?: boolean | undefined;
   readonly allowImplicitInvocation?: boolean | undefined;
   readonly invocationEditable?: boolean | undefined;
@@ -1590,9 +1607,17 @@ export interface CatalogItemView {
   readonly uninstallDisabledReason?: string | undefined;
 }
 
+export interface ConnectorToolDetailView {
+  readonly name: string;
+  readonly description?: string | undefined;
+  readonly readOnly?: boolean | undefined;
+  readonly destructive?: boolean | undefined;
+}
+
 export interface ConnectorView {
   readonly id: string;
   readonly name: string;
+  readonly description?: string | undefined;
   readonly kind: 'official' | 'hub' | 'custom';
   readonly transport: 'stdio' | 'sse' | 'http';
   readonly command?: string | undefined;
@@ -1605,6 +1630,7 @@ export interface ConnectorView {
   readonly category: 'browser' | 'custom';
   readonly toolCount?: number | undefined;
   readonly tools?: readonly string[] | undefined;
+  readonly toolDetails?: readonly ConnectorToolDetailView[] | undefined;
   readonly toolPolicy: Readonly<Record<string, 'approve' | 'allow'>>;
   readonly authStatus?:
     'unknown' | 'unsupported' | 'notLoggedIn' | 'bearerToken' | 'oAuth' | undefined;
@@ -1629,6 +1655,8 @@ export interface CatalogExpertView {
   readonly category: string;
   readonly sampleTasks: readonly string[];
   readonly instructions?: string | undefined;
+  readonly model?: string | undefined;
+  readonly path?: string | undefined;
 }
 
 export interface CatalogAppView {
@@ -1690,6 +1718,12 @@ export interface HubEntryView extends HubItemRef {
   readonly riskLevel: 'p0' | 'p1' | 'p2';
   readonly riskLabel: string;
   readonly license: string;
+  readonly upstream?: string | undefined;
+  readonly defaultPrompt?: string | undefined;
+  readonly sampleTasks?: readonly string[] | undefined;
+  readonly transport?: 'stdio' | 'http' | 'sse' | undefined;
+  readonly publishedAt?: number | undefined;
+  readonly capabilities?: SkillCapabilitiesView | undefined;
   /** false = 按需层：不进 prompt，要在「使用插件」里显式带入（13 §6）。 */
   readonly promptVisible: boolean;
   /** 「新上架」：只在插件页标，侧栏与首页不放红点（Q18）。 */

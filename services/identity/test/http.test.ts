@@ -2,17 +2,31 @@ import type { AddressInfo } from 'node:net';
 
 import { createServer } from 'node:http';
 
-import { codeChallengeS256, generateEs256KeyPair } from '@evowork/account';
-import { afterEach, describe, expect, it } from 'vitest';
+import {
+  ACCESS_TTL_SEC,
+  CLOCK_SKEW_SEC,
+  codeChallengeS256,
+  generateEs256KeyPair,
+} from '@evowork/account';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openIdentityDb } from '../src/db.js';
-import { createIdentityServer, type IdentityServerOptions } from '../src/http.js';
+import { createIdentityServer, hasAuditMetadata, type IdentityServerOptions } from '../src/http.js';
 import { memoryMailer, MailDeliveryError, isTokenMail, type Mailer } from '../src/mailer.js';
 import { TEST_ARGON } from '../src/password.js';
 import { parseMasterKey } from '../src/secret-box.js';
 import { createIdentity } from '../src/service.js';
 
 const MASTER = parseMasterKey('cd'.repeat(32));
+
+it('受管灰度仅允许无审计字段的普通回合使用常规路径', () => {
+  const turn = (value: unknown) =>
+    hasAuditMetadata({ client_metadata: { 'x-codex-turn-metadata': value } });
+  expect(hasAuditMetadata({})).toBe(false);
+  expect(turn('{"thread_id":"x"}')).toBe(false);
+  for (const value of ['{"evowork_audit":"receipt"}', '{"evowork_audit":null}', '{', null, {}])
+    expect(turn(value)).toBe(true);
+});
 
 let baseUrl = '';
 let close: () => Promise<void> = async () => undefined;
@@ -61,6 +75,65 @@ afterEach(async () => {
 });
 
 describe('identity HTTP', () => {
+  it('管理员令牌过期后只允许续期原账号，不使用另一标签页的成员 Cookie', async () => {
+    const mail = memoryMailer();
+    const { identity } = await start(mail);
+    const adminLogin = (password: string) =>
+      identity.login({ identifier: 'admin@example.com', password, deviceId: 'admin-tab' });
+    identity.changePassword(adminLogin('change-me').userId, 'change-me', 'new-pass-1234');
+    const admin = adminLogin('new-pass-1234');
+    const member = identity.signup({ email: 'member@example.com', password: 'member-pass-123' });
+    const verification = mail.sent[0];
+    if (!verification || !isTokenMail(verification)) throw new Error('missing verification');
+    identity.verifyEmail(verification.token);
+    const cookie = 'session=' + identity.createSession(member.userId);
+    const get = (path: string, token?: string) =>
+      fetch(baseUrl + path, {
+        headers: { cookie, ...(token ? { authorization: 'Bearer ' + token } : {}) },
+      });
+    expect((await get('/v1/admin/members', admin.accessToken)).status).toBe(200);
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.now() + (ACCESS_TTL_SEC + CLOCK_SKEW_SEC + 1) * 1000);
+    try {
+      expect((await get('/v1/me', admin.accessToken)).status).toBe(401);
+      expect((await get('/v1/admin/members', admin.accessToken)).status).toBe(401);
+      const renewal = await fetch(baseUrl + '/v1/oauth/token', {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: admin.refreshToken }),
+      });
+      expect(renewal.status).toBe(200);
+      const renewed = (await renewal.json()) as { accessToken: string };
+      expect(await (await get('/v1/me', renewed.accessToken)).json()).toMatchObject({
+        role: 'admin',
+        email: 'admin@example.com',
+      });
+      expect((await get('/v1/admin/members', renewed.accessToken)).status).toBe(200);
+      expect(await (await get('/v1/me')).json()).toMatchObject({
+        role: 'member',
+        email: 'member@example.com',
+      });
+      expect((await get('/v1/admin/members')).status).toBe(403);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('显式无效的 Authorization 不借用浏览器的管理员 Cookie', async () => {
+    const { identity } = await start();
+    const admin = identity.login({
+      identifier: 'admin@example.com',
+      password: 'change-me',
+      deviceId: 'admin',
+    });
+    const cookie = 'session=' + identity.createSession(admin.userId);
+    for (const authorization of ['Bearer invalid', 'Bearer', 'Basic invalid', '']) {
+      const response = await fetch(baseUrl + '/v1/me', { headers: { authorization, cookie } });
+      expect(response.status).toBe(401);
+    }
+  });
+
   it('企业调阅绑定真实登录身份和租户，按授权提炼并等待网关回执', async () => {
     const calls: { path: string; body: Record<string, unknown> }[] = [];
     let authorized = false;
@@ -368,16 +441,27 @@ describe('identity HTTP', () => {
    * 于是"答案越长越容易失败"。这条测试卡的就是那一点：**上游还没说完，
    * 下游必须已经拿到字节了**。
    */
-  it.each([false, true])(
-    '托管请求按租户选择网关并实时转发、累计用量（企业审计 %s）',
-    async (managed) => {
+  it.each([
+    { enabled: false, mixed: false, receipt: false, managed: false },
+    { enabled: true, mixed: false, receipt: false, managed: true },
+    { enabled: true, mixed: true, receipt: false, managed: false },
+    { enabled: true, mixed: true, receipt: true, managed: true },
+  ])(
+    '托管请求按租户选择网关并实时转发、累计用量（审计 $enabled 混合 $mixed 回执 $receipt）',
+    async ({ enabled, mixed, receipt, managed }) => {
       let releaseUpstream = () => undefined;
-      const calls: { path: string | undefined; auth: string | undefined; audit: unknown }[] = [];
+      const calls: {
+        path: string | undefined;
+        auth: string | undefined;
+        audit: unknown;
+        gateway: unknown;
+      }[] = [];
       const upstreamServer = createServer((req, res) => {
         calls.push({
           path: req.url,
           auth: req.headers.authorization,
           audit: req.headers['x-evowork-require-audit'],
+          gateway: req.headers['x-evowork-audit-gateway'],
         });
         if (req.url === '/enterprise/v1/audit/events') {
           res.writeHead(202, { 'content-type': 'application/json' });
@@ -404,7 +488,14 @@ describe('identity HTTP', () => {
       await start(
         memoryMailer(),
         undefined,
-        managed ? { origin: `http://127.0.0.1:${upstreamPort}`, tenants } : undefined,
+        enabled
+          ? {
+              origin: `http://127.0.0.1:${upstreamPort}`,
+              tenants,
+              managedClientsOnly: mixed,
+              gatewayToken: 'test-service-token',
+            }
+          : undefined,
         true,
       );
       const login = await fetch(`${baseUrl}/v1/login`, {
@@ -427,10 +518,11 @@ describe('identity HTTP', () => {
         headers: auth,
         body: JSON.stringify({ type: 'user.submitted', text: 'synthetic' }),
       });
-      expect(audit.status).toBe(managed ? 202 : 403);
-      if (managed) {
+      expect(audit.status).toBe(enabled ? 202 : 403);
+      if (enabled) {
         expect(await audit.json()).toEqual({ receipt: 'synthetic-receipt' });
         expect(calls[0]?.auth).toBe(auth.authorization);
+        expect(calls[0]?.gateway).toBe('test-service-token');
       }
       // 引导密码没改之前，管理端一律 403（与本文件其它用例同一条前置）
       await fetch(`${baseUrl}/v1/password`, {
@@ -456,13 +548,24 @@ describe('identity HTTP', () => {
       const relayed = await fetch(`${baseUrl}/v1/responses`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...auth },
-        body: JSON.stringify({ model: 'evowork/hosted-flash', input: [], stream: true }),
+        body: JSON.stringify({
+          model: 'evowork/hosted-flash',
+          input: [],
+          stream: true,
+          client_metadata: {
+            'x-codex-turn-metadata': JSON.stringify({
+              thread_id: 'example',
+              evowork_audit: receipt ? 'synthetic-receipt' : undefined,
+            }),
+          },
+        }),
       });
       expect(relayed.status).toBe(200);
       expect(calls.at(-1)).toEqual({
         path: '/v1/responses',
         auth: managed ? auth.authorization : 'Bearer sk-stream-secret',
         audit: managed ? '1' : undefined,
+        gateway: managed ? 'test-service-token' : undefined,
       });
 
       const reader = relayed.body!.getReader();
