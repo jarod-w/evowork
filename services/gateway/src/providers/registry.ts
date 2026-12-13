@@ -183,6 +183,7 @@ async function postChat(
   try {
     response = await fetch(url, {
       method: 'POST',
+      ...(config.rejectRedirects ? { redirect: 'error' as const } : {}),
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${config.apiKey}`,

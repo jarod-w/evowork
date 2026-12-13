@@ -10,6 +10,7 @@
 import type { ChatRequest } from '../translate/to-chat.js';
 
 export interface ProviderConfig {
+  readonly rejectRedirects?: boolean;
   readonly baseUrl: string;
   /** 从环境变量注入，**永不落盘**（Q14；.gitignore 里也挡了 .env） */
   readonly apiKey: string;

@@ -53,3 +53,25 @@ VALUES ('audit_web','ten_example','usr_example') ON CONFLICT DO NOTHING;
 支持受管桌面手动提交、追加及本机排队派发的文本、模型可见文本、工具名/调用 ID、终态及用量和应用最终文本。不采集附件二进制、完整工具参数或隐藏推理。未持有有效回合回执的调用在受管网关拒绝；自动化、跨任务派发和未经验证的子代理回合应在覆盖验证后再接入。输入原文来自受管桌面的提交事件。回执校验提交者、设备、会话和回合；自建 API 客户端仍能自行构造输入，当前版本不能用其回执证明实际模型请求与申报原文一致。服务端策略通过部署配置下发，当前以独立受管租户部署为单位；多空间细分和单机磁盘队列是后续选项。
 
 使用一次性 PostgreSQL 测试库执行建表后，可运行 `node services/enterprise-audit/archive.integration.mjs` 验证事务回滚、重复消费、冲突、过期及调查授权。该测试写入独立的临时租户，仅用于测试库。
+
+## 单机 PostgreSQL 部署
+
+单租户、小流量环境可选 `local-gateway.mjs`。它复用网关的回执校验、数据保护、分段加密和归档事务，直接等待本机 PostgreSQL 提交。此模式无需 Kafka。数据库故障会中断受管请求，单机故障没有副本接管。集群部署仍使用原先的网关和 `worker.mjs`。
+
+在仓库根目录执行以下命令，使用 Node 22 及以上版本。部署目录中的 `main.js` 需要 `"type":"module"`。
+
+```bash
+for entry in services/identity/src/main.ts services/enterprise-audit/local-gateway.mjs services/enterprise-audit/reader.mjs; do
+  file=$(basename "$entry" | sed 's/\.ts$/.js/')
+  node_modules/.bin/esbuild "$entry" --bundle --platform=node --target=node22 --format=esm \
+    '--banner:js=import {createRequire as rq} from "node:module"; const require=rq(import.meta.url);' \
+    --outfile="dist/audit/$file"
+done
+```
+
+- 账号服务沿用原库和签名密钥。为审计网关和账号服务配置相同的单个 `EVOWORK_AUDIT_TENANTS`、独立随机的 `EVOWORK_AUDIT_GATEWAY_TOKEN`、`EVOWORK_IDENTITY_INTERNAL_TOKEN` 和 `EVOWORK_SENSITIVE_MASTER_KEY`。前两个令牌至少 32 字符，数据保护密钥是 32 随机字节的十六进制值。已启用数据保护的租户应保留原密钥。不得对公网代理 `/v1/internal/`。
+- 网关仅在本机回环地址监听，默认端口 8795。配置 `EVOWORK_AUDIT_TLS_KEY`、`EVOWORK_AUDIT_TLS_CERT` 文件路径和本机 `EVOWORK_IDENTITY_ORIGIN`。账号服务配置对应的 HTTPS `EVOWORK_AUDIT_GATEWAY_ORIGIN`，通过 `NODE_EXTRA_CA_CERTS` 信任内部证书。到期前更换证书并重启双方。网关需要账号 JWT 公钥和上文的审计加密、签名、留存与策略版本变量。更新 JWT 签名密钥时同步更新网关公钥。
+- `EVOWORK_TENANT_MODELS` 使用租户公开目录 JSON 数组，至少给出 id、provider 和 upstreamModel。当前单机入口支持同一 `EVOWORK_AUDIT_UPSTREAM_ORIGIN` 下的 private Chat Completions 模型。增删或修改型号后更新此清单并重启审计网关。每次调用从账号服务的内部接口获取当前上游凭据，不复制到清单中。
+- PostgreSQL 可使用本机 Unix socket 和 peer 认证。网关和调阅进程分别用写入角色和调阅角色的 `DATABASE_URL`，权限和人员登记按上文设置。仅迁移维护角色运行清理任务。例如每小时运行 `psql -X -v ON_ERROR_STOP=1 -v metadata_days=90 -v access_days=90 -d evowork_audit -f retention.sql`。正文到期后立即不可调阅，定时任务物理删除过期记录。未传 access_days 时保留调查操作记录。
+- 在账号服务设置 `EVOWORK_AUDIT_MANAGED_CLIENTS_ONLY=1` 时，普通客户端继续原模型调用流程。带审计回执的请求和管理端提取 Skill 走网关，无效回执将被拒绝。该模式依赖受管配置上报，不能保证采集租户的每次请求。未设置时，启用审计的租户默认要求所有托管模型请求携带回执。
+- 仅在已获授权的工作站上，使用支持对话审计的桌面版本，按上文配置 `EVOWORK_AUDIT_DESKTOP_TENANT` 和 `EVOWORK_IDENTITY_ORIGIN` 后重启。普通安装不设置这两个审计相关变量。操作系统、反向代理和数据库日志均不应记录请求正文、令牌和 SQL 参数。

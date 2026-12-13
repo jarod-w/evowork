@@ -63,6 +63,8 @@ export function main(): void {
   if (auditTenants && (!auditOrigin || new URL(auditOrigin).protocol !== 'https:'))
     throw new Error('EVOWORK_AUDIT_GATEWAY_ORIGIN must be a trusted HTTPS gateway');
   const readerToken = env('EVOWORK_AUDIT_READER_TOKEN');
+  const gatewayToken = env('EVOWORK_AUDIT_GATEWAY_TOKEN');
+  if (gatewayToken && gatewayToken.length < 32) throw new Error('Invalid audit gateway token');
   const readerPort = numberEnv('EVOWORK_AUDIT_READER_PORT') ?? 8794;
   if (
     readerToken &&
@@ -82,6 +84,8 @@ export function main(): void {
       ? {
           auditGateway: {
             origin: new URL(auditOrigin).origin,
+            ...(gatewayToken ? { gatewayToken } : {}),
+            managedClientsOnly: env('EVOWORK_AUDIT_MANAGED_CLIENTS_ONLY') === '1',
             ...(readerToken ? { reader: { port: readerPort, token: readerToken } } : {}),
             tenants: new Set(auditTenants.split(',').map((t) => t.trim())),
           },

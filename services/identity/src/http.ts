@@ -35,7 +35,7 @@ import {
   responsesToChatRequest,
 } from './chat-adapter.js';
 import { IdentityError, type Identity, type InviteCodeRedeemUndo } from './service.js';
-import { prepareSkillRequest } from './conversation-skill.js';
+import { gatewayHeaders, prepareSkillRequest } from './conversation-skill.js';
 import { newId } from './ids.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
 import { PasswordBusyError } from './password.js';
@@ -50,9 +50,27 @@ export interface IdentityRateLimits {
   readonly token?: RateLimitRule;
 }
 
+// During an explicit managed-client rollout, ordinary desktops keep the regular route.
+// Never downgrade a request with a receipt (including empty or invalid receipts).
+export function hasAuditMetadata(raw: Record<string, unknown>): boolean {
+  const meta = raw.client_metadata;
+  if (!meta || typeof meta !== 'object') return false;
+  const turn = (meta as Record<string, unknown>)['x-codex-turn-metadata'];
+  if (turn === undefined) return false;
+  if (typeof turn !== 'string') return true;
+  try {
+    const value: unknown = JSON.parse(turn);
+    return !value || typeof value !== 'object' || Object.hasOwn(value, 'evowork_audit');
+  } catch {
+    return true;
+  }
+}
+
 export interface IdentityServerOptions {
   readonly auditGateway?: {
     origin: string;
+    gatewayToken?: string;
+    managedClientsOnly?: boolean;
     tenants: ReadonlySet<string>;
     reader?: { port: number; token: string };
   };
@@ -947,7 +965,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
 
     if (req.method === 'POST' && path === '/enterprise/v1/audit/events') {
       const audit = options.auditGateway;
-      if (!audit?.tenants.has(actor.tenant) || !bearer(req.headers.authorization)) {
+      if (
+        !audit?.tenants.has(actor.tenant) ||
+        !bearer(req.headers.authorization) ||
+        !identity.checkHostedAccess(actor.sub, actor.tenant, actor.deviceId).ok
+      ) {
         json(res, 403, { error: { code: 'audit_not_enabled' } });
         return;
       }
@@ -955,7 +977,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         method: 'POST',
         redirect: 'error',
         signal: AbortSignal.timeout(15000),
-        headers: { authorization: req.headers.authorization!, 'content-type': 'application/json' },
+        headers: {
+          authorization: req.headers.authorization!,
+          'content-type': 'application/json',
+          ...gatewayHeaders(audit.gatewayToken),
+        },
         body: JSON.stringify(await readJson(req, 768 * 1024)),
       });
       res.writeHead(upstream.status, JSON_HEADERS);
@@ -1119,7 +1145,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         return;
       }
       try {
-        raw = await prepareSkillRequest(audit.origin, req.headers.authorization!, skill);
+        raw = await prepareSkillRequest(
+          audit.origin,
+          req.headers.authorization!,
+          skill,
+          audit.gatewayToken,
+        );
       } catch {
         json(res, 503, {
           error: { code: 'audit-failed', message: '提炼请求未获审计确认，未调用模型。' },
@@ -1160,9 +1191,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         return;
       }
       const provider = up.provider || 'private';
-      const audit = options.auditGateway?.tenants.has(actor.tenant)
-        ? options.auditGateway
-        : undefined;
+      const audit =
+        options.auditGateway?.tenants.has(actor.tenant) &&
+        (!options.auditGateway.managedClientsOnly || skill || hasAuditMetadata(raw))
+          ? options.auditGateway
+          : undefined;
       if (audit && !bearer(req.headers.authorization)) {
         writeResponsesError(req, res, 401, 'audit_identity_required', '审计模式需要登录令牌');
         return;
@@ -1257,7 +1290,9 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
             redirect: 'error',
             headers: {
               authorization: audit ? req.headers.authorization! : `Bearer ${up.apiKey}`,
-              ...(audit ? { 'x-evowork-require-audit': '1' } : {}),
+              ...(audit
+                ? { 'x-evowork-require-audit': '1', ...gatewayHeaders(audit.gatewayToken) }
+                : {}),
               'content-type': 'application/json',
             },
             body: JSON.stringify(payload),

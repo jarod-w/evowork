@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { archiveBatch } from './worker.mjs';
+import { archiveBatch } from './archive.mjs';
 
 if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL to a test database');
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });

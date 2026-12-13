@@ -1,11 +1,16 @@
 import { newId } from './ids.js';
 
+export function gatewayHeaders(token?: string): Record<string, string> {
+  return token ? { 'x-evowork-audit-gateway': token } : {};
+}
+
 // A fresh, audited turn under the administrator's identity. No source identifiers,
 // original transcript or tool capabilities are added to the reviewed excerpt.
 export async function prepareSkillRequest(
   origin: string,
   authorization: string,
   skill: { model: string; material: string },
+  gatewayToken?: string,
 ): Promise<Record<string, unknown>> {
   const thread = newId('skill');
   const turn = newId('turn');
@@ -14,7 +19,7 @@ export async function prepareSkillRequest(
     method: 'POST',
     redirect: 'error',
     signal: AbortSignal.timeout(15000),
-    headers: { authorization, 'content-type': 'application/json' },
+    headers: { authorization, 'content-type': 'application/json', ...gatewayHeaders(gatewayToken) },
     body: JSON.stringify({ type: 'user.submitted', thread, turn, event: turn, text }),
   });
   if (!response.ok) throw new Error('audit_failed');
