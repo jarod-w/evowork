@@ -58,6 +58,7 @@ export {
 export { createSpawnLauncher, type SpawnLauncherOptions } from './launcher.js';
 export {
   createEventRouter,
+  userFacingFailure,
   type DeltaChannel,
   type EventRouter,
   type EventRouterOptions,

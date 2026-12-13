@@ -41,8 +41,8 @@ export function createContextRecovery(store: Store) {
     cancelAll() {
       for (const wait of pending.values()) wait.finish(false);
     },
-    async beforeSend(id: string, start: () => Promise<unknown>) {
-      if (!readMeta(store.db, key(id))) return;
+    async beforeSend(id: string, start: () => Promise<unknown>, force = false) {
+      if (!force && !readMeta(store.db, key(id))) return;
       if (pending.has(id)) throw new Error('正在压缩这条对话，请稍后再发送。');
       const done = new Promise<boolean>((finish) => {
         pending.set(id, { compacted: false, finish });
@@ -52,7 +52,10 @@ export function createContextRecovery(store: Store) {
         // The empty RPC reply acknowledges scheduling only. A failed or
         // interrupted compaction must never release the original user input.
         await start();
-        if (!(await done)) throw new Error('未能确认对话压缩完成，本条消息未发送，请稍后重试。');
+        if (!(await done))
+          throw new Error(
+            '对话压缩未完成，本条消息未发送。可稍后重试，或在同一工作目录新建任务，说明进度和剩余要求。',
+          );
         store.db.prepare('DELETE FROM meta WHERE key = ?').run(key(id));
       } finally {
         clearTimeout(timer);

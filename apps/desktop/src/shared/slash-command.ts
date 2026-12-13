@@ -1,7 +1,7 @@
 import { skillToken } from './skill-token.js';
 
 /** 能从文本识别的本地命令；`new`、`clear` 只从菜单执行（03 §4.3）。 */
-const TEXT_COMMANDS = new Set(['goal', 'import', 'memories']);
+const TEXT_COMMANDS = new Set(['goal', 'import', 'memories', 'compact']);
 const TOKEN_END = /^(?:$|[\s.,!?;:，。！？；：、）)\]}])/u;
 
 /**

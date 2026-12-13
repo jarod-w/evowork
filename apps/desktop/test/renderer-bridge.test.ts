@@ -2145,6 +2145,34 @@ describe('send：首页不创建 Thread（03 §1）', () => {
     });
   });
 
+  it('手动压缩只作用于已有任务，不把指令交给模型，也不丢弃附件', async () => {
+    const adapter = fakeAdapter({
+      createTask: vi.fn(),
+      sendMessage: vi.fn(async () => ({ queued: false, degradations: [] })),
+    });
+    const actions = makeActions({ adapter, store: fakeStore(() => row()) });
+    await expect(actions.send({ text: '/compact 继续' })).rejects.toThrow('打开要压缩的任务');
+    const references = [{ type: 'mention' as const, name: '报告', path: '/w/report.md' }];
+    await expect(actions.send({ threadId: 't1', text: '/compact', references })).rejects.toThrow(
+      '文件或引用',
+    );
+    expect(adapter.createTask).not.toHaveBeenCalled();
+    expect(adapter.sendMessage).not.toHaveBeenCalled();
+    await actions.send({ threadId: 't1', text: '/compact 继续\n核对报告', references });
+    expect(adapter.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        compactFirst: true,
+        input: [{ type: 'text', text: '继续\n核对报告' }, ...references],
+      }),
+    );
+    await actions.send({ threadId: 't1', text: '/compact/log' });
+    expect(adapter.sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        input: [{ type: 'text', text: '/compact/log' }],
+      }),
+    );
+  });
+
   it('没有 threadId → createTask；有 threadId → sendMessage', async () => {
     const adapter = {
       createTask: vi.fn(async () => ({ threadId: 'new-1' })),

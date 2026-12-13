@@ -1159,6 +1159,65 @@ describe('发消息与排队（04 §5.4 / §5.5）', () => {
     expect(await adapter.listQueuedInputs(threadId)).toHaveLength(0);
   });
 
+  it.each([
+    { message: 'too long', codexErrorInfo: 'contextWindowExceeded' },
+    {
+      message:
+        "Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.",
+    },
+  ])('打开旧任务从最近的超限回合恢复压缩标记，普通追问先压缩 $message', async (error) => {
+    await adapter.start();
+    const threadId = 't1';
+    store.threads.upsertFromThread(makeThread({ id: threadId }));
+    server.handlers.set('thread/turns/list', () => ({
+      data: [makeTurn({ id: 'overflow', status: 'failed', error })],
+    }));
+    await (
+      await adapter.openTask(threadId)
+    ).latestTurn;
+    server.handlers.set('thread/compact/start', () => {
+      adapter.events.handle('turn/started', {
+        threadId,
+        turn: makeTurn({ id: 'compact', status: 'inProgress' }),
+      });
+      adapter.events.handle('item/completed', {
+        threadId,
+        turnId: 'compact',
+        item: { id: 'summary', type: 'contextCompaction' },
+      });
+      adapter.events.handle('turn/completed', {
+        threadId,
+        turn: makeTurn({ id: 'compact', status: 'completed' }),
+      });
+      return {};
+    });
+    await adapter.sendMessage({ threadId, input: [{ type: 'text', text: '继续' }] });
+    expect(
+      server.received
+        .map((r) => r.method)
+        .filter((m) => ['thread/compact/start', 'turn/start'].includes(m)),
+    ).toEqual(['thread/compact/start', 'turn/start']);
+  });
+
+  it('执行中拒绝手动压缩，不中断正在运行的回合，也不把命令排队', async () => {
+    await adapter.start();
+    const threadId = 'running';
+    store.threads.upsertFromThread(makeThread({ id: threadId }));
+    adapter.events.handle('turn/started', {
+      threadId,
+      turn: makeTurn({ id: 'busy', status: 'inProgress' }),
+    });
+    await expect(
+      adapter.sendMessage({
+        threadId,
+        compactFirst: true,
+        input: [{ type: 'text', text: '继续' }],
+      }),
+    ).rejects.toThrow('当前回合结束后');
+    expect(server.received.map((r) => r.method)).not.toContain('thread/compact/start');
+    expect(await adapter.listQueuedInputs(threadId)).toHaveLength(0);
+  });
+
   it('上下文超限后压缩中断不发送追问，再次发送须等同一任务压缩完成且不重复投递', async () => {
     await adapter.start();
     const { threadId } = await adapter.createTask({

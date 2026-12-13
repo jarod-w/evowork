@@ -19,6 +19,7 @@ import {
   type ThreadStatus,
   type ThreadTokenUsage,
   type Turn,
+  type TurnError,
 } from '@evowork/protocol';
 import type { Logger } from '@evowork/logging';
 import { deriveStatus, type DerivedStatus, type Store } from '@evowork/store';
@@ -208,41 +209,28 @@ function retryAttempts(message: string | undefined): {
   return { attempt, maxAttempts };
 }
 
-/**
- * 内核给的失败文案里，有几条**不能直接端给用户**。
- *
- * 典型是上下文超限：内核写的是
- * `Codex ran out of room in the model's context window. Start a new thread or clear earlier
- * history before retrying.`（`protocol/src/error.rs`）—— 一句英文，而且带着 **Codex** 这个
- * 对外不该出现的品牌（K5）。它不是我们能在网关侧改掉的：这句话是内核自己生成的。
- *
- * 但内核**同时**给了结构化的 `codexErrorInfo`（`v2/shared.rs:77`，unit 变体序列化成
- * camelCase 字符串），所以这里按那个码换我们自己的话，**不去匹配英文原文** ——
- * 匹配文案的话，上游改一个词我们就静默失效。
- *
- * 认不出来的码一律原样透出：内核的原话再难看，也比我们编一句盖掉真实原因强（03 §8）。
- *
- * ## 超限那句为什么让用户「再发一条」而不是「新建任务」（2026-10-06）
- *
- * 内核的原话和我们原先的话都让人换个任务，而那是错的：超限的那一轮里内核把用量标成已满
- * （`core/src/session/turn.rs:1660`）。多轮时内核的增量未必达到自动压缩线，
- * 由 context-recovery 在下一次发送前显式请求压缩并核对终态。
- * 2026-10-06 用真内核 + 假上游实测：第一轮回 `context_length_exceeded` → 这一轮以本码失败；
- * 第二轮内核先发压缩请求、再发正常请求，回合完成，时间线里出现压缩分隔线。
- * 同样的场景换成 `invalid_prompt`，第二轮**不压缩**、原样重发 —— 所以这句承诺只对本码成立，
- * 网关要把各家的超长都映射到它（`services/gateway/src/providers/registry.ts`）。F48 钉着内核那一行。
- */
-function userFacingFailure(failure: {
-  readonly message: string;
-  readonly codexErrorInfo?: unknown;
-}): string {
-  const code = typeof failure.codexErrorInfo === 'string' ? failure.codexErrorInfo : undefined;
-  switch (code) {
-    case 'contextWindowExceeded':
-      return '这一轮超出了模型的上下文上限，没有完成。再发一条消息（比如「继续」），会先压缩早期对话再接着做。';
-    default:
-      return failure.message;
-  }
+// 优先使用协议错误码。部分旧历史只保留了内核的固定原文
+// （protocol/src/error.rs:101），只兼容完整匹配，避免误判其他模型错误。
+export function isContextOverflow(failure: TurnError | null | undefined): boolean {
+  return (
+    failure?.codexErrorInfo === 'contextWindowExceeded' ||
+    (failure?.codexErrorInfo == null &&
+      failure?.message ===
+        "Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.")
+  );
+}
+
+/** 实时回合、重新打开和断线恢复共用，原始错误不写日志。 */
+export function userFacingFailure(failure: TurnError): { message: string; details?: string } {
+  if (isContextOverflow(failure))
+    return {
+      message:
+        '这轮对话超出了模型的上下文上限。点「继续任务」或发送新消息，会先压缩早期对话。也可以输入 /compact 只压缩对话。',
+    };
+  return {
+    message: failure.message,
+    ...(failure.additionalDetails ? { details: failure.additionalDetails } : {}),
+  };
 }
 
 export function createEventRouter(options: EventRouterOptions) {
@@ -424,11 +412,7 @@ export function createEventRouter(options: EventRouterOptions) {
         ? deriveStatus({ lastTurnStatus: p.turn.status })
         : store.threads.applyTurnCompleted(p.threadId, p.turn, now());
       const failure = p.turn.error;
-      if (
-        !ephemeral &&
-        p.turn.status === 'failed' &&
-        failure?.codexErrorInfo === 'contextWindowExceeded'
-      )
+      if (!ephemeral && p.turn.status === 'failed' && isContextOverflow(failure))
         options.onContextOverflow?.(p.threadId);
       onUiEvent({
         type: 'turn-completed',
@@ -439,14 +423,7 @@ export function createEventRouter(options: EventRouterOptions) {
         startedAt: p.turn.startedAt ?? null,
         completedAt: p.turn.completedAt ?? now() / 1000,
         // **不记日志**：这段文本可能带模型/提供方回的正文（Q14 不落盘）。只往 UI 送
-        ...(failure
-          ? {
-              error: {
-                message: userFacingFailure(failure),
-                ...(failure.additionalDetails ? { details: failure.additionalDetails } : {}),
-              },
-            }
-          : {}),
+        ...(failure ? { error: userFacingFailure(failure) } : {}),
       });
       onUiEvent({ type: 'task-status', threadId: p.threadId, status });
 

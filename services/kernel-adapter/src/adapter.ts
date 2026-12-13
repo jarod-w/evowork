@@ -77,7 +77,7 @@ import {
   CapabilityRegistry,
   type CapabilityReport,
 } from './capabilities.js';
-import { createEventRouter, type SideEffect, type UiEvent } from './events.js';
+import { createEventRouter, isContextOverflow, type SideEffect, type UiEvent } from './events.js';
 import { createContextRecovery } from './context-recovery.js';
 import {
   createApprovalRouter,
@@ -811,10 +811,18 @@ export function createAdapter(options: AdapterOptions) {
     }
   >();
   const deliveryTimeout = options.deliveryTimeoutMs ?? 15_000;
-  function recoverContext(threadId: string) {
-    return contextRecovery.beforeSend(threadId, () =>
-      session.peer.request(METHOD.threadCompactStart, { threadId }, deliveryTimeout),
+  function recoverContext(threadId: string, force = false) {
+    return contextRecovery.beforeSend(
+      threadId,
+      () => session.peer.request(METHOD.threadCompactStart, { threadId }, deliveryTimeout),
+      force,
     );
+  }
+
+  // 升级前的旧任务或离线时错过的失败通知没有本机标记。只看最新回合，
+  // 且调用方须先排除读取期间到达的实时事件，避免重复压缩已恢复的任务。
+  function restoreContextOverflow(threadId: string, turn: Turn | undefined) {
+    if (turn?.status === 'failed' && isContextOverflow(turn.error)) contextRecovery.mark(threadId);
   }
   let queueSequence = 0;
 
@@ -1007,6 +1015,7 @@ export function createAdapter(options: AdapterOptions) {
         );
         if (session.generation !== generation) return recovered;
         if (threadRevisions.get(threadId) === revision) {
+          restoreContextOverflow(threadId, resumed.thread.turns.at(-1));
           const status = store.threads.upsertFromThread(resumed.thread);
           options.onUiEvent?.({ type: 'task-status', threadId, status });
           options.onUiEvent?.({
@@ -2178,13 +2187,21 @@ export function createAdapter(options: AdapterOptions) {
       readonly scenarioId?: string;
       /** 「立即插话」= steer；默认排队（04 §5.5：默认排队） */
       readonly steer?: boolean;
+      /** 手动压缩，空输入表示仅压缩。 */
+      readonly compactFirst?: boolean;
       readonly submissionId?: string;
       readonly desktopInteractive?: boolean;
       readonly auditText?: string;
     }): Promise<DeliveryResult> {
       const key = args.submissionId;
       const fingerprint = createHash('sha256')
-        .update(JSON.stringify([args.threadId, args.input]))
+        .update(
+          JSON.stringify(
+            args.compactFirst
+              ? [args.threadId, args.input, 'compact']
+              : [args.threadId, args.input],
+          ),
+        )
         .digest('hex');
       const persisted = key ? localQueues.receipt(key) : undefined;
       const existing = key
@@ -2253,9 +2270,17 @@ export function createAdapter(options: AdapterOptions) {
         if (existing?.result?.unconfirmed) return reconcile();
         if (session.phase !== 'ready')
           throw new TransportClosedError('执行内核尚未恢复，请稍后继续任务');
-        const row = store.threads.get(args.threadId);
         const cwd = await taskCwd(args.threadId, args.overrides?.cwd);
+        const row = store.threads.get(args.threadId);
         const running = row?.derived_status === 'running' || row?.derived_status === 'pending';
+        if (contextRecovery.inProgress(args.threadId))
+          throw new Error('正在压缩这条对话，请稍后再发送。');
+        if (args.compactFirst && (running || activeTurns.has(args.threadId)))
+          throw new Error('请等当前回合结束后再压缩对话。');
+        if (args.compactFirst && !args.input.length) {
+          await recoverContext(args.threadId, true);
+          return { queued: false, degradations: [] };
+        }
 
         if (running) {
           /*
@@ -2380,7 +2405,7 @@ export function createAdapter(options: AdapterOptions) {
           approvalsReviewerAvailable: capabilities.isUsable('turn/start.approvalsReviewer'),
         });
 
-        await recoverContext(args.threadId);
+        await recoverContext(args.threadId, args.compactFirst);
         const auditFields = await auditMetadata(args.threadId, key, args.auditText);
         route('start');
         session.openThreads.add(args.threadId);
@@ -2806,6 +2831,7 @@ export function createAdapter(options: AdapterOptions) {
       const latestTurn = turns.then(async (history) => {
         const turn = history.at(-1);
         const thread = (await resumed)?.thread;
+        if (threadRevisions.get(threadId) === revision) restoreContextOverflow(threadId, turn);
         if (thread && threadRevisions.get(threadId) === revision) {
           const status = store.threads.upsertFromThread({ ...thread, turns: turn ? [turn] : [] });
           options.onUiEvent?.({ type: 'task-status', threadId, status });

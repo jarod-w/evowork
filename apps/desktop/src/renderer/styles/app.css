@@ -1434,6 +1434,10 @@ textarea {
 .ew-turn-failure p {
   margin: var(--space-6) 0 var(--space-12);
 }
+.ew-turn-failure-detail pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .ew-turn-failure-actions {
   display: flex;
   flex-wrap: wrap;

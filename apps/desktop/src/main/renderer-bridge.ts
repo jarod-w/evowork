@@ -50,6 +50,7 @@ import type {
 import { isMemoriesCommand } from '../shared/memory-command.js';
 import {
   titleFromText,
+  userFacingFailure,
   isModeId,
   type Adapter,
   type ApprovalDecision,
@@ -868,12 +869,7 @@ export function createEventTranslator(store: Store, now: () => number) {
               ...(tokenUsage ? { tokenUsage } : {}),
               ...(turn?.status === 'failed' && turn.error
                 ? {
-                    turnFailure: {
-                      message: turn.error.message,
-                      ...(turn.error.additionalDetails
-                        ? { details: turn.error.additionalDetails }
-                        : {}),
-                    },
+                    turnFailure: userFacingFailure(turn.error),
                   }
                 : {}),
             },
@@ -936,7 +932,7 @@ export function createEventTranslator(store: Store, now: () => number) {
             item: {
               ...held.item,
               ...completionFields(itemId),
-              ...(event.status !== 'completed'
+              ...(event.status !== 'completed' || held.item.type === 'contextCompaction'
                 ? {
                     interrupted: true,
                     ...(held.item.status === 'inProgress' ? { status: 'interrupted' } : {}),
@@ -1007,7 +1003,12 @@ export function createEventTranslator(store: Store, now: () => number) {
           event.item.type === 'plan' && event.turnId ? `turn-plan:${event.turnId}` : wireId;
         if (itemId !== wireId) displayIdByWireId.set(wireId, itemId);
         const held = streaming.get(itemId);
-        const item = { ...held?.item, ...normalized, id: itemId };
+        const item = {
+          ...held?.item,
+          ...normalized,
+          id: itemId,
+          ...(event.item.type === 'contextCompaction' ? { completed: false } : {}),
+        };
         streaming.set(itemId, {
           taskId: event.threadId,
           item,
@@ -1893,7 +1894,15 @@ export function createRendererActions(options: RendererBridgeOptions) {
         if (command && command.action !== 'create')
           throw new Error('请使用目标控制入口查看、暂停、恢复或清除目标。');
         const goalObjective = command?.action === 'create' ? command.objective : undefined;
-        const text = goalObjective ?? input.text.trim();
+        const compact = /^\/compact(?:\s+([\s\S]*))?$/u.exec(input.text.trim());
+        if (compact) {
+          if (!input.threadId) throw new Error('请先打开要压缩的任务。');
+          if (collaborationRoot(input.threadId).isSubagent)
+            throw new Error('请返回根任务后再压缩对话。');
+          if (!compact[1] && input.references?.length)
+            throw new Error('只压缩对话时不能附带文件或引用。请在 /compact 后写上后续要求。');
+        }
+        const text = compact ? (compact[1] ?? '') : (goalObjective ?? input.text.trim());
         // 全局偏好只为新任务/新目标提供默认值，已有任务追问沿用其权威预算。
         const defaultBudget =
           input.threadId === undefined || goalObjective
@@ -1944,7 +1953,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
               ? { type: 'localImage' as const, path: reference.path }
               : { type: reference.type, name: reference.name, path: reference.path },
         );
-        if (text === '' && references.length === 0) throw new Error('空需求');
+        if (!compact && text === '' && references.length === 0) throw new Error('空需求');
         let content: UserInput[] = [
           ...(text ? [{ type: 'text' as const, text }] : []),
           ...references,
@@ -2102,6 +2111,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
             ...(options.managedConversationAudit ? { auditText: input.text } : {}),
             ...(input.submissionId ? { submissionId: input.submissionId } : {}),
             threadId: targetThreadId,
+            ...(compact ? { compactFirst: true } : {}),
             input: content,
             ...(overrides ? { overrides } : {}),
             ...(input.steer ? { steer: true } : {}),
@@ -2588,12 +2598,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
             latestTurnId: turn.id,
             ...(turn.status === 'failed' && turn.error
               ? {
-                  turnFailure: {
-                    message: turn.error.message,
-                    ...(turn.error.additionalDetails
-                      ? { details: turn.error.additionalDetails }
-                      : {}),
-                  },
+                  turnFailure: userFacingFailure(turn.error),
                 }
               : {}),
           }
@@ -2899,6 +2904,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
         commands: [
           { id: 'import', label: 'import · 导入已有记忆', kind: 'local' },
           { id: 'memories', label: 'memories · 记忆设置', kind: 'local' },
+          { id: 'compact', label: 'compact · 压缩早期对话', kind: 'local', insertText: '/compact' },
           { id: 'goal', label: 'goal · 持续推进目标', kind: 'local', insertText: '/goal' },
           {
             id: 'goal-pause',

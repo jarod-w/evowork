@@ -1046,6 +1046,8 @@ export function ItemRenderer({
 
     // ⑯ ContextCompaction —— 分隔线 + 「查看被压缩的内容」
     case 'contextCompaction': {
+      if (item.interrupted) return <Divider kind={kind}>早期对话压缩未完成</Divider>;
+      if (item.completed === false) return <Divider kind={kind}>正在压缩早期对话…</Divider>;
       const turns = typeof item.compactedTurns === 'number' ? item.compactedTurns : undefined;
       return (
         <Divider kind={kind}>
