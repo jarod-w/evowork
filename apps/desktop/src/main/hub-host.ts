@@ -428,6 +428,12 @@ export function hubCatalogView(ports: HubHostPorts, runtime: HubRuntime): HubCat
     riskLevel: e.level,
     riskLabel: riskLabel(e.level),
     license: e.license,
+    ...(e.upstream !== undefined ? { upstream: e.upstream } : {}),
+    ...(e.defaultPrompt !== undefined ? { defaultPrompt: e.defaultPrompt } : {}),
+    ...(e.sampleTasks !== undefined ? { sampleTasks: e.sampleTasks } : {}),
+    ...(e.transport !== undefined ? { transport: e.transport } : {}),
+    ...(e.publishedAt !== undefined ? { publishedAt: e.publishedAt } : {}),
+    ...(e.capabilities !== undefined ? { capabilities: e.capabilities } : {}),
     promptVisible: e.promptVisible,
     isNew: e.isNew,
     canRollback: e.canRollback,
@@ -955,6 +961,9 @@ async function writeConnector(
     next = {
       id: item.id,
       name: item.interface.displayName,
+      ...(item.interface.description.trim() !== ''
+        ? { description: item.interface.description.trim() }
+        : {}),
       kind: 'hub',
       transport: 'stdio',
       command,
@@ -968,6 +977,9 @@ async function writeConnector(
     next = {
       id: item.id,
       name: item.interface.displayName,
+      ...(item.interface.description.trim() !== ''
+        ? { description: item.interface.description.trim() }
+        : {}),
       kind: 'hub',
       transport: spec.transport,
       url: spec.url,

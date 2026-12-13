@@ -2860,6 +2860,14 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     },
     updateHost,
     ...(options.openExternal ? { openExternal: options.openExternal } : {}),
+    ...(options.showItemInFolder || options.openPath
+      ? {
+          revealPath: async (target: string) => {
+            if (options.showItemInFolder) return options.showItemInFolder(target);
+            if (options.openPath) return options.openPath(dirname(target));
+          },
+        }
+      : {}),
     adapter,
     store,
     logger,

@@ -41,6 +41,7 @@ import type {
   AutomationsDataView,
   CatalogDataView,
   CatalogMutationResult,
+  SkillDetailContentView,
   HubItemRef,
   ComposerAttachmentView,
   ComposerContextView,
@@ -385,6 +386,8 @@ export interface EvoworkBridge
    * 技能 · 连接器（05）。与三个目录式页面同一条理由：**按需拉，不并进 getStartup**。
    */
   getCatalog(): Promise<CatalogDataView>;
+  readSkillDetail?(input: { path: string }): Promise<SkillDetailContentView>;
+  revealSkillPath?(input: { path: string }): Promise<void>;
   pickSkillFile?(): Promise<string | undefined>;
   installAttachmentSkill?(input: InstallAttachmentSkillInput): Promise<CatalogMutationResult>;
   installSkill(input: {
@@ -422,6 +425,7 @@ export interface EvoworkBridge
   setHubFetchWhenSignedOut?(input: { enabled: boolean }): Promise<CatalogMutationResult>;
   addConnector(input: {
     name: string;
+    description?: string | undefined;
     transport: 'stdio' | 'sse' | 'http';
     command?: string | undefined;
     args?: string | undefined;
@@ -441,6 +445,10 @@ export interface EvoworkBridge
     category: string;
     sampleTasks: string;
     instructions?: string | undefined;
+  }): Promise<CatalogMutationResult>;
+  updateExpertInstructions?(input: {
+    id: string;
+    instructions: string;
   }): Promise<CatalogMutationResult>;
   removeExpert(input: { id: string }): Promise<CatalogMutationResult>;
   /**
@@ -4600,6 +4608,17 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           }
           onRemoveConnector={async (id) => runCatalogMutation(() => bridge.removeConnector({ id }))}
           onCreateExpert={async (input) => runCatalogMutation(() => bridge.createExpert(input))}
+          onUpdateExpertInstructions={
+            bridge.updateExpertInstructions
+              ? async (input) => runCatalogMutation(() => bridge.updateExpertInstructions!(input))
+              : undefined
+          }
+          onReadSkillDetail={
+            bridge.readSkillDetail ? (path) => bridge.readSkillDetail!({ path }) : undefined
+          }
+          onRevealSkillPath={
+            bridge.revealSkillPath ? (path) => bridge.revealSkillPath!({ path }) : undefined
+          }
           onRemoveExpert={async (id) => runCatalogMutation(() => bridge.removeExpert({ id }))}
           hubActions={hubActions}
           onHubFetchWhenSignedOut={
@@ -5326,6 +5345,9 @@ function MainPage(props: {
   readonly onSetConnectorToolPolicy: CatalogPageProps['onSetConnectorToolPolicy'];
   readonly onRemoveConnector: CatalogPageProps['onRemoveConnector'];
   readonly onCreateExpert: CatalogPageProps['onCreateExpert'];
+  readonly onUpdateExpertInstructions?: CatalogPageProps['onUpdateExpertInstructions'];
+  readonly onReadSkillDetail?: CatalogPageProps['onReadSkillDetail'];
+  readonly onRevealSkillPath?: CatalogPageProps['onRevealSkillPath'];
   readonly onRemoveExpert: CatalogPageProps['onRemoveExpert'];
   readonly hubActions?: CatalogHubActions | undefined;
   readonly onHubFetchWhenSignedOut?: ((enabled: boolean) => void | Promise<void>) | undefined;
@@ -5549,6 +5571,9 @@ function MainPage(props: {
           onSetConnectorToolPolicy={props.onSetConnectorToolPolicy}
           onRemoveConnector={props.onRemoveConnector}
           onCreateExpert={props.onCreateExpert}
+          onUpdateExpertInstructions={props.onUpdateExpertInstructions}
+          onReadSkillDetail={props.onReadSkillDetail}
+          onRevealSkillPath={props.onRevealSkillPath}
           onRemoveExpert={props.onRemoveExpert}
           hubActions={props.hubActions}
           onPickDirectory={props.onPickDirectory}

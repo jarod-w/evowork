@@ -555,3 +555,198 @@ it('Hub 组件确认后显示准备状态，等待期间不重复安装，失败
   fireEvent.click(screen.getByRole('button', { name: '安装' }));
   await waitFor(() => expect(install).toHaveBeenCalledTimes(3));
 });
+
+describe('插件详情分栏抽屉与增强信息', () => {
+  it('整卡点击打开技能详情抽屉（列表保持可见），支持估算 token、按需加载 SKILL.md 与安全文件清单', async () => {
+    const readDetail = vi.fn(async () => ({
+      ok: true,
+      markdown:
+        '---\nname: weekly-report\ndescription: 整理周报\n---\n\n## 输出要求\n必须分为三节。',
+      files: ['SKILL.md', 'interface.json', 'scripts/check.py'],
+    }));
+    const revealPath = vi.fn(async () => undefined);
+    renderPage(
+      {
+        skillBudget: { used: 300, budget: 1000, over: false, basis: 'available-models' },
+        skills: [
+          {
+            id: 'weekly-report',
+            name: '周报',
+            description: '按本期、风险、下周三节整理周报',
+            category: '办公',
+            source: 'official',
+            sourceLabel: '官方内置',
+            version: '1.0.0',
+            installed: true,
+            featured: true,
+            enabled: true,
+            allowImplicitInvocation: true,
+            tokenCost: 180,
+            skillPath: '/plugins/skills/weekly-report/SKILL.md',
+            capabilities: { network: [], commands: ['scripts/check.py'], hooks: false },
+            files: ['SKILL.md', 'interface.json', 'scripts/check.py'],
+            riskLevel: 'p0',
+            riskLabel: '低风险',
+            findings: [],
+            defaultPrompt: '写一份本周周报',
+          },
+        ],
+      },
+      'skills',
+      { onReadSkillDetail: readDetail, onRevealSkillPath: revealPath },
+    );
+
+    // 整卡可点，点开后主列表仍在，右侧出现详情抽屉
+    fireEvent.click(screen.getByText('周报').closest('.ew-item-card')!);
+    const drawer = screen.getByRole('complementary', { name: '插件详情' });
+    expect(within(drawer).getByRole('heading', { name: '周报' })).toBeTruthy();
+    expect(within(drawer).getByText(/~180 token/)).toBeTruthy();
+    expect(document.querySelectorAll('.ew-item-card')).toHaveLength(1);
+
+    // 切到 SKILL.md 指令 Tab 按需读取正文并可切原文
+    fireEvent.click(within(drawer).getByRole('tab', { name: 'SKILL.md 指令' }));
+    await waitFor(() =>
+      expect(readDetail).toHaveBeenCalledWith('/plugins/skills/weekly-report/SKILL.md'),
+    );
+    expect(await within(drawer).findByText('必须分为三节。')).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole('button', { name: '查看原文' }));
+    expect(within(drawer).getByText(/name: weekly-report/)).toBeTruthy();
+
+    // 切到安全与文件 Tab 展示能力面与文件列表并可定位访达
+    fireEvent.click(within(drawer).getByRole('tab', { name: /安全与文件/ }));
+    expect(within(drawer).getByText('无外部网络访问')).toBeTruthy();
+    expect(within(drawer).getAllByText('scripts/check.py').length).toBeGreaterThan(0);
+    fireEvent.click(within(drawer).getByRole('button', { name: '在访达中显示' }));
+    expect(revealPath).toHaveBeenCalledWith('/plugins/skills/weekly-report/SKILL.md');
+
+    // Esc 关闭抽屉
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('complementary', { name: '插件详情' })).toBeNull();
+  });
+
+  it('发现页点击精选卡片可在安装前预览能力面、许可与上游来源', () => {
+    renderPage({
+      hub: {
+        status: HUB_STATUS,
+        entries: [
+          {
+            kind: 'skill',
+            id: 'competitive-analysis',
+            version: '1.3.0',
+            state: 'available',
+            displayName: '竞品拆解',
+            description: '结构化对比竞品定价与定位',
+            category: '市场',
+            riskLevel: 'p1',
+            riskLabel: '需注意',
+            license: 'Apache-2.0',
+            upstream: 'https://github.com/evowork-hub/competitive-analysis',
+            defaultPrompt: '对比这三个竞品的定价策略',
+            promptVisible: false,
+            isNew: true,
+            canRollback: false,
+            minAppVersion: '0.6.4',
+            capabilities: {
+              network: ['api.example.com'],
+              commands: ['scripts/fetch.py'],
+              hooks: false,
+            },
+          },
+        ],
+      },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '发现' }));
+    fireEvent.click(screen.getByText('竞品拆解').closest('.ew-item-card')!);
+    const drawer = screen.getByRole('complementary', { name: '插件详情' });
+    expect(within(drawer).getByRole('heading', { name: '竞品拆解' })).toBeTruthy();
+    expect(within(drawer).getByText('对比这三个竞品的定价策略')).toBeTruthy();
+    expect(within(drawer).getByText('EvoWork ≥ 0.6.4')).toBeTruthy();
+
+    fireEvent.click(within(drawer).getByRole('tab', { name: '安全审计与来源' }));
+    expect(within(drawer).getByText('api.example.com')).toBeTruthy();
+    expect(within(drawer).getByText('scripts/fetch.py')).toBeTruthy();
+    expect(within(drawer).getByText('Apache-2.0')).toBeTruthy();
+    expect(
+      within(drawer).getByText('https://github.com/evowork-hub/competitive-analysis'),
+    ).toBeTruthy();
+  });
+
+  it('连接器详情展示简介、工具用途说明与完整启动命令（含 args 与 envKeys）', () => {
+    renderPage(
+      {
+        connectors: [
+          {
+            id: 'jira',
+            name: '企业 Jira',
+            description: '检索迭代缺陷并汇总发布清单',
+            kind: 'custom',
+            transport: 'stdio',
+            command: 'npx',
+            args: ['-y', '@corp/mcp-jira'],
+            envKeys: ['JIRA_API_TOKEN'],
+            trusted: true,
+            status: 'connected',
+            category: 'custom',
+            tools: ['search_issues'],
+            toolDetails: [
+              { name: 'search_issues', description: '按 JQL 查询项目工单', readOnly: true },
+            ],
+            toolCount: 1,
+            toolPolicy: {},
+          },
+        ],
+      },
+      'connectors',
+    );
+    fireEvent.click(screen.getByText('企业 Jira').closest('.ew-item-card')!);
+    const drawer = screen.getByRole('complementary', { name: '插件详情' });
+    expect(within(drawer).getByText('检索迭代缺陷并汇总发布清单')).toBeTruthy();
+    expect(within(drawer).getByText('按 JQL 查询项目工单')).toBeTruthy();
+    expect(within(drawer).getByText('只读')).toBeTruthy();
+
+    fireEvent.click(within(drawer).getByRole('tab', { name: '接入与安全' }));
+    expect(within(drawer).getByText('npx -y @corp/mcp-jira')).toBeTruthy();
+    expect(within(drawer).getByText('JIRA_API_TOKEN')).toBeTruthy();
+  });
+
+  it('专家详情展示推荐模型与路径，本地专家可在线编辑保存指令', async () => {
+    const updateInstr = vi.fn(async () => ({ ok: true, catalog: EMPTY }));
+    renderPage(
+      {
+        experts: [
+          {
+            id: 'finance-reviewer',
+            name: '财务复核顾问',
+            description: '拆解经营报表异动',
+            source: 'local',
+            category: '财务',
+            model: 'deepseek-reasoner',
+            path: '~/.evowork/agents/finance-reviewer.toml',
+            sampleTasks: ['分析本月费用异动'],
+            instructions: '## 角色\n先给结论。',
+          },
+        ],
+      },
+      'experts',
+      { onUpdateExpertInstructions: updateInstr },
+    );
+    fireEvent.click(screen.getByText('财务复核顾问').closest('.ew-item-card')!);
+    const drawer = screen.getByRole('complementary', { name: '插件详情' });
+    expect(within(drawer).getByText('deepseek-reasoner')).toBeTruthy();
+    expect(within(drawer).getByText(/finance-reviewer\.toml/)).toBeTruthy();
+
+    fireEvent.click(within(drawer).getByRole('tab', { name: /角色指令/ }));
+    expect(within(drawer).getByText('先给结论。')).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole('button', { name: '编辑指令' }));
+    fireEvent.change(within(drawer).getByRole('textbox', { name: '编辑角色指令' }), {
+      target: { value: '更新后的角色指令' },
+    });
+    fireEvent.click(within(drawer).getByRole('button', { name: '保存指令' }));
+    await waitFor(() =>
+      expect(updateInstr).toHaveBeenCalledWith({
+        id: 'finance-reviewer',
+        instructions: '更新后的角色指令',
+      }),
+    );
+  });
+});

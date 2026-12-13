@@ -12,6 +12,7 @@ export interface ConnectorStore {
 export interface StoredConnector {
   readonly id: string;
   readonly name: string;
+  readonly description?: string | undefined;
   readonly kind: 'official' | 'hub' | 'custom';
   readonly transport: ConnectorTransport;
   readonly command?: string | undefined;
@@ -48,6 +49,9 @@ export function parseConnectorStore(text: string | undefined): ConnectorStore {
       connectors.push({
         id: rec.id,
         name: rec.name,
+        ...(typeof rec.description === 'string' && rec.description.trim() !== ''
+          ? { description: rec.description.trim() }
+          : {}),
         kind,
         transport,
         ...(typeof rec.command === 'string' ? { command: rec.command } : {}),
@@ -153,6 +157,7 @@ function toRecord(c: StoredConnector): ConnectorRecord {
   return {
     id: c.id,
     name: c.name,
+    ...(c.description !== undefined ? { description: c.description } : {}),
     kind: c.kind,
     transport: c.transport,
     ...(c.command !== undefined ? { command: c.command } : {}),

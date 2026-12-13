@@ -326,6 +326,11 @@ export interface HubEntry {
   readonly level: RiskLevel;
   readonly promptVisible: boolean;
   readonly license: string;
+  readonly upstream?: string | undefined;
+  readonly defaultPrompt?: string | undefined;
+  readonly sampleTasks?: readonly string[] | undefined;
+  readonly transport?: 'stdio' | 'http' | 'sse' | undefined;
+  readonly capabilities?: Capabilities | undefined;
   readonly reason?: string | undefined;
   readonly minAppVersion?: string | undefined;
   readonly isNew: boolean;
@@ -398,6 +403,23 @@ export function hubEntries(input: {
       level: installed?.level ?? item.audit.level,
       promptVisible: item.promptVisible,
       license: item.license.spdx,
+      ...(item.license.upstream !== undefined ? { upstream: item.license.upstream } : {}),
+      ...(item.interface.defaultPrompt !== undefined
+        ? { defaultPrompt: item.interface.defaultPrompt }
+        : {}),
+      ...(item.interface.sampleTasks !== undefined && item.interface.sampleTasks.length > 0
+        ? { sampleTasks: item.interface.sampleTasks }
+        : {}),
+      ...(item.connector?.transport !== undefined
+        ? { transport: item.connector.transport }
+        : installed?.transport !== undefined
+          ? { transport: installed.transport }
+          : {}),
+      capabilities: {
+        network: installed ? union(item.audit.network, installed.network) : item.audit.network,
+        commands: installed ? union(item.audit.commands, installed.commands) : item.audit.commands,
+        hooks: installed ? item.audit.hooks || installed.hooks : item.audit.hooks,
+      },
       ...(reason !== undefined ? { reason } : {}),
       ...(item.minAppVersion !== undefined ? { minAppVersion: item.minAppVersion } : {}),
       isNew:
@@ -429,6 +451,12 @@ export function hubEntries(input: {
       level: installed.level,
       promptVisible: installed.promptVisible,
       license: '',
+      ...(installed.transport !== undefined ? { transport: installed.transport } : {}),
+      capabilities: {
+        network: installed.network,
+        commands: installed.commands,
+        hooks: installed.hooks,
+      },
       ...(reason !== undefined ? { reason } : {}),
       isNew: false,
       canRollback: installed.previous !== undefined,

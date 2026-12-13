@@ -35,6 +35,7 @@ import {
   auditSkillFiles,
   BROWSER_CONNECTOR_ID,
   ensureOfficialBrowser,
+  extractCapabilities,
   listApps,
   listExperts,
   listSkills,
@@ -42,6 +43,7 @@ import {
   parseConnectorStore,
   parseFrontmatter,
   skillAllowsImplicit,
+  skillCatalogCost,
   patchSkillInvocation,
   patchConnectorToml,
   patchConnectorToolPolicyToml,
@@ -86,6 +88,7 @@ import type {
   CatalogItemView,
   CatalogMutationResult,
   ConnectorView,
+  SkillDetailContentView,
 } from '../shared/ipc.js';
 
 export interface CatalogPorts {
@@ -128,10 +131,16 @@ export interface InstallSkillInput {
 
 export interface AddConnectorInput {
   readonly name: string;
+  readonly description?: string | undefined;
   readonly transport: 'stdio' | 'sse' | 'http';
   readonly command?: string | undefined;
   readonly args?: string | undefined;
   readonly url?: string | undefined;
+}
+
+export interface UpdateExpertInstructionsInput {
+  readonly id: string;
+  readonly instructions: string;
 }
 
 export interface SetConnectorToolPolicyInput {
@@ -205,6 +214,9 @@ export function mergeDiscoveredSkills(
     return {
       ...skill,
       description: native.description,
+      tokenCost: skillCatalogCost([
+        { name: skill.id, description: native.description, path: native.path },
+      ]),
       enabled: native.enabled,
       scope: native.scope,
       skillPath: native.path,
@@ -212,7 +224,13 @@ export function mergeDiscoveredSkills(
   });
   for (const [path, skill] of byPath) {
     if (matched.has(path)) continue;
-    const audit = auditSkillFiles(ports.io.listFiles(dirname(skill.path), 3));
+    const listedFiles = ports.io.listFiles(dirname(skill.path), 3);
+    const audit = auditSkillFiles(listedFiles);
+    const capabilities = extractCapabilities(listedFiles);
+    const files = listedFiles
+      .map((entry) => entry.relativePath)
+      .filter((entry) => entry !== SOURCE_MARKER_FILE)
+      .sort((a, b) => a.localeCompare(b));
     const official =
       path ===
       canonicalSkillPath(
@@ -238,6 +256,11 @@ export function mergeDiscoveredSkills(
       findings: audit.findings.map((finding) => finding.detail),
       ...(audit.worstCase !== undefined ? { worstCase: audit.worstCase } : {}),
       ...(skill.interface?.defaultPrompt ? { defaultPrompt: skill.interface.defaultPrompt } : {}),
+      tokenCost: skillCatalogCost([
+        { name: skill.name, description: skill.description, path: skill.path },
+      ]),
+      capabilities,
+      files,
       enabled: skill.enabled,
       scope: skill.scope,
       skillPath: skill.path,
@@ -534,6 +557,9 @@ export function addConnector(ports: CatalogPorts, input: AddConnectorInput): Cat
   const next: StoredConnector = {
     id,
     name,
+    ...(input.description !== undefined && input.description.trim() !== ''
+      ? { description: input.description.trim() }
+      : {}),
     kind: 'custom',
     transport: input.transport,
     trusted: false,
@@ -633,6 +659,50 @@ export function createExpert(ports: CatalogPorts, input: CreateExpertInput): Cat
 
 export function readExperts(ports: CatalogPorts): readonly CatalogExpertView[] {
   return listExperts(expertRoots(ports), ports.io).map(toExpertView);
+}
+
+export function updateExpertInstructions(
+  ports: CatalogPorts,
+  input: UpdateExpertInstructionsInput,
+): CatalogMutationResult {
+  const experts = listExperts(expertRoots(ports), ports.io);
+  const expert = experts.find((e) => e.id === input.id);
+  if (expert === undefined) return mutation(ports, false, '没有这个专家。');
+  if (expert.source === 'official') return mutation(ports, false, '官方专家不能修改指令。');
+  const nextInstructions = input.instructions.trim();
+  const text = renderAgentToml({
+    name: expert.interface.displayName,
+    description: expert.description,
+    category: expert.interface.category,
+    sampleTasks: expert.interface.sampleTasks,
+    ...(expert.model !== undefined ? { model: expert.model } : {}),
+    ...(nextInstructions !== '' ? { instructions: nextInstructions } : {}),
+  });
+  try {
+    ports.writeText(expert.path, text, true);
+  } catch (err: unknown) {
+    return mutation(ports, false, `没能保存：${err instanceof Error ? err.message : String(err)}`);
+  }
+  return mutation(ports, true);
+}
+
+export function readSkillDetailContent(
+  ports: CatalogPorts,
+  skillPath: string,
+): SkillDetailContentView {
+  const markdown = ports.io.readText(skillPath);
+  if (markdown === undefined) {
+    return { ok: false, refused: '没能读取该技能的 SKILL.md 文件。' };
+  }
+  if (Buffer.byteLength(markdown, 'utf8') > 1024 * 1024) {
+    return { ok: false, refused: '技能说明文件超过 1 MB，无法直接预览。' };
+  }
+  const files = ports.io
+    .listFiles(dirname(skillPath), 3)
+    .map((entry) => entry.relativePath)
+    .filter((entry) => entry !== SOURCE_MARKER_FILE)
+    .sort((a, b) => a.localeCompare(b));
+  return { ok: true, markdown, files };
 }
 
 export function removeExpert(ports: CatalogPorts, id: string): CatalogMutationResult {
@@ -1080,6 +1150,7 @@ function uniqueId(base: string, taken: Set<string>): string {
 }
 
 function toSkillView(s: SkillRecord): CatalogItemView {
+  const skillPath = join(s.path, 'SKILL.md');
   return {
     id: s.id,
     name: s.name,
@@ -1089,7 +1160,8 @@ function toSkillView(s: SkillRecord): CatalogItemView {
     sourceLabel: sourceLabel(s.source),
     installed: s.installed,
     featured: s.featured,
-    skillPath: join(s.path, 'SKILL.md'),
+    skillPath,
+    tokenCost: skillCatalogCost([{ name: s.id, description: s.description, path: skillPath }]),
     riskLevel: s.audit.level,
     riskLabel: riskLabel(s.audit.level),
     findings: s.audit.findings.map((f) => f.detail),
@@ -1097,6 +1169,9 @@ function toSkillView(s: SkillRecord): CatalogItemView {
     ...(s.interface.defaultPrompt !== undefined
       ? { defaultPrompt: s.interface.defaultPrompt }
       : {}),
+    ...(s.interface.version !== undefined ? { version: s.interface.version } : {}),
+    ...(s.capabilities !== undefined ? { capabilities: s.capabilities } : {}),
+    ...(s.files !== undefined ? { files: s.files } : {}),
   };
 }
 
@@ -1104,6 +1179,7 @@ function toConnectorView(c: ConnectorRecord): ConnectorView {
   return {
     id: c.id,
     name: c.name,
+    ...(c.description !== undefined ? { description: c.description } : {}),
     kind: c.kind,
     transport: c.transport,
     trusted: c.trusted,
@@ -1129,6 +1205,8 @@ function toExpertView(e: ExpertRecord): CatalogExpertView {
     category: e.interface.category,
     sampleTasks: e.interface.sampleTasks,
     ...(e.instructions !== undefined ? { instructions: e.instructions } : {}),
+    ...(e.model !== undefined ? { model: e.model } : {}),
+    path: e.path,
   };
 }
 

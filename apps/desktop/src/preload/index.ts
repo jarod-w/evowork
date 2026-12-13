@@ -260,6 +260,8 @@ export const RENDERER_ACTIONS = Object.freeze([
    * 只在用户点进那一页（或打开「发现应用」）时才需要，**不并进 getStartup**。
    */
   'getCatalog',
+  'readSkillDetail',
+  'revealSkillPath',
   'getSkillSource',
   'startSkillExtraction',
   'getSkillExtraction',
@@ -279,6 +281,7 @@ export const RENDERER_ACTIONS = Object.freeze([
   'setConnectorToolPolicy',
   'removeConnector',
   'createExpert',
+  'updateExpertInstructions',
   'removeExpert',
   /*
    * 插件 Hub（13，H1）。「刷新」是用户显式触发的出网（HUB-Q3=B），开关是显式授权；
