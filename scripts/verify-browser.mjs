@@ -18,6 +18,7 @@ let posted = '',
   submissions = 0;
 let blockedRequests = 0;
 let researchSideRequests = 0;
+let workerPageReady;
 const blocked = createServer((_request, response) => {
   blockedRequests++;
   response.end('must not arrive');
@@ -78,9 +79,15 @@ const server = createServer(async (request, response) => {
     return;
   }
   const workerAction = workerActions.get(request.url);
+  if (request.url === '/worker-ready') {
+    workerPageReady?.();
+    response.end();
+    return;
+  }
   if (workerAction) {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(`<button onclick="${workerAction}">启动 worker</button>`);
+    response.end(`<button onclick="${workerAction}">启动 worker</button>
+      <script>requestAnimationFrame(() => requestAnimationFrame(() => fetch('/worker-ready')))</script>`);
     return;
   }
   if (request.url === '/popup') {
@@ -268,7 +275,15 @@ try {
         assessAction: assessComputerUseAction,
       });
       try {
+        // Chrome 在 Windows 上可能先发 load 再完成首次绘制，首个点击会被吞掉。
+        const painted = new Promise((resolve) => {
+          workerPageReady = resolve;
+        });
         await workerSession.call('browser_navigate', { url: `${url}${workerPath}` });
+        const timer = setTimeout(() => workerPageReady(false), 10000);
+        const ready = await painted;
+        clearTimeout(timer);
+        assert.notEqual(ready, false, `${workerPath} 没有完成首次绘制`);
         const state = JSON.parse(
           (await workerSession.call('browser_snapshot', {})).content[0].text,
         );

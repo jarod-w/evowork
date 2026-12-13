@@ -1258,8 +1258,10 @@ export function createRendererActions(options: RendererBridgeOptions) {
 
   async function catalogWithKernelSkills(): Promise<CatalogDataView> {
     composerSkills.clear();
-    const base = options.catalogPorts ? readCatalog(options.catalogPorts) : emptyCatalog();
+    const readLocal = () =>
+      options.catalogPorts ? readCatalog(options.catalogPorts) : emptyCatalog();
     if (typeof adapter.listSkills !== 'function') {
+      const base = readLocal();
       knownSkillPaths.clear();
       for (const skill of base.skills) {
         if (skill.skillPath)
@@ -1282,6 +1284,10 @@ export function createRendererActions(options: RendererBridgeOptions) {
             }))
         : Promise.resolve({ value: { data: [], nextCursor: null }, error: undefined }),
     ]);
+    // 4.7 ①：读目录前先应用组织策略。等待内核期间可能已创建或修改专家，
+    // 最后再读本机目录，避免较晚返回的旧快照覆盖新内容。
+    if (options.hubPorts) await enforceOrganizationPolicy(options.hubPorts).catch(() => 0);
+    const base = readLocal();
     const availableModels = (options.skillBudgetModels?.() ?? []).filter((model) => !model.denied);
     const windows = availableModels.map((model) => model.maxContextTokens);
     const contextWindow =
@@ -1303,8 +1309,6 @@ export function createRendererActions(options: RendererBridgeOptions) {
         .filter((skill) => skills.find((merged) => merged.id === skill.id)?.enabled === false)
         .map((skill) => `skill:${skill.id}`),
     );
-    // 4.7 ①：组织刚关掉官方源（策略包随登录 / 刷新更新）时，读目录这一刻就把已装的停掉
-    if (options.hubPorts) await enforceOrganizationPolicy(options.hubPorts).catch(() => 0);
     const hubView = options.hubPorts ? hubCatalogView(options.hubPorts, hubRuntime) : undefined;
     const hubConnectorDescriptions = new Map(
       (hubView?.entries ?? [])

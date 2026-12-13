@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { open, unlink } from 'node:fs/promises';
+import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { open, rm, unlink } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -233,8 +233,13 @@ function chromeDriver(
     browser?.close();
     // Chrome 退出前还会写 profile，退出事件之后再清理，避免 ENOTEMPTY 竞态。
     if (profile && (!child || child.exitCode !== null || child.signalCode !== null)) {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      // Windows 上子进程释放 LevelDB 文件锁可能晚于主进程退出。
+      // 先交出目录所有权，避免多次断开通知并发清理同一目录。
+      const retired = profile;
       profile = undefined;
+      void rm(retired, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }).catch(
+        (error) => console.warn('Chrome 临时目录清理失败：', error.code),
+      );
     }
   }
   async function start() {

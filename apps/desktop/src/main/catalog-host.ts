@@ -867,7 +867,8 @@ function walkFiles(
   const out: { relativePath: string; text?: string | undefined }[] = [];
   for (const name of names) {
     if (name === 'node_modules' || name === '.git' || name === SKILL_PROVENANCE) continue;
-    const childRel = rel === '' ? name : join(rel, name);
+    // 审计记录和插件详情共用包内相对路径；仅在访问磁盘时使用平台分隔符。
+    const childRel = rel === '' ? name : `${rel}/${name}`;
     const full = join(root, childRel);
     let dir = false;
     try {
