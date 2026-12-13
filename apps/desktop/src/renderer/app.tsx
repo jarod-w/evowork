@@ -104,7 +104,7 @@ import {
   type SelectOption,
 } from './components/composer.js';
 import type { ComposerPlugin, MentionCandidate, SlashCommand } from './components/composer.js';
-import { Dialog, EmptyState, IconButton } from './components/primitives.js';
+import { Dialog, EmptyState, IconButton, PillButton } from './components/primitives.js';
 import { GOAL_STATUS_LABELS, parseGoalCommand } from '../shared/goal-command.js';
 import { MemoryImportDialog, type MemoryImportPorts } from './components/memory-import.js';
 import { isImportCommand } from '../shared/import-command.js';
@@ -687,6 +687,10 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
   const [draft, setDraft] = useState(savedDraft.current.text);
   const [draftExpertId, setDraftExpertId] = useState(savedDraft.current.expertId);
   const draftIdentity = useRef(savedDraft.current.id);
+  const [browserConsent, setBrowserConsent] = useState<{
+    command: string;
+    decide: (choice: 'enable' | 'skip' | 'cancel') => void;
+  } | null>(null);
   const [environmentBusy, setEnvironmentBusy] = useState(false);
   const [sendRecoveryPending, setSendRecoveryPending] = useState(Boolean(bridge.getPendingSend));
 
@@ -2684,6 +2688,45 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
       setEnvironmentBusy(true);
       try {
         const submission = pendingSubmission.current;
+        // 只在用户主动发送的网页登录请求上提示。恢复回执、排队和子任务不触发信任。
+        if (
+          !submission.unconfirmed &&
+          /登录|登陆|log\s*in|sign\s*in/i.test(text) &&
+          /chrome|chromium|浏览器|网页|qq\s*邮|mail\.qq\.com/i.test(text)
+        ) {
+          if (/(?:密码|验证码|password)\s*(?:是|为|[：:=])\s*[^\s，。；]{4,}/i.test(text)) {
+            pushToast({
+              tone: 'warning',
+              text: '请从消息中移除密码或验证码，在独立的浏览器窗口中输入。草稿已保留。',
+            });
+            return;
+          }
+          const browser =
+            running || isSubagent
+              ? undefined
+              : (await bridge.getCatalog()).connectors.find(
+                  (entry) => entry.kind === 'official' && entry.id === 'browser',
+                );
+          if (identity !== draftIdentity.current) return;
+          if (browser && !browser.trusted) {
+            const choice = await new Promise<'enable' | 'skip' | 'cancel'>((resolve) =>
+              setBrowserConsent({
+                command: [browser.command, ...(browser.args ?? [])].join(' '),
+                decide: (value) => {
+                  setBrowserConsent(null);
+                  resolve(value);
+                },
+              }),
+            );
+            if (choice === 'cancel' || identity !== draftIdentity.current) return;
+            if (choice === 'enable') {
+              const result = await bridge.trustConnector({ id: 'browser' });
+              setCatalog(result.catalog);
+              if (!result.ok) throw new Error(result.refused ?? '未能启用浏览器连接器。');
+              if (identity !== draftIdentity.current) return;
+            }
+          }
+        }
         const payload: SendInput =
           submission.unconfirmed && submission.input
             ? submission.input
@@ -5037,6 +5080,27 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
             } else setDraftMemoryUse(changes.readChoice);
           }}
         />
+      ) : null}
+      {browserConsent ? (
+        <Dialog
+          title="启用浏览器并继续任务？"
+          variant="danger"
+          confirmLabel="信任并继续"
+          onCancel={() => browserConsent.decide('cancel')}
+          onConfirm={() => browserConsent.decide('enable')}
+        >
+          <p>
+            启用后，官方浏览器连接器会在本机启动独立的 Chrome
+            窗口。请在窗口中登录，再回到任务点击「继续执行」。
+          </p>
+          <p>信任会保留到你在「插件 → 连接器」取消为止。访问新网站和敏感操作仍需确认。</p>
+          <p>
+            <code>{browserConsent.command}</code>
+          </p>
+          <PillButton variant="ghost" onClick={() => browserConsent.decide('skip')}>
+            仅发送消息，不启用浏览器
+          </PillButton>
+        </Dialog>
       ) : null}
       {goalReplacement ? (
         <Dialog

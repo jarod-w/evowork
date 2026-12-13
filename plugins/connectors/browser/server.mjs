@@ -6,6 +6,13 @@ import { createBrowserDriver } from './cdp.mjs';
 import { RESEARCH_ERRORS } from './research.mjs';
 import { assessComputerUseAction } from './vendor/policy.mjs';
 
+const errors = {
+  ...RESEARCH_ERRORS,
+  LOGIN_ORIGIN_CHANGED: '登录后网站已改变，未读取页面。请确认新的网址后在新任务中重试。',
+  BROWSER_UNAVAILABLE: '未能启动独立浏览器，请检查 Chrome 或 Chromium 安装。',
+  APP_DENIED: '用户未同意或等待超时，操作已停止。不要改用其他工具重试。',
+  USER_STOPPED: '浏览器已关闭或操作已停止。请勿自动重试。',
+};
 const pending = new Map();
 let session,
   threadId,
@@ -22,7 +29,7 @@ function ask(message, choices = ['confirm', 'deny'], signal) {
       send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
       finish();
     };
-    const timer = setTimeout(cancel, 120000);
+    const timer = setTimeout(cancel, choices.includes('resume_browser') ? 300000 : 120000);
     function finish(reply) {
       if (!pending.has(id)) return;
       pending.delete(id);
@@ -129,7 +136,7 @@ async function handle(message) {
           text: JSON.stringify({
             ok: false,
             code,
-            ...(RESEARCH_ERRORS[code] ? { message: RESEARCH_ERRORS[code] } : {}),
+            ...(errors[code] ? { message: errors[code] } : {}),
             requires_refresh: code === 'STALE_STATE',
           }),
         },

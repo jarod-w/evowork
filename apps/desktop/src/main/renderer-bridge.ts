@@ -4681,6 +4681,7 @@ export function toApprovalView(
                   enable: '继续并启用',
                   confirm: '确认本次动作',
                   research_task: '本任务允许公开网页研究',
+                  resume_browser: '继续执行',
                 } as Record<string, string>
               )[id] ?? id,
           })),

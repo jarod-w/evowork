@@ -1,5 +1,9 @@
 # 开发状态
 
+> **2026-12-13：浏览器登录支持人工接管并在原任务继续。** 首次发送明确的网页登录请求可就地信任官方连接器。`browser_login` 打开独立可见的 Chrome，密码、验证码和扫码由用户完成。点「继续执行」后重新观察，跨站交还再确认。交互窗口只保留临时会话，公开研究仍用独立无头窗口。修复连接器把字符串拒绝或取消当成写入、下载许可的问题。未启用原生桌面操控。见[插件设计 §4.4.2](design/05-experts-skills-connectors.md#442-网页登录与交还2026-12-13)。
+>
+> macOS 构建和完整仓检通过（3960 项通过，24 项跳过）。真实 Electron、随包内核、Chrome 和可控模型的登录与网页研究测试 3/3 通过。登录用本机合成站点，验证跨站框架先授权、交还前不读页面、交还后同一会话读取收件箱。`node scripts/verify-browser.mjs` 通过。未使用真实邮箱或实模型登录，未升级已安装版本。
+
 > **2026-12-11：账号目录里的托管模型不再把推理、读图、并行工具整行划掉。** `account.nucleant.cn` 的目录把型号存成 `private` 加 `厂商/型号`，能力表对 `private` 一律不认，于是下拉里这三项全是划线。现在只在租户目录解析时，按厂商文档补上写明的 id：`deepseek/deepseek-v4.1-flash-1017`、`minimax/minimax-m3.1-flash`、`minimax/minimax-m4`、`qwen/qwen3.8-max`、`qwen/qwen4-max`；`moonshotai/kimi-k3` 与 `kimi-k3.1-pro`（及 highspeed）指回原有结论。上下文按文档的较小读法记 1,000,000。用户自己添加的私有端点仍然不按名字猜。未改内核、未升级版本。这些结论没有对着真实 endpoint 实测。
 >
 > **验收**：网关 `known-models` 与 `tenant-models` 共 25 项通过。未跑完整 `pnpm run check`。

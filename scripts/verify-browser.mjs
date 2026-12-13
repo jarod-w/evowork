@@ -115,11 +115,18 @@ const session = createBrowserSession({
 });
 const read = async () => JSON.parse((await session.call('browser_snapshot', {})).content[0].text);
 try {
-  const researchDriver = createBrowserDriver();
-  const researchSession = createBrowserSession({
-    driver: researchDriver,
-    ask: async () => true,
-    assessAction: assessComputerUseAction,
+  // 仅把本机合成站点模拟为用户确认的代理目标。结构解析走底层驱动，
+  // 正文则走完整的研究会话，不能在研究授权之外借用它的 guard。
+  const researchDriver = createBrowserDriver({
+    describeDestination: async (target) => {
+      assert.equal(target.origin, url);
+      return { kind: 'unresolved', addresses: [] };
+    },
+    resolveResearchRoute: async () => 'proxy',
+  });
+  researchDriver.setOriginGuard(async (input) => {
+    assert.equal(new URL(input).origin, url);
+    return 'proxy';
   });
   try {
     await researchDriver.navigate(`${url}/search-fixture`, { research: true });
@@ -131,6 +138,11 @@ try {
     );
     assert.equal(found.length, 1);
     assert.equal(found[0].url, `${url}/article`);
+    const researchSession = createBrowserSession({
+      driver: researchDriver,
+      ask: async () => 'confirm',
+      assessAction: assessComputerUseAction,
+    });
     const article = JSON.parse(
       (await researchSession.call('browser_read_page', { url: found[0].url })).content[0].text,
     );
@@ -150,7 +162,7 @@ try {
       /PAGE_UNSUPPORTED/,
     );
   } finally {
-    researchSession.stop();
+    researchDriver.close();
   }
   await session.call('browser_navigate', { url });
   let state = await read();
@@ -252,8 +264,22 @@ try {
         } catch (error) {
           assert.match(error.message, /USER_STOPPED|BROWSER_ACTION_FAILED/);
         }
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        await assert.rejects(workerSession.call('browser_snapshot', {}), /USER_STOPPED/);
+        // 可见窗口在后台时，worker 创建可能晚于点击回执。等待关闭事件，仍要求零外发。
+        const deadline = Date.now() + 3000;
+        while (Date.now() < deadline && !blockedRequests) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          try {
+            await workerSession.call('browser_snapshot', {});
+          } catch (error) {
+            assert.match(error.message, /USER_STOPPED|BROWSER_ACTION_FAILED/);
+            break;
+          }
+        }
+        await assert.rejects(
+          workerSession.call('browser_snapshot', {}),
+          /USER_STOPPED/,
+          workerPath,
+        );
         assert.equal(blockedRequests, 0, `${workerPath} 在暂停释放后执行了跨 origin fetch`);
       } finally {
         workerSession.stop();

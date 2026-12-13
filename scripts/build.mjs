@@ -227,6 +227,7 @@ for (const bundle of BUNDLES) {
       .map((line) => JSON.parse(line))
       .find((frame) => frame.id === 2)?.result?.tools;
     if (
+      !listed?.some((tool) => tool.name === 'browser_login') ||
       !listed?.some((tool) => tool.name === 'browser_download') ||
       !listed?.some((tool) => tool.name === 'browser_fill') ||
       !listed?.some((tool) => tool.name === 'browser_search') ||

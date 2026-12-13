@@ -295,6 +295,7 @@ export function restoreTemplateMcpServers(
       // credentials belong only to the process or endpoint named by the template.
       const settings = sameLaunch ? prior : portableServerSettings(prior);
       const merged = mergeTomlTables(settings, launch);
+      if (prior.tool_timeout_sec !== undefined) merged.tool_timeout_sec = prior.tool_timeout_sec;
       if (sameLaunch && Array.isArray(prior.env_vars) && Array.isArray(launch.env_vars)) {
         merged.env_vars = [...new Set([...prior.env_vars, ...launch.env_vars])];
       }
@@ -364,6 +365,8 @@ export function refreshBrowserToml(toml: string, browser: StoredConnector): stri
     // Rebuild the local stdio launch even if a previous refresh already replaced the URL
     // but left HTTP-only fields behind. Keep the installed user's tool policies.
     updated = { ...portableServerSettings(existing), ...fields };
+    if (existing.tool_timeout_sec !== undefined)
+      updated.tool_timeout_sec = existing.tool_timeout_sec;
     if (existing.tools) updated.tools = existing.tools;
     const wasLocalStdio =
       existing.command !== undefined &&
@@ -635,6 +638,8 @@ function renderMcpBlock(s: McpServer): string {
     // 浏览器连接器由自身 elicitation 负责网站准入、敏感动作与下载确认，跳过内核重复审批；
     // 用户在 toolPolicy 中显式设置的单工具 approval_mode 仍优先生效。
     lines.push('env_vars = [' + browserRouteEnv.map(tomlString).join(', ') + ']');
+    // 覆盖网站准入、页面加载和最长五分钟的人工登录等待。
+    lines.push('tool_timeout_sec = 600');
     lines.push('default_tools_approval_mode = "approve"');
   }
   for (const [tool, policy] of Object.entries(s.toolPolicy ?? {}).sort(([a], [b]) =>

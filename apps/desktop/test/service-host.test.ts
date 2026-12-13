@@ -269,6 +269,7 @@ it('已有浏览器从 HTTP 切回本地 stdio，清除远程配置并保留工�
     env_vars: ['EVOWORK_BROWSER_ROUTE_ENDPOINT', 'EVOWORK_BROWSER_ROUTE_TOKEN'],
     default_tools_approval_mode: 'approve',
     startup_timeout_sec: 120,
+    tool_timeout_sec: 600,
     disabled_tools: ['archive'],
     tools: { export: { approval_mode: 'prompt' } },
   });

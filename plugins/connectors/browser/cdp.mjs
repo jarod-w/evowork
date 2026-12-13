@@ -13,7 +13,7 @@ import {
 } from './public-document.mjs';
 import { researchDocument } from './research.mjs';
 
-function channel(url) {
+function channel(url, onDisconnect) {
   const socket = new WebSocket(url);
   let counter = 0;
   const pending = new Map();
@@ -32,7 +32,10 @@ function channel(url) {
     }
     pending.clear();
   }
-  socket.addEventListener('close', close);
+  socket.addEventListener('close', () => {
+    close();
+    onDisconnect?.();
+  });
   socket.addEventListener('message', (event) => {
     let message;
     try {
@@ -49,7 +52,7 @@ function channel(url) {
       else entry.resolve(message.result);
     } else if (message.method) {
       for (const listener of listeners.get(message.method) ?? [])
-        Promise.resolve(listener(message.params)).catch(() => close());
+        Promise.resolve(listener(message.params, message.sessionId)).catch(() => close());
     }
   });
   return {
@@ -168,6 +171,11 @@ export function createBrowserDriver(options = {}) {
       current.setOriginGuard(originGuard);
       await current.navigate(url, settings);
     },
+    focusLogin() {
+      if (current !== interactive) throw new Error('POLICY_DENIED');
+      return interactive.focusLogin();
+    },
+    currentOrigin: () => interactive.currentOrigin(),
     snapshot: () => current.snapshot(),
     screenshot: () => current.screenshot(),
     research: (...args) => current.research(...args),
@@ -248,7 +256,7 @@ function chromeDriver(
         chromeBinary(),
         [
           '--remote-debugging-port=0',
-          '--headless=new',
+          ...(researchProfile ? ['--headless=new'] : ['--no-default-browser-check']),
           // 专用临时 profile 不使用用户登录钥匙串；隔离 HOME 时真实钥匙串会阻塞网络服务。
           ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
           '--no-first-run',
@@ -286,10 +294,9 @@ function chromeDriver(
       const target = targets.find((entry) => entry.type === 'page');
       if (!target?.webSocketDebuggerUrl || !version.webSocketDebuggerUrl)
         throw new Error('BROWSER_UNAVAILABLE');
-      browser = channel(version.webSocketDebuggerUrl);
-      page = channel(target.webSocketDebuggerUrl);
-      // 新窗口、worker 和独立 iframe 在执行脚本前暂停；当前版本只支持一个受控页面。
-      // 它们不能绕过当前页面的 Fetch origin 守卫；出现时结束整个专用浏览器。
+      browser = channel(version.webSocketDebuggerUrl, close);
+      page = channel(target.webSocketDebuggerUrl, close);
+      // 只允许一个顶层页面。独立子框架在页面会话下递归安装同一来源守卫。
       browser.on('Target.attachedToTarget', async ({ sessionId, targetInfo }) => {
         if (targetInfo.targetId !== target.id) {
           close();
@@ -310,31 +317,34 @@ function chromeDriver(
         ],
       });
       await browser.send('Browser.setDownloadBehavior', { behavior: 'deny' });
+      page.on('Page.windowOpen', close);
       await page.send('Page.enable');
       mainFrameId = (await page.send('Page.getFrameTree')).frameTree.frame.id;
       page.on('Network.responseReceived', ({ type, frameId, response }) => {
         if (researchMode && type === 'Document' && frameId === mainFrameId) mainResponse = response;
       });
       await page.send('Network.enable');
-      page.on('Fetch.requestPaused', async ({ requestId, request, resourceType, frameId }) => {
+      async function routeRequest({ requestId, request, resourceType, frameId }, sessionId) {
+        // Fetch 请求 ID 属于发出事件的会话，不能跨框架回复。
+        const respond = (method, params) => page.send(method, params, sessionId);
         // 研究只读取主文档；子资源不发送，不向用户索取一串广告/跟踪域授权。
-        if (researchMode && (resourceType !== 'Document' || frameId !== mainFrameId)) {
-          await page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        if (researchMode && (sessionId || resourceType !== 'Document' || frameId !== mainFrameId)) {
+          await respond('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
           return;
         }
         // The navigation clock is cleared before the page is read. A document request that
         // arrives afterwards must not prompt or continue outside that read.
         if (researchMode && !navigation) {
-          await page
-            .send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
-            .catch(() => {});
+          await respond('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(
+            () => {},
+          );
           return;
         }
         const current = navigation;
         const guard = (options) =>
           current
             ? current.guard(originGuard, request.url, options)
-            : originGuard(request.url, options);
+            : originGuard(request.url, { ...options, signal: lifetime.signal });
         try {
           if (researchMode && request.method !== 'GET') throw new Error('POLICY_DENIED');
           const grant = await guard({ research: researchMode });
@@ -351,7 +361,7 @@ function chromeDriver(
               });
               throw new Error('POLICY_DENIED');
             }
-            await page.send('Fetch.continueRequest', { requestId });
+            await respond('Fetch.continueRequest', { requestId });
             return;
           }
           if (grant === 'public-only') {
@@ -370,13 +380,13 @@ function chromeDriver(
             signal.throwIfAborted();
             const plan = planPublicResearchHop(destination, route, document);
             if (plan.action === 'fulfill') {
-              await page.send('Fetch.fulfillRequest', { requestId, ...document });
+              await respond('Fetch.fulfillRequest', { requestId, ...document });
               return;
             }
             if (plan.action === 'proxy') {
               const consent = await guard({ research: true, requireExplicit: 'proxy' });
               if (consent !== 'proxy') throw new Error('POLICY_DENIED');
-              await page.send('Fetch.continueRequest', { requestId });
+              await respond('Fetch.continueRequest', { requestId });
               return;
             }
             await guard({
@@ -386,30 +396,40 @@ function chromeDriver(
             throw new Error('POLICY_DENIED');
           }
           if (researchMode) throw new Error('POLICY_DENIED');
-          await page.send('Fetch.continueRequest', { requestId });
+          await respond('Fetch.continueRequest', { requestId });
         } catch (error) {
           if (current?.signal.aborted) {
             // A stopped navigation may already have discarded this intercepted request.
-            await page
-              .send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
-              .catch(() => {});
+            await respond('Fetch.failRequest', {
+              requestId,
+              errorReason: 'BlockedByClient',
+            }).catch(() => {});
             return;
           }
           if (error.message === 'APP_DENIED') navigationError = new Error('POLICY_DENIED');
           else if (['POLICY_DENIED', 'PAGE_UNSUPPORTED', 'USER_STOPPED'].includes(error.message))
             navigationError = error;
           else navigationError = new Error('NAVIGATION_FAILED');
-          await page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+          await respond('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        }
+      }
+      page.on('Fetch.requestPaused', routeRequest);
+      await page.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+      const attach = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+      page.on('Target.attachedToTarget', async ({ sessionId, targetInfo, waitingForDebugger }) => {
+        // 跨站登录框会拥有独立进程。子框架未暂停、无法装守卫、worker 或弹窗均关闭。
+        if (targetInfo.type !== 'iframe' || !waitingForDebugger) return close();
+        try {
+          await page.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, sessionId);
+          await page.send('Target.setAutoAttach', attach, sessionId);
+          if (researchProfile)
+            await page.send('Emulation.setScriptExecutionDisabled', { value: true }, sessionId);
+          await page.send('Runtime.runIfWaitingForDebugger', {}, sessionId);
+        } catch {
+          close();
         }
       });
-      await page.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-      // 页面会派生专用 worker / iframe；浏览器层的自动附着不会递归到所有子目标。
-      page.on('Target.attachedToTarget', () => close());
-      await page.send('Target.setAutoAttach', {
-        autoAttach: true,
-        waitForDebuggerOnStart: true,
-        flatten: true,
-      });
+      await page.send('Target.setAutoAttach', attach);
     })();
     try {
       await starting;
@@ -425,8 +445,19 @@ function chromeDriver(
     if (result.exceptionDetails) throw new Error('BROWSER_ACTION_FAILED');
     return result.result.value;
   }
+  async function currentOrigin() {
+    if (!page || closed || researchProfile) throw new Error('USER_STOPPED');
+    const { frameTree } = await page.send('Page.getFrameTree');
+    return httpUrl(frameTree.frame.url).origin;
+  }
   return {
     close,
+    currentOrigin,
+    async focusLogin() {
+      const origin = await currentOrigin();
+      await page.send('Page.bringToFront');
+      return { origin, signal: lifetime.signal };
+    },
     setOriginGuard(guard) {
       originGuard = guard;
     },

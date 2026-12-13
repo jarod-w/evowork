@@ -41,6 +41,7 @@ export function activityKinds(item: ActivityItem): readonly string[] {
       return ['搜索网页'];
     case 'mcpToolCall': {
       const tool = value(item, 'tool');
+      if (tool === 'browser_login') return ['请求接管浏览器'];
       if (tool === 'browser_search') return ['搜索网页'];
       if (tool === 'browser_read_page') return ['读取网页'];
       return ['调用工具'];

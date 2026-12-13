@@ -326,6 +326,7 @@ describe('连接器目录', () => {
     expect(parse(next).mcp_servers).toEqual({
       browser: {
         command: 'new',
+        tool_timeout_sec: 600,
         default_tools_approval_mode: 'approve',
         env_vars: ['EVOWORK_BROWSER_ROUTE_ENDPOINT', 'EVOWORK_BROWSER_ROUTE_TOKEN'],
       },

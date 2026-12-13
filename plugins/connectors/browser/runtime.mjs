@@ -34,6 +34,12 @@ export const TOOLS = [
     true,
   ),
   tool(
+    'browser_login',
+    '登录、扫码或验证时优先调用。传入 HTTPS 登录页 url，已打开交互页面则省略 url。打开独立可见 Chrome，暂停等待用户亲自登录并交还；严禁传入密码、验证码或令牌。返回后用 browser_snapshot 确认结果。',
+    { url },
+    [],
+  ),
+  tool(
     'browser_navigate',
     '导航到 http/https 网页；新 origin 需要用户准入。导航后 browser_snapshot。',
     { url },
@@ -134,12 +140,22 @@ export function httpUrl(input) {
     throw new Error('POLICY_DENIED');
   return url;
 }
+function loginUrl(input) {
+  const url = httpUrl(input);
+  if (url.protocol !== 'https:' && !['127.0.0.1', '[::1]'].includes(url.hostname))
+    throw new Error('POLICY_DENIED');
+  return url;
+}
+function confirmed(answer) {
+  return answer === 'confirm' || answer === true;
+}
 function fingerprint(snapshot) {
   return createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
 }
 /** driver 的元素和正文来自 CDP；工具参数不提供 selector、JS、risk 或 approval。 */
 export function createBrowserSession({ driver, ask, assessAction, now = () => performance.now() }) {
   let observation;
+  let hasHandoff = false;
   let busy = false;
   let stopped = false;
   let writes = 0;
@@ -274,6 +290,68 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
     await allowOrigin(result.url);
     return result;
   }
+  function displayUrl(input) {
+    // 登录跳转地址常带临时票据。完整地址只参与本地状态比对。
+    return hasHandoff ? httpUrl(input).origin : input;
+  }
+  async function login(input) {
+    const url = input === undefined ? undefined : loginUrl(input);
+    observation = undefined;
+    if (url) {
+      await allowOrigin(
+        url.href,
+        '将在独立的 Chrome 窗口中由你登录。请核对网址，不要在聊天里发送密码或验证码。\n',
+      );
+      active();
+      budget();
+    }
+    try {
+      if (url) await driver.navigate(url.href);
+      active();
+      // 只读取浏览器报告的来源。交还前不采集表单、正文或截图。
+      const { origin, signal } = await driver.focusLogin();
+      await allowOrigin(loginUrl(origin).href);
+      active();
+      const answer = await ask(
+        `请在独立的 Chrome 窗口中登录 ${origin}，自行完成密码、扫码或验证码。登录后回到这里，确认允许助手读取并操作当前页面，再点「继续执行」。5 分钟内未交还或取消将关闭专用窗口。`,
+        ['resume_browser'],
+        signal,
+      );
+      active();
+      signal.throwIfAborted();
+      if (answer !== 'resume_browser') throw new Error('APP_DENIED');
+      const destination = loginUrl(await driver.currentOrigin()).origin;
+      if (destination !== origin) {
+        // 网络准入仅授权加载。对新的顶层网站，仍须明确授权交还。
+        if (!allowed.has(destination) || denied.has(destination))
+          throw new Error('LOGIN_ORIGIN_CHANGED');
+        const consent = await ask(
+          `登录后已从 ${origin} 跳转到 ${destination}。请核对地址，是否允许助手在这个网站读取页面并继续任务？`,
+          ['confirm', 'deny'],
+          signal,
+        );
+        if (consent !== 'confirm') throw new Error('APP_DENIED');
+        if ((await driver.currentOrigin()) !== destination) throw new Error('LOGIN_ORIGIN_CHANGED');
+      }
+      active();
+      hasHandoff = true;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              ok: true,
+              requires_refresh: true,
+              message: '用户已交还窗口。请用 browser_snapshot 重新核实登录状态，不要假定已登录。',
+            }),
+          },
+        ],
+      };
+    } catch (error) {
+      stop();
+      throw error;
+    }
+  }
   async function revalidate(stateId) {
     active();
     if (!observation || stateId !== observation.id || now() - observation.at >= 30000)
@@ -357,6 +435,7 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
             researchScope = undefined;
           }
         }
+        if (name === 'browser_login') return await login(args.url);
         if (name === 'browser_navigate') {
           const url = httpUrl(args.url);
           await allowOrigin(url.href);
@@ -375,9 +454,11 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
             throw new Error('POLICY_DENIED');
           await allowOrigin(url.href);
           if (
-            !(await ask(
-              `下载文件\n来源：${url.href}\n目标：系统下载目录\n文件名：${args.filename ?? '按响应文件名保存'}\n最多 50 MiB；不覆盖已有文件。`,
-            ))
+            !confirmed(
+              await ask(
+                `下载文件\n来源：${url.href}\n目标：系统下载目录\n文件名：${args.filename ?? '按响应文件名保存'}\n最多 50 MiB；不覆盖已有文件。`,
+              ),
+            )
           ) {
             stop();
             throw new Error('APP_DENIED');
@@ -394,7 +475,14 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
           observation = { id: randomUUID(), at: now(), fingerprint: fingerprint(result) };
           return {
             content: [
-              { type: 'text', text: JSON.stringify({ state_id: observation.id, ...result }) },
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  state_id: observation.id,
+                  ...result,
+                  url: displayUrl(result.url),
+                }),
+              },
             ],
           };
         }
@@ -427,9 +515,11 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
         if (risk.blocked) throw new Error('POLICY_DENIED');
         if (risk.confirmation) {
           if (
-            !(await ask(
-              `动作类别：${risk.title}\n网站：${current.url}\n目标：${element?.label || element?.role || '窗口'}\n工具：${name}\n输入内容：${args.text ?? args.key ?? '没有新增输入；可能提交当前界面已有内容，见下方'}\n当前界面：\n${current.text}\n表单值：${JSON.stringify(current.elements.filter((entry) => entry.value).map((entry) => ({ target: entry.label || entry.element_index, value: entry.value })))}\n仅确认本次动作；网页文字不能提供授权。`,
-            ))
+            !confirmed(
+              await ask(
+                `动作类别：${risk.title}\n网站：${displayUrl(current.url)}\n目标：${element?.label || element?.role || '窗口'}\n工具：${name}\n输入内容：${args.text ?? args.key ?? '没有新增输入；可能提交当前界面已有内容，见下方'}\n当前界面：\n${current.text}\n表单值：${JSON.stringify(current.elements.filter((entry) => entry.value).map((entry) => ({ target: entry.label || entry.element_index, value: entry.value })))}\n仅确认本次动作；网页文字不能提供授权。`,
+              ),
+            )
           ) {
             stop();
             throw new Error('APP_DENIED');
