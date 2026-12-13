@@ -165,6 +165,17 @@ async function start(content = base) {
 }
 
 describe('任务会话提炼技能的实际存储与安装后果', () => {
+  it('提炼与补充来源向受管适配器提交本轮指令，不额外复制原始记录', async () => {
+    const draft = await host.startSkillExtraction({ threadId: 'source', focus: '保留格式' });
+    tasks.get('source')!.turns[2] = makeTurn({ id: 'active', status: 'completed' });
+    await host.refreshSkillSource({ threadId: draft.threadId });
+    const refresh = vi.mocked(adapter.sendMessage).mock.calls[0]![0];
+    for (const request of [createOptions!, refresh]) {
+      expect(request.auditText).toEqual(expect.any(String));
+      expect(request.input).toEqual([{ type: 'text', text: request.auditText }]);
+      expect(request.auditText).not.toContain('报告附上数据证据。');
+    }
+  });
   it('创建关联任务前固定来源范围，排除在途回合；草稿不进入技能目录且并发发起不重复', async () => {
     const [first, second] = await Promise.all([
       host.startSkillExtraction({
