@@ -13,6 +13,11 @@ function tool(name, description, properties, required, readOnly = false) {
     annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly, openWorldHint: true },
   };
 }
+const browser = {
+  type: 'string',
+  enum: ['chrome', 'edge'],
+  description: '仅在用户指定浏览器时填写。Edge 仅支持 Windows。同一交互会话不能更换浏览器。',
+};
 const target = { state_id: id, element_index: integer };
 export const TOOLS = [
   tool(
@@ -35,14 +40,14 @@ export const TOOLS = [
   ),
   tool(
     'browser_login',
-    '登录、扫码或验证时优先调用。传入 HTTPS 登录页 url，已打开交互页面则省略 url。打开独立可见 Chrome，暂停等待用户亲自登录并交还；严禁传入密码、验证码或令牌。返回后用 browser_snapshot 确认结果。',
-    { url },
+    '登录、扫码或验证时优先调用。传入 HTTPS 登录页 url，已打开交互页面则省略 url。打开独立可见浏览器，暂停等待用户亲自登录并交还；严禁传入密码、验证码或令牌。返回后用 browser_snapshot 确认结果。',
+    { url, browser },
     [],
   ),
   tool(
     'browser_navigate',
     '导航到 http/https 网页；新 origin 需要用户准入。导航后 browser_snapshot。',
-    { url },
+    { url, browser },
     ['url'],
   ),
   tool(
@@ -294,26 +299,33 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
     // 登录跳转地址常带临时票据。完整地址只参与本地状态比对。
     return hasHandoff ? httpUrl(input).origin : input;
   }
-  async function login(input) {
+  function interactiveBrowser(requested) {
+    const current = driver.interactiveBrowser;
+    if (requested && current && requested !== current) throw new Error('BROWSER_MISMATCH');
+    return requested ?? current ?? 'chrome';
+  }
+  async function login(input, requested) {
+    const browser = interactiveBrowser(requested);
+    const label = browser === 'edge' ? 'Edge' : 'Chrome';
     const url = input === undefined ? undefined : loginUrl(input);
     observation = undefined;
     if (url) {
       await allowOrigin(
         url.href,
-        '将在独立的 Chrome 窗口中由你登录。请核对网址，不要在聊天里发送密码或验证码。\n',
+        `将在独立的 ${label} 窗口中由你登录。请核对网址，不要在聊天里发送密码或验证码。\n`,
       );
       active();
       budget();
     }
     try {
-      if (url) await driver.navigate(url.href);
+      if (url) await driver.navigate(url.href, { browser });
       active();
       // 只读取浏览器报告的来源。交还前不采集表单、正文或截图。
       const { origin, signal } = await driver.focusLogin();
       await allowOrigin(loginUrl(origin).href);
       active();
       const answer = await ask(
-        `请在独立的 Chrome 窗口中登录 ${origin}，自行完成密码、扫码或验证码。登录后回到这里，确认允许助手读取并操作当前页面，再点「继续执行」。5 分钟内未交还或取消将关闭专用窗口。`,
+        `请在独立的 ${label} 窗口中登录 ${origin}，自行完成密码、扫码或验证码。登录后回到这里，确认允许助手读取并操作当前页面，再点「继续执行」。5 分钟内未交还或取消将关闭专用窗口。`,
         ['resume_browser'],
         signal,
       );
@@ -435,14 +447,15 @@ export function createBrowserSession({ driver, ask, assessAction, now = () => pe
             researchScope = undefined;
           }
         }
-        if (name === 'browser_login') return await login(args.url);
+        if (name === 'browser_login') return await login(args.url, args.browser);
         if (name === 'browser_navigate') {
           const url = httpUrl(args.url);
-          await allowOrigin(url.href);
+          const browser = interactiveBrowser(args.browser);
+          await allowOrigin(url.href, browser === 'edge' ? '将在独立的 Edge 窗口中打开。' : '');
           active();
           observation = undefined;
           budget();
-          await driver.navigate(url.href);
+          await driver.navigate(url.href, { browser });
           return {
             content: [{ type: 'text', text: JSON.stringify({ ok: true, requires_refresh: true }) }],
           };

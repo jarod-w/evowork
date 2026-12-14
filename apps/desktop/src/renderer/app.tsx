@@ -2803,7 +2803,9 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         if (
           !submission.unconfirmed &&
           /登录|登陆|log\s*in|sign\s*in/i.test(text) &&
-          /chrome|chromium|浏览器|网页|qq\s*邮|mail\.qq\.com/i.test(text)
+          /chrome|chromium|(?:^|[^a-z])(?:ms)?edge(?![a-z])|浏览器|网页|qq\s*邮|mail\.qq\.com/i.test(
+            text,
+          )
         ) {
           if (/(?:密码|验证码|password)\s*(?:是|为|[：:=])\s*[^\s，。；]{4,}/i.test(text)) {
             pushToast({
@@ -5222,8 +5224,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           onConfirm={() => browserConsent.decide('enable')}
         >
           <p>
-            启用后，官方浏览器连接器会在本机启动独立的 Chrome
-            窗口。请在窗口中登录，再回到任务点击「继续执行」。
+            启用后，官方浏览器连接器会在本机启动独立的浏览器窗口。请在窗口中登录，再回到任务点击「继续执行」。
           </p>
           <p>信任会保留到你在「插件 → 连接器」取消为止。访问新网站和敏感操作仍需确认。</p>
           <p>

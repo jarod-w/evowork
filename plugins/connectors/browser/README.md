@@ -1,6 +1,10 @@
 # browser —— EvoWork 官方连接器
 
-stdio MCP server，使用独立 Chrome / Chromium profile；不继承用户浏览器登录态。构建入口 `node scripts/build.mjs` 会装配同源动作策略 `vendor/policy.mjs`，并从独立目录验证发布包可启动。
+stdio MCP server，使用独立浏览器 profile；不继承用户浏览器登录态。构建入口 `node scripts/build.mjs` 会装配同源动作策略 `vendor/policy.mjs`，并从独立目录验证发布包可启动。
+
+Windows 的 `browser_login` 和 `browser_navigate` 默认使用 Chrome，用户明确指定 Edge 时传 `browser: "edge"`。只查标准系统和用户安装目录，不接受可执行文件路径。同一交互窗口继续使用首次选定的浏览器，不自动切换。公开研究仍使用 Chrome。
+
+Windows 专用进程从浏览器安装目录启动，保留真实用户目录，移除连接器凭据和 Electron 启动变量，禁用 GPU 加速，保留浏览器沙箱。等待调试服务及首个页面就绪最多 20 秒。若启动进程返回 `0x80000003`，工具报告 `BROWSER_WINDOWS_BREAKPOINT`，该码不能单独确定崩溃原因。可核对同一时刻 Windows 事件查看器「Windows 日志 → 应用程序」中的故障模块和浏览器版本，不需要提供登录信息或完整转储。
 
 macOS 的专用临时浏览器使用 mock keychain，不访问用户登录钥匙串；否则隔离 HOME 下网络服务可能等待钥匙串访问，表现为授权后导航超时。
 

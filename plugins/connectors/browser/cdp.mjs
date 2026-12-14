@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { open, unlink } from 'node:fs/promises';
+import { open, readFile, unlink } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
-import { join, basename } from 'node:path';
+import { join, basename, win32 } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { httpUrl } from './runtime.mjs';
 import {
@@ -124,35 +124,75 @@ function navigationClock(timeoutMs, lifetime) {
     },
   };
 }
-function chromeBinary() {
+function chromeBinary(browser, platform, env, binaryExists) {
+  if (platform === 'win32') {
+    const relative =
+      browser === 'edge'
+        ? 'Microsoft/Edge/Application/msedge.exe'
+        : 'Google/Chrome/Application/chrome.exe';
+    // 仅从标准安装目录启动，不从任务目录、PATH 或工具参数解析可执行文件。
+    for (const root of [
+      env.PROGRAMFILES ?? 'C:\\Program Files',
+      env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)',
+      env.LOCALAPPDATA,
+    ]) {
+      if (!root || !win32.isAbsolute(root)) continue;
+      const file = win32.join(root, relative);
+      if (binaryExists(file)) return file;
+    }
+    throw new Error(browser === 'edge' ? 'EDGE_UNAVAILABLE' : 'BROWSER_UNAVAILABLE');
+  }
+  if (browser === 'edge') throw new Error('EDGE_UNAVAILABLE');
   const candidates =
-    process.platform === 'darwin'
+    platform === 'darwin'
       ? [
           '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
           '/Applications/Chromium.app/Contents/MacOS/Chromium',
         ]
-      : process.platform === 'win32'
-        ? [
-            join(
-              process.env.PROGRAMFILES ?? 'C:\\Program Files',
-              'Google/Chrome/Application/chrome.exe',
-            ),
-            join(
-              process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)',
-              'Google/Chrome/Application/chrome.exe',
-            ),
-          ]
-        : (process.env.PATH ?? '')
-            .split(':')
-            .flatMap((directory) =>
-              ['google-chrome', 'chromium', 'chromium-browser'].map((name) =>
-                join(directory, name),
-              ),
-            );
-  const binary = candidates.find(existsSync);
+      : (env.PATH ?? '')
+          .split(':')
+          .flatMap((directory) =>
+            ['google-chrome', 'chromium', 'chromium-browser'].map((name) => join(directory, name)),
+          );
+  const binary = candidates.find(binaryExists);
   if (!binary) throw new Error('BROWSER_UNAVAILABLE');
   return binary;
 }
+
+function windowsLaunchOptions(binary, env) {
+  // 保留真实的用户和系统目录。浏览器不需要继承连接器凭据或 Electron 启动设置。
+  const browserEnv = Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) => !/^(EVOWORK_|ELECTRON_|CHROME_CRASHPAD_|NODE_OPTIONS$)/i.test(key),
+    ),
+  );
+  return { cwd: win32.dirname(binary), env: browserEnv };
+}
+
+// DevToolsActivePort 写出时，浏览器的 HTTP 服务或首个页面可能还没有就绪。
+// 只轮询本次临时目录的回环端口，不重启浏览器、不重复导航。
+async function waitForDevTools(profile, fetchFn, lifetime, timeoutMs) {
+  const signal = AbortSignal.any([lifetime, AbortSignal.timeout(timeoutMs)]);
+  while (!signal.aborted) {
+    try {
+      const [port] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/);
+      if (/^\d+$/.test(port) && Number(port) > 0 && Number(port) <= 65535) {
+        const endpoint = `http://127.0.0.1:${port}/json`;
+        const options = { signal, redirect: 'error' };
+        const version = await (await fetchFn(`${endpoint}/version`, options)).json();
+        const targets = await (await fetchFn(`${endpoint}/list`, options)).json();
+        const target = targets.find((entry) => entry.type === 'page');
+        if (!signal.aborted && target?.webSocketDebuggerUrl && version.webSocketDebuggerUrl)
+          return { version, target };
+      }
+    } catch {
+      // 文件尚未写完、端口拒绝连接时仍受同一启动期限约束。
+    }
+    if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(lifetime.aborted ? 'BROWSER_UNAVAILABLE' : 'BROWSER_START_TIMEOUT');
+}
+
 export function createBrowserDriver(options = {}) {
   const interactive = chromeDriver(options);
   let current = interactive;
@@ -175,6 +215,9 @@ export function createBrowserDriver(options = {}) {
       if (current !== interactive) throw new Error('POLICY_DENIED');
       return interactive.focusLogin();
     },
+    get interactiveBrowser() {
+      return interactive.browserName;
+    },
     currentOrigin: () => interactive.currentOrigin(),
     snapshot: () => current.snapshot(),
     screenshot: () => current.screenshot(),
@@ -194,6 +237,9 @@ function chromeDriver(
     downloadsDirectory = join(homedir(), 'Downloads'),
     fetchFn = fetch,
     launchChrome = spawn,
+    platform = process.platform,
+    env = process.env,
+    binaryExists = existsSync,
     readPublicDocument = publicDocument,
     resolveResearchRoute = researchRoute,
     describeDestination = describeResearchDestination,
@@ -201,7 +247,7 @@ function chromeDriver(
   } = {},
   researchProfile = false,
 ) {
-  let child, page, browser, profile, starting;
+  let child, page, browser, profile, starting, selectedBrowser;
   let originGuard;
   let closed = false;
   let navigationError, navigation;
@@ -217,12 +263,18 @@ function chromeDriver(
     for (const controller of downloads) controller.abort();
     // 先终止专用进程树再断开调试连接。断开 CDP 会释放 waitingForDebugger，
     // 若先断连接、再向 Chrome 发 SIGTERM，暂停的 worker 可能短暂恢复并发出请求。
-    if (firstClose && child?.pid) {
+    if (
+      firstClose &&
+      child?.pid &&
+      (process.platform !== 'win32' || (child.exitCode === null && child.signalCode === null))
+    ) {
       try {
         if (process.platform === 'win32') {
-          const killed = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-            stdio: 'ignore',
-          });
+          const killed = spawnSync(
+            join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
+            ['/pid', String(child.pid), '/T', '/F'],
+            { stdio: 'ignore', windowsHide: true, timeout: 5000 },
+          );
           if (killed.status !== 0) child.kill('SIGKILL');
         } else process.kill(-child.pid, 'SIGKILL');
       } catch {
@@ -237,11 +289,15 @@ function chromeDriver(
       profile = undefined;
     }
   }
-  async function start() {
+  async function start(browserName = selectedBrowser ?? 'chrome') {
     if (closed) throw new Error('USER_STOPPED');
+    if (selectedBrowser && selectedBrowser !== browserName) throw new Error('BROWSER_MISMATCH');
     if (page) return;
     if (starting) return starting;
     starting = (async () => {
+      const binary = chromeBinary(browserName, platform, env, binaryExists);
+      selectedBrowser = browserName;
+      const windows = platform === 'win32';
       profile = mkdtempSync(join(tmpdir(), 'evowork-browser-'));
       if (researchProfile) {
         // Redirect responses must not establish a cookie for the next hop of this read.
@@ -253,12 +309,14 @@ function chromeDriver(
         );
       }
       child = launchChrome(
-        chromeBinary(),
+        binary,
         [
           '--remote-debugging-port=0',
           ...(researchProfile ? ['--headless=new'] : ['--no-default-browser-check']),
           // 专用临时 profile 不使用用户登录钥匙串；隔离 HOME 时真实钥匙串会阻塞网络服务。
-          ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
+          ...(platform === 'darwin' ? ['--use-mock-keychain'] : []),
+          // 仅专用窗口走软件渲染，减少 Windows 图形驱动初始化对启动的影响。
+          ...(windows ? ['--disable-gpu', '--noerrdialogs'] : []),
           '--no-first-run',
           '--disable-background-networking',
           '--disable-extensions',
@@ -266,34 +324,20 @@ function chromeDriver(
           `--user-data-dir=${profile}`,
           'about:blank',
         ],
-        { stdio: 'ignore', detached: process.platform !== 'win32' },
+        {
+          stdio: 'ignore',
+          detached: !windows,
+          ...(windows ? windowsLaunchOptions(binary, env) : {}),
+        },
       );
       child.on('error', close);
       child.on('exit', close);
-      const deadline = Date.now() + 8000;
-      let endpoint;
-      while (Date.now() < deadline) {
-        if (closed) throw new Error('BROWSER_UNAVAILABLE');
-        try {
-          const { readFile } = await import('node:fs/promises');
-          const [port] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8'))
-            .trim()
-            .split('\n');
-          if (/^\d+$/.test(port)) {
-            endpoint = `http://127.0.0.1:${port}`;
-            break;
-          }
-        } catch {
-          /* 只等待本次专用 profile 的就绪文件。 */
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-      if (!endpoint) throw new Error('BROWSER_UNAVAILABLE');
-      const version = await (await fetchFn(`${endpoint}/json/version`)).json();
-      const targets = await (await fetchFn(`${endpoint}/json/list`)).json();
-      const target = targets.find((entry) => entry.type === 'page');
-      if (!target?.webSocketDebuggerUrl || !version.webSocketDebuggerUrl)
-        throw new Error('BROWSER_UNAVAILABLE');
+      const { version, target } = await waitForDevTools(
+        profile,
+        fetchFn,
+        lifetime.signal,
+        windows ? 20000 : 8000,
+      );
       browser = channel(version.webSocketDebuggerUrl, close);
       page = channel(target.webSocketDebuggerUrl, close);
       // 只允许一个顶层页面。独立子框架在页面会话下递归安装同一来源守卫。
@@ -435,6 +479,9 @@ function chromeDriver(
       await starting;
     } catch (error) {
       close();
+      // Windows 退出码可能按有符号的 32 位整数返回。只上报已知异常，不转发原始日志。
+      if (platform === 'win32' && child?.exitCode >>> 0 === 0x80000003)
+        throw new Error('BROWSER_WINDOWS_BREAKPOINT');
       throw error;
     } finally {
       starting = undefined;
@@ -452,6 +499,9 @@ function chromeDriver(
   }
   return {
     close,
+    get browserName() {
+      return selectedBrowser;
+    },
     currentOrigin,
     async focusLogin() {
       const origin = await currentOrigin();
@@ -461,8 +511,8 @@ function chromeDriver(
     setOriginGuard(guard) {
       originGuard = guard;
     },
-    async navigate(url, { research = false } = {}) {
-      await start();
+    async navigate(url, { research = false, browser: browserName } = {}) {
+      await start(browserName);
       researchMode = research;
       mainResponse = undefined;
       await page.send('Network.setCacheDisabled', { cacheDisabled: research });

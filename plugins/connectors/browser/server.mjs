@@ -10,6 +10,11 @@ const errors = {
   ...RESEARCH_ERRORS,
   LOGIN_ORIGIN_CHANGED: '登录后网站已改变，未读取页面。请确认新的网址后在新任务中重试。',
   BROWSER_UNAVAILABLE: '未能启动独立浏览器，请检查 Chrome 或 Chromium 安装。',
+  BROWSER_START_TIMEOUT: '独立浏览器启动超时。请检查是否有启动弹窗或组织策略限制本地调试。',
+  EDGE_UNAVAILABLE: '未找到 Windows 版 Microsoft Edge，未切换浏览器。请检查安装。',
+  BROWSER_MISMATCH: '当前交互窗口使用另一款浏览器。如需更换，请新建任务。',
+  BROWSER_WINDOWS_BREAKPOINT:
+    'Windows 浏览器启动时异常退出（0x80000003）。请记录浏览器版本和 Windows 事件查看器中的故障模块。不要改用命令行或其它浏览器自动重试。',
   APP_DENIED: '用户未同意或等待超时，操作已停止。不要改用其他工具重试。',
   USER_STOPPED: '浏览器已关闭或操作已停止。请勿自动重试。',
 };

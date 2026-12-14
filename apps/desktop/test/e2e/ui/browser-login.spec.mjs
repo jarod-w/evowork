@@ -3,6 +3,16 @@ import { createServer } from 'node:http';
 import { expect, test } from './fixtures.mjs';
 
 test('首次登录从当前任务授权，人工接管并交还后才读取同一窗口', async ({ page, electronApp }) => {
+  await verifyLogin(page, electronApp, 'Chrome');
+});
+
+if (process.platform === 'win32') {
+  test('Windows 指定 Edge 登录，授权后在同一窗口交还操作', async ({ page, electronApp }) => {
+    await verifyLogin(page, electronApp, 'Edge');
+  });
+}
+
+async function verifyLogin(page, electronApp, browser) {
   const marker = randomUUID();
   const inbox = randomUUID();
   const privateText = randomUUID();
@@ -34,7 +44,7 @@ test('首次登录从当前任务授权，人工接管并交还后才读取同�
   const url = 'http://127.0.0.1:' + server.address().port + '/login';
   try {
     await electronApp.evaluate(
-      (_electron, { marker, url }) => {
+      (_electron, { marker, url, browser }) => {
         const gateway = globalThis.__evoworkE2E.gateway;
         for (const [index, name] of ['browser_login', 'browser_snapshot'].entries()) {
           gateway.scriptWhen(
@@ -49,7 +59,7 @@ test('首次登录从当前任务授权，人工接管并交还后才读取同�
                   list.flatMap((t) => (t.tools ? flatten(t.tools) : [t.name]));
                 return flatten(JSON.parse(body).tools).find((t) => t?.endsWith(name));
               },
-              args: index === 0 ? { url } : {},
+              args: index === 0 ? { url, ...(browser === 'Edge' ? { browser: 'edge' } : {}) } : {},
             },
           );
         }
@@ -59,11 +69,12 @@ test('首次登录从当前任务授权，人工接管并交还后才读取同�
           { kind: 'text', text: '登录验收完成 ' + marker },
         );
       },
-      { marker, url },
+      { marker, url, browser },
     );
     const input = page.getByLabel('需求输入');
     const send = page.getByRole('button', { name: '发送', exact: true });
-    const request = '用 Chrome login 一下 QQ 邮箱 ' + marker;
+    const request =
+      browser === 'Edge' ? '用 Edge 登录邮箱 ' + marker : '用 Chrome login 一下 QQ 邮箱 ' + marker;
     await input.fill(request + ' 密码是example123');
     await send.click();
     await expect(page.getByText(/请从消息中移除密码/)).toBeVisible();
@@ -76,6 +87,7 @@ test('首次登录从当前任务授权，人工接管并交还后才读取同�
     await trust.getByRole('button', { name: '信任并继续' }).click();
     const origin = page.getByRole('alertdialog').filter({ hasText: '允许读取和操作网站' });
     await expect(origin).toBeVisible({ timeout: 45000 });
+    await expect(origin).toContainText(browser);
     expect(visits).toBe(0);
     await origin.getByRole('button', { name: '确认本次动作' }).click();
     const frame = page.getByRole('alertdialog').filter({ hasText: 'http://localhost:' });
@@ -105,4 +117,4 @@ test('首次登录从当前任务授权，人工接管并交还后才读取同�
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
-});
+}
