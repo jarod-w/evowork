@@ -63,7 +63,7 @@ it.each([
     expect(flags).not.toContain('--no-sandbox');
     const profile = flags.find((flag) => flag.startsWith('--user-data-dir=')).split('=')[1];
     expect(profile).toContain('evowork-browser-');
-    expect(existsSync(profile)).toBe(false);
+    await vi.waitFor(() => expect(existsSync(profile)).toBe(false));
   },
 );
 

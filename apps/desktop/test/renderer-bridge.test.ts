@@ -1137,6 +1137,38 @@ describe('Composer 技能上下文', () => {
 });
 
 describe('连接器实时状态与授权', () => {
+  it('打开目录等待内核时新建的本地专家不会被旧快照覆盖', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ew-expert-refresh-'));
+    try {
+      const catalogPorts = createFsCatalogPorts({
+        pluginsDir: join(root, 'plugins'),
+        userRoot: join(root, 'user'),
+        kernelHome: join(root, 'kernel'),
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const adapter = fakeAdapter({
+        listSkills: vi.fn(async () => {
+          await gate;
+          return { data: [] };
+        }),
+      });
+      const actions = makeActions({ adapter, catalogPorts });
+      const loading = actions.getCatalog();
+      const created = await actions.createExpert({
+        name: '产品审阅',
+        category: '未分类',
+        description: '审阅产品需求',
+        sampleTasks: '',
+      });
+      release();
+      expect(created.ok).toBe(true);
+      expect((await loading).experts.map((expert) => expert.name)).toContain('产品审阅');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('把 app-server 的授权、工具和失败状态合并进本机目录', async () => {
     const root = mkdtempSync(join(tmpdir(), 'ew-connector-live-'));
     const catalogPorts = createFsCatalogPorts({
