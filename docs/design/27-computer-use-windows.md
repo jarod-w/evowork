@@ -1,20 +1,23 @@
 # 27 · Windows 电脑操控（Computer Use）设计
 
-> 状态：**Draft v0.1，待评审。未实现，Windows 上电脑操控保持关闭。**
-> 日期：2026-12-14
+> 状态：**Draft v0.2，CUW-Q1–Q12 已全部确认。未实现，Windows 上电脑操控保持关闭。**
+> 更新日期：2026-12-15（初稿 2026-12-14）
 > 适用基线：EvoWork `e3750523`；Codex 签出同 [12](12-computer-use.md)
 > 关联文档：[12 电脑操控](12-computer-use.md)（macOS 首版，本文的上位设计）· [10 安全与权限 UX](10-security-permissions-ux.md) · [05 插件](05-experts-skills-connectors.md) · [总纲](../evowork-on-codex-design.md)
 
 ## 0. 一句话结论
 
 Windows 版沿用 12 的全部上层：`cua_repl` 固定工具面、宿主准入与审批、状态机、留存与审计、设置页与状态条。
-新增的只有一个**随包签名的 Windows 原生 Helper**（UI Automation 读树、Windows Graphics Capture 截图、
+新增一个**随包分发的 Rust 原生 Helper**（UI Automation 读树、Windows Graphics Capture 截图、
 `SendInput` 注入、低级钩子检测物理输入），以及宿主里按平台分开的身份、启动校验、策略和文案。
 
 这是 CU-Q1 明确排除在 macOS 首版之外的独立能力（12 §13：另需 4–6 人周）。在本文 §12 的验收全部通过之前，
 Windows 继续显示「Windows UIA 电脑操控驱动尚未提供。」，不注册工具。
 
-本文 §13 列出评审前必须拍板的问题，§14 列出这次核对中发现的现有代码缺口。
+**实施与发布分开判断。** W0 验证通过后即可继续 W1–W4，无需等待 macOS 首版发布。当前暂不签名，维持按用户安装。
+这允许开展原型验证，但无法通过 §4.2 的正式启动校验，也不满足 §3 CU-D-W5 的管理员窗口支持条件。
+
+决策见[总纲 §10.1.12](../evowork-on-codex-design.md) 和本文 §13，现有代码缺口见 §14。
 
 ---
 
@@ -22,14 +25,14 @@ Windows 继续显示「Windows UIA 电脑操控驱动尚未提供。」，不注
 
 ### 1.1 目标
 
-- 在 Windows 上用自然语言操作用户明确允许的桌面应用，体验与 macOS 一致：读状态 → 按元素操作 → 重读。
+- 支持 x64 Windows 10 22H2 和 Windows 11 22H2+。在这些系统上用自然语言操作用户明确允许的桌面应用，体验与 macOS 一致：读状态 → 按元素操作 → 重读。
 - 不改 `cua_repl` 工具名、参数和结果码；模型、技能、审批卡只在文案上区分平台。
 - 不修改 Codex 内核（K1）；不给 Electron 渲染进程新增任何系统能力。
 - 企业可以用内核已有的 `computer_use.windows`（AUMID、发布者/产品/可执行文件）做 allow/deny。
 
 ### 1.2 非目标
 
-- 不操作**以管理员身份运行**的窗口，不申请 `uiAccess`，不提权（见 CU-D-W5）。
+- 不以管理员身份运行 EvoWork 来获得操控权限。管理员窗口仅在满足 CU-D-W5 后支持。
 - 不操作安全桌面：UAC 确认、Ctrl+Alt+Del、锁屏、登录界面。
 - 不操作终端、PowerShell、Windows 设置、控制面板、凭据管理器、注册表编辑器、任务管理器等（见 §6.2）。
 - 不做浏览器原生回退。网页仍走浏览器连接器（12 CU-D8 的回退在 macOS 也未开放）。
@@ -41,7 +44,7 @@ Windows 继续显示「Windows UIA 电脑操控驱动尚未提供。」，不注
 
 | 能力 | macOS（现有） | Windows（本文） |
 | --- | --- | --- |
-| 原生进程 | `EvoWork Computer Use.app`（Swift，LSUIElement） | `EvoWorkComputerUse.exe`（无窗口子系统，见 CUW-Q2） |
+| 原生进程 | `EvoWork Computer Use.app`（Swift，LSUIElement） | `EvoWorkComputerUse.exe`（Rust + `windows` crate，无窗口子系统） |
 | 界面树 | AXUIElement | UI Automation（`IUIAutomation`，Control View + CacheRequest） |
 | 元素动作 | AXPress / AXValue / AXShowMenu … | Invoke / Value / Toggle / ExpandCollapse / SelectionItem / Scroll / Text 模式，LegacyIAccessible 兜底 |
 | 密码字段 | `AXSecureTextField` | UIA `IsPassword` 属性 |
@@ -49,12 +52,12 @@ Windows 继续显示「Windows UIA 电脑操控驱动尚未提供。」，不注
 | 输入注入 | CGEvent | `SendInput` |
 | 物理输入中断 | CGEventTap | `WH_MOUSE_LL` / `WH_KEYBOARD_LL`，以 `LLMHF_INJECTED` / `LLKHF_INJECTED` 区分注入与真人 |
 | 应用身份 | bundle id + 签名标识 + Team ID + CDHash | 打包应用：AUMID + 包发布者；Win32：Authenticode 签名者 + 版本资源 ProductName + 可执行文件名 |
-| 系统权限 | TCC 辅助功能 / 屏幕录制 | 无对应授权弹窗；受 UIPI 完整性级别约束（见 §5.4） |
+| 系统权限 | TCC 辅助功能 / 屏幕录制 | 无对应授权弹窗；受 UIPI 完整性级别约束（见 CU-D-W5） |
 | 锁屏 | `CGSessionCopyCurrentDictionary` | `WTSRegisterSessionNotification` + 当前输入桌面是否为 `Default` |
 | 遮罩与停止条 | 透明 `NSPanel` | 置顶分层窗口（`WS_EX_LAYERED \| WS_EX_TRANSPARENT \| WS_EX_NOACTIVATE`），`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` 不进截图 |
 | 宿主 ↔ MCP | Unix socket（0700 目录） | 命名管道 `\\.\pipe\ew-cua-<pid>-<random>`（宿主已有，`computer-use-host.ts:184-185`） |
 | 宿主 ↔ Helper | 继承 stdio 长度帧 | 相同 |
-| 启动校验 | `codesign` + 同 Team ID | `WinVerifyTrust` + 与 EvoWork.exe 同一签名证书 |
+| 启动校验 | `codesign` + 同 Team ID | 正式启用要求 `WinVerifyTrust` + 与 EvoWork.exe 同一签名证书，当前未满足 |
 
 ---
 
@@ -81,14 +84,18 @@ click · drag · paste · perform_secondary_action · press_key · scroll · sel
 | 打包应用（MSIX/UWP，含 Win11 记事本、Windows Terminal、设置） | AUMID，例如 `Microsoft.WindowsNotepad_8wekyb3d8bbwe!App` | 包族名 + 包发布者 |
 | 有 Authenticode 签名的 Win32 程序 | `exe:<发布者>/<产品名>/<文件名>`，全部小写 | 签名证书主题 + ProductName + 文件名 |
 | 系统目录中由目录（catalog）签名的程序（如 Win10 的 `notepad.exe`） | 同上，发布者为 `microsoft windows` | 目录签名者 + ProductName + 文件名 |
-| 无签名程序 | 见 CUW-Q5 | 见 CUW-Q5 |
+| 无签名 Win32 程序 | `unsigned:<规范路径摘要>`（拟议） | 规范路径摘要 + 映像 SHA-256（拟议） |
 
-这与内核企业约束的形状一一对应（`codex-rs/config/src/computer_use.rs:21-35`：`aumids`、`exes[{publisher_name, product_name, binary_name, access}]`），
-企业规则可以直接匹配，不需要再翻译。
+打包应用与已签名程序分别匹配企业策略中的 `aumids` 和 `exes`（见 §6.4）。Helper 从实际进程的映像路径
+（`QueryFullProcessImageNameW`）校验包身份或 Authenticode（`WinVerifyTrust`，含目录签名），再读版本资源。
+签名身份不绑定文件哈希，避免正常更新导致授权失效。显示名、窗口标题、进程名均不能单独作为身份。
 
-身份由 Helper 对**实际运行进程的映像路径**校验：`QueryFullProcessImageNameW` → `WinVerifyTrust`（含目录签名查找）→
-版本资源。与 macOS 不同，**不把文件哈希放进 identity**：Win32 程序每次更新哈希都会变，绑定哈希会让「始终允许」在每次更新后失效；
-签名者 + 产品名已能拒绝冒名程序。显示名、窗口标题、进程名都不能作为身份。
+**CUW-Q5=C** 适用于目标应用。无签名应用同样提供「仅本次任务」「始终允许」和拒绝，支持撤销，遵守相同的硬禁止、企业规则和动作审批。
+该决定不放宽 §4.2 对 EvoWork 与 Helper 的校验。
+
+无签名应用缺少可验证的发布者。拟由 Helper 在本机绑定规范路径和文件摘要，启动后及动作前复核实际映像。
+同一文件可复用持久授权，文件被替换或升级导致摘要变化时重新确认。不得把签名无效、已吊销或校验失败降级为无签名。
+具体身份方案在 W0 验证。
 
 ### CU-D-W3 · 读树：Control View、按需缓存、带预算
 
@@ -108,13 +115,14 @@ click · drag · paste · perform_secondary_action · press_key · scroll · sel
 - 注入前确认目标窗口在前台且未最小化；`SendInput` 返回值小于事件数（被 UIPI 拦截）时返回 `POLICY_DENIED`，不重试。
 - 坐标换算统一用物理像素：Helper 以 Per-Monitor DPI Aware V2 运行，模型给的窗口坐标按截图像素解释。
 
-### CU-D-W5 · 不提权，不碰高完整性窗口
+### CU-D-W5 · 申请 `uiAccess` 后有条件支持管理员窗口
 
-Windows 用 UIPI 隔离完整性级别：普通完整性进程不能向管理员窗口注入输入，也读不全其 UIA 树。本设计**不绕过**它：
+CUW-Q6=B。目标是操作普通交互桌面上已授权的管理员窗口。EvoWork 主进程保持普通完整性，以管理员身份启动时仍拒绝启用电脑操控。
+安全桌面、系统级界面和 §6.2 硬禁止应用始终不可操作。
 
-- Helper 不声明 `uiAccess`，也不安装到需要 `uiAccess` 的受保护目录。
-- `list_apps` 不列出完整性高于 Helper 的进程；显式指定时返回 `POLICY_DENIED`，提示「该应用以管理员身份运行，电脑操控不会操作它」。
-- **EvoWork 自己以管理员身份运行时，设置页拒绝启用电脑操控**。否则 Helper 继承高完整性，变成一条提权通道。
+- **当前构建**沿用按用户安装，暂不签名（CUW-Q3=C、Q4=A）。Helper 不声明 `uiAccess`，`list_apps` 隐藏管理员窗口所属的高完整性进程，显式请求在读取或操作前返回 `POLICY_DENIED`。
+- **后续支持条件**按[微软 UIAccess 要求](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-securityoverview)核实辅助技术适用性。需要可信 Authenticode 签名、受保护的安装位置（如 Program Files）和清单声明。当前用户可写目录不能直接用于此组件。主程序维持按用户安装，单独部署受保护组件的可行性由 W0 评估。
+- **运行时判定**还须核实启动账号、实际令牌与完整性级别能否访问目标。仅声明或取得 `uiAccess` 不保证能访问高完整性窗口。受保护组件与普通宿主的调用方验证、审批绑定和中断机制需另行验证。在这些条件满足前继续拒绝，不能通过关闭系统策略或提升整个宿主权限来实现。
 
 ### CU-D-W6 · 截图：WGC 优先，进不了截图的内容如实失败
 
@@ -151,7 +159,7 @@ Windows 用 UIPI 隔离完整性级别：普通完整性进程不能向管理员
 
 协议中的 `Meta+A/C/V/X/Z/S`、`Meta+Shift+Z` 在 Windows Helper 中映射为 Ctrl 组合（Ctrl+Shift+Z 映射为 Ctrl+Y）。
 **Win 键永不发送**；Alt 组合、F 键不在枚举内。风险判定（`computer-use-action.ts:106、127、134`）按协议名判断，不受映射影响。
-是否把协议名改为平台中性的 `Mod+`，见 CUW-Q8。
+协议保留 `Meta+*`，工具说明注明「Meta 在 Windows 上是 Ctrl」（CUW-Q8=A）。
 
 ---
 
@@ -179,6 +187,8 @@ Windows 用 UIPI 隔离完整性级别：普通完整性进程不能向管理员
 
 ### 4.1 随包位置与发布标记
 
+维持 `perMachine: false`，主程序按用户安装到 `%LOCALAPPDATA%\Programs` 下。以下路径相对 EvoWork 安装目录，仅适用于普通 Helper。
+
 ```text
 resources/computer-use/win-x64/EvoWorkComputerUse.exe
 resources/computer-use/win-x64/release.json   # { protocolVersion, buildVersion, releaseVerified }
@@ -189,6 +199,9 @@ resources/computer-use/win-x64/release.json   # { protocolVersion, buildVersion,
 
 ### 4.2 启动校验（宿主 → Helper）
 
+以下为正式启用条件。CUW-Q3=C 期间保持 `releaseVerified = false`，不注册 Windows 电脑操控工具。
+W0 可单独运行无签名原型，宿主链路可用测试替身验证。正式构建不提供跳过校验的开关。
+
 1. 用 `WinVerifyTrust` 校验 `EvoWorkComputerUse.exe` 签名有效、未吊销，并取得叶证书指纹。
 2. 校验当前 `EvoWork.exe` 的叶证书与之**相同**；任一未签名或不同则 `component-error`，不启动。
 3. 校验 `release.json` 的 `buildVersion` 与应用版本一致。
@@ -198,8 +211,8 @@ resources/computer-use/win-x64/release.json   # { protocolVersion, buildVersion,
 
 ### 4.3 反向校验（Helper → 宿主）
 
-Helper 只接受来自继承 stdin 的请求，这是主要的信任锚。父进程校验（取父 PID → 映像路径 → 签名与 Helper 相同）作为第二层：
-Windows 的父 PID 可以被伪造，所以它只能补充、不能替代 stdio 继承。父进程校验失败时，除 `health` 外的所有方法返回 `POLICY_DENIED`
+普通 Helper 只接受来自继承 stdin 的请求。正式启用时，父进程校验（取父 PID → 映像路径 → 签名与 Helper 相同）作为第二层：
+单靠父 PID 或继承的管道无法证明调用方可信。管理员窗口支持需独立验证调用方，见 CU-D-W5。父进程校验失败时，除 `health` 外的所有方法返回 `POLICY_DENIED`
 （对应 macOS 的 `trustedCaller()`，`HelperMain.swift:63-76`）。
 
 ---
@@ -207,6 +220,8 @@ Windows 的父 PID 可以被伪造，所以它只能补充、不能替代 stdio 
 ## 5. 权限与状态
 
 ### 5.1 `health` 的 Windows 语义
+
+下表描述普通 Helper。管理员窗口能力须按 CU-D-W5 单独判断，不能仅凭 `accessibility = true` 放开。
 
 字段沿用，保持宿主与设置页不需要分支解析：
 
@@ -223,11 +238,12 @@ Windows 没有需要用户去系统设置里勾选的授权，设置页因此更
 
 | 状态 | 显示 | 可用 |
 | --- | --- | --- |
-| 组件缺失、签名无效、版本不符 | 「组件缺失或签名无效，请重新安装 EvoWork。」 | 无 |
+| 当前尚未通过发布验收 | 「Windows UIA 电脑操控驱动尚未提供。」 | 无 |
+| 已发布组件缺失、签名无效、版本不符 | 「组件缺失或签名无效，请重新安装 EvoWork。」 | 无 |
 | EvoWork 以管理员身份运行 | 「请以普通身份重新打开 EvoWork 后再启用电脑操控。」 | 无 |
 | 截图不可用 | 「截图不可用，将只用界面元素模式。」 | 仅 UIA |
 | 企业禁用 | 沿用现有文案 | 无 |
-| 就绪 | 沿用现有文案 | 全部 |
+| 普通 Helper 就绪 | 「可操作已授权的普通应用，暂不支持管理员窗口。」 | 普通窗口 |
 
 隐藏「打开辅助功能设置」「打开屏幕录制设置」两个按钮；`openComputerUseSettings` 在 Windows 不打开任何系统页面
 （现为 `x-apple.systempreferences:` 地址，`service-host.ts:2888-2889`）。
@@ -253,7 +269,7 @@ Windows 已按 10 §7 停用完全访问（`evowork-full` 为 `allowed: false`�
 
 ### 6.2 Windows 硬禁止
 
-在 `services/policy` 维护，与 macOS 的 `HARD_DENIED` 并列，按 CU-D-W2 的规范 id 匹配；激活、读树、截图之前拒绝，`list_apps` 不返回。
+在 `services/policy` 维护，与 macOS 的 `HARD_DENIED` 并列，结合 CU-D-W2 的身份、实际映像与应用类别判定，无签名应用也必须检查，无法可靠分类时拒绝；激活、读树、截图之前拒绝，`list_apps` 不返回。
 
 | 类别 | 目标 |
 | --- | --- |
@@ -270,10 +286,10 @@ Windows 已按 10 §7 停用完全访问（`evowork-full` 为 `allowed: false`�
 `explorer.exe` 同时承载文件资源管理器、桌面、任务栏和部分控制面板页面，**按进程身份无法区分**。规则：
 
 - 只接受窗口类为 `CabinetWClass` 的窗口，并且其当前位置是文件系统路径（通过 Shell 的 `IShellWindows` 读取位置）。
-- 位置是控制面板、「此电脑」以外的 Shell 命名空间，或窗口导航到这类位置时，返回 `POLICY_DENIED` 并结束控制。
+- 位置是控制面板、「此电脑」等非文件系统 Shell 命名空间，位置无法确认，或窗口导航到这类位置时，返回 `POLICY_DENIED` 并结束控制。
 - 桌面（`Progman` / `WorkerW`）与任务栏（`Shell_TrayWnd`）不可操作。
 
-是否首版就支持资源管理器，见 CUW-Q7。
+首版支持以上文件系统窗口（CUW-Q7=A）。位置判断必须先通过安全评审，未通过则整体拒绝 `explorer.exe`，并记录验收范围的变更。
 
 ### 6.4 企业策略
 
@@ -294,7 +310,7 @@ access = "deny"
 ```
 
 匹配时发布者、产品名不区分大小写；`binary_name` 省略表示匹配该发布者该产品的所有可执行文件。任何一层 deny 优先；
-解析失败时与 macOS 一致，整体保守拒绝。
+解析失败时与 macOS 一致，整体保守拒绝。无签名程序不得借用自报的发布者匹配 `exes`，无匹配时遵从企业默认策略。
 
 ---
 
@@ -302,7 +318,7 @@ access = "deny"
 
 与 12 §6 相同，只在两处有差别：
 
-1. **首次读取**：没有系统授权等待；宿主收到 `health.integrity = high` 时直接 `POLICY_DENIED`。
+1. **首次读取**：没有系统授权等待；普通 Helper 报告 `health.integrity = high` 时拒绝启用。管理员窗口未满足 CU-D-W5 时，在读取前返回 `POLICY_DENIED`。
 2. **执行动作**：注入前确认前台窗口；`SendInput` 被 UIPI 拦截时返回 `POLICY_DENIED`，Helper 不切换其它方式重试。
 
 ---
@@ -312,7 +328,9 @@ access = "deny"
 沿用 12 §8，额外约束：
 
 - 审计不记录窗口标题、可执行文件完整路径（只记规范 id）。
-- Helper 不写日志文件；崩溃时不生成包含屏幕内容的转储（`SetErrorMode` 关闭错误报告对话框，WER 本地转储需在安装时排除 Helper，见 CUW-Q11）。
+- Helper 不写日志文件。安装时为 Helper 关闭 WER 本地转储（CUW-Q11=A），不修改其他应用的全局转储策略。
+  [微软 LocalDumps 文档](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps)说明配置位于 HKLM，独立于错误报告弹窗。
+  W0 须验证按用户安装时如何处理已启用全局转储的机器。仅关闭弹窗不能作为验收证据。
 - 剪贴板约束见 CU-D-W7。
 
 ---
@@ -321,15 +339,15 @@ access = "deny"
 
 | 位置 | 改动 |
 | --- | --- |
-| `apps/computer-use-windows/`（新增） | Helper 源码、原生测试、`release.json` 生成 |
+| `apps/computer-use-windows/`（新增） | Rust Helper（`windows` crate）源码、原生测试、`release.json` 生成 |
 | `scripts/build-computer-use.mjs` | 按平台构建；Windows 产出 `build/computer-use/win-x64/` |
-| `build/electron-builder.yml` | `win.extraResources` 加入 Helper；签名配置覆盖 Helper |
+| `build/electron-builder.yml` | `win.extraResources` 加入 Helper；维持按用户安装，安装流程核验 Helper 的 WER 配置，正式签名时覆盖 Helper |
 | `apps/desktop/src/main/computer-use-helper.ts` | 拆出 macOS / Windows 两个实现：路径、签名校验、启动方式 |
 | `apps/desktop/src/main/computer-use-host.ts` | 平台闸门从 `=== 'darwin'` 改为「受支持平台列表」（`:239-250`、`:817`、`:970`、`:988`）；`requestPermission` 在 Windows 为空操作；Windows 文案 |
 | `apps/desktop/src/main/service-host.ts` | `writeComputerUseConfig`（`:1572`）与 `EVOWORK_CUA_HOST_READY`（`:1898`）放开 Windows；`helperApp` 路径按平台（`:1586-1591`）；`openComputerUseSettings` 在 Windows 不跳转 |
-| `services/policy/src/computer-use.ts` | Windows 硬禁止列表；`ComputerUseAppKind` 不变 |
+| `services/policy/src/computer-use.ts` | Windows 硬禁止列表、无签名目标身份与持久授权匹配，`ComputerUseAppKind` 不变 |
 | `services/policy/src/computer-use-requirements.ts` | 解析 `windows.aumids` / `windows.exes`（§14 第 1 条） |
-| `services/computer-use/src/protocol.ts` | 工具说明去掉「bundle id」字样（`:42-45`），改为「list_apps 返回的 app 字段」 |
+| `services/computer-use/src/protocol.ts` | 工具说明去掉「bundle id」字样（`:42-45`），改为「list_apps 返回的 app 字段」，注明 Windows 的 Meta 映射 |
 | `plugins/skills/computer-use/SKILL.md` | 描述不再限定 macOS；示例补 Windows 应用；`launch_app` 改为「填 list_apps 或 inspect 返回的 app」 |
 | `apps/desktop/src/renderer/views/settings.tsx` | Windows 状态文案；隐藏 macOS 系统设置按钮 |
 | `apps/desktop/test/e2e/ui/computer-use.spec.mjs` | 去掉 `platform() !== 'darwin'` 的整文件跳过，假 Helper 链路在 Windows 也跑 |
@@ -341,7 +359,8 @@ access = "deny"
 ### 10.1 自动化
 
 - **策略单测**：Windows 规范 id 解析、硬禁止、资源管理器位置判断、企业 `windows` 规则合并（含解析失败保守拒绝）。
-- **宿主单测**：Windows 启动校验（未签名、证书不同、版本不符各一例）、高完整性拒绝、按键映射不发送 Win 键。
+- **宿主单测**：Windows 启动校验（未签名、证书不同、版本不符各一例）、普通模式拒绝管理员窗口、按键映射不发送 Win 键。
+- **目标身份单测**：签名及无签名应用均验证单次授权、持久授权、撤销和企业拒绝。验证无签名文件被替换后旧授权失效，验签错误不能回退到无签名身份。
 - **Helper 原生测试**：UIA 读树预算与密码字段抑制、DPI 坐标换算、剪贴板三格式与恢复、注入标记判定、元素快照重验。
 - **真窗口 E2E（假 Helper）**：`computer-use.spec.mjs` 全部用例在 Windows 跑通，宿主使用命名管道。
 - **真窗口 E2E（真 Helper，有桌面会话的 Windows 机器）**：记事本输入与保存、拒绝终端和设置、用户移动鼠标中断。
@@ -350,62 +369,79 @@ access = "deny"
 
 | 维度 | 取值 |
 | --- | --- |
-| 系统 | Windows 11 24H2；Windows 10 22H2（取决于 CUW-Q1） |
+| 系统 | Windows 10 22H2、Windows 11 22H2（最低版本）、Windows 11 24H2，均为 x64 |
 | 缩放 | 100%、150%、双屏混合缩放 |
 | 安装 | 全新安装；从上一版升级；用户目录含中文与空格 |
-| 应用 | 记事本、文件资源管理器、Excel 或 WPS 表格、Outlook 或 Thunderbird、微信（视 CUW-Q10） |
+| 应用 | 记事本、文件资源管理器（§6.3）、Microsoft Office（Excel、Outlook）、微信、企业微信、WPS、钉钉 |
 | 审批档 | 请求批准、帮我批准 |
 | 模型 | 支持图片与不支持图片各一 |
 | 安全软件 | Windows Defender；至少一款国内常见安全软件（见 §11 R3） |
 
 ---
 
+### 10.3 首版应用任务
+
+CUW-Q10=B 确定了必测应用。下表为建议用例，具体步骤在 W0 验证后定稿。使用测试账号和样例文件，逐项记录系统、应用版本、UIA 或截图路径、结果与失败原因。
+
+| 应用 | 验收任务 |
+| --- | --- |
+| 记事本 | 输入三行文字并保存，重新打开核对 |
+| 文件资源管理器 | 在文件系统目录重命名指定文件，导航到非文件系统位置后停止。若 §6.3 评审未通过，改验整个进程被拒绝 |
+| Microsoft Office | Excel 修改并保存指定单元格，Outlook 创建草稿并核对正文 |
+| 微信、企业微信、钉钉 | 三款应用分别定位指定测试会话，输入并核对草稿，不发送 |
+| WPS | 在 WPS 表格中修改并保存指定单元格，重新打开核对 |
+
 ## 11. 风险
 
 | # | 风险 | 缓解 |
 | --- | --- | --- |
-| R1 | 国内常用应用（微信、企业微信、钉钉、WPS）多为 Qt/自绘界面，UIA 树很浅 | 依赖截图坐标，要求图片模型；验收时逐个应用记录可用程度，不笼统宣称支持 |
+| R1 | 国内常用应用（微信、企业微信、钉钉、WPS）多为 Qt/自绘界面，UIA 树很浅 | 四款应用均须逐项验收。需要坐标时使用图片模型，无图片能力时验证明确提示并停止 |
 | R2 | Chromium/Electron 应用的 UIA 树要等辅助技术被检测到才完整生成，首次读取可能为空 | 首次读取为空时等待 300 ms 重读一次；仍为空则 `requiresScreenshot = true` |
-| R3 | 低级钩子 + `SendInput` + 读其它进程界面，与键盘记录器行为相似，可能被安全软件拦截或报毒 | 正式签名；向主流厂商报备；验收矩阵包含安全软件；被拦截时如实显示组件错误 |
+| R3 | 低级钩子 + `SendInput` + 读其它进程界面，与键盘记录器行为相似，可能被安全软件拦截或报毒 | 记录未签名原型的拦截情况，正式签名后重测，向主流厂商报备；验收矩阵包含安全软件；被拦截时如实显示组件错误 |
 | R4 | UIA 调用在目标进程挂起时阻塞 | 每次调用有超时；超时后丢弃本次 UIA 对象，必要时重启 Helper |
 | R5 | 用户目录中的 Helper 可被同一用户的其它程序替换 | 每次启动校验签名与证书一致（§4.2）；不签名不启用 |
-| R6 | WGC 在 Win10 上无法隐藏黄色边框 | 告知文案说明；或首版只支持 Win11（CUW-Q1） |
+| R6 | WGC 在 Win10 上无法隐藏黄色边框 | 保留 Windows 10 22H2 支持，在告知文案和真机验收中覆盖黄框 |
 | R7 | 剪贴板历史或云剪贴板记录粘贴内容 | CU-D-W7 三个排除格式；验收时检查 Win+V 历史 |
 
 ---
 
 ## 12. 发布验收
 
+CUW-Q12 允许 W0 通过后继续研发。CUW-Q3 暂不签名期间，第 2 项仍未满足，Windows 电脑操控保持关闭。
+
 全部满足后，Windows 构建才可写 `releaseVerified = true`：
 
-1. §13 的问题全部书面确认。
-2. EvoWork.exe 与 Helper 正式签名，签名证书相同；未签名构建在设置页显示组件错误。
-3. §10.1 自动化全部通过；`pnpm run check` 全绿；内核补丁为 0。
+1. §13 的 CUW-Q1–Q12 已于 2026-12-15 全部书面确认。
+2. EvoWork.exe 与 Helper 正式签名，签名证书相同；未签名构建不注册工具，已发布组件验签失败时显示组件错误。
+3. §10.1 自动化全部通过；`pnpm run check` 全绿；本功能新增内核补丁为 0。
 4. §10.2 矩阵在至少两台干净机器、一台升级机器上完成，保留截图与日志证据。
-5. 12 §12.3 的验收任务按 Windows 改写后通过：记事本输入三行并保存；资源管理器重命名指定文件（如 CUW-Q7 采纳）；
-   表格改单元格；用户移动鼠标后一次动作内停止；终端与设置在读取前被拒；管理员窗口被拒。
-6. 停止延迟 P95 < 500 ms；固定任务动作成功率 ≥ 90%；审计中无界面正文、标题和截图。
+5. §10.3 各应用定稿后的任务逐项通过。另验用户移动鼠标后一次动作内停止，终端、设置和安全桌面在读取前被拒。
+   普通模式拒绝管理员窗口。后续启用管理员窗口前另验 CU-D-W5 的全部前提、授权目标可操作、条件缺失时拒绝和中断生效。
+6. 停止延迟 P95 < 500 ms；固定任务动作成功率 ≥ 90%，按应用分别记录；审计中无界面正文、标题和截图。
 7. Win+V 剪贴板历史中查不到 `paste` 写入的内容。
 8. 任务真实删除后，Windows 下的 rollout 与图片内容不可恢复（12 CU-R8 的同一验收在 Windows 上重做）。
+9. 在系统默认设置和已启用全局 LocalDumps 的环境中分别验证安装与升级。模拟 Helper 崩溃，确认没有生成其 WER 本地转储，其他应用策略不变。
 
 ---
 
-## 13. 待确认问题
+## 13. 已确认决策
 
-| # | 问题 | 选项 | 建议 |
-| --- | --- | --- | --- |
-| **CUW-Q1** | 最低系统版本 | A 仅 Windows 11 22H2+；B 同时支持 Windows 10 22H2 | **A**。Windows 10 已于 2025-10 停止常规支持，WGC 黄框无法去掉；但当前测试机是 Win10 22H2，选 A 需另备 Win11 测试机 |
-| **CUW-Q2** | Helper 实现语言 | A Rust（`windows` crate）；B C# .NET 8 NativeAOT；C C++ | **A**。单个原生可执行文件、无运行时依赖、内存安全，COM/UIA 绑定完整 |
-| **CUW-Q3** | Windows 代码签名证书 | A Azure Trusted Signing；B 购买 OV/EV 证书；C 暂不签名 | **A 或 B**。不签名无法完成 §4.2，**C 等于不能发布**；当前安装包未签名（§14 第 2 条） |
-| **CUW-Q4** | 安装位置 | A 维持按用户安装（`%LOCALAPPDATA%\Programs`）；B 改为按机器安装到 Program Files | **A**。不申请 `uiAccess` 就不需要受保护目录；靠每次启动验签防替换 |
-| **CUW-Q5** | 无签名的目标应用 | A 一律拒绝；B 允许，但只能「仅本次任务」授权，不能「始终允许」；C 与签名应用同等对待 | **B**。企业内部工具常无签名，一律拒绝过严；无签名时没有可靠身份，不应持久授权 |
-| **CUW-Q6** | 管理员身份运行的窗口 | A 拒绝；B 申请 `uiAccess` 后支持 | **A**（CU-D-W5） |
-| **CUW-Q7** | 文件资源管理器 | A 首版支持（按 §6.3 限定文件系统位置）；B 首版整体拒绝 `explorer.exe` | **A**，但 §6.3 的位置判断必须先通过安全评审；评审不过则退回 B |
-| **CUW-Q8** | 按键名 | A 保留 `Meta+*`，Windows 映射为 Ctrl；B 协议改为平台中性 `Mod+*`，两端同时改 | **A**。改协议牵动 macOS 已验证的风险判定与测试；在工具说明里写明「Meta 在 Windows 上是 Ctrl」 |
-| **CUW-Q9** | 截图兜底 | A WGC 失败时用 PrintWindow；B 只用 WGC | **A** |
-| **CUW-Q10** | 首版验收的应用范围 | A 只承诺记事本、资源管理器、Office；B 加入微信、企业微信、WPS、钉钉 | **A**，B 中的应用按 R1 逐个记录可用程度，达标再加入 |
-| **CUW-Q11** | 崩溃转储 | A 安装时为 Helper 关闭 WER 本地转储；B 保留系统默认 | **A**。转储可能含屏幕内容和剪贴板 |
-| **CUW-Q12** | 排期 | 是否在 macOS 首版（12 §17 CU-R1–R12）完成前启动 | 建议 macOS 发布闸门关闭前只做 W0 技术尖刺（UIA、WGC、SendInput、签名），其余排在 macOS 首版之后 |
+2026-12-15 全部确认，已同步至[总纲 §10.1.12](../evowork-on-codex-design.md)。
+
+| # | 选择 | 决策及边界 |
+| --- | --- | --- |
+| **CUW-Q1** | **B** | 同时支持 Windows 10 22H2 和 Windows 11 22H2+，首版 x64。 |
+| **CUW-Q2** | **A** | Rust，使用 `windows` crate 构建原生 Helper。 |
+| **CUW-Q3** | **C** | EvoWork 与 Helper 暂不签名，保留正式发布的同证书校验（§4.2、§12）。 |
+| **CUW-Q4** | **A** | 维持按用户安装到 `%LOCALAPPDATA%\Programs`。 |
+| **CUW-Q5** | **C** | 无签名目标应用与签名应用同等对待，包括「始终允许」。身份绑定见 CU-D-W2。 |
+| **CUW-Q6** | **B** | 申请 `uiAccess` 后支持管理员窗口。实际访问条件见 CU-D-W5，当前未满足。 |
+| **CUW-Q7** | **A** | 首版支持文件资源管理器，仅限文件系统位置。§6.3 安全评审未通过则整体拒绝。 |
+| **CUW-Q8** | **A** | 保留 `Meta+*`，Windows 映射为 Ctrl，工具说明注明映射。 |
+| **CUW-Q9** | **A** | WGC 失败时用 `PrintWindow` 兜底，不截全屏。 |
+| **CUW-Q10** | **B** | 首版验收覆盖记事本、资源管理器、Office、微信、企业微信、WPS、钉钉。 |
+| **CUW-Q11** | **A** | 安装时为 Helper 关闭 WER 本地转储，按 §12 验证。 |
+| **CUW-Q12** | **独立排期** | W0 验证通过后即可继续 W1–W4，无需等 macOS 首版发布。 |
 
 ---
 
@@ -427,12 +463,17 @@ access = "deny"
 
 ## 15. 分阶段
 
+**CUW-Q12 已确认。** W0 可在 macOS 首版发布前启动。W0 通过后即可继续 W1–W4，Windows 的发布验收独立按 §12 执行。
+
 | 阶段 | 内容 | 预估 |
 | --- | --- | --- |
-| W0 技术尖刺 | UIA 读树与模式、WGC 与 PrintWindow、`SendInput` 与 UIPI、低级钩子判定、签名与启动校验、命名管道访问控制（§14 第 4 条） | 1 人周 |
+| W0 技术尖刺 | UIA 读树与模式、WGC 与 PrintWindow、`SendInput` 与 UIPI、低级钩子判定、未签名目标的身份绑定、命名管道访问控制（§14 第 4 条）、签名与 `uiAccess` 前提、按用户安装与 WER 可行性 | 1 人周 |
 | W1 宿主与策略 | 平台闸门、Windows 身份与硬禁止、企业 `windows` 规则、文案与设置页、假 Helper E2E 在 Windows 跑通 | 1–1.5 人周 |
 | W2 只读链路 | Helper `health`/`list_apps`/`list_windows`/`get_app_state`/截图、遮罩与停止条 | 1–1.5 人周 |
 | W3 动作链路 | 九个动作、剪贴板、中断、重验 | 1–1.5 人周 |
-| W4 收口 | 签名打包、真机矩阵、§12 验收 | 0.5–1 人周 |
+| W4 收口 | 打包、真机矩阵、§12 验收，正式签名前保留未通过项 | 0.5–1 人周 |
 
-合计约 **4.5–6.5 人周**，与 12 §13 的 4–6 人周估算一致；W0 结论不理想（例如安全软件普遍拦截、签名证书无法取得）时，停止后续阶段并重新评估。
+W0 用原型验证普通窗口的读树、截图、输入与中断，记录两代系统的兼容性、身份校验、管道隔离、WER 及受保护组件的可行性和限制。
+若普通窗口主链路不可行或存在未解决的安全阻断，重新评估后续阶段。暂未取得正式签名证书不单独阻断研发。
+
+表中沿用初稿估算，合计约 **4.5–6.5 人周**。W0 后按扩大的应用矩阵和管理员窗口支持方案重新估算。
