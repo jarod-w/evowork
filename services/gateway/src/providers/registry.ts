@@ -310,14 +310,10 @@ export const PRIVATE: Provider = {
  * **只收实测过的**，依据是 `scripts/verify-provider.mjs --reasoning true` 的 ⑦：按真实 agent 的形状
  * 搭两个用户回合（回合里调工具），第二回合去掉第一回合的 `reasoning_content` 后照常 200、回复有效、
  * 输入变少；第二回合的工具循环里「保留本回合、去掉上回合」—— 网关真实发出的形状 —— 也能收尾。
- * 2026-10-22：`deepseek-flash` 2/2（另一遍第 1 回合没出思维链、无可去）、`glm-5.3-flash` 3/3、
- * `kimi-k3` 3/3。`private`（MiMo 等通用兼容接口）没验过，照原样回传。新加一家先跑 ⑦。
+ * 2026-10-22：`glm-5.3-flash` 3/3、`kimi-k3` 3/3。DeepSeek 带 tools 时需要全量回传，
+ * 无工具的例外在 toChatRequest 按实际请求处理。通用兼容接口照原样回传。
  */
-export const DROPS_PRIOR_TURN_REASONING: ReadonlySet<string> = new Set([
-  'deepseek',
-  'moonshot',
-  'zhipu',
-]);
+export const DROPS_PRIOR_TURN_REASONING: ReadonlySet<string> = new Set(['moonshot', 'zhipu']);
 
 export const PROVIDERS: Readonly<Record<string, Provider>> = Object.freeze({
   deepseek: DEEPSEEK,

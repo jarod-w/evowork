@@ -15,7 +15,7 @@
  *    DeepSeek / Kimi / GLM 的 Chat 接口要求把它写在 assistant 消息上，2026-09-08 丢掉曾回 400：
  *    `The reasoning_content in the thinking mode must be passed back to the API.`
  *    仍然**不得**塞进 `content`（会让模型把思维链当成自己说过的话）。
- *    **之前用户回合的**可以不回传，只对实测过的厂商这么做（`ToChatOptions.dropPriorTurnReasoning`）。
+ *    DeepSeek 带 tools 时必须回传所有回合，包括没有调用工具的回复。
  */
 import type { ContentItem, ResponseItem, ResponsesRequest, ResponsesTool } from '../protocol.js';
 import type { DegradeReason, ModelCapabilities, ProviderId } from '../capabilities.js';
@@ -142,15 +142,7 @@ function reasoningTextFrom(item: Extract<ResponseItem, { type: 'reasoning' }>): 
 
 export interface ToChatOptions {
   readonly provider?: ProviderId;
-  /**
-   * 之前各个用户回合的思维链不再回传（2026-10-22，只对实测过的厂商开：DeepSeek · Kimi · GLM，见
-   * `providers/registry.ts` 的 `DROPS_PRIOR_TURN_REASONING`）。**当前回合**的照旧挂回（坑 4）。
-   *
-   * 为什么值得做：思维链是长任务上下文的最大头 —— 10-12 那次 16 页 PPT 的会话里占了 43%，
-   * 远多于截图（DeepSeek 一张图只计 1–2K token）。而厂商**照样按输入计**上一回合的思维链：
-   * 实测保留时 433 token、去掉 417，差的正是那段思维链。去掉之后请求照常 200。
-   * 代价是新回合开始时，上一回合那一段的缓存失效一次；更早的部分已经去过，前缀不变。
-   */
+  /** 允许省略之前用户回合的推理（见 DROPS_PRIOR_TURN_REASONING）。 */
   readonly dropPriorTurnReasoning?: boolean;
 }
 
@@ -162,11 +154,26 @@ export function toChatRequest(
 ): ToChatResult {
   const messages: ChatMessage[] = [];
   const degradations = new Set<DegradeReason>();
-  /**
-   * 最后一条**真正的用户消息**的下标：它之前的 assistant 属于之前的回合。
-   * 工具返回的图片与代理间消息也以 user 身份插入，但它们在回合中间，不算边界。
-   */
-  let currentTurnStart = -1;
+  // 命名空间摊平成一组扁平函数（tool-names.ts）；整个命名空间当成一个工具发出去，模型就看不到里面那些
+  const tools = request.tools?.flatMap((tool) =>
+    tool.type === 'namespace'
+      ? (tool.tools ?? []).flatMap((inner) =>
+          inner.name ? [toolToChat(inner, chatToolName(inner.name, tool.name))] : [],
+        )
+      : tool.type === 'function' || tool.name
+        ? [toolToChat(tool)]
+        : [],
+  );
+
+  // DeepSeek 按最终发送的 tools 判断，不能按某条历史消息有没有 tool_calls 判断。
+  // https://api-docs.deepseek.com/guides/thinking_mode/#tool-calls
+  const dropPrior =
+    options.provider === 'deepseek' ? !tools?.length : options.dropPriorTurnReasoning;
+  // 在原始输入上划分回合，工具图片与代理消息转换后才有 user 身份。
+  // 在组装 assistant 前省略旧推理，避免纯推理消息被剥成 { role: 'assistant', content: null }。
+  const currentTurnStart = dropPrior
+    ? request.input.findLastIndex((item) => item.type === 'message' && item.role === 'user')
+    : -1;
 
   // 坑 2：instructions 必须变成 system 且在最前
   if (request.instructions && request.instructions.trim().length > 0) {
@@ -225,7 +232,7 @@ export function toChatRequest(
     pendingReasoning = '';
   };
 
-  for (const item of request.input) {
+  for (const [index, item] of request.input.entries()) {
     if (item.type !== 'function_call_output') flushToolImages();
     switch (item.type) {
       case 'message': {
@@ -239,11 +246,13 @@ export function toChatRequest(
               ? 'system'
               : 'user';
         if (role === 'assistant') {
+          const content = contentToChat(msg.content ?? [], capabilities);
+          // 空占位没有正文，待合并的推理和工具调用仍由边界处理。
+          if (!content.length) break;
           flushToolCalls();
-          pushAssistant({ role, content: contentToChat(msg.content, capabilities) });
+          pushAssistant({ role, content });
         } else {
           flushReasoningAtBoundary();
-          if (role === 'user') currentTurnStart = messages.length;
           const content = contentToChat(msg.content, capabilities);
           // 后台整理继承通用底稿，但没有前台的计划与编辑工具。只在原消息内
           // 补充运行环境提示，不把用户内容提升为 system，也不改工具权限。
@@ -329,7 +338,7 @@ export function toChatRequest(
          * 少了这一步在 `exactOptionalPropertyTypes` 下过不了类型检查。
          */
         const reasoning = item as Extract<ResponseItem, { type: 'reasoning' }>;
-        if (capabilities.reasoning) {
+        if (capabilities.reasoning && index >= currentTurnStart) {
           pendingReasoning += reasoningTextFrom(reasoning);
         }
         break;
@@ -370,15 +379,6 @@ export function toChatRequest(
   }
   flushToolImages();
   flushReasoningAtBoundary();
-  if (options.dropPriorTurnReasoning) {
-    for (let index = 0; index < currentTurnStart; index += 1) {
-      const message = messages[index];
-      if (message?.role === 'assistant' && message.reasoning_content !== undefined) {
-        const { reasoning_content: _dropped, ...rest } = message;
-        messages[index] = rest;
-      }
-    }
-  }
 
   const wantsParallel = request.parallel_tool_calls ?? false;
   if (wantsParallel && !capabilities.parallelToolCalls) {
@@ -400,17 +400,6 @@ export function toChatRequest(
     }
     degradations.add('REASONING_EFFORT_UNSUPPORTED');
   }
-
-  // 命名空间摊平成一组扁平函数（tool-names.ts）；整个命名空间当成一个工具发出去，模型就看不到里面那些
-  const tools = request.tools?.flatMap((tool) =>
-    tool.type === 'namespace'
-      ? (tool.tools ?? []).flatMap((inner) =>
-          inner.name ? [toolToChat(inner, chatToolName(inner.name, tool.name))] : [],
-        )
-      : tool.type === 'function' || tool.name
-        ? [toolToChat(tool)]
-        : [],
-  );
 
   return {
     request: {

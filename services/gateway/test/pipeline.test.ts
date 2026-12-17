@@ -284,7 +284,10 @@ describe('完整链路', () => {
    * 按模型所属的厂商决定去不去思维链：一个上一回合 + 一个正在调工具的当前回合，返回发给上游的
    * assistant 消息上各自的 reasoning_content。
    */
-  async function sentReasoning(providerId: ProviderId): Promise<(string | undefined)[]> {
+  async function sentReasoning(
+    providerId: ProviderId,
+    withTools = true,
+  ): Promise<(string | undefined)[]> {
     let sent: unknown;
     const provider = fakeProvider({
       onRequest: (body) => {
@@ -298,12 +301,16 @@ describe('完整链路', () => {
     await collect(
       runPipeline(
         request({
+          tools: withTools ? [{ type: 'function', name: 'shell' }] : [],
           input: [
             {
               type: 'message',
               role: 'user',
               content: [{ type: 'input_text', text: '你能做什么' }],
             },
+            { type: 'reasoning', summary: [{ type: 'summary_text', text: '上一回合先查工具' }] },
+            { type: 'function_call', name: 'shell', arguments: '{}', call_id: 'c0' },
+            { type: 'function_call_output', call_id: 'c0', output: 'ok' },
             {
               type: 'reasoning',
               summary: [{ type: 'summary_text', text: '上一回合的思维链' }],
@@ -331,21 +338,35 @@ describe('完整链路', () => {
     return messages.filter((m) => m.role === 'assistant').map((m) => m.reasoning_content);
   }
 
-  /*
-   * 2026-09-08 记录的是「丢掉思维链 DeepSeek 回 400」，这条测试原先断言的是跨用户回合也必须回传。
-   * 2026-10-22 用 verify-provider ⑦ 对 P0 三家实测：跨回合去掉照常 200、输入变少；同一回合内去掉
-   * 这次也是 200，但那一半**保守地照旧回传**（厂商哪天收紧也不会坏）。
-   * 逐家走一遍 pipeline：守的是「模型 → 厂商 → 开关」这条接线，不只是翻译函数本身。
-   */
-  it.each<ProviderId>(['deepseek', 'moonshot', 'zhipu'])(
-    '%s：之前用户回合的思维链不再回传，工具调用回合内的照旧挂回（2026-10-22 实测）',
+  it('DeepSeek 带 tools 时，上一回合的工具调用与普通回复都回传原始推理', async () => {
+    expect(await sentReasoning('deepseek')).toEqual([
+      '上一回合先查工具',
+      '上一回合的思维链',
+      '本回合先列目录',
+    ]);
+  });
+
+  it('DeepSeek 没有 tools 时仍可省去上一回合推理', async () => {
+    expect(await sentReasoning('deepseek', false)).toEqual([
+      undefined,
+      undefined,
+      '本回合先列目录',
+    ]);
+  });
+
+  it.each<ProviderId>(['moonshot', 'zhipu'])(
+    '%s：之前用户回合的思维链不再回传，工具调用回合内的照旧挂回',
     async (providerId) => {
-      expect(await sentReasoning(providerId)).toEqual([undefined, '本回合先列目录']);
+      expect(await sentReasoning(providerId)).toEqual([undefined, undefined, '本回合先列目录']);
     },
   );
 
   it('没实测过的通用接口（private）照原样回传之前回合的思维链', async () => {
-    expect(await sentReasoning('private')).toEqual(['上一回合的思维链', '本回合先列目录']);
+    expect(await sentReasoning('private')).toEqual([
+      '上一回合先查工具',
+      '上一回合的思维链',
+      '本回合先列目录',
+    ]);
   });
 });
 

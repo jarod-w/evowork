@@ -61,6 +61,7 @@ type ChatMessage =
       readonly role: 'assistant';
       readonly content: string | null;
       readonly tool_calls?: readonly ChatToolCall[];
+      readonly reasoning_content?: string;
     }
   | {
       readonly role: 'tool';
@@ -97,20 +98,50 @@ function convertContent(raw: unknown): string | Record<string, unknown>[] {
 export function responsesToChatRequest(
   raw: Record<string, unknown>,
   upstreamModel: string,
+  deepSeek = false,
 ): Record<string, unknown> {
   const messages: ChatMessage[] = [];
   if (typeof raw.instructions === 'string' && raw.instructions.trim() !== '') {
     messages.push({ role: 'system', content: raw.instructions });
   }
 
+  const tools: Record<string, unknown>[] = [];
+  if (Array.isArray(raw.tools)) {
+    for (const t of raw.tools) {
+      if (!t || typeof t !== 'object' || Array.isArray(t)) continue;
+      const rec = t as Record<string, unknown>;
+      if (rec.type === 'function' && typeof rec.name === 'string') {
+        tools.push({
+          type: 'function',
+          function: {
+            name: rec.name,
+            ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
+            ...(rec.parameters !== undefined ? { parameters: rec.parameters } : {}),
+          },
+        });
+      }
+    }
+  }
+
   const input = raw.input;
   if (typeof input === 'string') {
     messages.push({ role: 'user', content: input });
   } else if (Array.isArray(input)) {
+    // DeepSeek 带工具时，按 Chat 原消息把推理、正文和并行调用一起回传。
+    const replayReasoning = deepSeek && tools.length > 0;
+    let reasoning = '';
+    let text: string | null = null;
     let pendingToolCalls: ChatToolCall[] = [];
-    const flushToolCalls = () => {
-      if (pendingToolCalls.length === 0) return;
-      messages.push({ role: 'assistant', content: null, tool_calls: pendingToolCalls });
+    const flushAssistant = () => {
+      if (!text && !reasoning && !pendingToolCalls.length) return;
+      messages.push({
+        role: 'assistant',
+        content: text,
+        ...(reasoning ? { reasoning_content: reasoning } : {}),
+        ...(pendingToolCalls.length ? { tool_calls: pendingToolCalls } : {}),
+      });
+      text = null;
+      reasoning = '';
       pendingToolCalls = [];
     };
 
@@ -118,6 +149,17 @@ export function responsesToChatRequest(
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const item = entry as Record<string, unknown>;
       const type = typeof item.type === 'string' ? item.type : 'message';
+
+      if (type === 'reasoning') {
+        if (replayReasoning) {
+          const readText = (parts: unknown) =>
+            Array.isArray(parts)
+              ? parts.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('')
+              : '';
+          reasoning += readText(item.content) || readText(item.summary);
+        }
+        continue;
+      }
 
       if (type === 'function_call') {
         const callId = typeof item.call_id === 'string' ? item.call_id : `call_${Date.now()}`;
@@ -133,9 +175,8 @@ export function responsesToChatRequest(
         continue;
       }
 
-      flushToolCalls();
-
       if (type === 'function_call_output') {
+        flushAssistant();
         const callId = typeof item.call_id === 'string' ? item.call_id : '';
         const output =
           typeof item.output === 'string' ? item.output : JSON.stringify(item.output ?? '');
@@ -149,44 +190,28 @@ export function responsesToChatRequest(
         const role = item.role === 'developer' ? 'system' : item.role;
         const content = convertContent(item.content);
         if (role === 'system' || role === 'user') {
+          flushAssistant();
           messages.push({ role, content });
         } else if (role === 'assistant') {
-          messages.push({
-            role: 'assistant',
-            content: typeof content === 'string' ? content : JSON.stringify(content),
-          });
+          const value = typeof content === 'string' ? content : JSON.stringify(content);
+          if (!value.trim()) continue;
+          if (text || pendingToolCalls.length) flushAssistant();
+          text = value;
+          if (!replayReasoning) flushAssistant();
         }
       }
     }
-    flushToolCalls();
+    flushAssistant();
   }
 
   const stream = raw.stream !== false;
   const chatReq: Record<string, unknown> = {
     model: upstreamModel,
     messages,
+    ...(tools.length ? { tools } : {}),
     stream,
     ...(stream ? { stream_options: { include_usage: true } } : {}),
   };
-
-  if (Array.isArray(raw.tools) && raw.tools.length > 0) {
-    const tools: Record<string, unknown>[] = [];
-    for (const t of raw.tools) {
-      if (!t || typeof t !== 'object' || Array.isArray(t)) continue;
-      const rec = t as Record<string, unknown>;
-      if (rec.type === 'function' && typeof rec.name === 'string') {
-        tools.push({
-          type: 'function',
-          function: {
-            name: rec.name,
-            ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
-            ...(rec.parameters !== undefined ? { parameters: rec.parameters } : {}),
-          },
-        });
-      }
-    }
-    if (tools.length > 0) chatReq.tools = tools;
-  }
 
   if (raw.tool_choice !== undefined) chatReq.tool_choice = raw.tool_choice;
   if (typeof raw.temperature === 'number') chatReq.temperature = raw.temperature;
@@ -213,12 +238,16 @@ export async function relayChatAsResponses(
   upstream: Response,
   res: ServerResponse,
   restorer?: StreamRestorer,
+  deepSeek = false,
 ): Promise<ChatRelayUsage> {
   const responseId = `resp_${Date.now().toString(36)}`;
   const msgItemId = `msg_${Date.now().toString(36)}`;
   let nextOutputIndex = 0;
   let msgOutputIndex: number | undefined;
   let fullText = '';
+  const reasoningId = `rs_${Date.now().toString(36)}`;
+  let reasoningIndex: number | undefined;
+  let reasoningText = '';
   let failed = false;
   const tools = new Map<number, ToolAccum>();
   let tokensIn = 0;
@@ -290,8 +319,25 @@ export async function relayChatAsResponses(
     if (!delta) return;
 
     if (typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
+      if (deepSeek) {
+        if (reasoningIndex === undefined) {
+          reasoningIndex = nextOutputIndex++;
+          emitEvent({
+            type: 'response.output_item.added',
+            output_index: reasoningIndex,
+            item: { type: 'reasoning', id: reasoningId, summary: [], encrypted_content: null },
+          });
+          emitEvent({
+            type: 'response.reasoning_summary_part.added',
+            item_id: reasoningId,
+            summary_index: 0,
+          });
+        }
+        reasoningText += delta.reasoning_content;
+      }
       emitEvent({
         type: 'response.reasoning_summary_text.delta',
+        ...(deepSeek ? { item_id: reasoningId, summary_index: 0 } : {}),
         delta: delta.reasoning_content,
       });
     }
@@ -419,6 +465,22 @@ export async function relayChatAsResponses(
   }
 
   const outputItems: Record<string, unknown>[] = [];
+  if (reasoningIndex !== undefined) {
+    emitEvent({
+      type: 'response.reasoning_summary_text.done',
+      item_id: reasoningId,
+      summary_index: 0,
+      text: reasoningText,
+    });
+    const item = {
+      type: 'reasoning',
+      id: reasoningId,
+      summary: [{ type: 'summary_text', text: reasoningText }],
+      encrypted_content: null,
+    };
+    emitEvent({ type: 'response.output_item.done', output_index: reasoningIndex, item });
+    outputItems.push(item);
+  }
   if (msgOutputIndex !== undefined) {
     emitEvent({
       type: 'response.output_text.done',
@@ -456,7 +518,11 @@ export async function relayChatAsResponses(
       id: responseId,
       status: 'completed',
       output: outputItems,
-      usage: { input_tokens: tokensIn, output_tokens: tokensOut },
+      usage: {
+        input_tokens: tokensIn,
+        output_tokens: tokensOut,
+        total_tokens: tokensIn + tokensOut,
+      },
     },
   });
 

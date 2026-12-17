@@ -17,7 +17,7 @@
  *
  * 可选开关：
  *   --reasoning true   这个型号**应该**吐 reasoning_content（断言的是"与能力表一致"），
- *                      并跑 ⑦：之前回合的思维链能不能不回传（DROPS_PRIOR_TURN_REASONING 的依据）
+ *                      并跑 ⑦：工具调用跨回合推理回传（DeepSeek 保留所有回合）
  *   --image true       这个型号**应该**能读图（走 ⑤ 那一节，见下）
  */
 import { argv, env, exit } from 'node:process';
@@ -395,9 +395,9 @@ async function readSse(response) {
 }
 
 /*
- * ── ⑦ 之前回合的思维链能不能不回传（只在 --reasoning true 时跑）──────────
+ * ── ⑦ 工具调用跨回合推理回传（只在 --reasoning true 时跑）──────────
  *
- * 2026-10-22 补。思维链是长任务上下文的最大头（那次 16 页 PPT 的会话里占 43%），厂商照样按输入计；
+ * DeepSeek 带 tools 时按官方协议保留所有回合，不发送缺少推理的对照请求。
  * 网关对 `providers/registry.ts` 的 `DROPS_PRIOR_TURN_REASONING` 里的厂商，只回传**当前用户回合**的。
  * 加进那个集合之前，要用这一节证明三件事：
  *   · 去掉上一回合的思维链，请求照常 200，模型照常给出有效回复；
@@ -444,11 +444,8 @@ if (args.get('reasoning') === 'true') {
     ...(message.tool_calls ? { tool_calls: message.tool_calls } : {}),
     ...(message.reasoning_content ? { reasoning_content: message.reasoning_content } : {}),
   });
-  const toolResult = (message, text) => ({
-    role: 'tool',
-    tool_call_id: message.tool_calls[0].id,
-    content: text,
-  });
+  const toolResults = (message, text) =>
+    message.tool_calls.map(({ id }) => ({ role: 'tool', tool_call_id: id, content: text }));
   const withoutReasoning = (messages) =>
     messages.map(({ reasoning_content: _dropped, ...rest }) => rest);
 
@@ -456,12 +453,17 @@ if (args.get('reasoning') === 'true') {
   const ask1 = { role: 'user', content: '北京现在天气怎么样？' };
   const t1a = await call([system, ask1]);
   const t1b = t1a.message.tool_calls?.length
-    ? await call([system, ask1, assistant(t1a.message), toolResult(t1a.message, '北京：晴，22℃')])
+    ? await call([
+        system,
+        ask1,
+        assistant(t1a.message),
+        ...toolResults(t1a.message, '北京：晴，22℃'),
+      ])
     : undefined;
   const turn1Reasoning = [t1a, t1b].filter((t) => t?.message.reasoning_content).length;
   // 作答那一步带不带思维链看型号（DeepSeek、GLM 调完工具直接作答、不再思考）：至少有一段可去就行
   record(
-    '⑦ 第 1 回合按真实形状搭起来了（调了工具、作了答、有思维链可去）',
+    '⑦ 第 1 回合按真实形状搭起来了（调了工具、作了答、有思维链）',
     Boolean(t1b?.useful) && turn1Reasoning > 0,
     `工具调用=${t1a.message.tool_calls?.length ?? 0} 带思维链的步数=${turn1Reasoning}/2`,
   );
@@ -469,43 +471,52 @@ if (args.get('reasoning') === 'true') {
     const turn1 = [
       ask1,
       assistant(t1a.message),
-      toolResult(t1a.message, '北京：晴，22℃'),
+      ...toolResults(t1a.message, '北京：晴，22℃'),
       assistant(t1b.message),
     ];
     const ask2 = { role: 'user', content: '那上海呢？' };
     const kept = await call([system, ...turn1, ask2]);
-    const dropped = await call([system, ...withoutReasoning(turn1), ask2]);
-    record('⑦ 保留上一回合思维链：200', kept.status === 200, `status=${kept.status}`);
+    const deepSeek = new URL(BASE).hostname === 'api.deepseek.com' || MODEL.startsWith('deepseek-');
     record(
-      '⑦ 去掉上一回合思维链：200 且回复有效',
-      dropped.status === 200 && dropped.useful,
-      `status=${dropped.status} 有效=${dropped.useful}`,
+      '⑦ 保留上一回合思维链：200 且回复有效',
+      kept.status === 200 && kept.useful,
+      `status=${kept.status}`,
     );
-    record(
-      '⑦ 去掉之后输入变少',
-      typeof kept.input === 'number' &&
-        typeof dropped.input === 'number' &&
-        dropped.input < kept.input,
-      `保留 ${kept.input} → 去掉 ${dropped.input}（少 ${kept.input - dropped.input}）`,
-    );
+    const history = deepSeek ? turn1 : withoutReasoning(turn1);
+    const next = deepSeek ? kept : await call([system, ...history, ask2]);
+    if (!deepSeek) {
+      record(
+        '⑦ 去掉上一回合思维链：200 且回复有效',
+        next.status === 200 && next.useful,
+        `status=${next.status} 有效=${next.useful}`,
+      );
+      record(
+        '⑦ 去掉之后输入变少',
+        typeof kept.input === 'number' && typeof next.input === 'number' && next.input < kept.input,
+        `保留 ${kept.input} → 去掉 ${next.input}（少 ${kept.input - next.input}）`,
+      );
+    }
 
-    // 第 2 回合的工具循环：网关真实发出的形状 —— 本回合的思维链保留，上一回合的去掉
-    if (dropped.message.tool_calls?.length) {
+    if (next.message.tool_calls?.length) {
       const turn2 = [
         ask2,
-        assistant(dropped.message),
-        toolResult(dropped.message, '上海：小雨，19℃'),
+        assistant(next.message),
+        ...toolResults(next.message, '上海：小雨，19℃'),
       ];
-      const finish = await call([system, ...withoutReasoning(turn1), ...turn2]);
+      const finish = await call([system, ...history, ...turn2]);
       record(
-        '⑦ 本回合工具循环（保留本回合、去掉上回合）能收尾',
-        finish.status === 200 && finish.useful,
+        deepSeek
+          ? '⑦ 保留所有回合推理，第二回合工具调用后能作答'
+          : '⑦ 仅保留本回合推理，工具调用后能作答',
+        finish.status === 200 && Boolean(finish.message.content?.trim()),
         `status=${finish.status} 有效=${finish.useful}`,
       );
-      const bare = await call([system, ...withoutReasoning([...turn1, ...turn2])]);
-      console.log(
-        `   连本回合的思维链也去掉（网关从不这么发，只记录）：status=${bare.status} 有效=${bare.useful}`,
-      );
+      if (!deepSeek) {
+        const bare = await call([system, ...withoutReasoning([...turn1, ...turn2])]);
+        console.log(
+          `   连本回合的思维链也去掉（网关从不这么发，只记录）：status=${bare.status} 有效=${bare.useful}`,
+        );
+      }
     } else {
       record('⑦ 第 2 回合调了工具（才能验本回合的工具循环）', false, '模型直接作答了，没调工具');
     }

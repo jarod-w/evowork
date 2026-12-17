@@ -131,6 +131,9 @@ describe('托管模型代理 · Chat Completions 适配与回退', () => {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
         received.push({ path: req.url ?? '', body });
         res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+        for (const reasoning_content of ['甲', ' 乙']) {
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content } }] })}\n\n`);
+        }
         res.write(
           `data: ${JSON.stringify({
             id: 'chatcmpl_1',
@@ -163,7 +166,7 @@ describe('托管模型代理 · Chat Completions 适配与回退', () => {
         modelId: 'evowork/hosted-flash',
         displayName: 'DeepSeek 托管',
         provider: 'deepseek',
-        upstreamModel: 'deepseek-chat',
+        upstreamModel: 'deepseek-flash',
         adapter: 'deepseek',
         baseUrl: `${upstreamUrl}/v1/chat/completions`,
         apiKey: 'sk-deepseek-test',
@@ -180,14 +183,47 @@ describe('托管模型代理 · Chat Completions 适配与回退', () => {
       body: JSON.stringify({
         model: 'evowork/hosted-flash',
         stream: true,
-        input: [{ role: 'user', content: [{ type: 'input_text', text: '打个招呼' }] }],
+        tools: [{ type: 'function', name: 'lookup' }],
+        input: [
+          { role: 'user', content: '查询' },
+          { type: 'reasoning', summary: [{ type: 'summary_text', text: '查询推理' }] },
+          { role: 'assistant', content: '查一下' },
+          { type: 'function_call', call_id: 'c1', name: 'lookup', arguments: '{}' },
+          { type: 'function_call_output', call_id: 'c1', output: '成功' },
+          { type: 'reasoning', summary: [{ type: 'summary_text', text: '收尾推理' }] },
+          { role: 'assistant', content: '已完成' },
+          { role: 'assistant', content: [] },
+          { role: 'user', content: [{ type: 'input_text', text: '打个招呼' }] },
+        ],
       }),
     });
     expect(resp.status).toBe(200);
     const sse = await resp.text();
     expect(received).toHaveLength(1);
     expect(received[0]?.path).toBe('/v1/chat/completions');
-    expect(received[0]?.body.model).toBe('deepseek-chat');
+    expect(received[0]?.body.model).toBe('deepseek-flash');
+    expect(received[0]?.body.messages).toEqual([
+      { role: 'user', content: '查询' },
+      {
+        role: 'assistant',
+        content: '查一下',
+        reasoning_content: '查询推理',
+        tool_calls: [{ id: 'c1', type: 'function', function: { name: 'lookup', arguments: '{}' } }],
+      },
+      { role: 'tool', tool_call_id: 'c1', content: '成功' },
+      { role: 'assistant', content: '已完成', reasoning_content: '收尾推理' },
+      { role: 'user', content: '打个招呼' },
+    ]);
+    const items = sse
+      .split('\n')
+      .filter((line) => line.startsWith('data: {'))
+      .map((line) => JSON.parse(line.slice(6)))
+      .filter((event) => event.type === 'response.output_item.done')
+      .map((event) => event.item);
+    expect(items).toMatchObject([
+      { type: 'reasoning', summary: [{ type: 'summary_text', text: '甲 乙' }] },
+      { type: 'message', content: [{ type: 'output_text', text: '你好，世界' }] },
+    ]);
     expect(sse).toContain('event: response.created');
     expect(sse).toContain('event: response.output_text.delta');
     expect(sse).toContain('你好，');

@@ -1306,11 +1306,15 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       };
 
       try {
+        const deepSeek =
+          provider === 'deepseek' ||
+          up.adapter === 'deepseek' ||
+          new URL(up.baseUrl).hostname === 'api.deepseek.com';
         let usingChat = useChatFirst;
         const firstBody = audit
           ? outboundPayload
           : usingChat
-            ? responsesToChatRequest(outboundPayload, up.upstreamModel)
+            ? responsesToChatRequest(outboundPayload, up.upstreamModel, deepSeek)
             : { ...outboundPayload, model: up.upstreamModel };
         let upstream = await fetchWithHeadersTimeout(target, firstBody);
 
@@ -1326,7 +1330,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
             usingChat = true;
             upstream = await fetchWithHeadersTimeout(
               chatUrl,
-              responsesToChatRequest(outboundPayload, up.upstreamModel),
+              responsesToChatRequest(outboundPayload, up.upstreamModel, deepSeek),
             );
           }
         }
@@ -1362,7 +1366,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
             'cache-control': 'no-cache, no-transform',
             'x-accel-buffering': 'no',
           });
-          usage = await relayChatAsResponses(upstream, res, restorer);
+          usage = await relayChatAsResponses(upstream, res, restorer, deepSeek);
         } else {
           res.writeHead(upstream.status, {
             'content-type': contentType,

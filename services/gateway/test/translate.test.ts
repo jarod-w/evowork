@@ -740,7 +740,66 @@ describe('Responses → Chat：instructions / 工具结果 / 未知条目', () =
     });
   });
 
-  describe('之前回合的思维链不回传（dropPriorTurnReasoning，2026-10-22 对 P0 三家开）', () => {
+  it('清理旧回合推理后不发送空 assistant，保留无正文的工具调用和对应结果', () => {
+    const { request } = toChatRequest(
+      {
+        model: 'm',
+        input: [
+          { type: 'message', role: 'user', content: [{ type: 'input_text', text: '开始' }] },
+          { type: 'reasoning', summary: [{ type: 'summary_text', text: '旧回合推理' }] },
+          { type: 'message', role: 'user', content: [{ type: 'input_text', text: '继续' }] },
+          { type: 'message', role: 'assistant', content: [] },
+          { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '  ' }] },
+          { type: 'function_call', name: 'calc', arguments: '{}', call_id: 'c1' },
+          { type: 'function_call_output', call_id: 'c1', output: '391' },
+          { type: 'message', role: 'assistant', content: [] },
+        ],
+      },
+      'deepseek-flash',
+      FULL,
+      { provider: 'deepseek', dropPriorTurnReasoning: true },
+    );
+    expect(request.messages).toEqual([
+      { role: 'user', content: '开始' },
+      { role: 'user', content: '继续' },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [{ id: 'c1', type: 'function', function: { name: 'calc', arguments: '{}' } }],
+      },
+      { role: 'tool', tool_call_id: 'c1', content: '391' },
+    ]);
+  });
+
+  it('DeepSeek 只有命名空间工具也保留纯推理历史，空白消息不重复推理', () => {
+    const { request } = toChatRequest(
+      {
+        model: 'm',
+        tools: [{ type: 'namespace', name: 'math', tools: [{ type: 'function', name: 'calc' }] }],
+        input: [
+          {
+            type: 'reasoning',
+            summary: [
+              { type: 'summary_text', text: '第一段' },
+              { type: 'summary_text', text: ' 第二段' },
+            ],
+          },
+          { type: 'message', role: 'assistant', content: [] },
+          { type: 'message', role: 'assistant', content: [] },
+          { type: 'message', role: 'user', content: [{ type: 'input_text', text: '继续' }] },
+        ],
+      },
+      'deepseek-flash',
+      FULL,
+      { provider: 'deepseek', dropPriorTurnReasoning: true },
+    );
+    expect(request.messages).toEqual([
+      { role: 'assistant', content: null, reasoning_content: '第一段 第二段' },
+      { role: 'user', content: '继续' },
+    ]);
+  });
+
+  describe('按厂商省略之前回合的思维链（dropPriorTurnReasoning）', () => {
     /** 两个用户回合：第一回合调过工具并收尾，第二回合正在调工具，中间还插了一张工具返回的图 */
     const twoTurns = {
       model: 'm',
@@ -780,8 +839,8 @@ describe('Responses → Chat：instructions / 工具结果 / 未知条目', () =
       expect(JSON.stringify(request.messages)).toContain('上一回合：要调计算器');
     });
 
-    it('只对 verify-provider ⑦ 实测过的厂商开：P0 三家，通用接口（private）不在内', () => {
-      expect([...DROPS_PRIOR_TURN_REASONING].sort()).toEqual(['deepseek', 'moonshot', 'zhipu']);
+    it('仅 Kimi 和 GLM 无条件开启跨回合精简', () => {
+      expect([...DROPS_PRIOR_TURN_REASONING].sort()).toEqual(['moonshot', 'zhipu']);
       expect(DROPS_PRIOR_TURN_REASONING.has('private')).toBe(false);
     });
   });
