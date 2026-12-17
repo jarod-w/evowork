@@ -22,6 +22,7 @@ export type ArtifactType =
   | 'pdf'
   | 'chart'
   | 'image'
+  | 'video'
   | 'webpage'
   | 'data'
   | 'archive';
@@ -61,6 +62,10 @@ const EXTENSION_TYPE: Readonly<Record<string, ArtifactType>> = {
   jpeg: 'image',
   webp: 'image',
   gif: 'image',
+  mp4: 'video',
+  m4v: 'video',
+  webm: 'video',
+  mov: 'video',
 };
 
 export const ARTIFACT_TYPE_LABEL: Readonly<Record<ArtifactType, string>> = Object.freeze({
@@ -70,6 +75,7 @@ export const ARTIFACT_TYPE_LABEL: Readonly<Record<ArtifactType, string>> = Objec
   pdf: 'PDF',
   chart: '图表',
   image: '图片',
+  video: '视频',
   webpage: '网页',
   data: '数据',
   archive: '压缩包',

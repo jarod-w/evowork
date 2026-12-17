@@ -27,6 +27,7 @@ import {
   describeActivity,
 } from '../../shared/activity.js';
 import type {
+  FilePreviewView,
   SessionTokenUsageView,
   TaskGoalView,
   TaskResultsView,
@@ -107,6 +108,7 @@ const ARTIFACT_TYPE_LABEL: Readonly<Record<string, string>> = Object.freeze({
   pdf: 'PDF',
   chart: '图表',
   image: '图片',
+  video: '视频',
   data: '数据',
   archive: '压缩包',
   webpage: '网页',
@@ -133,6 +135,13 @@ function artifactFormatLabel(artifact: {
       return 'PPT';
     case 'pdf':
       return 'PDF';
+    case 'mp4':
+    case 'm4v':
+      return 'MP4';
+    case 'webm':
+      return 'WebM';
+    case 'mov':
+      return 'MOV';
     default:
       return ARTIFACT_TYPE_LABEL[artifact.artifactType] ?? artifact.artifactType;
   }
@@ -150,8 +159,147 @@ function artifactIconName(artifact: {
   if (ext === 'pptx' || ext === 'ppt' || artifact.artifactType === 'presentation')
     return 'presentation';
   if (artifact.artifactType === 'image') return 'image';
+  if (
+    artifact.artifactType === 'video' ||
+    ext === 'mp4' ||
+    ext === 'm4v' ||
+    ext === 'webm' ||
+    ext === 'mov'
+  )
+    return 'video';
   if (artifact.artifactType === 'chart') return 'pie-chart';
   return 'file-text';
+}
+
+function isVideoArtifact(artifact: {
+  readonly name: string;
+  readonly artifactType: string;
+}): boolean {
+  if (artifact.artifactType === 'video') return true;
+  const ext = artifact.name.includes('.')
+    ? artifact.name.split('.').at(-1)?.toLowerCase()
+    : undefined;
+  return ext === 'mp4' || ext === 'm4v' || ext === 'webm' || ext === 'mov';
+}
+
+function TimelineVideoCard({
+  artifact,
+  onOpenArtifact,
+  onLoadArtifactPreview,
+  artifactOpenActions,
+}: {
+  readonly artifact: TimelineArtifact;
+  readonly onOpenArtifact?: ((id: string) => void) | undefined;
+  readonly onLoadArtifactPreview?: ((id: string) => Promise<FilePreviewView>) | undefined;
+  readonly artifactOpenActions?: ArtifactOpenActions | undefined;
+}) {
+  const [mediaUrl, setMediaUrl] = useState<string | undefined>(undefined);
+  const [loading, setLoading] = useState(Boolean(onLoadArtifactPreview));
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!onLoadArtifactPreview) {
+      setMediaUrl(undefined);
+      setLoading(false);
+      setErrorMessage(undefined);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setErrorMessage(undefined);
+    void onLoadArtifactPreview(artifact.id)
+      .then((preview) => {
+        if (!active) return;
+        if (preview.kind === 'video' && preview.content) {
+          setMediaUrl(preview.content);
+          setErrorMessage(undefined);
+        } else {
+          setMediaUrl(undefined);
+          setErrorMessage(preview.message ?? '暂不支持内嵌播放，可在结果区或系统应用中打开。');
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setMediaUrl(undefined);
+        setErrorMessage('视频预览加载失败，可在结果区或系统应用中打开。');
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [artifact.id, artifact.version, onLoadArtifactPreview]);
+
+  return (
+    <div
+      className="ew-timeline-artifact ew-timeline-video-card"
+      role="group"
+      aria-label={`任务产物：${artifact.name}`}
+    >
+      <div className="ew-timeline-video-head">
+        <button
+          type="button"
+          className="ew-timeline-artifact-main"
+          onClick={() => onOpenArtifact?.(artifact.id)}
+        >
+          <span
+            className="ew-timeline-artifact-badge"
+            data-artifact-type="video"
+            aria-hidden="true"
+          >
+            {renderIcon('video')}
+          </span>
+          <span className="ew-timeline-artifact-info">
+            <strong>{artifact.name}</strong>
+            <span className="ew-timeline-artifact-kind">
+              {artifactFormatLabel(artifact)} · 版本 {artifact.version} · 在结果区打开
+            </span>
+          </span>
+        </button>
+        <ArtifactOpenMenu
+          artifactId={artifact.id}
+          artifactName={artifact.name}
+          actions={{
+            ...artifactOpenActions,
+            onOpenPreview: onOpenArtifact,
+            onOpenFile:
+              artifactOpenActions?.onOpenFile ??
+              (onOpenArtifact ? (id) => onOpenArtifact(id) : undefined),
+          }}
+        />
+      </div>
+      {mediaUrl && !errorMessage ? (
+        <div className="ew-timeline-video-body">
+          <video
+            className="ew-timeline-video-player"
+            src={mediaUrl}
+            controls
+            preload="metadata"
+            playsInline
+            aria-label={`视频播放：${artifact.name}`}
+            onError={() => setErrorMessage('当前视频编码暂不支持内嵌播放，可以用系统应用打开。')}
+          />
+        </div>
+      ) : loading ? (
+        <p className="ew-timeline-video-status" role="status">
+          正在加载视频预览…
+        </p>
+      ) : errorMessage ? (
+        <div className="ew-timeline-video-status" role="alert">
+          <span>{errorMessage}</span>
+          {artifactOpenActions?.onOpenFile ? (
+            <button
+              type="button"
+              className="ew-pill-button"
+              onClick={() => artifactOpenActions.onOpenFile?.(artifact.id)}
+            >
+              用系统应用打开
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -818,6 +966,7 @@ export interface TaskWorkspaceProps {
   readonly focusItemId?: string | undefined;
   readonly artifacts?: readonly TimelineArtifact[] | undefined;
   readonly onOpenArtifact?: ((id: string) => void) | undefined;
+  readonly onLoadArtifactPreview?: ((id: string) => Promise<FilePreviewView>) | undefined;
   readonly artifactOpenActions?: ArtifactOpenActions | undefined;
   /**
    * 正在拉历史。为 true 时不显示「还没有消息」—— 那是刚创建的空态（04 §8），
@@ -1480,47 +1629,58 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                   )}
                   {artifacts ? (
                     <section className="ew-timeline-artifacts" aria-label="任务产物">
-                      {artifacts.map((artifact) => (
-                        <div
-                          key={artifact.id}
-                          className="ew-timeline-artifact"
-                          role="group"
-                          aria-label={`任务产物：${artifact.name}`}
-                        >
-                          <button
-                            type="button"
-                            className="ew-timeline-artifact-main"
-                            onClick={() => props.onOpenArtifact?.(artifact.id)}
-                          >
-                            <span
-                              className="ew-timeline-artifact-badge"
-                              data-artifact-type={artifact.artifactType}
-                              aria-hidden="true"
-                            >
-                              {renderIcon(artifactIconName(artifact))}
-                            </span>
-                            <span className="ew-timeline-artifact-info">
-                              <strong>{artifact.name}</strong>
-                              <span className="ew-timeline-artifact-kind">
-                                {artifactFormatLabel(artifact)} · 版本 {artifact.version} · 打开预览
-                              </span>
-                            </span>
-                          </button>
-                          <ArtifactOpenMenu
-                            artifactId={artifact.id}
-                            artifactName={artifact.name}
-                            actions={{
-                              ...props.artifactOpenActions,
-                              onOpenPreview: props.onOpenArtifact,
-                              onOpenFile:
-                                props.artifactOpenActions?.onOpenFile ??
-                                (props.onOpenArtifact
-                                  ? (id) => props.onOpenArtifact?.(id)
-                                  : undefined),
-                            }}
+                      {artifacts.map((artifact) =>
+                        isVideoArtifact(artifact) ? (
+                          <TimelineVideoCard
+                            key={artifact.id}
+                            artifact={artifact}
+                            onOpenArtifact={props.onOpenArtifact}
+                            onLoadArtifactPreview={props.onLoadArtifactPreview}
+                            artifactOpenActions={props.artifactOpenActions}
                           />
-                        </div>
-                      ))}
+                        ) : (
+                          <div
+                            key={artifact.id}
+                            className="ew-timeline-artifact"
+                            role="group"
+                            aria-label={`任务产物：${artifact.name}`}
+                          >
+                            <button
+                              type="button"
+                              className="ew-timeline-artifact-main"
+                              onClick={() => props.onOpenArtifact?.(artifact.id)}
+                            >
+                              <span
+                                className="ew-timeline-artifact-badge"
+                                data-artifact-type={artifact.artifactType}
+                                aria-hidden="true"
+                              >
+                                {renderIcon(artifactIconName(artifact))}
+                              </span>
+                              <span className="ew-timeline-artifact-info">
+                                <strong>{artifact.name}</strong>
+                                <span className="ew-timeline-artifact-kind">
+                                  {artifactFormatLabel(artifact)} · 版本 {artifact.version} ·
+                                  打开预览
+                                </span>
+                              </span>
+                            </button>
+                            <ArtifactOpenMenu
+                              artifactId={artifact.id}
+                              artifactName={artifact.name}
+                              actions={{
+                                ...props.artifactOpenActions,
+                                onOpenPreview: props.onOpenArtifact,
+                                onOpenFile:
+                                  props.artifactOpenActions?.onOpenFile ??
+                                  (props.onOpenArtifact
+                                    ? (id) => props.onOpenArtifact?.(id)
+                                    : undefined),
+                              }}
+                            />
+                          </div>
+                        ),
+                      )}
                     </section>
                   ) : null}
                 </Fragment>

@@ -10,7 +10,7 @@ import {
   type FSWatcher,
 } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { createFileJournal, isIgnored } from '@evowork/artifacts';
+import { createFileJournal, isIgnored, typeFromPath } from '@evowork/artifacts';
 import type { Adapter, UiEvent } from '@evowork/kernel-adapter';
 import type { Store } from '@evowork/store';
 import type { RendererEvent } from '../shared/ipc.js';
@@ -22,7 +22,7 @@ export function createFileHost(options: {
   pluginsDir?: string | undefined;
   configPath: string;
   emit: (event: RendererEvent) => void;
-  register: (threadId: string, path: string) => void;
+  register: (threadId: string, path: string, turnId?: string) => void;
 }) {
   let token = randomBytes(32).toString('base64url');
   const journal = createFileJournal({
@@ -213,15 +213,28 @@ export function createFileHost(options: {
           event.type === 'item-completed' &&
           ['commandExecution', 'fileChange', 'mcpToolCall'].includes(event.item.type)
         ) {
-          journal.capture(event.threadId);
+          const captured = journal.capture(event.threadId);
           if (event.item.type === 'fileChange' && Array.isArray(event.item.changes)) {
             for (const change of event.item.changes as { path: string }[])
               journal.claim(event.threadId, change.path);
+          } else {
+            for (const change of captured) {
+              if (typeFromPath(change.path) === 'video') {
+                journal.claim(event.threadId, change.path);
+                options.register(event.threadId, change.path, event.turnId);
+              }
+            }
           }
           changed(event.threadId);
         }
         if (event.type === 'turn-completed') {
-          journal.finish(event.threadId);
+          const captured = journal.finish(event.threadId);
+          for (const change of captured) {
+            if (typeFromPath(change.path) === 'video') {
+              journal.claim(event.threadId, change.path);
+              options.register(event.threadId, change.path, event.turnId);
+            }
+          }
           changed(event.threadId);
         }
       } catch {

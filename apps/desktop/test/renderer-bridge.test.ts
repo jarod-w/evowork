@@ -1502,6 +1502,26 @@ describe('FileChange 路径 → 安全读取 → 应用内预览', () => {
     expect(preview.message).toMatch(/没有可读取的工作空间/);
     expect(readBinaryFile).not.toHaveBeenCalled();
   });
+
+  it('视频文件走本机环回流媒体地址，不触发 readBinaryFile 整盘读入', async () => {
+    const readBinaryFile = vi.fn(async () => new Uint8Array());
+    const mediaUrl = vi.fn(() => 'http://127.0.0.1:45678/media/video_token_12345678');
+    const actions = makeActions({
+      store: storeWithTask('/Users/u/work'),
+      projectPorts: ports({ readBinaryFile }),
+      mediaUrl,
+    });
+
+    const preview = await actions.readTaskFilePreview({ threadId: 't1', path: 'videos/demo.mp4' });
+    expect(preview).toEqual({
+      name: 'demo.mp4',
+      kind: 'video',
+      content: 'http://127.0.0.1:45678/media/video_token_12345678',
+      mimeType: 'video/mp4',
+    });
+    expect(mediaUrl).toHaveBeenCalledWith('/Users/u/work/videos/demo.mp4', 'video/mp4');
+    expect(readBinaryFile).not.toHaveBeenCalled();
+  });
 });
 
 describe('添加本地文件', () => {

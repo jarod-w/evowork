@@ -65,6 +65,10 @@ const PATHS: Readonly<Record<string, readonly string[]>> = {
   'arrow-right': ['M5 12h14M14 7l5 5-5 5'],
   'more-horizontal': ['M5 12h.01M12 12h.01M19 12h.01'],
   play: ['M8 5v14l11-7Z'],
+  video: [
+    'M4.25 6.5a2 2 0 0 1 2-2h8.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-8.5a2 2 0 0 1-2-2Z',
+    'M16.75 10.25 20.5 8v8l-3.75-2.25',
+  ],
 
   // ── 标题栏带与品牌行 ──
   'brand-logo': [

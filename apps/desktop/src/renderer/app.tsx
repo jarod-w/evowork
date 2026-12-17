@@ -3470,6 +3470,13 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
     },
     [activeTaskId, pushToast, updateResultUi],
   );
+  const loadArtifactPreview = useMemo(
+    () =>
+      bridge.readResultPreview
+        ? (artifactId: string) => bridge.readResultPreview!({ artifactId })
+        : undefined,
+    [bridge],
+  );
   const openArtifact = useCallback(
     (id: string) => {
       if (bridge.readResultPreview)
@@ -4945,6 +4952,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           }}
           artifacts={currentResults.artifacts}
           onOpenArtifact={openArtifact}
+          onLoadArtifactPreview={loadArtifactPreview}
           artifactOpenActions={artifactOpenActions}
           hasResults={hasCurrentResults}
           resultTabs={availableResultTabs}

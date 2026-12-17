@@ -608,9 +608,11 @@ export interface ResultOpenAppView {
 
 export interface FilePreviewView {
   readonly name: string;
-  readonly kind: 'text' | 'source' | 'markdown' | 'html' | 'image' | 'pdf' | 'unsupported';
+  readonly kind:
+    'text' | 'source' | 'markdown' | 'html' | 'image' | 'video' | 'pdf' | 'unsupported';
   readonly artifactId?: string | undefined;
   readonly content?: string | undefined;
+  readonly mimeType?: string | undefined;
   readonly language?: string | undefined;
   readonly truncated?: boolean | undefined;
   readonly message?: string | undefined;

@@ -111,4 +111,29 @@ describe('本地文件预览', () => {
       comment: '强调这个峰值',
     });
   });
+
+  it('视频预览渲染本地流媒体播放器，解码失败时如实降级并提供系统打开入口', () => {
+    const onOpenFile = vi.fn();
+    render(
+      <FilePreview
+        preview={{
+          name: 'demo.mp4',
+          kind: 'video',
+          artifactId: 'af_video_1',
+          content: 'http://127.0.0.1:43210/media/token_1234567890abcdef',
+          mimeType: 'video/mp4',
+        }}
+        artifactOpenActions={{ onOpenFile }}
+      />,
+    );
+    const video = screen.getByLabelText('视频预览：demo.mp4') as HTMLVideoElement;
+    expect(video.tagName).toBe('VIDEO');
+    expect(video.getAttribute('src')).toBe('http://127.0.0.1:43210/media/token_1234567890abcdef');
+    expect(video.controls).toBe(true);
+
+    fireEvent.error(video);
+    expect(screen.getByRole('alert').textContent).toContain('当前视频编码暂不支持内嵌播放');
+    fireEvent.click(screen.getByRole('button', { name: '用系统应用打开' }));
+    expect(onOpenFile).toHaveBeenCalledWith('af_video_1');
+  });
 });

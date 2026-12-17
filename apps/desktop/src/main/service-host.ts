@@ -158,6 +158,7 @@ import { EMPTY_POLICY_VIEW, syncEnterprisePolicy, type PolicyPackView } from './
 import { NO_KEYRING_NOTICE, type SafeStorageLike } from './secret-store.js';
 import { createLocalServices, type LocalServices } from './local-services.js';
 import { createFileHost } from './file-host.js';
+import { createMediaHost } from './media-host.js';
 import { createTaskEnvironments } from './task-environments.js';
 import {
   DEFAULT_GATEWAY_BASE_URL,
@@ -1695,6 +1696,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         taskId: threadId,
       } satisfies RendererEvent),
   });
+  const mediaHost = createMediaHost();
   const fileHost = createFileHost({
     directory: join(options.paths.home, 'file-revisions'),
     store,
@@ -1702,9 +1704,10 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     configPath: kernelConfigPath,
     pluginsDir: options.pluginsDir,
     emit: (event) => options.emitToRenderer(IPC.uiEvent, event),
-    register: (threadId, path) => {
+    register: (threadId, path, turnId) => {
       const root = store.threads.get(threadId)?.cwd;
-      if (root) services.ingestFileChanges(root, threadId, [{ path, kind: { type: 'update' } }]);
+      if (root)
+        services.ingestFileChanges(root, threadId, [{ path, kind: { type: 'update' } }], turnId);
     },
   });
   gatewayRuntimeEnv = composeGatewayEnv();
@@ -2845,6 +2848,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     managedConversationAudit: Boolean(conversationAudit),
     agentWorkspaceRunner,
     fileHost,
+    mediaUrl: (path, mimeType) => mediaHost.register(path, mimeType),
     library: getLibraryHost,
     ocrRuntime: {
       status: ocrRuntimeStatus,
@@ -3286,7 +3290,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       await nextActionsHost.ready;
       await skillExtractionHost.ready;
       if (stopping) return;
-      await Promise.all([fileHost.ready, browserRoute.ready]);
+      await Promise.all([fileHost.ready, mediaHost.ready, browserRoute.ready]);
       if (stopping) return;
       /*
        * 已登录才 restore（会打 identity）。未登录时 vault 里没有 refresh，
@@ -3453,6 +3457,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       library?.dispose();
       imageHost.close();
       fileHost.close();
+      mediaHost.close();
       browserRoute.close();
       communicationHost.close();
       nextActionsHost.close();

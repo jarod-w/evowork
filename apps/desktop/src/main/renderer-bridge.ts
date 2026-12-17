@@ -534,6 +534,8 @@ export interface RendererBridgeOptions {
   readonly agentWorkspaceRunner?: AgentWorkspaceRunner | undefined;
   readonly skillExtraction?: import('./skill-extraction-host.js').SkillExtractionHost | undefined;
   readonly fileHost?: ReturnType<typeof createFileHost> | undefined;
+  /** 本机环回 Range 媒体流地址签发（大视频不走 base64 / IPC 内存拷贝）。 */
+  readonly mediaUrl?: ((path: string, mimeType: string) => string | undefined) | undefined;
   readonly attachmentText?: AttachmentTextHost | undefined;
   readonly ocrRuntime?:
     | {
@@ -1618,6 +1620,20 @@ export function createRendererActions(options: RendererBridgeOptions) {
     name: string,
   ): Promise<FilePreviewView> => {
     const extension = extensionOf(path);
+    const videoMime = extension ? VIDEO_MIME[extension] : undefined;
+    if (videoMime) {
+      if (!options.mediaUrl) {
+        return {
+          name,
+          kind: 'unsupported',
+          message: '当前版本暂不支持内嵌视频播放，可以用系统应用打开。',
+        };
+      }
+      const url = options.mediaUrl(path, videoMime);
+      return url
+        ? { name, kind: 'video', content: url, mimeType: videoMime }
+        : { name, kind: 'unsupported', message: '视频文件现在读不到。' };
+    }
     if (
       options.officePreview &&
       (extension === 'docx' || extension === 'xlsx' || extension === 'pptx' || extension === 'rtf')
@@ -4444,6 +4460,13 @@ function extensionOf(path: string): string | undefined {
 const PREVIEW_TEXT_BYTES = 1_000_000;
 /** 图片/PDF 也以内存 data URL 预览；统一封顶，拒绝无界读盘。 */
 const PREVIEW_FILE_BYTES = 25_000_000;
+
+export const VIDEO_MIME: Readonly<Record<string, string | undefined>> = Object.freeze({
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+});
 
 /** 本机文件预览：只读受信路径，HTML 由渲染层放进无脚本 sandbox。 */
 export function previewFromBytes(path: string, name: string, bytes: Uint8Array): FilePreviewView {

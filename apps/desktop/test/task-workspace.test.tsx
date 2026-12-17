@@ -1111,4 +1111,46 @@ describe('对话结束后的会话 Token 消耗展示', () => {
 
     expect(screen.queryByLabelText('本次会话 Token 消耗')).toBeNull();
   });
+
+  it('视频产物在对话时间线渲染为内联视频卡片，加载后可直接播放并在失败时降级', async () => {
+    const onOpenArtifact = vi.fn();
+    const onOpenFile = vi.fn();
+    const onLoadArtifactPreview = vi.fn(async () => ({
+      name: 'demo.mp4',
+      kind: 'video' as const,
+      artifactId: 'af_video_1',
+      content: 'http://127.0.0.1:43210/media/token_1234567890abcdef',
+      mimeType: 'video/mp4',
+    }));
+    renderWorkspace({
+      taskId: 't-video',
+      status: 'completed',
+      items: [{ id: 'm1', type: 'agentMessage', _turnId: 'turn-1', text: '视频已生成。' }],
+      artifacts: [
+        {
+          id: 'af_video_1',
+          name: 'demo.mp4',
+          artifactType: 'video',
+          version: 1,
+          turnId: 'turn-1',
+        },
+      ],
+      onOpenArtifact,
+      onLoadArtifactPreview,
+      artifactOpenActions: { onOpenFile },
+    });
+
+    expect(onLoadArtifactPreview).toHaveBeenCalledWith('af_video_1');
+    const player = (await screen.findByLabelText('视频播放：demo.mp4')) as HTMLVideoElement;
+    expect(player.tagName).toBe('VIDEO');
+    expect(player.getAttribute('src')).toBe('http://127.0.0.1:43210/media/token_1234567890abcdef');
+
+    fireEvent.click(screen.getByRole('button', { name: /demo\.mp4/ }));
+    expect(onOpenArtifact).toHaveBeenCalledWith('af_video_1');
+
+    fireEvent.error(player);
+    expect(screen.getByRole('alert').textContent).toContain('当前视频编码暂不支持内嵌播放');
+    fireEvent.click(screen.getByRole('button', { name: '用系统应用打开' }));
+    expect(onOpenFile).toHaveBeenCalledWith('af_video_1');
+  });
 });

@@ -317,12 +317,23 @@ export function createFileJournal(options: {
       closeSync(fd);
     }
   }
-  function capture(threadId: string) {
+  function capture(threadId: string): readonly {
+    readonly path: string;
+    readonly kind: 'add' | 'modify';
+  }[] {
     const state = load(threadId);
-    if (!state || !active.has(threadId)) return;
+    if (!state || !active.has(threadId)) return [];
     const after = scan(state.root, true);
+    const changes: { path: string; kind: 'add' | 'modify' }[] = [];
+    for (const [rel, next] of Object.entries(after.files)) {
+      const previous = state.after.files[rel];
+      if (!same(previous, next)) {
+        changes.push({ path: join(state.root, rel), kind: previous ? 'modify' : 'add' });
+      }
+    }
     if (JSON.stringify(after) !== JSON.stringify(state.after))
       save({ ...state, after, revision: randomUUID() });
+    return changes;
   }
   return {
     safeFile(threadId: string, path: string) {
@@ -359,8 +370,9 @@ export function createFileJournal(options: {
     },
     capture,
     finish(threadId: string) {
-      capture(threadId);
+      const changes = capture(threadId);
       active.delete(threadId);
+      return changes;
     },
     claim(threadId: string, path: string) {
       const state = load(threadId);

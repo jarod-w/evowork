@@ -66,6 +66,17 @@ function highlightedSource(content: string) {
   });
 }
 
+function formatVideoTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(secs).padStart(2, '0');
+  return hours > 0 ? `${String(hours).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 export function FilePreview({
   preview,
   onAnnotate,
@@ -76,20 +87,23 @@ export function FilePreview({
   readonly artifactOpenActions?: ArtifactOpenActions | undefined;
 }) {
   const contentRef = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const regionStartRef = useRef<RegionPoint | null>(null);
   const [quote, setQuote] = useState('');
   const [comment, setComment] = useState('');
   const [annotating, setAnnotating] = useState(false);
   const [region, setRegion] = useState<FileAnnotationRegion | undefined>(undefined);
   const [pdfPage, setPdfPage] = useState('1');
+  const [videoError, setVideoError] = useState(false);
   useEffect(() => {
     setQuote('');
     setComment('');
     setAnnotating(false);
     setRegion(undefined);
     setPdfPage('1');
+    setVideoError(false);
     regionStartRef.current = null;
-  }, [preview?.name]);
+  }, [preview?.name, preview?.content]);
   if (!preview) return <EmptyState title="选择一个文件" hint="文件内容会在这里预览。" />;
   if (preview.kind === 'unsupported') {
     return (
@@ -201,7 +215,16 @@ export function FilePreview({
             <button
               type="button"
               className="ew-pill-button"
-              onClick={() => setAnnotating((value) => !value)}
+              onClick={() =>
+                setAnnotating((value) => {
+                  const next = !value;
+                  if (next && preview.kind === 'video') {
+                    const current = videoRef.current?.currentTime ?? 0;
+                    if (current > 0) setQuote(`时间点 ${formatVideoTime(current)}`);
+                  }
+                  return next;
+                })
+              }
             >
               添加批注
             </button>
@@ -244,6 +267,34 @@ export function FilePreview({
       {preview.truncated ? <p>文件较大，只显示前 1 MB。</p> : null}
       {preview.kind === 'image' || preview.kind === 'pdf' ? (
         regionPreview
+      ) : preview.kind === 'video' ? (
+        videoError || !preview.content ? (
+          <div className="ew-file-preview-video-error" role="alert">
+            <p>当前视频编码暂不支持内嵌播放，可以用系统应用打开。</p>
+            {preview.artifactId && artifactOpenActions?.onOpenFile ? (
+              <button
+                type="button"
+                className="ew-pill-button"
+                onClick={() => artifactOpenActions.onOpenFile?.(preview.artifactId!)}
+              >
+                用系统应用打开
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="ew-file-preview-video-wrap">
+            <video
+              ref={videoRef}
+              className="ew-file-preview-video"
+              src={preview.content}
+              controls
+              preload="metadata"
+              playsInline
+              aria-label={`视频预览：${preview.name}`}
+              onError={() => setVideoError(true)}
+            />
+          </div>
+        )
       ) : preview.kind === 'html' ? (
         <iframe
           className="ew-file-preview-frame"
@@ -293,6 +344,8 @@ export function FilePreview({
             <blockquote>{quote}</blockquote>
           ) : preview.kind === 'image' || preview.kind === 'pdf' ? (
             <p>{region ? '已选择区域；可重新拖动调整。' : '在预览上拖动以选择批注区域。'}</p>
+          ) : preview.kind === 'video' ? (
+            <p>暂停到需要修改的画面再添加批注，会自动记录时间点。</p>
           ) : (
             <p>未选中文字时，批注将关联整个文件。</p>
           )}

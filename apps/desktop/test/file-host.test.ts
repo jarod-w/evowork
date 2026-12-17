@@ -126,3 +126,26 @@ it('重叠工作目录有另一任务运行时，撤销按钮不可用且磁盘�
     }),
   ).toThrow('任务运行');
 });
+
+it('视频生成 MCP 落盘本地 .mp4 后，工具完成即自动认领并登记为本回合产物', () => {
+  const videoPath = join(root, 'demo.mp4');
+  writeFileSync(videoPath, Buffer.from('00000018667479706d703432', 'hex'));
+  host.onEvent({
+    type: 'item-completed',
+    threadId: 'a',
+    turnId: 'turn',
+    item: {
+      id: 'mcp_1',
+      type: 'mcpToolCall',
+      server: 'video_gen',
+      tool: 'generate_video',
+      status: 'completed',
+    },
+  });
+  expect(register).toHaveBeenCalledWith('a', expect.stringContaining('demo.mp4'), 'turn');
+  expect(host.view('a')?.files).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ path: expect.stringContaining('demo.mp4'), source: 'task' }),
+    ]),
+  );
+});

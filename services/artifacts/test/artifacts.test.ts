@@ -70,6 +70,20 @@ describe('产物类型：**chart 与 image 靠信号源区分，不是扩展名*
     expect(typeFromPath('/w/charts/margin.png')).toBe('image');
   });
 
+  it('本地视频文件按扩展名识别为 video 产物', () => {
+    expect(typeFromPath('/w/videos/demo.mp4')).toBe('video');
+    expect(typeFromPath('/w/videos/demo.webm')).toBe('video');
+    expect(typeFromPath('/w/videos/demo.mov')).toBe('video');
+    const outcome = recognize(
+      { signal: 'FILE_CHANGE', path: '/w/videos/demo.mp4', kind: 'add' },
+      context(),
+    );
+    expect(outcome.kind).toBe('inserted');
+    if (outcome.kind === 'ignored') throw new Error('类型收窄');
+    expect(outcome.record.artifactType).toBe('video');
+    expect(outcome.record.outputFormat).toBe('mp4');
+  });
+
   it('合并多个信号时**技能上报优先**，否则 HOOK_SCAN 会把类型覆盖掉', () => {
     const merged = mergeSignals([
       { signal: 'HOOK_SCAN', path: '/w/a.png' },
