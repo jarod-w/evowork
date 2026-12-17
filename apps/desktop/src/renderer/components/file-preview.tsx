@@ -215,16 +215,15 @@ export function FilePreview({
             <button
               type="button"
               className="ew-pill-button"
-              onClick={() =>
-                setAnnotating((value) => {
-                  const next = !value;
-                  if (next && preview.kind === 'video') {
-                    const current = videoRef.current?.currentTime ?? 0;
-                    if (current > 0) setQuote(`时间点 ${formatVideoTime(current)}`);
-                  }
-                  return next;
-                })
-              }
+              onClick={() => {
+                if (!annotating && preview.kind === 'video') {
+                  const video = videoRef.current;
+                  setQuote(
+                    video && !videoError ? `时间点 ${formatVideoTime(video.currentTime)}` : '',
+                  );
+                }
+                setAnnotating(!annotating);
+              }}
             >
               添加批注
             </button>
