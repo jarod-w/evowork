@@ -193,6 +193,7 @@ export interface InviteInfo {
 }
 
 export interface ApiError {
+  readonly retryAt?: number;
   readonly message: string;
   readonly code: string;
 }
@@ -389,6 +390,12 @@ async function send<T>(path: string, init: RequestInit, withAuth: boolean): Prom
       body && typeof body === 'object' && 'error' in body
         ? (body as { error: ApiError }).error
         : { message: '请求失败', code: 'http' };
+    if (res.status === 429) {
+      const seconds = Number(res.headers.get('retry-after'));
+      if (Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 86400) {
+        return { ok: false, error: { ...err, retryAt: Date.now() + seconds * 1000 }, status: 429 };
+      }
+    }
     return { ok: false, error: err, status: res.status };
   }
   return { ok: true, data: body as T };

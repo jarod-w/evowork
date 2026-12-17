@@ -47,13 +47,28 @@ export function useAsync<T>(
   return { state, reload: run, set };
 }
 
+export function useRetryMessage(deadline?: number): string | undefined {
+  const [, tick] = useState(0);
+  const left = deadline ? Math.ceil((deadline - Date.now()) / 1000) : 0;
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [left > 0, deadline]);
+  if (left <= 0) return undefined;
+  const minutes = Math.floor(left / 60);
+  const duration = minutes ? `${minutes} 分 ${left % 60} 秒` : `${left} 秒`;
+  return `请求过于频繁，请在 ${duration}后重试。`;
+}
+
 /**
  * 「这个动作正在提交吗」。
  *
  * 每个会写数据的按钮都要用它：不禁用的话点三次就是三次签发，
  * 而签发策略包是不可重复的动作。
  */
-export function useAction(): {
+export function useAction(retryKey?: string): {
+  retryMessage: string | undefined;
   busy: boolean;
   error: string | undefined;
   run: <T>(fn: () => Promise<ApiResult<T>>, onOk?: (data: T) => void) => Promise<boolean>;
@@ -62,18 +77,39 @@ export function useAction(): {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  const run = useCallback(async <T>(fn: () => Promise<ApiResult<T>>, onOk?: (data: T) => void) => {
-    setBusy(true);
-    setError(undefined);
-    const out = await fn();
-    setBusy(false);
-    if (!out.ok) {
-      setError(out.error.message);
-      return false;
-    }
-    onOk?.(out.data);
-    return true;
-  }, []);
+  // Keep deadlines in this form only. Switching back to a limited address restores its timer.
+  const [deadlines, setDeadlines] = useState(() => new Map<string, number>());
+  const retryMessage = useRetryMessage(retryKey ? deadlines.get(retryKey) : undefined);
 
-  return { busy, error, run, clearError: () => setError(undefined) };
+  const run = useCallback(
+    async <T>(fn: () => Promise<ApiResult<T>>, onOk?: (data: T) => void) => {
+      if (retryKey && (deadlines.get(retryKey) ?? 0) > Date.now()) return false;
+      setBusy(true);
+      setError(undefined);
+      const out = await fn();
+      setBusy(false);
+      if (!out.ok) {
+        if (retryKey && out.status === 429 && out.error.retryAt) {
+          const now = Date.now();
+          const retryAt = out.error.retryAt;
+          setDeadlines((previous) => {
+            const next = new Map([...previous].filter(([, at]) => at > now));
+            return next.set(retryKey, retryAt);
+          });
+        } else setError(out.error.message);
+        return false;
+      }
+      onOk?.(out.data);
+      return true;
+    },
+    [retryKey, deadlines],
+  );
+
+  return {
+    busy,
+    retryMessage,
+    error: retryMessage ?? error,
+    run,
+    clearError: () => setError(undefined),
+  };
 }

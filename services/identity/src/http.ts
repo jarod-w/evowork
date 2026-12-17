@@ -49,6 +49,7 @@ import { toJwks } from '@evowork/account';
 export interface IdentityRateLimits {
   readonly auth?: RateLimitRule;
   readonly mail?: RateLimitRule;
+  readonly login?: RateLimitRule;
   readonly token?: RateLimitRule;
 }
 
@@ -138,7 +139,8 @@ class InflightResponsesBytes {
 
 const DEFAULT_RATE_LIMITS: Required<IdentityRateLimits> = {
   auth: { limit: 30, windowMs: 15 * 60 * 1000 },
-  mail: { limit: 10, windowMs: 15 * 60 * 1000 },
+  mail: { limit: 60, windowMs: 15 * 60 * 1000 },
+  login: { limit: 60, windowMs: 15 * 60 * 1000 },
   token: { limit: 60, windowMs: 15 * 60 * 1000 },
 };
 
@@ -332,6 +334,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
   const rateRules: Required<IdentityRateLimits> = {
     auth: options.rateLimits?.auth ?? DEFAULT_RATE_LIMITS.auth,
     mail: options.rateLimits?.mail ?? DEFAULT_RATE_LIMITS.mail,
+    login: options.rateLimits?.login ?? options.rateLimits?.auth ?? DEFAULT_RATE_LIMITS.login,
     token: options.rateLimits?.token ?? DEFAULT_RATE_LIMITS.token,
   };
   const cookieSecure = options.webOrigin?.startsWith('https://') ? '; Secure' : '';
@@ -408,9 +411,15 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     res: ServerResponse,
     bucket: string,
     rule: RateLimitRule,
+    mailbox?: string,
   ): boolean {
     if (!limiter) return true;
-    const result = limiter.hit(bucket, clientIp(req), rule);
+    const ip = clientIp(req);
+    // Match requireMailbox normalization without storing plaintext email in limiter keys.
+    const key = mailbox
+      ? ip + ':' + createHash('sha256').update(mailbox.trim().toLowerCase()).digest('hex')
+      : ip;
+    const result = limiter.hit(bucket, key, rule);
     if (result.ok) return true;
     res.setHeader('retry-after', String(result.retryAfterSec));
     json(res, 429, { error: { message: '请求过于频繁，请稍后再试。', code: 'rate-limited' } });
@@ -536,7 +545,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/login') {
-      if (!enforceRateLimit(req, res, 'login', rateRules.auth)) return;
+      if (!enforceRateLimit(req, res, 'login', rateRules.login)) return;
       const body = await readJson(req);
       const identifier = str(body.identifier) ?? str(body.email);
       const password = str(body.password);
@@ -783,10 +792,10 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
     }
 
     if (req.method === 'POST' && path === '/v1/invite-code/redeem') {
-      if (!enforceRateLimit(req, res, 'invite-code-redeem', rateRules.mail)) return;
       const body = await readJson(req);
       const code = str(body.code);
       const email = str(body.email);
+      if (!enforceRateLimit(req, res, 'invite-code-redeem', rateRules.mail, email)) return;
       const password = str(body.password);
       if (!code || !email) {
         json(res, 400, { error: { message: '需要邀请码和邮箱', code: 'bad-request' } });
@@ -1849,6 +1858,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       res.setHeader('access-control-allow-origin', origin);
       res.setHeader('access-control-allow-credentials', 'true');
       res.setHeader('access-control-allow-headers', 'authorization, content-type');
+      res.setHeader('access-control-expose-headers', 'Retry-After');
       res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS');
     }
   }

@@ -335,6 +335,49 @@ describe('P0 安全回归 · 防暴力破解、冷却、请求体上限、限流
     expect(malformed.status).toBe(400);
   });
 
+  it('邀请码兑换按来源 IP 和规范化邮箱计数，换邀请码不重置额度', async () => {
+    await start();
+    const redeem = (ip: string, email: string, code = 'invalid') =>
+      fetch(baseUrl + '/v1/invite-code/redeem', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify({ code, email }),
+      });
+    const ip = '203.0.113.9';
+    for (let i = 0; i < 60; i++) {
+      expect((await redeem(ip, ' Foo@Example.com ')).status).toBe(400);
+    }
+    const blocked = await redeem('198.51.100.1, ' + ip, 'foo@example.com', 'bad');
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(890);
+    expect(Number(blocked.headers.get('retry-after'))).toBeLessThanOrEqual(900);
+    expect(await blocked.text()).not.toContain('foo@example.com');
+    expect((await redeem(ip, 'other@example.com')).status).toBe(400);
+    expect((await redeem('203.0.113.8', 'foo@example.com')).status).toBe(400);
+  });
+
+  it('登录、注册、重发验证和找回密码各自允许每个 IP 每 15 分钟 60 次', async () => {
+    await start({ webOrigin: 'https://account.nucleant.cn' });
+    for (const path of ['login', 'signup', 'resend-verification', 'forgot-password']) {
+      const request = () =>
+        fetch(baseUrl + '/v1/' + path, {
+          method: 'POST',
+          headers: { origin: 'https://account.nucleant.cn', 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'limit@example.com' }),
+        });
+      for (let i = 0; i < 60; i++) {
+        const response = await request();
+        expect(response.status).toBe(['login', 'signup'].includes(path) ? 400 : 200);
+        await response.text();
+      }
+      const blocked = await request();
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get('access-control-expose-headers')).toBe('Retry-After');
+      expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(890);
+      expect(Number(blocked.headers.get('retry-after'))).toBeLessThanOrEqual(900);
+    }
+  });
+
   it('超过单 IP 限流阈值返回 429 与 Retry-After，且忽略客户端伪造的 X-Forwarded-For 前缀', async () => {
     await start({
       rateLimits: {

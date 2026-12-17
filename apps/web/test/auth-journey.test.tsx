@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app.js';
 import { readSession, webDeviceId, writeSession } from '../src/api.js';
@@ -22,6 +22,30 @@ function submitSignup() {
   fireEvent.submit(screen.getByLabelText('邮箱').closest('form')!);
 }
 describe('桌面注册和验证的浏览器衔接', () => {
+  it.each([
+    ['/signin', '登录'],
+    ['/signup', '注册'],
+    ['/verify', '重新发送验证邮件'],
+    ['/reset', '发送重置邮件'],
+  ])('限流时 %s 提示等待时间并禁用对应操作', async (path, label) => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json(
+        { error: { code: 'rate-limited', message: '请求过于频繁，请稍后再试。' } },
+        { status: 429, headers: { 'Retry-After': '75' } },
+      ),
+    );
+    render(<App initialPath={path} />);
+    if (path === '/signup') fillSignup();
+    if (path === '/verify')
+      fireEvent.change(await screen.findByLabelText('注册邮箱'), {
+        target: { value: 'mail@example.com' },
+      });
+    const button = screen.getByRole('button', { name: label }) as HTMLButtonElement;
+    fireEvent.submit(button.closest('form')!);
+    await screen.findByText(/1 分 15 秒后重试/);
+    expect(button.disabled).toBe(true);
+  });
+
   it('从登录切到注册、发信和回登录全程保留同一个授权上下文', async () => {
     const fetchMock = vi
       .mocked(fetch)
@@ -120,6 +144,62 @@ describe('注册页选填邀请码', () => {
   function enterCode(value: string) {
     fireEvent.change(screen.getByLabelText('邀请码（选填）'), { target: { value } });
   }
+
+  it.each(['/invite', '/signup'])('邀请码限流倒计时按邮箱生效并自动恢复 %s', async (path) => {
+    const requests = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(Response.json(info))
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: { code: 'rate-limited', message: '请求过于频繁，请稍后再试。' } },
+          { status: 429, headers: { 'Retry-After': '61' } },
+        ),
+      );
+    render(<App initialPath={path} />);
+    if (path === '/signup') {
+      fillSignup();
+      enterCode('ABCD-2345');
+      await screen.findByText(/示例科技.*管理员/);
+    } else {
+      fireEvent.change(screen.getByLabelText('邀请码'), { target: { value: 'ABCD-2345' } });
+      fireEvent.click(screen.getByRole('button', { name: '继续' }));
+      await screen.findByLabelText('邮箱');
+      for (const field of ['密码', '再输入一次密码'])
+        fireEvent.change(screen.getByLabelText(field), {
+          target: { value: 'a-strong-password-123' },
+        });
+    }
+    const address = (value: string) =>
+      fireEvent.change(screen.getByLabelText('邮箱'), { target: { value } });
+    address('new@example.com');
+    const button = screen.getByRole('button', {
+      name: path === '/signup' ? '注册' : '加入',
+    }) as HTMLButtonElement;
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        fireEvent.click(button);
+      });
+      expect(screen.getByText(/1 分 1 秒后重试/)).toBeTruthy();
+      expect(button.disabled).toBe(true);
+      address('other@example.com');
+      expect(button.disabled).toBe(false);
+      address('NEW@EXAMPLE.COM');
+      expect(button.disabled).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByText(/请在 1 秒后重试/)).toBeTruthy();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(button.disabled).toBe(false);
+      expect(screen.queryByText(/请求过于频繁/)).toBeNull();
+      expect(requests).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('有效码只预览组织和角色，提交后才兑换，验证和重发保留桌面登录参数', async () => {
     const requests = vi

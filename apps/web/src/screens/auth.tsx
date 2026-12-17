@@ -26,7 +26,7 @@ import {
   type Session,
 } from '../api.js';
 import { Banner, BrandMark, Button, Field, Icon, StrengthMeter } from '../components.js';
-import { useAction } from '../use-async.js';
+import { useAction, useRetryMessage } from '../use-async.js';
 
 function formData(e: FormEvent<HTMLFormElement>): Record<string, string> {
   const data = new FormData(e.currentTarget);
@@ -111,7 +111,7 @@ export function SignInPage(props: {
   readonly onSignedIn: () => void;
   readonly onGo: (path: string) => void;
 }) {
-  const action = useAction();
+  const action = useAction('login');
   const [returning, setReturning] = useState(false);
   const [returnError, setReturnError] = useState<string>();
   const pkce = parsePkce(props.search);
@@ -246,6 +246,8 @@ export function SignInPage(props: {
                 block
                 busy={action.busy}
                 busyLabel="登录中…"
+                disabled={!!action.retryMessage}
+                disabledReason={action.retryMessage}
               >
                 登录
               </Button>
@@ -293,10 +295,15 @@ function redeemInviteCode(code: string, email: string, password: string, continu
   });
 }
 
+function redeemKey(email: string) {
+  return 'invite-code-redeem:' + email.trim().toLowerCase();
+}
+
 function useSignupInvite() {
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<ApiResult<InviteCodeInfo>>();
   const [attempt, setAttempt] = useState(0);
+  const previewWait = useRetryMessage(preview && !preview.ok ? preview.error.retryAt : undefined);
   const filled = code.trim() !== '';
   const complete = code.replace(/[\s-]/g, '').length === 8;
 
@@ -322,8 +329,10 @@ function useSignupInvite() {
     else if (!preview.ok) {
       hint = (
         <>
-          <span className="ew-error">{preview.error.message}</span>
-          {preview.status === 0 || preview.status >= 500 ? (
+          <span className="ew-error">{previewWait ?? preview.error.message}</span>
+          {preview.status === 0 ||
+          preview.status >= 500 ||
+          (preview.status === 429 && !previewWait) ? (
             <Button
               onClick={() => {
                 setPreview(undefined);
@@ -355,20 +364,24 @@ export function SignUpPage(props: {
   readonly search: string;
   readonly onGo: (path: string) => void;
 }) {
-  const action = useAction();
   const invite = useSignupInvite();
   const [done, setDone] = useState<InviteStatus>();
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
   const [email, setEmail] = useState('');
+  const [addressInput, setAddressInput] = useState('');
+  const action = useAction(invite.filled ? redeemKey(addressInput) : 'signup');
+  const resendAction = useAction('resend-verification');
   const continuation = pkceSearch(props.search);
-  const disabledReason = !isPasswordValid(pw)
-    ? '密码至少 12 位且包含字母与数字'
-    : pw !== confirm
-      ? '两次输入的密码要一致'
-      : invite.filled && !invite.info
-        ? '请填写有效的邀请码，或清空后注册'
-        : undefined;
+  const disabledReason =
+    action.retryMessage ??
+    (!isPasswordValid(pw)
+      ? '密码至少 12 位且包含字母与数字'
+      : pw !== confirm
+        ? '两次输入的密码要一致'
+        : invite.filled && !invite.info
+          ? '请填写有效的邀请码，或清空后注册'
+          : undefined);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -397,9 +410,11 @@ export function SignUpPage(props: {
 
   const resend = email ? (
     <Button
-      busy={action.busy}
+      busy={resendAction.busy || action.busy}
+      disabled={!!resendAction.retryMessage}
+      disabledReason={resendAction.retryMessage}
       onClick={() =>
-        void action.run(
+        void resendAction.run(
           () =>
             publicApi('/v1/resend-verification', {
               method: 'POST',
@@ -423,7 +438,7 @@ export function SignUpPage(props: {
             '验证邮件已发出。请点击邮件中的链接完成验证，然后登录。'
           )}
         </Banner>
-        {action.error ? <p className="ew-error ew-muted">{action.error}</p> : null}
+        {resendAction.error ? <p className="ew-error ew-muted">{resendAction.error}</p> : null}
         {done === 'verify-email' ? resend : null}
         <Button variant="primary" size="lg" block onClick={() => props.onGo('/signin')}>
           去登录
@@ -435,8 +450,21 @@ export function SignUpPage(props: {
   return (
     <AuthCard title="注册" lede="使用邮箱注册，完成邮箱验证后即可登录。">
       <form onSubmit={(e) => void onSubmit(e)}>
-        <fieldset className="ew-signup-fields" disabled={action.busy}>
-          <Field label="邮箱" name="email" type="email" autoComplete="email" required />
+        <fieldset className="ew-signup-fields" disabled={action.busy || resendAction.busy}>
+          <Field
+            label="邮箱"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={addressInput}
+            onChange={(value) => {
+              setAddressInput(value);
+              setEmail('');
+              resendAction.clearError();
+              action.clearError();
+            }}
+          />
           <NewPasswordFields
             name="password"
             label="密码"
@@ -453,6 +481,7 @@ export function SignUpPage(props: {
             onChange={(value) => {
               invite.change(value);
               setEmail('');
+              resendAction.clearError();
               action.clearError();
             }}
             placeholder="ABCD-2345"
@@ -479,6 +508,7 @@ export function SignUpPage(props: {
           </Button>
         </fieldset>
       </form>
+      {resendAction.error ? <p className="ew-error ew-muted">{resendAction.error}</p> : null}
       {resend}
       <Button onClick={() => props.onGo('/signin')}>已有账号，去登录</Button>
     </AuthCard>
@@ -493,7 +523,7 @@ export function VerifyPage(props: {
   const [message, setMessage] = useState('正在验证…');
   const [resendEmail, setResendEmail] = useState('');
   const [resent, setResent] = useState(false);
-  const resendAction = useAction();
+  const resendAction = useAction('resend-verification');
   const verification = useRef<{ token: string; result: Promise<ApiResult<unknown>> } | undefined>(
     undefined,
   );
@@ -565,7 +595,15 @@ export function VerifyPage(props: {
                 hint="链接失效了？输入注册邮箱直接重发一封验证邮件。"
               />
               {resendAction.error ? <Banner tone="danger">{resendAction.error}</Banner> : null}
-              <Button variant="primary" size="lg" block type="submit" busy={resendAction.busy}>
+              <Button
+                variant="primary"
+                size="lg"
+                block
+                type="submit"
+                busy={resendAction.busy}
+                disabled={!!resendAction.retryMessage}
+                disabledReason={resendAction.retryMessage}
+              >
                 重新发送验证邮件
               </Button>
             </form>
@@ -584,7 +622,7 @@ export function ResetPage(props: {
   readonly onGo: (path: string) => void;
 }) {
   const token = new URLSearchParams(props.search).get('token') ?? '';
-  const action = useAction();
+  const action = useAction(token ? undefined : 'forgot-password');
   const [sent, setSent] = useState(false);
   const [done, setDone] = useState(false);
   const [left, setLeft] = useState(0);
@@ -686,8 +724,8 @@ export function ResetPage(props: {
             size="lg"
             block
             busy={action.busy}
-            disabled={left > 0}
-            disabledReason="防止把重置邮件刷成骚扰"
+            disabled={left > 0 || !!action.retryMessage}
+            disabledReason={action.retryMessage ?? '防止把重置邮件刷成骚扰'}
           >
             {left > 0 ? `重新发送（${left} 秒后可用）` : sent ? '重新发送' : '发送重置邮件'}
           </Button>
@@ -877,10 +915,10 @@ function InviteResult({
 }
 
 function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
-  const action = useAction();
   const [code, setCode] = useState('');
   const [info, setInfo] = useState<InviteCodeInfo | undefined>();
   const [email, setEmail] = useState('');
+  const action = useAction(info ? redeemKey(email) : 'invite-code-preview');
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
   const [done, setDone] = useState<InviteStatus>();
@@ -915,7 +953,10 @@ function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
             name="email"
             type="email"
             value={email}
-            onChange={setEmail}
+            onChange={(value) => {
+              setEmail(value);
+              action.clearError();
+            }}
             required
           />
           <Field
@@ -941,13 +982,16 @@ function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
             size="lg"
             block
             busy={action.busy}
-            disabled={!/.+@.+\..+/.test(email) || pw === '' || pw !== confirm}
+            disabled={
+              !!action.retryMessage || !/.+@.+\..+/.test(email) || pw === '' || pw !== confirm
+            }
             disabledReason={
-              !/.+@.+\..+/.test(email)
+              action.retryMessage ??
+              (!/.+@.+\..+/.test(email)
                 ? '先填一个有效的邮箱'
                 : pw === ''
                   ? '请填写密码'
-                  : '两次输入的密码要一致'
+                  : '两次输入的密码要一致')
             }
             onClick={() =>
               void action.run(
@@ -984,8 +1028,8 @@ function InviteCodePage(props: { readonly onGo: (path: string) => void }) {
             size="lg"
             block
             busy={action.busy}
-            disabled={!codeReady}
-            disabledReason="邀请码是 8 位"
+            disabled={!codeReady || !!action.retryMessage}
+            disabledReason={action.retryMessage ?? '邀请码是 8 位'}
             onClick={() =>
               void action.run(
                 () => previewInviteCode(code),
