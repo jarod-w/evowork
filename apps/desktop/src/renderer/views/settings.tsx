@@ -763,7 +763,7 @@ function ModelsSection(props: SettingsPageProps) {
         )}
         {access.customModels.length === 0 ? (
           <p className="ew-settings-model-empty">
-            还没有自定义模型。可添加兼容 DeepSeek、Kimi、GLM 或 OpenAI Chat 协议的 endpoint。
+            还没有自定义模型。可添加 DeepSeek、Kimi、GLM、OpenAI 官方 API 或其他兼容服务。
           </p>
         ) : (
           <ul className="ew-settings-model-list">
@@ -918,6 +918,7 @@ const PROVIDER_LABEL: Readonly<Record<string, string>> = {
   deepseek: 'DeepSeek',
   moonshot: 'Kimi（Moonshot）',
   zhipu: '智谱',
+  openai: 'OpenAI 官方 API',
   private: '自定义服务',
 };
 
@@ -948,7 +949,7 @@ const MODE_LABEL: Readonly<Record<string, string>> = Object.freeze({
  *    上游 `GET {baseUrl}/models` 返回的名单。测完点输入框或右侧箭头都能展开；
  *    测之前 chevron 禁用 —— 写死一张过期的表比没有下拉更糟。仍允许手填：有的
  *    endpoint 没有 `/models`。
- * 2. **endpoint 地址只在需要时出现**：三家内置供应商的地址是已知的（与网关同一张表），
+ * 2. **endpoint 地址只在需要时出现**：预设供应商的地址是已知的（与网关同一张表），
  *    「其他 OpenAI 兼容」必须问。改一条已经指向自建代理的模型时那一行也会出现 ——
  *    藏起来就等于在保存时**静默把用户的地址改回官方**。
  * 3. **「查看文档」按供应商跳**（我们没有自己的 endpoint 文档）。URL 白名单在主进程，
@@ -1049,7 +1050,9 @@ function CustomModelDialog({
   const trimmedName = modelName.trim();
   const trimmedKey = apiKey.trim();
   const trimmedUrl = baseUrl.trim();
-  const keyOnFile = model?.keySaved ?? false;
+  const keyOnFile =
+    model?.keySaved === true &&
+    (model.provider === provider || (model.provider !== 'openai' && provider !== 'openai'));
   /*
    * endpoint 那一行什么时候露出来（见头注释第 2 条）：
    * 「其他」必须问；已经不是官方地址的也要露出来，否则保存会把它改回官方。
@@ -1180,7 +1183,7 @@ function CustomModelDialog({
         ) : null}
         <div className="ew-field">
           <div className="ew-field-head">
-            <span>供应商（仅支持 OpenAI 兼容协议 API）</span>
+            <span>供应商</span>
             <button
               type="button"
               className="ew-inline-link"
@@ -1206,9 +1209,18 @@ function CustomModelDialog({
               { id: 'deepseek', label: 'DeepSeek API' },
               { id: 'moonshot', label: 'Kimi（Moonshot）API' },
               { id: 'zhipu', label: 'GLM（智谱）API' },
+              { id: 'openai', label: PROVIDER_LABEL.openai! },
               { id: 'private', label: '其他 OpenAI 兼容 API' },
             ]}
             onChange={(next) => {
+              if (
+                next !== provider &&
+                (provider === 'openai' || next === 'openai') &&
+                provider !== undefined
+              ) {
+                setApiKey('');
+                setRevealKey(false);
+              }
               setProvider(next);
               // 换供应商就换地址：留着上一家的地址是"看着填对了、发过去 404"
               setBaseUrl(PROVIDER_BASE_URL[next] ?? '');
@@ -1310,6 +1322,9 @@ function CustomModelDialog({
 
         <div className="ew-field">
           <span>模型名称</span>
+          {provider === 'openai' ? (
+            <p className="ew-field-hint">请选择支持 Responses API 和工具调用的对话模型。</p>
+          ) : null}
           <ModelNameCombo
             value={modelName}
             suggestions={fetchedModels}
@@ -1723,6 +1738,7 @@ const PROVIDER_BASE_URL: Readonly<Record<string, string>> = Object.freeze({
   deepseek: 'https://api.deepseek.com/v1',
   moonshot: 'https://api.moonshot.cn/v1',
   zhipu: 'https://open.bigmodel.cn/api/paas/v4',
+  openai: 'https://api.openai.com/v1',
 });
 
 /**

@@ -11,6 +11,8 @@ import {
   bearer,
   formatResponsesFailedSse,
   mapResponsesHttpError,
+  OPENAI_BASE_URL,
+  openAiResponsesBody,
   meteringDayUtc,
   parseMeteringDay,
   parseResponsesErrorBody,
@@ -1202,6 +1204,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         writeResponsesError(req, res, 401, 'audit_identity_required', '审计模式需要登录令牌');
         return;
       }
+      const official = provider === 'openai' && up.baseUrl === OPENAI_BASE_URL;
       const useChatFirst = !audit && prefersChatCompletions(up.baseUrl, up.adapter);
       const target = audit
         ? new URL('/v1/responses', audit.origin).href
@@ -1315,11 +1318,18 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           ? outboundPayload
           : usingChat
             ? responsesToChatRequest(outboundPayload, up.upstreamModel, deepSeek)
-            : { ...outboundPayload, model: up.upstreamModel };
+            : official
+              ? openAiResponsesBody(outboundPayload, up.upstreamModel)
+              : { ...outboundPayload, model: up.upstreamModel };
         let upstream = await fetchWithHeadersTimeout(target, firstBody);
 
         // 通用私有部署端点若不支持 /v1/responses（返回 404/405），自动回退到 /chat/completions
-        if (!audit && !usingChat && (upstream.status === 404 || upstream.status === 405)) {
+        if (
+          !audit &&
+          !official &&
+          !usingChat &&
+          (upstream.status === 404 || upstream.status === 405)
+        ) {
           await upstream.body?.cancel().catch(() => undefined);
           const chatUrl = chatCompletionsTargetUrl(up.baseUrl);
           const safeChat = await assertUpstreamSafe(chatUrl, {
@@ -1590,6 +1600,10 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         !apiKey
       ) {
         json(res, 400, { error: { message: '默认模型字段不完整', code: 'bad-request' } });
+        return;
+      }
+      if (provider === 'openai' && baseUrl !== OPENAI_BASE_URL) {
+        json(res, 400, { error: { message: '官方 API 只能使用官方地址。', code: 'bad-request' } });
         return;
       }
       const checkedBase = validateUpstreamUrlStatic(baseUrl, allowPrivateUpstreams);

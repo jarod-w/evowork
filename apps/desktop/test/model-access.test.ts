@@ -710,6 +710,27 @@ describe('改一条自定义模型（设置页的铅笔，11 §4.4）', () => {
       ?.keyEnv as string;
   }
 
+  it('切换到官方模型时配置写入失败，旧地址不会拿到新密钥', () => {
+    const m = access();
+    expect(m.addCustomModel(BASE)).toBeUndefined();
+    const key = keyEnvOf(m);
+    const path = join(dir, 'models.toml');
+    renameSync(path, join(dir, 'original.toml'));
+    mkdirSync(path);
+    expect(
+      m.updateCustomModel({
+        previousId: BASE.id,
+        id: 'openai/gpt-5.4',
+        provider: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        upstreamModel: 'gpt-5.4',
+        apiKey: 'sk-new',
+      }),
+    ).toBeTruthy();
+    expect(m.env()[key]).toBe(SECRET);
+    expect(m.view(EMPTY_CATALOG).customModels[0]?.baseUrl).toBe(BASE.baseUrl);
+  });
+
   it('改地址时**不要求重填密钥**，而且那把密钥还在（原地改，不是删了再加）', () => {
     const m = access();
     m.addCustomModel(BASE);
@@ -846,6 +867,43 @@ describe('保存之前的「测试连接」（11 §4.4）', () => {
     expect(calls[0]?.url).toBe('https://example.com/v1/models');
     expect(calls[0]?.method).toBe('GET');
     expect(calls[0]?.auth).toBe(`Bearer ${SECRET}`);
+  });
+
+  it('官方模型重启后可以测连接，不向其他服务发送官方密钥', async () => {
+    const official = {
+      id: 'openai/gpt-5.4',
+      provider: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      upstreamModel: 'gpt-5.4',
+    };
+    expect(access().addCustomModel({ ...official, apiKey: SECRET })).toBeUndefined();
+    const calls: string[] = [];
+    const m = access({
+      fetchFn: async (url, init) => {
+        calls.push(String(url));
+        expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${SECRET}`);
+        return Response.json({ data: [{ id: 'gpt-5.4' }] });
+      },
+    });
+    const view = m.view(EMPTY_CATALOG);
+    expect(view.customModels[0]).toMatchObject({
+      ...official,
+      keySaved: true,
+      maxContextTokens: 1_050_000,
+    });
+    expect(JSON.stringify(view)).not.toContain(SECRET);
+    expect(await m.testCustomModel({ ...official, modelId: official.id })).toMatchObject({
+      ok: true,
+      models: ['gpt-5.4'],
+    });
+    const baseUrl = 'https://example.com/v1';
+    for (const provider of ['openai', 'private']) {
+      expect((await m.testCustomModel({ provider, baseUrl, modelId: official.id })).ok).toBe(false);
+      expect(
+        m.updateCustomModel({ ...official, provider, baseUrl, previousId: official.id }),
+      ).toBeTruthy();
+    }
+    expect(calls).toEqual(['https://api.openai.com/v1/models']);
   });
 
   it('编辑时留空密钥 → 用那条已存模型的那把（明文只在主进程里出现）', async () => {

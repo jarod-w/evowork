@@ -34,6 +34,7 @@ import {
   ACCESS_JWT_ENV,
   AUTO_COMPACT_TOKEN_CAP,
   CUSTOM_MODELS_ENV,
+  DEFAULT_BASE_URL,
   encodeCustomModels,
   findKnownModel,
   knownContextEntries,
@@ -101,6 +102,7 @@ export const PROVIDER_DOCS_URL: Readonly<Record<string, string>> = Object.freeze
   deepseek: 'https://api-docs.deepseek.com/',
   moonshot: 'https://platform.moonshot.cn/docs/api/chat',
   zhipu: 'https://open.bigmodel.cn/dev/api',
+  openai: 'https://developers.openai.com/api/docs/quickstart',
 });
 
 /** 网关访问令牌在密钥库里的名字。与内核读的那个环境变量同名，少一次映射。 */
@@ -562,13 +564,15 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
       const apiKey = (input.apiKey ?? '').trim();
       // 密钥缺席 = 沿用已存的那把。但"从来没存上过"时不能就这么放过：
       // 那样存下来的是一条看着正常、发过去 401 的模型（同 addCustomModel 的理由）
+      if (
+        apiKey === '' &&
+        target.provider !== input.provider &&
+        (target.provider === 'openai' || input.provider === 'openai')
+      ) {
+        return '切换供应商后请重新填写 API 密钥。';
+      }
       if (apiKey === '' && !store.has(target.keyEnv)) {
         return '填上这个 endpoint 的 API 密钥。';
-      }
-      if (apiKey !== '') {
-        if (!store.available) return NO_KEYRING_NOTICE;
-        // 先存密钥再写文件，与 addCustomModel 同一条顺序纪律
-        if (!store.set(target.keyEnv, apiKey)) return NO_KEYRING_NOTICE;
       }
       const record: CustomModelRecord = {
         ...target,
@@ -600,12 +604,24 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
       };
       const next = [...models.models];
       next[index] = record;
-      writeModelsFile(deps.paths.modelsFile, next);
+      // 切换供应商时配置写入失败，必须同时回滚密钥，避免旧地址拿到新密钥。
+      const commit = () => writeModelsFile(deps.paths.modelsFile, next);
+      try {
+        if (apiKey === '') commit();
+        else if (!store.setManyWithCommit({ [target.keyEnv]: apiKey }, commit))
+          return NO_KEYRING_NOTICE;
+      } catch (error) {
+        if (error instanceof InvalidPrivateFileLink) return error.message;
+        return '保存失败，请检查系统密钥库和配置目录的写入权限后重试。';
+      }
       models = { models: next, dropped: 0 };
       return undefined;
     },
 
-    testCustomModel(input) {
+    async testCustomModel(input) {
+      if (input.provider === 'openai' && input.baseUrl !== DEFAULT_BASE_URL.openai) {
+        return { ok: false, message: '官方 API 只能使用官方地址。' };
+      }
       const typed = (input.apiKey ?? '').trim();
       // 编辑态没重填密钥时用那条模型已存的那把 —— 明文只在主进程里出现
       const stored =
@@ -614,13 +630,21 @@ export function createModelAccess(deps: ModelAccessDeps): ModelAccess {
               const target = models.models.find((m) => m.id === input.modelId);
               // `toEnv()` 是主进程解密密钥的唯一入口（见 secret-store 的头注释）——
               // 不给这个模块加一个 `get(name)`：那正好是"把明文交给 UI"的形状
-              return target ? store.toEnv()[target.keyEnv] : undefined;
+              if (
+                !target ||
+                (target.provider !== input.provider &&
+                  (target.provider === 'openai' || input.provider === 'openai'))
+              )
+                return undefined;
+              return store.toEnv()[target.keyEnv];
             })()
           : undefined;
       return testUpstreamModels({
         baseUrl: input.baseUrl,
         apiKey: typed !== '' ? typed : (stored ?? ''),
-        ...(input.authHeader !== undefined ? { authHeader: input.authHeader } : {}),
+        ...(input.provider !== 'openai' && input.authHeader !== undefined
+          ? { authHeader: input.authHeader }
+          : {}),
         ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}),
       });
     },
@@ -712,7 +736,7 @@ const UPSTREAM_MODELS_CAP = 200;
  *
  * **它绕过本机网关直接打上游**，与 `probeModel` 是两条不同的路：网关只认已经进过
  * 它进程环境的模型，而这一刻这条模型还没保存。路径 `{baseUrl}/models` 与网关里
- * 四个 provider 的 `DEFAULT_BASE_URL` 拼在一起（内置三家已经带 `/v1` 或 `/v4`）——
+ * 各 provider 的 `DEFAULT_BASE_URL` 拼在一起（官方地址已经带 `/v1` 或 `/v4`）——
  * 拼法不一致的话，这里拉到了名单、真跑起来 404，比不测更糟。
  *
  * 不要求模型名：名单就是这一下要拉回来填进下拉的东西。GET 不消耗补全 token。
@@ -738,6 +762,7 @@ export async function testUpstreamModels(options: {
   try {
     const response = await fetchFn(`${options.baseUrl.replace(/\/$/, '')}/models`, {
       method: 'GET',
+      ...(options.baseUrl === DEFAULT_BASE_URL.openai ? { redirect: 'error' } : {}),
       headers: {
         ...(options.authHeader
           ? { authorization: options.authHeader }

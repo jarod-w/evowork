@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import {
   ACCESS_JWT_ENV,
   encodeTenantModels,
+  PROTOCOL_ADAPTERS,
   TENANT_MODELS_ENV,
   UPSTREAM_BASE_URL_ENV,
   type ModelRegistryEntry,
@@ -27,8 +28,6 @@ import type { DeviceView } from '../shared/ipc.js';
 export const ACCOUNT_SECRET_PREFIX = 'EVOWORK_ACCOUNT_';
 export const REFRESH_SECRET = `${ACCOUNT_SECRET_PREFIX}REFRESH`;
 export const DEVICE_ID_KEY = 'evowork.device.id';
-
-const PROVIDERS = ['deepseek', 'moonshot', 'zhipu', 'private'] as const;
 
 export interface AccountVault {
   get(name: string): string | undefined;
@@ -326,7 +325,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     }
     const specs: ModelRegistryEntry[] = [];
     for (const item of body.data ?? []) {
-      const provider = PROVIDERS.find((p) => p === item.provider);
+      const provider = PROTOCOL_ADAPTERS.find((p) => p === item.provider);
       const id = typeof item.id === 'string' ? item.id : '';
       const upstreamModel = typeof item.upstreamModel === 'string' ? item.upstreamModel : '';
       if (!provider || !id || !upstreamModel) continue;

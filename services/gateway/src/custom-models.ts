@@ -20,7 +20,14 @@
  * `ps e` 一起带走，而把 N 把密钥塞进一个 JSON 意味着任何一次"打印一下配置"
  * 都是 N 把密钥同时泄漏。分开之后，日志里出现的是变量名。
  */
-import type { ModelCapabilities, ModelRegistryEntry, ProviderId } from './capabilities.js';
+import { OPENAI_BASE_URL } from '@evowork/account';
+
+import {
+  PROTOCOL_ADAPTERS,
+  type ModelCapabilities,
+  type ModelRegistryEntry,
+  type ProviderId,
+} from './capabilities.js';
 import { ALL_CAPABILITY_KEYS, findKnownModel } from './known-models.js';
 import type { ProviderConfig } from './providers/types.js';
 
@@ -35,12 +42,7 @@ export const MODEL_POLICY_ENV = 'EVOWORK_MODEL_POLICY';
  * 加一条自定义模型时必须选它（11 §4.1），因为"这个 endpoint 说哪种方言"
  * 无法从 URL 推断，而猜错的表现是流式解析出来是空的。
  */
-export const PROTOCOL_ADAPTERS: readonly ProviderId[] = [
-  'deepseek',
-  'moonshot',
-  'zhipu',
-  'private',
-];
+export { PROTOCOL_ADAPTERS };
 
 /** 一条自定义模型（元数据；密钥在 `keyEnv` 指向的环境变量里）。 */
 export interface CustomModelSpec {
@@ -80,7 +82,7 @@ export function validateCustomModel(input: {
   if ((input.upstreamModel ?? '').trim() === '') {
     return '填上上游真实的模型名（发给厂商时用的那个）。';
   }
-  const provider = (input.provider ?? '').trim();
+  const provider = input.provider ?? '';
   if (provider === '') {
     // 11 §4.1：追加时**必须选协议适配类型**
     return '选一个协议适配类型：不同 endpoint 的流式与工具调用格式不同，这个猜不出来。';
@@ -90,6 +92,9 @@ export function validateCustomModel(input: {
   }
   const baseUrl = (input.baseUrl ?? '').trim();
   if (baseUrl === '') return '填上这个模型的 endpoint 地址。';
+  if (provider === 'openai' && input.baseUrl !== OPENAI_BASE_URL) {
+    return '官方 API 只能使用官方地址。自定义地址请选择其他兼容 API。';
+  }
   let parsed: URL;
   try {
     parsed = new URL(baseUrl);
@@ -242,7 +247,8 @@ export function customModelConfig(
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
 ): ProviderConfig {
-  const authHeader = spec.authHeaderEnv ? env[spec.authHeaderEnv]?.trim() : undefined;
+  const authHeader =
+    spec.provider !== 'openai' && spec.authHeaderEnv ? env[spec.authHeaderEnv]?.trim() : undefined;
   return {
     baseUrl: spec.baseUrl,
     apiKey: env[spec.keyEnv]?.trim() ?? '',

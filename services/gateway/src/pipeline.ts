@@ -1,5 +1,5 @@
 /**
- * 一次请求的完整管道：Responses 请求 → Chat → 上游 → Responses 事件流。
+ * 网关保留原生 Responses 事件，Chat 上游经协议翻译。两者共享超时、取消、错误与用量处理。
  *
  * 把它与 HTTP 层分开，是为了能在测试里**不起服务器**就跑完整条链路
  * （给一个假 provider，断言吐出来的事件序列）。R1 说网关工作量最容易被低估，
@@ -24,7 +24,7 @@ import {
 } from './idle.js';
 import { EVENT, type ResponsesEvent, type ResponsesRequest } from './protocol.js';
 import { DROPS_PRIOR_TURN_REASONING } from './providers/registry.js';
-import type { Provider, ProviderConfig } from './providers/types.js';
+import type { Provider, ProviderConfig, ResponsesProvider } from './providers/types.js';
 import { chunksFromCompletion, createTranslator, type ChatChunk } from './translate/from-chat.js';
 import {
   COMPLETION_BODY_MAX_BYTES,
@@ -38,7 +38,7 @@ import { reasoningEffortNotice } from './reasoning-effort.js';
 
 export interface PipelineDeps {
   readonly models: CapabilityLookup;
-  readonly providers: Readonly<Record<string, Provider>>;
+  readonly providers: Readonly<Record<string, Provider | ResponsesProvider>>;
   readonly configFor: (model: ModelRegistryEntry) => ProviderConfig;
   readonly logger?: Logger;
   readonly now?: () => number;
@@ -124,17 +124,28 @@ export async function* runPipeline(
     toolNames: namespacedToolNames(request.tools),
   });
 
+  const native = 'sendResponses' in provider;
+  let nativeId: string | undefined;
+  // 上游已开始发原生事件后，失败必须沿用同一个响应 id，不能再插入一帧 created。
+  function fail(error: Parameters<typeof translator.fail>[0]): ResponsesEvent[] {
+    return nativeId
+      ? [{ type: EVENT.failed, response: { id: nativeId, error } }]
+      : translator.fail(error);
+  }
+
   let converted;
   try {
-    converted = toChatRequest(request, model.upstreamModel, model.capabilities, {
-      provider: model.provider,
-      dropPriorTurnReasoning: DROPS_PRIOR_TURN_REASONING.has(model.provider),
-    });
+    converted = native
+      ? undefined
+      : toChatRequest(request, model.upstreamModel, model.capabilities, {
+          provider: model.provider,
+          dropPriorTurnReasoning: DROPS_PRIOR_TURN_REASONING.has(model.provider),
+        });
   } catch (err) {
     if (err instanceof UnsupportedInputError) {
       // 能力缺失 → **显式失败**（D2），并把用户能看懂的话放在 message 里
       log?.warn('gateway.request.rejected', { degradeReason: err.reason });
-      yield* translator.fail({
+      yield* fail({
         code: 'invalid_prompt',
         type: 'invalid_request_error',
         message: err.userMessage,
@@ -144,7 +155,8 @@ export async function* runPipeline(
     throw err;
   }
 
-  const degradations = new Set<DegradeReason>(converted.degradations);
+  const degradations = new Set<DegradeReason>(converted?.degradations);
+  const streaming = converted?.request.stream ?? true;
   const config = deps.configFor(model);
 
   /*
@@ -159,10 +171,16 @@ export async function* runPipeline(
 
   let upstream;
   try {
-    upstream = await provider.send(converted.request, config, upstreamSignal);
+    upstream = native
+      ? await provider.sendResponses(
+          { ...request, model: model.upstreamModel },
+          config,
+          upstreamSignal,
+        )
+      : await provider.send(converted!.request, config, upstreamSignal);
   } catch (err) {
     log?.error('gateway.upstream.unreachable', errorFields(err));
-    yield* translator.fail({
+    yield* fail({
       // 连不上是典型的瞬时故障 → 让内核自动重试（见 `UPSTREAM_DISCONNECTED`）。
       // 这句话只有重试用完才会被显示，所以写的是"试过了"的口气
       code: UPSTREAM_DISCONNECTED,
@@ -174,7 +192,7 @@ export async function* runPipeline(
   const idleMs = deps.upstreamIdleMs ?? DEFAULT_UPSTREAM_IDLE_MS;
   const firstChunkMs = deps.upstreamFirstChunkMs ?? DEFAULT_FIRST_CHUNK_MS;
   let completion: unknown;
-  if (upstream.status >= 400 || !converted.request.stream) {
+  if (upstream.status >= 400 || !streaming) {
     let body: string;
     try {
       body = await readUpstreamBody(upstream.lines, {
@@ -193,7 +211,7 @@ export async function* runPipeline(
           : reason === 'timeout'
             ? '模型服务响应体读取超时，未提交本次工具调用，请重试。'
             : '模型服务响应体读取中断，未提交本次工具调用，请重试。';
-      yield* translator.fail(
+      yield* fail(
         upstream.status >= 400
           ? provider.mapError(upstream.status, { message })
           : { code: UPSTREAM_DISCONNECTED, message },
@@ -208,7 +226,7 @@ export async function* runPipeline(
         ...(safeMapped ? { errorCode: safeMapped } : {}),
         durationMs: now() - startedAt,
       });
-      yield* translator.fail(mapped);
+      yield* fail(mapped);
       return;
     }
     try {
@@ -219,7 +237,7 @@ export async function* runPipeline(
         'error' in completion &&
         completion.error
       ) {
-        yield* translator.fail(provider.mapError(200, completion));
+        yield* fail(provider.mapError(200, completion));
         return;
       }
       if (
@@ -230,7 +248,7 @@ export async function* runPipeline(
         throw new Error('invalid-completion');
       }
     } catch {
-      yield* translator.fail({
+      yield* fail({
         code: UPSTREAM_DISCONNECTED,
         message: '模型服务返回的完整响应不是有效的对话 JSON，未提交本次工具调用，请重试。',
       });
@@ -240,9 +258,10 @@ export async function* runPipeline(
 
   let firstTokenAt: number | undefined;
   let sawDone = false;
+  let completed: ResponsesEvent | undefined;
 
   // A whole JSON completion enters the same translator and finish validation as SSE.
-  const source = converted.request.stream
+  const source = streaming
     ? upstream.lines
     : (async function* () {
         for (const chunk of chunksFromCompletion(
@@ -284,7 +303,7 @@ export async function* runPipeline(
          * 代价是真的：每次重试都会把整段上下文重发给上游（Q11 的预算），
          * 最坏是 `stream_max_retries` × 这个 budget。config 模板因此把重试次数从 5 降到 2。
          */
-        yield* translator.fail({
+        yield* fail({
           code: UPSTREAM_DISCONNECTED,
           message: stalledMessage('模型服务', budget),
         });
@@ -299,16 +318,45 @@ export async function* runPipeline(
         break;
       }
 
-      let chunk: ChatChunk;
+      let frame: unknown;
       try {
-        chunk = JSON.parse(payload) as ChatChunk;
+        frame = JSON.parse(payload);
       } catch {
         // 上游偶发的坏帧：跳过一帧比让整个回合失败好。
         // 但要记一笔 —— 频繁出现说明上游或我们的行拆分有问题
         log?.warn('gateway.stream.bad_frame', { byteSize: payload.length });
+        if (native) throw new Error('invalid-responses-frame');
         continue;
       }
 
+      if (native) {
+        const event = frame as ResponsesEvent;
+        if (typeof event?.type !== 'string') throw new Error('invalid-responses-event');
+        const response = (frame as { response?: { id?: string; error?: unknown } }).response;
+        if (event.type === 'error' || event.type === EVENT.failed) {
+          yield* fail(provider.mapError(200, response?.error ?? frame));
+          return;
+        }
+        if (event.type === EVENT.created) nativeId = response?.id;
+        if (event.type === EVENT.completed) {
+          if (!response?.id) throw new Error('missing-response-id');
+          completed = event;
+          break;
+        }
+        if (event.type === EVENT.incomplete) {
+          yield event;
+          return;
+        }
+        if (event.type !== EVENT.inProgress && event.type !== EVENT.created) {
+          firstTokenAt ??= now();
+          lastProgressAt = performance.now();
+          budget = idleMs;
+        }
+        yield event;
+        continue;
+      }
+
+      const chunk = frame as ChatChunk;
       // 上游在流里报错（有些实现不用 HTTP 状态码）
       const inlineError = (chunk as { error?: unknown }).error;
       if (inlineError) {
@@ -317,7 +365,7 @@ export async function* runPipeline(
         log?.warn('gateway.stream.inline_error', {
           ...(safeInline ? { errorCode: safeInline } : {}),
         });
-        yield* translator.fail(mapped);
+        yield* fail(mapped);
         return;
       }
 
@@ -345,7 +393,7 @@ export async function* runPipeline(
     }
   } catch (err) {
     log?.error('gateway.stream.aborted', errorFields(err));
-    yield* translator.fail({
+    yield* fail({
       code: UPSTREAM_DISCONNECTED,
       message:
         '与模型服务的连接中断，重试多次仍未成功。可以再点一次「重试」，或到设置里换一个模型。',
@@ -365,11 +413,18 @@ export async function* runPipeline(
     void lines.return?.().catch(() => undefined);
   }
 
-  if (!sawDone && converted.request.stream) {
+  if (native && !completed) {
+    yield* fail({
+      code: UPSTREAM_DISCONNECTED,
+      message: '模型服务在返回完成事件前断开了连接，请重试。',
+    });
+    return;
+  }
+  if (!native && !sawDone && streaming) {
     log?.debug('gateway.stream.missing_done', { durationMs: now() - startedAt });
   }
 
-  const finishEvents = translator.finish();
+  const finishEvents = completed ? [completed] : translator.finish();
   for (const reason of translator.degradations()) degradations.add(reason);
   yield* finishEvents;
   if (finishEvents.some((event) => event.type === EVENT.failed)) {
@@ -460,7 +515,7 @@ export function capabilityNotices(
     const enabled = model.capabilities[key as keyof typeof model.capabilities];
     if (enabled === false) notices.push(copy);
   }
-  if (model.capabilities.reasoning)
+  if (model.capabilities.reasoning && model.provider !== 'openai')
     notices.push(reasoningEffortNotice(model.provider, model.upstreamModel));
   return notices;
 }

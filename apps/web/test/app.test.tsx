@@ -593,6 +593,34 @@ describe('展示口径', () => {
 });
 
 describe('添加模型', () => {
+  it('官方接口用固定地址测试与保存，不沿用上一家的密钥', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/admin/models/probe': { ok: true, models: ['gpt-5.4'] },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+    const key = screen.getByLabelText('上游 API 密钥') as HTMLInputElement;
+    fireEvent.change(key, { target: { value: 'previous' } });
+    fireEvent.change(screen.getByLabelText('协议适配类型'), { target: { value: 'openai' } });
+    expect(key.value).toBe('');
+    fireEvent.change(key, { target: { value: 'sk-test' } });
+    fireEvent.click(screen.getByText('测试连接'));
+    await screen.findByText(/拉到 1 个模型/);
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+    const connection = { baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test' };
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls
+          .filter(([, init]) => init?.method === 'POST')
+          .map(([, init]) => JSON.parse(String(init?.body))),
+      ).toEqual([
+        connection,
+        expect.objectContaining({ ...connection, provider: 'openai', upstreamModel: 'gpt-5.4' }),
+      ]),
+    );
+  });
+
   it('「测试连接」走服务端探针，不从浏览器直连上游（那会被 CORS 挡死）', async () => {
     writeSession(ADMIN_SESSION);
     const fetchMock = mockApi({

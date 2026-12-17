@@ -1162,7 +1162,7 @@ export interface ProviderKeyStateView {
 export interface CustomModelView {
   readonly id: string;
   readonly displayName: string;
-  /** 协议适配类型（`deepseek` / `moonshot` / `zhipu` / `private`） */
+  /** 协议适配类型（`deepseek` / `moonshot` / `zhipu` / `openai` / `private`） */
   readonly provider: string;
   readonly upstreamModel: string;
   /** endpoint。它不是密钥，用户填的、也要能看见自己填了什么 */
@@ -1332,7 +1332,7 @@ export interface CustomModelInput {
  *
  * **`apiKey` 可以缺席**：编辑 endpoint 或模型名时不该逼用户重新贴一次密钥 ——
  * 那会把"改个地址"变成"先去翻密钥"，而用户常常已经没有那份明文了。
- * 缺席 = 沿用已存的那把；给了值 = 整条覆盖（延续「密钥只朝一个方向走」）。
+ * 切入或切出官方 Responses 服务时须重填密钥。其余情况缺席 = 沿用已存的那把；给了值 = 整条覆盖（延续「密钥只朝一个方向走」）。
  *
  * `previousId` 与 `id` 分开是因为 id 由 `provider/模型名` 拼出来，改模型名就等于改 id ——
  * 合成一个字段的话，"改名"与"新增一条"在协议层就分不开了。

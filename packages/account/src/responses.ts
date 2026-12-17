@@ -1,5 +1,38 @@
 import { MIMEType } from 'node:util';
 
+export const OPENAI_BASE_URL = 'https://api.openai.com/v1';
+
+/** 官方上游只收公开的请求字段。内核的 client_metadata 等内部字段留在网关。 */
+export function openAiResponsesBody(request: object, model: string) {
+  const allowed = [
+    'instructions',
+    'input',
+    'tools',
+    'tool_choice',
+    'parallel_tool_calls',
+    'reasoning',
+    'include',
+    'service_tier',
+    'prompt_cache_key',
+    'text',
+    'max_output_tokens',
+  ];
+  const fields = Object.fromEntries(
+    Object.entries(request).filter(([key, value]) => allowed.includes(key) && value != null),
+  );
+  // 内核也会为不支持推理的型号附带默认推理参数。
+  if (/^gpt-4(?:o|\.1)(?:-|$)/u.test(model)) {
+    delete fields.reasoning;
+    delete fields.include;
+  }
+  return {
+    ...fields,
+    model,
+    stream: true,
+    store: false,
+  };
+}
+
 /** 内核认不出来的错误码 → `Retryable{message}`：退避重试并在耗尽后展示中文 message。 */
 export const RESPONSES_UPSTREAM_DISCONNECTED_CODE = 'upstream_disconnected';
 

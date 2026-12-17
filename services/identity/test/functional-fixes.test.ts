@@ -2,7 +2,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { generateEs256KeyPair } from '@evowork/account';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openIdentityDb } from '../src/db.js';
 import { prefersChatCompletions } from '../src/chat-adapter.js';
@@ -117,6 +117,56 @@ async function startIdentity(opts: {
 }
 
 describe('托管模型代理 · Chat Completions 适配与回退', () => {
+  it('官方托管模型固定上游地址，模型不存在时只调用一次 Responses', async () => {
+    const { baseUrl, adminToken } = await startIdentity({ allowPrivateUpstreams: true });
+    const headers = { 'content-type': 'application/json', authorization: `Bearer ${adminToken}` };
+    const save = (url: string) =>
+      fetch(`${baseUrl}/v1/admin/models`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          modelId: 'tenant/test',
+          displayName: '官方模型',
+          provider: 'openai',
+          upstreamModel: 'gpt-4.1',
+          baseUrl: url,
+          apiKey: 'sk-admin-test',
+        }),
+      });
+    expect((await save('https://example.com/v1')).status).toBe(400);
+    expect((await save('https://api.openai.com/v1')).status).toBe(200);
+
+    const client = globalThis.fetch;
+    const upstream = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () =>
+        Response.json({ error: { code: 'model_not_found', message: '无权访问' } }, { status: 404 }),
+      );
+    try {
+      const result = await client(`${baseUrl}/v1/responses`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: 'tenant/test',
+          input: [],
+          store: true,
+          reasoning: { effort: 'high' },
+        }),
+      });
+      await result.text();
+      expect(result.status).toBe(404);
+      expect(upstream).toHaveBeenCalledTimes(1);
+      const [url, init] = upstream.mock.calls[0]!;
+      expect(url).toBe('https://api.openai.com/v1/responses');
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-admin-test');
+      const body = JSON.parse(String(init?.body));
+      expect(body).toMatchObject({ model: 'gpt-4.1', stream: true, store: false });
+      expect(body).not.toHaveProperty('reasoning');
+    } finally {
+      upstream.mockRestore();
+    }
+  });
+
   it('国内仅支持 Chat 的官方域名直走 /chat/completions，改写 upstreamModel 并转回 Responses SSE 与计费', async () => {
     expect(prefersChatCompletions('https://api.deepseek.com', 'deepseek')).toBe(true);
     expect(prefersChatCompletions('https://api.moonshot.cn/v1', 'moonshot')).toBe(true);

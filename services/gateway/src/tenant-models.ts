@@ -4,15 +4,13 @@
  * 客户端与本机网关看到的 JSON **没有 apiKey，也没有上游 baseUrl**（11 §12 第 13 条）。
  * 真要转发时，本机网关把整段请求转到 `EVOWORK_UPSTREAM_BASE_URL`，由**云端网关**持 key。
  */
-import type { ModelRegistryEntry, ProviderId } from './capabilities.js';
+import { PROTOCOL_ADAPTERS, type ModelRegistryEntry } from './capabilities.js';
 import { ALL_CAPABILITY_KEYS, findHostedUpstreamModel, findKnownModel } from './known-models.js';
 
 export const TENANT_MODELS_ENV = 'EVOWORK_TENANT_MODELS';
 export const UPSTREAM_BASE_URL_ENV = 'EVOWORK_UPSTREAM_BASE_URL';
 export const ACCESS_JWT_ENV = 'EVOWORK_ACCESS_JWT';
 export const AUTH_MODE_ENV = 'EVOWORK_AUTH_MODE';
-
-const PROVIDERS: readonly ProviderId[] = ['deepseek', 'moonshot', 'zhipu', 'private'];
 
 export function parseTenantModels(raw: string | undefined): {
   readonly specs: readonly ModelRegistryEntry[];
@@ -40,7 +38,7 @@ export function parseTenantModels(raw: string | undefined): {
       continue;
     }
     const id = typeof rec.id === 'string' ? rec.id : '';
-    const provider = PROVIDERS.find((p) => p === rec.provider);
+    const provider = PROTOCOL_ADAPTERS.find((p) => p === rec.provider);
     const upstreamModel = typeof rec.upstreamModel === 'string' ? rec.upstreamModel : '';
     const displayName = typeof rec.displayName === 'string' ? rec.displayName : id;
     if (!id || !provider || !upstreamModel) {

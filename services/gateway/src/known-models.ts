@@ -79,7 +79,48 @@ export interface KnownModel {
   readonly notes: string;
 }
 
+/** 仅用于用户选择的官方型号，不随内置清单发布。快照与对应别名使用相同窗口。 */
+function officialModel(
+  upstreamModel: string,
+  snapshot: string | undefined,
+  maxContextTokens: number,
+  tier: KnownModel['tier'],
+  reasoning: boolean,
+): KnownModel {
+  return {
+    provider: 'openai',
+    upstreamModel,
+    displayName: upstreamModel,
+    tier,
+    aliases: snapshot ? [`${upstreamModel}-${snapshot}`] : [],
+    evidence: 'vendor-doc',
+    unverified: ALL_CAPABILITY_KEYS,
+    notes: `能力与窗口取自厂商模型页（developers.openai.com/api/docs/models/${upstreamModel}），未经实测。`,
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: true,
+      reasoning,
+      promptCache: true,
+      imageInput: true,
+      maxContextTokens,
+    },
+  };
+}
+
 export const KNOWN_MODELS: readonly KnownModel[] = [
+  officialModel('gpt-5.5', '2026-04-23', 1_050_000, 'flagship', true),
+  officialModel('gpt-5.4', '2026-03-05', 1_050_000, 'flagship', true),
+  officialModel('gpt-5.4-mini', '2026-03-17', 400_000, 'light', true),
+  officialModel('gpt-5.4-nano', '2026-03-17', 400_000, 'light', true),
+  officialModel('gpt-5.2', '2025-12-11', 400_000, 'standard', true),
+  officialModel('gpt-5.1', '2025-11-13', 400_000, 'standard', true),
+  officialModel('gpt-5', '2025-08-07', 400_000, 'standard', true),
+  officialModel('gpt-5-mini', '2025-08-07', 400_000, 'light', true),
+  officialModel('gpt-4.1', '2025-04-14', 1_047_576, 'standard', false),
+  officialModel('gpt-4.1-mini', '2025-04-14', 1_047_576, 'light', false),
+  officialModel('gpt-4o', undefined, 128_000, 'standard', false),
+  officialModel('gpt-4o-mini', '2024-07-18', 128_000, 'light', false),
   {
     provider: 'moonshot',
     upstreamModel: 'kimi-k3',

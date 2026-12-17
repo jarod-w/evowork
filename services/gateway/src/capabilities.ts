@@ -53,7 +53,8 @@ export interface ModelEntry {
   readonly tier: 'flagship' | 'standard' | 'light';
 }
 
-export type ProviderId = 'deepseek' | 'moonshot' | 'zhipu' | 'private';
+export const PROTOCOL_ADAPTERS = ['deepseek', 'moonshot', 'zhipu', 'openai', 'private'] as const;
+export type ProviderId = (typeof PROTOCOL_ADAPTERS)[number];
 
 /**
  * P0 三家（Q16）。**能力位分两种来源**：真实 endpoint 实测，与公开文档。

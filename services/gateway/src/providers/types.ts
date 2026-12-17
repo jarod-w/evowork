@@ -2,11 +2,12 @@
  * Provider 适配的接口。
  *
  * 每家国内模型 ≈ 1–1.5 人周（D2）。这个接口的形状决定了那 1–1.5 人周花在哪 ——
- * 刻意做得很窄：**只负责"怎么把 Chat 请求发出去、怎么把 SSE 行读回来"**。
+ * Chat 上游实现 Provider；原生 Responses 上游实现 ResponsesProvider。两者都只负责发送与读取 SSE 行。
  * 协议语义（事件编号、工具调用重组、用量规范化）全部在 `translate/` 里共享，
  * 不允许每家各写一遍 —— 那样第二家开始就会与第一家产生细微差异，而这种差异
  * 只在真实任务里暴露（R1 的典型形态）。
  */
+import type { ResponsesRequest } from '../protocol.js';
 import type { ChatRequest } from '../translate/to-chat.js';
 
 export interface ProviderConfig {
@@ -24,6 +25,17 @@ export interface UpstreamResponse {
   /** 响应体的行流。非流式 JSON 由管道有界收集，再经同一翻译器转换 */
   readonly lines: AsyncIterable<string>;
   readonly headers: Readonly<Record<string, string>>;
+}
+
+/** 原生 Responses 上游直接接收内核的工具与输入条目。 */
+export interface ResponsesProvider {
+  readonly id: string;
+  sendResponses(
+    request: ResponsesRequest,
+    config: ProviderConfig,
+    signal?: AbortSignal,
+  ): Promise<UpstreamResponse>;
+  mapError: Provider['mapError'];
 }
 
 export interface Provider {

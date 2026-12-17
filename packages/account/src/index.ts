@@ -83,6 +83,8 @@ export {
   formatResponsesFailedSse,
   isResponsesContextOverflow,
   mapResponsesHttpError,
+  OPENAI_BASE_URL,
+  openAiResponsesBody,
   parseResponsesErrorBody,
   RESPONSES_UPSTREAM_DISCONNECTED_CODE,
   type ResponsesErrorDetail,

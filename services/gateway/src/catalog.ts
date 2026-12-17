@@ -28,7 +28,7 @@
  *
  * 详见 §4 的 F24 与 09 §3.2 的修订。
  */
-import type { ModelCapabilities, ProviderId } from './capabilities.js';
+import { PROTOCOL_ADAPTERS, type ModelCapabilities, type ProviderId } from './capabilities.js';
 import type { CredentialSource, ResolvedModel } from './layers.js';
 import { capabilityNotices } from './pipeline.js';
 
@@ -95,14 +95,13 @@ export function parseRemoteCatalog(json: unknown): readonly ModelCatalogEntry[] 
   if (json === null || typeof json !== 'object' || Array.isArray(json)) return [];
   const data = (json as { data?: unknown }).data;
   if (!Array.isArray(data)) return [];
-  const providers: readonly ProviderId[] = ['deepseek', 'moonshot', 'zhipu', 'private'];
   const out: ModelCatalogEntry[] = [];
   for (const item of data) {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) continue;
     const rec = item as Record<string, unknown>;
     if ('apiKey' in rec || 'baseUrl' in rec) continue;
     const id = typeof rec.id === 'string' ? rec.id : '';
-    const provider = providers.find((p) => p === rec.provider);
+    const provider = PROTOCOL_ADAPTERS.find((p) => p === rec.provider);
     const upstreamModel = typeof rec.upstreamModel === 'string' ? rec.upstreamModel : '';
     const displayName = typeof rec.displayName === 'string' ? rec.displayName : id;
     if (!id || !provider || !upstreamModel) continue;

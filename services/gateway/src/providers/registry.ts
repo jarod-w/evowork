@@ -1,5 +1,5 @@
 /**
- * 三家 P0 provider 的适配（Q16：DeepSeek 基准 · Kimi · GLM-5.3-flash）。
+ * 三家 P0 provider、兼容服务与官方 Responses 接口的适配。
  *
  * 每家只有两件事要写：怎么发请求、怎么把错误映射到内核认识的语义。
  * 其余全部共享（`translate/`）—— 见 `types.ts` 的头注释解释为什么这样切。
@@ -25,11 +25,15 @@
  * 于是"映射到 invalid_prompt"看起来像是聊胜于无的兜底，实际上它是**唯一**
  * 能让内核把错误当成永久错误并把消息透给用户的通道。`responses.rs:454`。）
  */
+import { OPENAI_BASE_URL, mapResponsesHttpError, openAiResponsesBody } from '@evowork/account';
+
+import type { ProviderId } from '../capabilities.js';
 import {
   KERNEL_ERROR,
   isRetryableStatus,
   type Provider,
   type ProviderConfig,
+  type ResponsesProvider,
   type UpstreamResponse,
 } from './types.js';
 import { UPSTREAM_DISCONNECTED } from '../idle.js';
@@ -169,9 +173,9 @@ function mapCommonError(
 }
 
 /** 用 fetch 发请求并把响应体切成行（SSE 与非 SSE 都走这条）。 */
-async function postChat(
+async function postStream(
   url: string,
-  request: ChatRequest,
+  request: ChatRequest | ReturnType<typeof openAiResponsesBody>,
   config: ProviderConfig,
   signal?: AbortSignal,
 ): Promise<UpstreamResponse> {
@@ -272,24 +276,36 @@ const ZHIPU_CODES: Readonly<Record<string, string>> = {
   '1305': KERNEL_ERROR.rateLimit,
 };
 
+export const OPENAI: ResponsesProvider = {
+  id: 'openai',
+  sendResponses: (request, config, signal) =>
+    postStream(
+      `${OPENAI_BASE_URL}/responses`,
+      openAiResponsesBody(request, request.model),
+      { ...config, rejectRedirects: true },
+      signal,
+    ),
+  mapError: mapResponsesHttpError,
+};
+
 export const DEEPSEEK: Provider = {
   id: 'deepseek',
   send: (request, config, signal) =>
-    postChat(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
+    postStream(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
   mapError: (status, body) => mapCommonError(status, body, DEEPSEEK_CODES),
 };
 
 export const MOONSHOT: Provider = {
   id: 'moonshot',
   send: (request, config, signal) =>
-    postChat(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
+    postStream(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
   mapError: (status, body) => mapCommonError(status, body, MOONSHOT_CODES),
 };
 
 export const ZHIPU: Provider = {
   id: 'zhipu',
   send: (request, config, signal) =>
-    postChat(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
+    postStream(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
   mapError: (status, body) => mapCommonError(status, body, ZHIPU_CODES),
 };
 
@@ -300,7 +316,7 @@ export const ZHIPU: Provider = {
 export const PRIVATE: Provider = {
   id: 'private',
   send: (request, config, signal) =>
-    postChat(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
+    postStream(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, request, config, signal),
   mapError: (status, body) => mapCommonError(status, body, {}),
 };
 
@@ -315,15 +331,17 @@ export const PRIVATE: Provider = {
  */
 export const DROPS_PRIOR_TURN_REASONING: ReadonlySet<string> = new Set(['moonshot', 'zhipu']);
 
-export const PROVIDERS: Readonly<Record<string, Provider>> = Object.freeze({
+export const PROVIDERS: Readonly<Record<ProviderId, Provider | ResponsesProvider>> = Object.freeze({
+  openai: OPENAI,
   deepseek: DEEPSEEK,
   moonshot: MOONSHOT,
   zhipu: ZHIPU,
   private: PRIVATE,
 });
 
-/** 默认 base url。可被环境变量覆盖（企业私有部署，Q14）。 */
-export const DEFAULT_BASE_URL: Readonly<Record<string, string>> = Object.freeze({
+/** 默认 base url。内置三家支持环境变量覆盖，官方 Responses 地址固定。 */
+export const DEFAULT_BASE_URL: Readonly<Record<ProviderId, string>> = Object.freeze({
+  openai: OPENAI_BASE_URL,
   deepseek: 'https://api.deepseek.com/v1',
   moonshot: 'https://api.moonshot.cn/v1',
   zhipu: 'https://open.bigmodel.cn/api/paas/v4',

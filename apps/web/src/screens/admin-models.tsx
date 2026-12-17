@@ -24,7 +24,10 @@ import {
 } from '../components.js';
 import { useAction, useAsync } from '../use-async.js';
 
+const OPENAI_BASE_URL = 'https://api.openai.com/v1';
+
 const PROVIDERS = [
+  { value: 'openai', label: 'OpenAI 官方 API' },
   { value: 'deepseek', label: 'DeepSeek' },
   { value: 'moonshot', label: 'Moonshot / Kimi' },
   { value: 'zhipu', label: '智谱 / GLM' },
@@ -246,7 +249,8 @@ function AddModelDialog(props: {
   const isEditing = props.editing !== undefined;
   const [displayName, setDisplayName] = useState(props.editing?.displayName ?? '');
   const [provider, setProvider] = useState(props.editing?.provider ?? 'deepseek');
-  const [baseUrl, setBaseUrl] = useState('');
+  const [customUrl, setCustomUrl] = useState('');
+  const baseUrl = provider === 'openai' ? OPENAI_BASE_URL : customUrl;
   const [apiKey, setApiKey] = useState('');
   const [upstreamModel, setUpstreamModel] = useState(props.editing?.upstreamModel ?? '');
   const [selectedModels, setSelectedModels] = useState<readonly string[]>([]);
@@ -413,7 +417,12 @@ function AddModelDialog(props: {
           id="model-provider"
           className="ew-select"
           value={provider}
-          onChange={(e) => setProvider(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (provider === 'openai' || next === 'openai') setApiKey('');
+            setProvider(next);
+            resetProbe();
+          }}
         >
           {PROVIDERS.map((item) => (
             <option key={item.value} value={item.value}>
@@ -427,19 +436,25 @@ function AddModelDialog(props: {
         </span>
       </div>
 
-      <Field
-        label="上游 base_url"
-        name="baseUrl"
-        type="url"
-        required
-        mono
-        value={baseUrl}
-        onChange={(next) => {
-          setBaseUrl(next);
-          resetProbe();
-        }}
-        placeholder="https://api.deepseek.com"
-      />
+      {provider === 'openai' ? (
+        <p className="ew-muted">
+          官方地址 {OPENAI_BASE_URL}，请选择支持 Responses API 和工具调用的对话模型。
+        </p>
+      ) : (
+        <Field
+          label="上游 base_url"
+          name="baseUrl"
+          type="url"
+          required
+          mono
+          value={baseUrl}
+          onChange={(next) => {
+            setCustomUrl(next);
+            resetProbe();
+          }}
+          placeholder="https://api.deepseek.com"
+        />
+      )}
 
       <div className="ew-field">
         <label className="ew-label" htmlFor="model-key">

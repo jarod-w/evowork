@@ -98,6 +98,7 @@ export {
   extractError,
   mapCommonError,
   MOONSHOT,
+  OPENAI,
   PRIVATE,
   PROVIDERS,
   ZHIPU,
@@ -107,6 +108,7 @@ export {
   KERNEL_ERROR,
   type Provider,
   type ProviderConfig,
+  type ResponsesProvider,
   type UpstreamResponse,
 } from './providers/types.js';
 export {

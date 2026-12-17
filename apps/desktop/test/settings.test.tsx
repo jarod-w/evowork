@@ -443,6 +443,39 @@ describe('模型', () => {
     );
   });
 
+  it('官方 API 自动设定地址，拉取型号后保存为独立的官方配置', async () => {
+    const props = page({
+      onTestCustomModel: vi.fn(async () => ({
+        ok: true,
+        message: '已取得官方型号',
+        models: ['gpt-5.4-mini'],
+      })),
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'OpenAI 官方 API' }));
+    expect(screen.queryByPlaceholderText('https://example.com/v1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '查看文档' }));
+    expect(props.onOpenProviderDocs).toHaveBeenCalledWith('openai');
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-official' } });
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
+    await screen.findByText('已取得官方型号');
+    const connection = {
+      provider: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-official',
+    };
+    expect(props.onTestCustomModel).toHaveBeenCalledWith(connection);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }));
+    expect(props.onAddCustomModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...connection,
+        id: 'openai/gpt-5.4-mini',
+        upstreamModel: 'gpt-5.4-mini',
+      }),
+    );
+  });
+
   it('选「其他 OpenAI 兼容」时必须自己填 endpoint', () => {
     page();
     fireEvent.click(screen.getByRole('button', { name: '添加模型' }));
