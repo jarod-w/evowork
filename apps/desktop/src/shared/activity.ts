@@ -14,6 +14,12 @@ function actions(item: ActivityItem): readonly Record<string, unknown>[] {
       )
     : [];
 }
+function skillNameFromReadAction(action: Record<string, unknown>): string | undefined {
+  if (action.type !== 'read' || typeof action.path !== 'string') return undefined;
+  const match = action.path.match(/(?:^|[/\\])skills[/\\]([^/\\]+)[/\\]SKILL\.md$/iu);
+  return match?.[1];
+}
+
 export function activityKinds(item: ActivityItem): readonly string[] {
   switch (item.type) {
     case 'commandExecution': {
@@ -24,7 +30,7 @@ export function activityKinds(item: ActivityItem): readonly string[] {
               parsed.map((action) => {
                 switch (action.type) {
                   case 'read':
-                    return '读取文件';
+                    return skillNameFromReadAction(action) ? '加载技能' : '读取文件';
                   case 'listFiles':
                     return '查看目录';
                   case 'search':
@@ -90,6 +96,8 @@ export function describeActivity(item: ActivityItem): string {
   if (item.type === 'commandExecution') {
     const action = actions(item)[0];
     if (action?.type === 'read') {
+      const skill = skillNameFromReadAction(action);
+      if (skill) return `${prefix}加载技能 ${skill}`;
       const name =
         typeof action.name === 'string'
           ? action.name
@@ -111,6 +119,7 @@ export function describeActivity(item: ActivityItem): string {
 
 export function activityIcon(item: ActivityItem): string {
   const kind = activityKinds(item)[0];
+  if (kind === '加载技能') return 'bolt';
   if (kind === '读取文件') return 'library';
   if (kind === '查看目录') return 'folder';
   if (kind === '搜索文件' || kind === '搜索网页') return 'search';

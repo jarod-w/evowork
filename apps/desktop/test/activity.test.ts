@@ -17,6 +17,31 @@ describe('操作摘要', () => {
     expect(
       describeActivity({
         type: 'commandExecution',
+        commandActions: [
+          {
+            type: 'read',
+            name: 'SKILL.md',
+            path: '/Users/u/.evowork/skills/table-modeling/SKILL.md',
+          },
+        ],
+        completed: true,
+      }),
+    ).toBe('已加载技能 table-modeling');
+    expect(
+      activityKinds({
+        type: 'commandExecution',
+        commandActions: [
+          {
+            type: 'read',
+            name: 'SKILL.md',
+            path: '/Users/u/.evowork/skills/table-modeling/SKILL.md',
+          },
+        ],
+      }),
+    ).toEqual(['加载技能']);
+    expect(
+      describeActivity({
+        type: 'commandExecution',
         commandActions: [{ type: 'read', name: 'report.md' }],
         completed: true,
       }),

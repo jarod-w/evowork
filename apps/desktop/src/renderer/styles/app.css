@@ -5794,7 +5794,140 @@ html[data-platform='macos'] .ew-sidebar-titlebar::before {
   object-fit: contain;
 }
 
-/* 说明正文之间的轻量操作记录与回合时间。 */
+/* 回合级过程折叠条与展开轨迹（04 §5.1「结果优先、过程可查」）。 */
+.ew-turn-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.ew-turn-process {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ew-turn-status-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-full);
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.ew-turn-status-pill:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.ew-turn-status-pill[aria-expanded='true'] {
+  background: var(--bg-sunken);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.ew-turn-status-pill:focus-visible {
+  outline: var(--space-2) solid var(--focus-ring);
+  outline-offset: var(--space-2);
+}
+
+.ew-turn-status-pill.ew-turn-status-static {
+  cursor: default;
+}
+
+.ew-turn-status-pill[data-status='inProgress'] {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.ew-turn-status-pill[data-status='failed'] {
+  background: var(--danger-weak);
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.ew-turn-status-pill[data-status='interrupted'],
+.ew-turn-status-pill[data-status='disconnected'] {
+  background: var(--warning-weak);
+  border-color: var(--warning);
+  color: var(--warning-text);
+}
+
+.ew-turn-status-icon,
+.ew-turn-status-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.ew-turn-status-icon .ew-icon {
+  width: var(--layout-icon-size-xs);
+  height: var(--layout-icon-size-xs);
+}
+
+.ew-turn-status-chevron .ew-icon {
+  width: var(--layout-chevron-size);
+  height: var(--layout-chevron-size);
+  color: var(--text-tertiary);
+}
+
+.ew-turn-status-label {
+  font-weight: var(--font-label-weight);
+}
+
+.ew-turn-status-duration,
+.ew-turn-status-meta {
+  color: var(--text-tertiary);
+}
+
+.ew-turn-status-pill[data-status='inProgress'] .ew-turn-status-duration {
+  color: var(--accent-strong);
+}
+
+.ew-turn-live-preview {
+  margin-top: var(--space-6);
+  padding-left: var(--space-12);
+  border-left: var(--space-2) solid var(--accent);
+  font-size: var(--font-caption-size);
+}
+
+.ew-turn-trace {
+  margin-top: var(--space-8);
+  padding: var(--space-4) 0 var(--space-4) var(--space-16);
+  border-left: var(--space-2) solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.ew-turn-trace-item[data-trace-kind='agentMessage'] .ew-item-agent {
+  color: var(--text-secondary);
+  font-size: var(--font-label-size);
+  line-height: var(--font-body-line);
+}
+
+.ew-turn-trace-item[data-trace-kind='agentMessage'] .ew-markdown p {
+  margin: var(--space-2) 0;
+}
+
+/* 保留兼容类名，防止旧样式引用缺失。 */
 .ew-turn-header {
   margin: var(--space-20) 0;
   padding-bottom: var(--space-12);

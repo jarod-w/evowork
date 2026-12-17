@@ -1846,7 +1846,22 @@ describe('回合失败留在任务时间线', () => {
     });
     emit.ui?.({ type: 'turn-failed', taskId: 'race', message: '真实新回合失败' });
     resolveHistory({
-      items: [{ id: 'saved', type: 'agentMessage', _turnId: 'old', text: '旧回合的历史' }],
+      items: [
+        {
+          id: 'saved-cmd',
+          type: 'commandExecution',
+          _turnId: 'old',
+          command: 'ls',
+          completed: true,
+        },
+        {
+          id: 'saved',
+          type: 'agentMessage',
+          _turnId: 'old',
+          text: '旧回合的历史',
+          completed: true,
+        },
+      ],
       latestTurnId: 'old',
       turns: [{ id: 'old', status: 'completed', durationMs: 7_000 }],
     });
@@ -1854,8 +1869,8 @@ describe('回合失败留在任务时间线', () => {
     expect(await screen.findByText('新回合进展')).toBeTruthy();
     expect(screen.getByText('真实新回合失败')).toBeTruthy();
     expect(screen.getAllByLabelText('回合处理时间').map((node) => node.textContent)).toEqual([
-      '已处理 7 秒',
-      '已处理 11 秒 · 失败',
+      '7s',
+      '失败 11s',
     ]);
   });
 

@@ -155,7 +155,7 @@ function artifactIconName(artifact: {
 }
 
 /**
- * 会被收进相邻操作组的协议条目。未知类型故意不在这里：上游新增 item
+ * 会被收进回合过程区的协议条目。未知类型故意不在这里：上游新增 item
  * 时仍要直接露出「新类型事件」这一行，否则 R2 的防线会被外层折叠悄悄吃掉。
  */
 export const PROCESS_ITEM_TYPES = Object.freeze(
@@ -206,34 +206,213 @@ function artifactsByLastItem(
   return groups;
 }
 
-type TimelineEntry =
+export interface TurnGroupingOptions {
+  readonly reasoningAvailable: boolean;
+  readonly hidePolicyPrompts?: boolean | undefined;
+}
+
+export type TimelineBlock =
   | { readonly kind: 'item'; readonly item: RenderItem }
   | {
-      readonly kind: 'process';
+      readonly kind: 'turn';
       readonly key: string;
-      readonly items: readonly RenderItem[];
+      readonly turnId?: string | undefined;
+      readonly turn?: TurnView | undefined;
+      readonly status: TurnView['status'];
+      /** 排在过程区之前的独立条目（如未知事件或前置分隔线）。 */
+      readonly leadingItems: readonly RenderItem[];
+      /** 收纳进回合状态条的完整过程轨迹（深度思考 + 中间说明 + 工具调用，保持到达顺序）。 */
+      readonly processItems: readonly RenderItem[];
+      /** 折叠态下直接可见的最终回复与结论性卡片（文件变更、生成图片、计划、未知事件等）。 */
+      readonly resultItems: readonly RenderItem[];
     };
 
-function isProcessItem(item: RenderItem): boolean {
+function isProcessToolItem(item: RenderItem): boolean {
+  if (item.type === 'mcpToolCall' && item.server === 'image_generation') return false;
   return PROCESS_ITEM_TYPES.has(item.type);
 }
 
-/** 只合并同回合内相邻操作，说明与结论都保持到达位置。 */
-export function groupTimelineItems(items: readonly RenderItem[]): readonly TimelineEntry[] {
-  const entries: TimelineEntry[] = [];
-  let group: RenderItem[] | undefined;
-  for (const item of items) {
-    if (!isProcessItem(item)) {
-      entries.push({ kind: 'item', item });
-      group = undefined;
-    } else if (group && group[0]?._turnId === item._turnId) {
-      group.push(item);
-    } else {
-      group = [item];
-      entries.push({ kind: 'process', key: item.id, items: group });
+function isCoreProcessItem(item: RenderItem, options: TurnGroupingOptions): boolean {
+  if (isProcessToolItem(item)) return true;
+  if (item.type === 'reasoning') return options.reasoningAvailable;
+  if (item.type === 'hookPrompt') return !options.hidePolicyPrompts;
+  return false;
+}
+
+function isHiddenItem(item: RenderItem, options: TurnGroupingOptions): boolean {
+  if (item.type === 'reasoning' && !options.reasoningAvailable) return true;
+  if (item.type === 'hookPrompt' && options.hidePolicyPrompts) return true;
+  return false;
+}
+
+function inferTurnStatus(items: readonly RenderItem[], turn?: TurnView): TurnView['status'] {
+  if (turn) return turn.status;
+  if (
+    items.some(
+      (item) =>
+        (isProcessToolItem(item) &&
+          (activityState(item) === 'running' || activityState(item) === 'pending')) ||
+        ((item.type === 'reasoning' || item.type === 'agentMessage') && item.completed === false),
+    )
+  )
+    return 'inProgress';
+  if (items.some((item) => item.interrupted === true || item.status === 'interrupted'))
+    return 'interrupted';
+  return 'completed';
+}
+
+/**
+ * 将单个回合的助手侧条目划分为「前置条目 / 可折叠过程轨迹 / 最终结果与结论性卡片」。
+ *
+ * - 显式 `phase === 'commentary'` 进过程区，`phase === 'final_answer'` 留最终结果；
+ * - 无 `phase` 时（国内 Chat Completions 网关常态），排在最后一个过程项之前的说明进过程区，
+ *   其后的尾部 `agentMessage` 留作最终结果；无过程项的纯问答全部直接展示。
+ * - `fileChange`、`imageGeneration`、图片 MCP 卡、`plan`、分隔线与未知事件绝不收进过程区。
+ */
+export function partitionTurnItems(
+  items: readonly RenderItem[],
+  options: TurnGroupingOptions,
+  status: TurnView['status'] = 'completed',
+): {
+  readonly leadingItems: readonly RenderItem[];
+  readonly processItems: readonly RenderItem[];
+  readonly resultItems: readonly RenderItem[];
+} {
+  const visible = items.filter((item) => !isHiddenItem(item, options));
+  const isProcessBoundary = (item: RenderItem): boolean =>
+    isCoreProcessItem(item, options) ||
+    (item.type === 'agentMessage' && item.phase === 'commentary');
+
+  const firstProcessIndex = visible.findIndex(isProcessBoundary);
+  if (firstProcessIndex === -1) {
+    return { leadingItems: [], processItems: [], resultItems: visible };
+  }
+  let lastProcessIndex = firstProcessIndex;
+  for (let index = visible.length - 1; index > firstProcessIndex; index -= 1) {
+    const candidate = visible[index];
+    if (candidate && isProcessBoundary(candidate)) {
+      lastProcessIndex = index;
+      break;
     }
   }
-  return entries;
+
+  const hasFinalAnswer = visible.some(
+    (item, index) =>
+      item.type === 'agentMessage' &&
+      (item.phase === 'final_answer' || (item.phase !== 'commentary' && index > lastProcessIndex)),
+  );
+
+  const leadingItems: RenderItem[] = [];
+  const processItems: RenderItem[] = [];
+  const resultItems: RenderItem[] = [];
+
+  for (let index = 0; index < visible.length; index += 1) {
+    const item = visible[index];
+    if (!item) continue;
+    if (isCoreProcessItem(item, options)) {
+      processItems.push(item);
+      continue;
+    }
+    if (item.type === 'agentMessage') {
+      if (item.phase === 'final_answer') {
+        resultItems.push(item);
+      } else if (item.phase === 'commentary') {
+        processItems.push(item);
+      } else if (index < lastProcessIndex) {
+        // 无 phase 标记时，仅当存在后续最终回复或回合仍在运行/异常时才收入过程区；
+        // 若已完成回合只有这一条前置正文，保留在外部避免完成态一片空白。
+        if (hasFinalAnswer || status !== 'completed') {
+          processItems.push(item);
+        } else if (index < firstProcessIndex) {
+          leadingItems.push(item);
+        } else {
+          resultItems.push(item);
+        }
+      } else {
+        resultItems.push(item);
+      }
+      continue;
+    }
+    // 结论性卡片与未知事件保持在折叠区外可见（R2 防线）。
+    if (index < firstProcessIndex) leadingItems.push(item);
+    else resultItems.push(item);
+  }
+
+  return { leadingItems, processItems, resultItems };
+}
+
+/**
+ * 按回合组织时间线（04 §5.1「结果优先、过程可查」）：
+ * 用户消息独立成行；同回合内的助手过程项收纳进回合状态条，结论性卡片与最终回复留在外面。
+ */
+export function groupTimelineTurns(
+  items: readonly RenderItem[],
+  turns: readonly TurnView[] = [],
+  options: TurnGroupingOptions = { reasoningAvailable: true },
+): readonly TimelineBlock[] {
+  const turnsById = new Map(turns.map((turn) => [turn.id, turn]));
+  const blocks: TimelineBlock[] = [];
+  let bucket: { turnId?: string | undefined; items: RenderItem[] } | undefined;
+
+  const flushBucket = (): void => {
+    if (!bucket || bucket.items.length === 0) {
+      bucket = undefined;
+      return;
+    }
+    const { turnId, items: bucketItems } = bucket;
+    const turn = turnId ? turnsById.get(turnId) : undefined;
+    const status = inferTurnStatus(bucketItems, turn);
+    const partitioned = partitionTurnItems(bucketItems, options, status);
+    blocks.push({
+      kind: 'turn',
+      key: turnId ? `turn:${turnId}` : `anon:${bucketItems[0]?.id ?? blocks.length}`,
+      turnId,
+      turn,
+      status,
+      ...partitioned,
+    });
+    bucket = undefined;
+  };
+
+  for (const item of items) {
+    if (item.type === 'userMessage') {
+      flushBucket();
+      blocks.push({ kind: 'item', item });
+      const turnId = typeof item._turnId === 'string' ? item._turnId : undefined;
+      if (
+        turnId &&
+        !items.some(
+          (candidate) => candidate._turnId === turnId && candidate.type !== 'userMessage',
+        ) &&
+        items.findLast((candidate) => candidate._turnId === turnId)?.id === item.id
+      ) {
+        const turn = turnsById.get(turnId);
+        if (turn) {
+          blocks.push({
+            kind: 'turn',
+            key: `turn:${turnId}`,
+            turnId,
+            turn,
+            status: turn.status,
+            leadingItems: [],
+            processItems: [],
+            resultItems: [],
+          });
+        }
+      }
+      continue;
+    }
+
+    const turnId = typeof item._turnId === 'string' ? item._turnId : undefined;
+    if (bucket && bucket.turnId === turnId) {
+      bucket.items.push(item);
+    } else {
+      flushBucket();
+      bucket = { turnId, items: [item] };
+    }
+  }
+  flushBucket();
+  return blocks;
 }
 
 export interface ProcessSummary {
@@ -260,83 +439,6 @@ export function summarizeProcess(items: readonly RenderItem[]): ProcessSummary {
   };
 }
 
-/** 摘要默认折叠；当前操作仍可见，用户的展开选择不会被完成事件覆盖。 */
-function ProcessGroup({
-  items,
-  context,
-  focusItemId,
-  sourceContexts,
-}: {
-  readonly items: readonly RenderItem[];
-  readonly context: ItemRenderContext;
-  readonly focusItemId?: string | undefined;
-  readonly sourceContexts?: ReadonlyMap<string, readonly WebSource[]> | undefined;
-}) {
-  const [userExpanded, setUserExpanded] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(120);
-  const expanded = userExpanded || items.some((item) => item.id === focusItemId);
-  useEffect(() => {
-    const index = items.findIndex((item) => item.id === focusItemId);
-    if (index >= 0) setVisibleCount((count) => Math.max(count, items.length - index));
-  }, [items, focusItemId]);
-  const summary = summarizeProcess(items);
-  const current = [...items]
-    .reverse()
-    .find((item) => activityState(item) === 'running' || activityState(item) === 'pending');
-  return (
-    <div
-      className="ew-item ew-process-group"
-      data-expanded={expanded ? 'true' : 'false'}
-      role="group"
-      aria-label={`操作记录，${summary.status}`}
-    >
-      <button
-        type="button"
-        className="ew-item-summary ew-process-summary"
-        aria-expanded={expanded}
-        aria-label={`操作记录：${summary.label}，${summary.status}${summary.detail ? `，${summary.detail}` : ''}`}
-        onClick={() => setUserExpanded((value) => !value)}
-      >
-        <span className="ew-process-chevron" aria-hidden="true">
-          {renderIcon(activityIcon(items[0] ?? { type: 'unknown' }))}
-        </span>
-        <span className="ew-process-kind">{summary.label}</span>
-        {summary.detail ? <span className="ew-process-meta">{summary.detail}</span> : null}
-        <span className="ew-process-chevron" aria-hidden="true">
-          {renderIcon(expanded ? 'chevron-down' : 'chevron-right')}
-        </span>
-      </button>
-      {!expanded && current ? (
-        <div
-          className="ew-current-activity"
-          aria-label="当前动作"
-          title={describeActivity(current)}
-        >
-          {renderIcon(activityIcon(current))}
-          <span>{describeActivity(current)}</span>
-        </div>
-      ) : null}
-      {expanded ? (
-        <div className="ew-process-body">
-          {items.length > visibleCount ? (
-            <PillButton onClick={() => setVisibleCount((count) => count + 120)}>
-              加载更早操作（还有 {items.length - visibleCount} 项）
-            </PillButton>
-          ) : null}
-          {items.slice(-visibleCount).map((item) => (
-            <div key={item.id} data-task-item-id={item.id}>
-              <ItemRenderer
-                item={item}
-                context={{ ...context, webSources: sourceContexts?.get(item.id) }}
-              />
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export function formatTurnDuration(durationMs: number): string {
   const seconds = Math.max(0, Math.floor(durationMs / 1000));
   const minutes = Math.floor(seconds / 60);
@@ -348,38 +450,201 @@ export function formatTurnDuration(durationMs: number): string {
       : `${seconds} 秒`;
 }
 
-/** 计时只订阅当前仍在运行的回合，终态和未知时间不制造计时器。 */
-function TurnHeader({ turn }: { readonly turn: TurnView }) {
+/** 紧凑时长格式，用于「已完成 2m53s」状态条。 */
+export function formatCompactDuration(durationMs: number): string {
+  const seconds = Math.max(0, Math.floor(durationMs / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  if (hours > 0) return `${hours}h${minutes % 60}m${seconds % 60}s`;
+  if (minutes > 0) return `${minutes}m${seconds % 60}s`;
+  return `${seconds}s`;
+}
+
+function useTurnDurationMs(status: TurnView['status'], turn?: TurnView): number | undefined {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (turn.status !== 'inProgress' || turn.startedAtMs === undefined) return;
+    if (status !== 'inProgress' || turn?.startedAtMs === undefined) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [turn.id, turn.status, turn.startedAtMs]);
-  const end = turn.status === 'inProgress' ? now : turn.completedAtMs;
-  const duration =
-    turn.status !== 'inProgress' && turn.durationMs !== undefined
-      ? turn.durationMs
-      : turn.startedAtMs !== undefined && end !== undefined
-        ? Math.max(0, end - turn.startedAtMs)
-        : undefined;
-  const suffix =
-    turn.status === 'failed'
-      ? ' · 失败'
-      : turn.status === 'interrupted'
-        ? ' · 已停止'
-        : turn.status === 'disconnected'
-          ? ' · 连接中断'
-          : '';
+  }, [turn?.id, status, turn?.startedAtMs]);
+  const end = status === 'inProgress' ? now : turn?.completedAtMs;
+  if (status !== 'inProgress' && turn?.durationMs !== undefined) return turn.durationMs;
+  if (turn?.startedAtMs !== undefined && end !== undefined) {
+    return Math.max(0, end - turn.startedAtMs);
+  }
+  return undefined;
+}
+
+const TURN_STATUS_LABEL: Readonly<Record<TurnView['status'], string>> = Object.freeze({
+  inProgress: '正在执行',
+  completed: '已完成',
+  failed: '失败',
+  interrupted: '已停止',
+  disconnected: '连接中断',
+});
+
+function TurnStatusIcon({ status }: { readonly status: TurnView['status'] }) {
+  if (status === 'inProgress') return <StatusDot tone="accent" breathing />;
+  if (status === 'failed') return <StatusDot tone="danger" />;
+  if (status === 'disconnected') return <StatusDot tone="warning" />;
+  if (status === 'interrupted') {
+    return (
+      <span className="ew-turn-status-icon" aria-hidden="true">
+        {renderIcon('stop')}
+      </span>
+    );
+  }
   return (
-    <div className="ew-turn-header" aria-label="回合处理时间">
-      {duration === undefined
-        ? turn.status === 'inProgress'
-          ? '正在处理'
-          : '处理记录'
-        : `已处理 ${formatTurnDuration(duration)}`}
-      {suffix}
+    <span className="ew-turn-status-icon" aria-hidden="true">
+      {renderIcon('check')}
+    </span>
+  );
+}
+
+/**
+ * 回合级过程折叠条（04 §5.1「结果优先、过程可查」）：
+ * - 进行中 / 失败 / 已停止 / 连接中断默认展开；正常完成后自动折叠（若用户手动切换过则尊重选择）。
+ * - 展开后按原顺序呈现深度思考、中间说明与工具调用，内部单条仍二次折叠。
+ * - 无过程项的纯问答完成回合不渲染空壳状态条；等待首条输出或异常无过程时仅展示状态条。
+ */
+function TurnProcessGroup({
+  turn,
+  status,
+  processItems,
+  context,
+  focusItemId,
+  sourceContexts,
+}: {
+  readonly turn?: TurnView | undefined;
+  readonly status: TurnView['status'];
+  readonly processItems: readonly RenderItem[];
+  readonly context: ItemRenderContext;
+  readonly focusItemId?: string | undefined;
+  readonly sourceContexts?: ReadonlyMap<string, readonly WebSource[]> | undefined;
+}) {
+  const [userExpanded, setUserExpanded] = useState<boolean | undefined>(undefined);
+  const [visibleCount, setVisibleCount] = useState(120);
+  const durationMs = useTurnDurationMs(status, turn);
+
+  const hasFocusedItem =
+    focusItemId !== undefined && processItems.some((item) => item.id === focusItemId);
+  useEffect(() => {
+    const index = processItems.findIndex((item) => item.id === focusItemId);
+    if (index >= 0) setVisibleCount((count) => Math.max(count, processItems.length - index));
+  }, [processItems, focusItemId]);
+
+  const statusLabel = TURN_STATUS_LABEL[status];
+  const durationLabel = durationMs !== undefined ? formatCompactDuration(durationMs) : undefined;
+
+  if (processItems.length === 0) {
+    if (status === 'completed') return null;
+    return (
+      <div className="ew-turn-process" data-status={status}>
+        <div
+          className="ew-turn-status-pill ew-turn-status-static"
+          data-status={status}
+          aria-label="回合处理时间"
+        >
+          <TurnStatusIcon status={status} />
+          <span className="ew-turn-status-label">{statusLabel}</span>
+          {durationLabel ? (
+            <>
+              {' '}
+              <span className="ew-turn-status-duration">{durationLabel}</span>
+            </>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  const defaultExpanded = status !== 'completed';
+  const expanded = hasFocusedItem || (userExpanded ?? defaultExpanded);
+
+  const hasReasoning = processItems.some((item) => item.type === 'reasoning');
+  const actionItems = processItems.filter(isProcessToolItem);
+  const failedCount = actionItems.filter((item) => activityState(item) === 'failed').length;
+  const metaParts: string[] = [];
+  if (!expanded) {
+    if (hasReasoning) metaParts.push('含思考');
+    if (actionItems.length > 0) metaParts.push(`${actionItems.length} 步操作`);
+  }
+  if (failedCount > 0) metaParts.push(`${failedCount} 项操作失败`);
+
+  const currentActivity = [...actionItems]
+    .reverse()
+    .find((item) => activityState(item) === 'running' || activityState(item) === 'pending');
+
+  const buttonLabel = [statusLabel, durationLabel, ...metaParts].filter(Boolean).join(' · ');
+
+  return (
+    <div
+      className={actionItems.length > 0 ? 'ew-turn-process ew-process-group' : 'ew-turn-process'}
+      data-status={status}
+      data-expanded={expanded ? 'true' : 'false'}
+      role="group"
+      aria-label={`执行过程，${statusLabel}`}
+    >
+      <button
+        type="button"
+        className="ew-turn-status-pill"
+        data-status={status}
+        aria-expanded={expanded}
+        aria-label={`执行过程：${buttonLabel}`}
+        onClick={() => setUserExpanded(!expanded)}
+      >
+        <TurnStatusIcon status={status} />
+        <span className="ew-turn-status-label">{statusLabel}</span>
+        {durationLabel ? (
+          <>
+            {' '}
+            <span className="ew-turn-status-duration" aria-label="回合处理时间">
+              {durationLabel}
+            </span>
+          </>
+        ) : null}
+        {metaParts.length > 0 ? (
+          <span className="ew-turn-status-meta">· {metaParts.join(' · ')}</span>
+        ) : null}
+        <span className="ew-turn-status-chevron" aria-hidden="true">
+          {renderIcon(expanded ? 'chevron-down' : 'chevron-right')}
+        </span>
+      </button>
+
+      {!expanded && currentActivity ? (
+        <div
+          className="ew-current-activity ew-turn-live-preview"
+          aria-label="当前动作"
+          title={describeActivity(currentActivity)}
+        >
+          {renderIcon(activityIcon(currentActivity))}
+          <span>{describeActivity(currentActivity)}</span>
+        </div>
+      ) : null}
+
+      {expanded ? (
+        <div className="ew-turn-trace ew-process-body">
+          {processItems.length > visibleCount ? (
+            <PillButton onClick={() => setVisibleCount((count) => count + 120)}>
+              加载更早操作（还有 {processItems.length - visibleCount} 项）
+            </PillButton>
+          ) : null}
+          {processItems.slice(-visibleCount).map((item) => (
+            <div
+              key={item.id}
+              className="ew-turn-trace-item"
+              data-task-item-id={item.id}
+              data-trace-kind={item.type}
+            >
+              <ItemRenderer
+                item={item}
+                context={{ ...context, webSources: sourceContexts?.get(item.id) }}
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -772,49 +1037,45 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
   );
   const mountedItems = useMemo(() => {
     let start = Math.max(0, props.items.length - visibleCount);
-    // 分页不能从相邻操作组中间切开，否则追加新事件会改变组 key、丢失展开选择。
+    // 分页不能从同一个回合的过程段中间切开，否则追加新事件会截断回合过程或丢失展开选择。
     while (start > 0) {
       const current = props.items[start];
       const previous = props.items[start - 1];
       if (
         !current ||
         !previous ||
-        !isProcessItem(current) ||
-        !isProcessItem(previous) ||
+        previous.type === 'userMessage' ||
+        current.type === 'userMessage' ||
         current._turnId !== previous._turnId
       )
         break;
+      const touchesProcess =
+        isCoreProcessItem(current, props.itemContext) ||
+        isCoreProcessItem(previous, props.itemContext);
+      if (!touchesProcess) break;
       start -= 1;
     }
     return props.items.slice(start);
-  }, [props.items, visibleCount]);
+  }, [props.items, visibleCount, props.itemContext]);
   const hiddenItemCount = props.items.length - mountedItems.length;
   const artifactsByItem = useMemo(
     () => artifactsByLastItem(props.items, props.turns ?? [], props.artifacts ?? []),
     [props.items, props.turns, props.artifacts],
   );
   const timeline = useMemo(() => {
-    const entries = groupTimelineItems(mountedItems);
-    const seen = new Set<string>();
-    return entries.map((entry) => {
-      const first = entry.kind === 'item' ? entry.item : entry.items[0];
-      const turnId = typeof first?._turnId === 'string' ? first._turnId : undefined;
-      const turn =
-        turnId && first?.type !== 'userMessage' && !seen.has(turnId)
-          ? props.turns?.find((candidate) => candidate.id === turnId)
-          : undefined;
-      const afterTurn =
-        turnId &&
-        first?.type === 'userMessage' &&
-        !mountedItems.some((item) => item._turnId === turnId && item.type !== 'userMessage') &&
-        mountedItems.findLast((item) => item._turnId === turnId)?.id === first.id
-          ? props.turns?.find((candidate) => candidate.id === turnId)
-          : undefined;
-      if (turn) seen.add(turn.id);
-      const last = entry.kind === 'item' ? entry.item : entry.items.at(-1);
-      return { entry, turn, afterTurn, artifacts: last && artifactsByItem.get(last.id) };
+    const blocks = groupTimelineTurns(mountedItems, props.turns ?? [], props.itemContext);
+    return blocks.map((block) => {
+      if (block.kind === 'item') {
+        return { block, artifacts: artifactsByItem.get(block.item.id) };
+      }
+      const allTurnItems = [...block.leadingItems, ...block.processItems, ...block.resultItems];
+      const turnArtifacts = allTurnItems.flatMap((item) => artifactsByItem.get(item.id) ?? []);
+      return {
+        block,
+        artifacts: turnArtifacts.length > 0 ? turnArtifacts : undefined,
+      };
     });
-  }, [mountedItems, props.turns, artifactsByItem]);
+  }, [mountedItems, props.turns, props.itemContext, artifactsByItem]);
   const sourceContexts = useMemo(() => webSourcesByItem(props.items), [props.items]);
 
   const resizeResult = (clientX: number): void => {
@@ -1170,30 +1431,53 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                 />
               ) : null}
 
-              {timeline.map(({ entry, turn, afterTurn, artifacts }) => (
-                <Fragment key={entry.kind === 'item' ? entry.item.id : entry.key}>
-                  <div>
-                    {turn ? <TurnHeader turn={turn} /> : null}
-                    {entry.kind === 'item' ? (
-                      <div data-task-item-id={entry.item.id}>
-                        <ItemRenderer
-                          item={entry.item}
-                          context={{
-                            ...props.itemContext,
-                            webSources: sourceContexts.get(entry.item.id),
-                          }}
-                        />
-                      </div>
-                    ) : (
-                      <ProcessGroup
-                        items={entry.items}
+              {timeline.map(({ block, artifacts }) => (
+                <Fragment key={block.kind === 'item' ? block.item.id : block.key}>
+                  {block.kind === 'item' ? (
+                    <div data-task-item-id={block.item.id}>
+                      <ItemRenderer
+                        item={block.item}
+                        context={{
+                          ...props.itemContext,
+                          webSources: sourceContexts.get(block.item.id),
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="ew-turn-block" data-turn-status={block.status}>
+                      {block.leadingItems.map((item) => (
+                        <div key={item.id} data-task-item-id={item.id}>
+                          <ItemRenderer
+                            item={item}
+                            context={{
+                              ...props.itemContext,
+                              webSources: sourceContexts.get(item.id),
+                            }}
+                          />
+                        </div>
+                      ))}
+                      <TurnProcessGroup
+                        key={`${props.taskId ?? 'current'}:${block.key}`}
+                        turn={block.turn}
+                        status={block.status}
+                        processItems={block.processItems}
                         context={props.itemContext}
                         sourceContexts={sourceContexts}
                         focusItemId={props.focusItemId}
                       />
-                    )}
-                    {afterTurn ? <TurnHeader turn={afterTurn} /> : null}
-                  </div>
+                      {block.resultItems.map((item) => (
+                        <div key={item.id} data-task-item-id={item.id}>
+                          <ItemRenderer
+                            item={item}
+                            context={{
+                              ...props.itemContext,
+                              webSources: sourceContexts.get(item.id),
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {artifacts ? (
                     <section className="ew-timeline-artifacts" aria-label="任务产物">
                       {artifacts.map((artifact) => (
@@ -1248,7 +1532,13 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                     !mountedItems.some((item) => item._turnId === turn.id),
                 )
                 .map((turn) => (
-                  <TurnHeader key={turn.id} turn={turn} />
+                  <TurnProcessGroup
+                    key={`${props.taskId ?? 'current'}:pending:${turn.id}`}
+                    turn={turn}
+                    status={turn.status}
+                    processItems={[]}
+                    context={props.itemContext}
+                  />
                 ))}
 
               {props.tokenUsage &&

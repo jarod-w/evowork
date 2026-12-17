@@ -11,7 +11,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApprovalViewModel } from '../src/renderer/components/approval-card.js';
 import type { RenderItem } from '../src/renderer/components/item-renderers.js';
 import {
-  groupTimelineItems,
+  formatCompactDuration,
+  groupTimelineTurns,
   STATUS_VIEW,
   TaskWorkspace,
   type TaskStatus,
@@ -266,133 +267,253 @@ describe('结果区（04 §1）', () => {
   });
 });
 
-describe('说明与操作交错显示', () => {
-  it('后续操作到达不会移动或隐藏已经显示的进度说明', () => {
-    const items: RenderItem[] = [
-      { id: 'u', type: 'userMessage', _turnId: 't', content: [{ type: 'text', text: '整理文档' }] },
+describe('回合过程折叠与展开（04 §5.1「结果优先、过程可查」）', () => {
+  it('运行中实时展开思考、说明与工具调用；完成后自动折叠并只露出最终结果，点击原地展开完整轨迹', () => {
+    const baseItems: RenderItem[] = [
       {
-        id: 'n',
+        id: 'u',
+        type: 'userMessage',
+        _turnId: 't',
+        content: [{ type: 'text', text: '创建入库单' }],
+      },
+      {
+        id: 'r',
+        type: 'reasoning',
+        _turnId: 't',
+        text: '先确认入库单字段规范',
+        completed: true,
+        durationSeconds: 6,
+      },
+      {
+        id: 'n1',
         type: 'agentMessage',
         _turnId: 't',
         phase: 'commentary',
         completed: true,
-        text: '先看目录',
+        text: '先看字段文档',
+      },
+      {
+        id: 'c1',
+        type: 'commandExecution',
+        _turnId: 't',
+        command: 'cat schema.md',
+        completed: false,
       },
     ];
-    const { rerender, props, container } = renderWorkspace({ items });
+    const { rerender, props, container } = renderWorkspace({
+      turns: [{ id: 't', status: 'inProgress', startedAtMs: Date.now() - 8_000 }],
+      items: baseItems,
+    });
+
+    // 进行中默认展开，过程说明与工具调用立即可见
+    const runningBtn = screen.getByRole('button', { name: /执行过程：正在执行/ });
+    expect(runningBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('先看字段文档')).toBeTruthy();
+    expect(container.querySelector('[data-task-item-id="c1"]')).not.toBeNull();
+
+    // 回合完成并输出最终结果 → 未手动操作过时自动折叠为单行「已完成 2m53s」
     rerender(
       <TaskWorkspace
         {...props}
+        status="completed"
+        turns={[{ id: 't', status: 'completed', durationMs: 173_000 }]}
         items={[
-          ...items,
-          { id: 'c', type: 'commandExecution', _turnId: 't', command: 'ls', completed: false },
+          baseItems[0]!,
+          baseItems[1]!,
+          baseItems[2]!,
+          {
+            id: 'c1',
+            type: 'commandExecution',
+            _turnId: 't',
+            command: 'cat schema.md',
+            completed: true,
+            exitCode: 0,
+            output: 'schema ok',
+          },
           {
             id: 'a',
             type: 'agentMessage',
             _turnId: 't',
             phase: 'final_answer',
             completed: true,
-            text: '这是结论',
+            text: '入库单已在本地创建完成',
           },
         ]}
       />,
     );
-    expect(screen.getByText('先看目录')).toBeTruthy();
-    expect(screen.getByText('这是结论')).toBeTruthy();
-    expect(
-      [...container.querySelectorAll('[data-task-item-id]')].map((node) =>
-        node.getAttribute('data-task-item-id'),
-      ),
-    ).toEqual(['u', 'n', 'a']);
-    const group = screen.getByRole('button', { name: /操作记录/ });
-    expect(group.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByLabelText('当前动作').textContent).toContain('ls');
-    fireEvent.click(group);
-    expect(container.querySelector('[data-task-item-id="c"]')).not.toBeNull();
+
+    const completedBtn = screen.getByRole('button', { name: /执行过程：已完成 · 2m53s/ });
+    expect(completedBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(completedBtn.textContent).toContain('含思考');
+    expect(completedBtn.textContent).toContain('1 步操作');
+    // 折叠态只输出最终结果，中间说明、思考与工具调用收纳在状态条内
+    expect(screen.getByText('入库单已在本地创建完成')).toBeTruthy();
+    expect(screen.queryByText('先看字段文档')).toBeNull();
+    expect(container.querySelector('[data-task-item-id="c1"]')).toBeNull();
+
+    // 点击「已完成 2m53s」原地展开完整过程；命令输出仍保持二次折叠
+    fireEvent.click(completedBtn);
+    expect(completedBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('先看字段文档')).toBeTruthy();
+    expect(container.querySelector('[data-task-item-id="r"]')).not.toBeNull();
+    expect(container.querySelector('[data-task-item-id="c1"]')).not.toBeNull();
+    expect(screen.queryByText('schema ok')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /已运行 cat schema\.md/ }));
+    expect(screen.getByText('schema ok')).toBeTruthy();
   });
 
-  it('只合并同回合相邻操作，未知阶段的说明也始终保留', () => {
-    const entries = groupTimelineItems([
-      { id: 'c1', type: 'commandExecution', _turnId: 'one' },
-      { id: 'c2', type: 'webSearch', _turnId: 'one' },
-      { id: 'n', type: 'agentMessage', _turnId: 'one', text: '已确认资料' },
-      { id: 'c3', type: 'commandExecution', _turnId: 'one' },
-      { id: 'c4', type: 'commandExecution', _turnId: 'two' },
-      { id: 'unknown', type: 'futureEvent', _turnId: 'two' },
-    ]);
-    expect(entries.map((entry) => entry.kind)).toEqual([
-      'process',
-      'item',
-      'process',
-      'process',
-      'item',
-    ]);
-    expect(entries[0]?.kind === 'process' ? entries[0].items.map((item) => item.id) : []).toEqual([
-      'c1',
-      'c2',
-    ]);
+  it('无 phase 标记的国内模型也能按结构拆分中间说明与最终回复，且未知事件保留在外部', () => {
+    const blocks = groupTimelineTurns(
+      [
+        { id: 'r1', type: 'reasoning', _turnId: 'one', text: '思考' },
+        { id: 'n1', type: 'agentMessage', _turnId: 'one', text: '我先读文档' },
+        { id: 'c1', type: 'commandExecution', _turnId: 'one', completed: true },
+        { id: 'n2', type: 'agentMessage', _turnId: 'one', text: '文档已读完，开始生成' },
+        { id: 'c2', type: 'webSearch', _turnId: 'one', completed: true },
+        { id: 'final', type: 'agentMessage', _turnId: 'one', text: '最终交付结果' },
+        { id: 'unknown', type: 'futureEvent', _turnId: 'one' },
+      ],
+      [{ id: 'one', status: 'completed', durationMs: 42_000 }],
+      { reasoningAvailable: true },
+    );
+    expect(blocks).toHaveLength(1);
+    const turn = blocks[0];
+    expect(turn?.kind).toBe('turn');
+    if (turn?.kind === 'turn') {
+      expect(turn.processItems.map((item) => item.id)).toEqual(['r1', 'n1', 'c1', 'n2', 'c2']);
+      expect(turn.resultItems.map((item) => item.id)).toEqual(['final', 'unknown']);
+    }
   });
 
-  it('完成后保留用户展开选择，输出仍需主动打开', () => {
-    const command = {
+  it('纯问答完成回合（无思考、无工具）不渲染空壳「已完成」状态条；无推理能力模型不留空壳', () => {
+    const { container } = renderWorkspace({
+      status: 'completed',
+      itemContext: { reasoningAvailable: false },
+      turns: [{ id: 't', status: 'completed', durationMs: 2_000 }],
+      items: [
+        { id: 'u', type: 'userMessage', _turnId: 't', content: [{ type: 'text', text: '你好' }] },
+        { id: 'r', type: 'reasoning', _turnId: 't', text: '内部思考', completed: true },
+        {
+          id: 'a',
+          type: 'agentMessage',
+          _turnId: 't',
+          text: '你好，有什么可以帮你？',
+          completed: true,
+        },
+      ],
+    });
+    expect(screen.getByText('你好，有什么可以帮你？')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /执行过程/ })).toBeNull();
+    expect(container.querySelector('[data-kind="reasoning"]')).toBeNull();
+  });
+
+  it('用户在运行中手动收起时显示当前动作预览，且完成后尊重用户的手动展开/收起选择', () => {
+    const command: RenderItem = {
       id: 'c',
+      _turnId: 't',
       type: 'commandExecution',
       command: 'python render.py',
       output: 'rendered 12 slides',
+      completed: false,
     };
-    const { rerender, props, container } = renderWorkspace({ items: [command] });
-    fireEvent.click(screen.getByRole('button', { name: /操作记录/ }));
-    rerender(<TaskWorkspace {...props} items={[{ ...command, completed: true, exitCode: 0 }]} />);
-    expect(screen.getByRole('button', { name: /操作记录/ }).getAttribute('aria-expanded')).toBe(
-      'true',
+    const { rerender, props, container } = renderWorkspace({
+      turns: [{ id: 't', status: 'inProgress', startedAtMs: Date.now() - 3_000 }],
+      items: [command],
+    });
+
+    // 运行中手动收起 → 显示当前动作预览
+    const pill = screen.getByRole('button', { name: /执行过程：正在执行/ });
+    expect(pill.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(pill);
+    expect(pill.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByLabelText('当前动作').textContent).toContain('python render.py');
+
+    // 再次手动点开，然后回合完成 → 保持用户选择的展开态
+    fireEvent.click(pill);
+    expect(pill.getAttribute('aria-expanded')).toBe('true');
+    rerender(
+      <TaskWorkspace
+        {...props}
+        status="completed"
+        turns={[{ id: 't', status: 'completed', durationMs: 12_000 }]}
+        items={[
+          { ...command, completed: true, exitCode: 0 },
+          { id: 'a', _turnId: 't', type: 'agentMessage', text: '已渲染完成', completed: true },
+        ]}
+      />,
     );
+    expect(
+      screen.getByRole('button', { name: /执行过程：已完成/ }).getAttribute('aria-expanded'),
+    ).toBe('true');
     expect(container.querySelector('[data-kind="commandExecution"]')).not.toBeNull();
     expect(screen.queryByText('rendered 12 slides')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /已运行 python/ }));
-    expect(screen.getByText('rendered 12 slides')).toBeTruthy();
   });
 
-  it('长操作组追加事件后保留展开选择，操作详情分页挂载', () => {
-    const commands = Array.from({ length: 130 }, (_, index) => ({
+  it('长过程回合保留展开选择并分批挂载；任务内搜索命中折叠项时自动展开对应回合', () => {
+    const commands = Array.from({ length: 130 }, (_, index): RenderItem => ({
       id: `c${index}`,
       type: 'commandExecution',
       _turnId: 't',
       completed: true,
       command: `cmd${index}`,
     }));
-    const { rerender, props, container } = renderWorkspace({ items: commands });
-    fireEvent.click(screen.getByRole('button', { name: /操作记录/ }));
-    expect(container.querySelectorAll('[data-kind="commandExecution"]')).toHaveLength(120);
+    const { rerender, props, container } = renderWorkspace({
+      status: 'completed',
+      turns: [{ id: 't', status: 'completed', durationMs: 90_000 }],
+      items: [
+        ...commands,
+        { id: 'final', _turnId: 't', type: 'agentMessage', text: '全部完成', completed: true },
+      ],
+    });
+
+    const pill = screen.getByRole('button', { name: /执行过程：已完成/ });
+    expect(pill.getAttribute('aria-expanded')).toBe('false');
+
+    // 搜索命中早期折叠项 c2 → 自动展开并加载足够分页
+    rerender(<TaskWorkspace {...props} focusItemId="c2" />);
+    expect(pill.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('[data-task-item-id="c2"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-kind="commandExecution"]')).toHaveLength(128);
+    fireEvent.click(screen.getByText(/加载更早操作/));
+    expect(container.querySelectorAll('[data-kind="commandExecution"]')).toHaveLength(130);
+  });
+
+  it('失败操作在摘要中可见，不把成功回合标成失败；失败与中断回合默认展开过程', () => {
+    const { rerender, props } = renderWorkspace({
+      status: 'completed',
+      turns: [{ id: 't', status: 'completed', durationMs: 15_000 }],
+      items: [
+        {
+          id: 'c',
+          _turnId: 't',
+          type: 'commandExecution',
+          command: 'try first',
+          completed: true,
+          exitCode: 1,
+        },
+        { id: 'a', _turnId: 't', type: 'agentMessage', text: '报告已生成', completed: true },
+      ],
+    });
+    const pill = screen.getByRole('button', { name: /执行过程：已完成/ });
+    expect(pill.textContent).toContain('1 项操作失败');
+    expect(pill.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText('报告已生成')).toBeTruthy();
+
     rerender(
       <TaskWorkspace
         {...props}
-        items={[
-          ...commands,
-          { id: 'c130', type: 'commandExecution', _turnId: 't', command: 'new command' },
-        ]}
+        status="failed"
+        turns={[{ id: 't', status: 'failed', durationMs: 48_000 }]}
       />,
     );
-    expect(screen.getByLabelText(/^操作记录：/).getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(screen.getByText(/加载更早操作/));
-    expect(container.querySelectorAll('[data-kind="commandExecution"]')).toHaveLength(131);
-  });
-
-  it('失败操作在摘要中可见，不把成功回合标成失败', () => {
-    renderWorkspace({
-      status: 'completed',
-      items: [
-        { id: 'c', type: 'commandExecution', command: 'try first', completed: true, exitCode: 1 },
-        { id: 'a', type: 'agentMessage', text: '报告已生成', completed: true },
-      ],
-    });
-    expect(screen.getByRole('button', { name: /操作记录/ }).textContent).toContain('1 项操作失败');
-    expect(screen.getByText('报告已生成')).toBeTruthy();
-    expect(screen.queryByLabelText('当前动作')).toBeNull();
+    const failedPill = screen.getByRole('button', { name: /执行过程：失败 · 48s/ });
+    expect(failedPill.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('推理单独折叠，运行时显示真实片段；无能力时不留空壳', () => {
     const { rerender, props, container } = renderWorkspace({
-      items: [{ id: 'r', type: 'reasoning', text: '正在核对资料' }],
+      turns: [{ id: 't', status: 'inProgress', startedAtMs: Date.now() - 1_000 }],
+      items: [{ id: 'r', _turnId: 't', type: 'reasoning', text: '正在核对资料' }],
     });
     expect(screen.getByText('正在核对资料')).toBeTruthy();
     expect(container.querySelector('.ew-reasoning-body')).toBeNull();
@@ -406,14 +527,6 @@ describe('说明与操作交错显示', () => {
     );
     expect(container.querySelector('[data-kind="reasoning"]')).toBeNull();
   });
-
-  it('回复先到也保持原顺序，不把晚到的过程移到答案上方', () => {
-    const entries = groupTimelineItems([
-      { id: 'a', type: 'agentMessage', text: '结论' },
-      { id: 'c', type: 'commandExecution', completed: true },
-    ]);
-    expect(entries[0]?.kind === 'item' ? entries[0].item.id : '').toBe('a');
-  });
 });
 
 describe('回合处理时间', () => {
@@ -423,16 +536,26 @@ describe('回合处理时间', () => {
     try {
       const { rerender, props } = renderWorkspace({
         turns: [{ id: 't', status: 'inProgress', startedAtMs: 90_000 }],
-        items: [{ id: 'a', type: 'agentMessage', _turnId: 't', text: '正在处理' }],
+        items: [
+          { id: 'c', type: 'commandExecution', _turnId: 't', command: 'ls', completed: false },
+        ],
       });
-      expect(screen.getByLabelText('回合处理时间').textContent).toBe('已处理 10 秒');
+      expect(screen.getByLabelText('回合处理时间').textContent).toBe('10s');
       act(() => vi.advanceTimersByTime(2_000));
-      expect(screen.getByLabelText('回合处理时间').textContent).toBe('已处理 12 秒');
+      expect(screen.getByLabelText('回合处理时间').textContent).toBe('12s');
       rerender(
-        <TaskWorkspace {...props} turns={[{ id: 't', status: 'completed', durationMs: 72_000 }]} />,
+        <TaskWorkspace
+          {...props}
+          turns={[{ id: 't', status: 'completed', durationMs: 72_000 }]}
+          items={[
+            { id: 'c', type: 'commandExecution', _turnId: 't', command: 'ls', completed: true },
+            { id: 'a', type: 'agentMessage', _turnId: 't', text: '完成', completed: true },
+          ]}
+        />,
       );
       act(() => vi.advanceTimersByTime(20_000));
-      expect(screen.getByLabelText('回合处理时间').textContent).toBe('已处理 1 分钟 12 秒');
+      expect(screen.getByLabelText('回合处理时间').textContent).toBe('1m12s');
+      expect(formatCompactDuration(3_773_000)).toBe('1h2m53s');
     } finally {
       vi.useRealTimers();
     }
@@ -450,13 +573,13 @@ describe('回合处理时间', () => {
         },
       ],
     });
-    expect(screen.getByLabelText('回合处理时间').textContent).toMatch(/已处理/);
+    expect(screen.getByLabelText('回合处理时间').textContent).toContain('正在执行');
     const user = container.querySelector('[data-task-item-id="u"]');
-    expect(user?.nextElementSibling?.getAttribute('aria-label')).toBe('回合处理时间');
+    expect(user?.nextElementSibling?.textContent).toContain('正在执行');
     rerender(
       <TaskWorkspace {...props} turns={[{ id: 't', status: 'failed', durationMs: 2_000 }]} />,
     );
-    expect(screen.getByLabelText('回合处理时间').textContent).toBe('已处理 2 秒 · 失败');
+    expect(screen.getByLabelText('回合处理时间').textContent).toBe('失败 2s');
   });
 
   it('历史回合各有独立时间，缺失时间不编造；停止与断线区分', () => {
@@ -467,16 +590,16 @@ describe('回合处理时间', () => {
         { id: 'three', status: 'disconnected', startedAtMs: 10_000, completedAtMs: 20_000 },
       ],
       items: [
-        { id: 'a', type: 'agentMessage', _turnId: 'one', text: '第一轮' },
-        { id: 'b', type: 'agentMessage', _turnId: 'two', text: '第二轮' },
-        { id: 'c', type: 'agentMessage', _turnId: 'three', text: '第三轮' },
+        { id: 'c1', type: 'commandExecution', _turnId: 'one', command: 'ls', completed: true },
+        { id: 'a', type: 'agentMessage', _turnId: 'one', text: '第一轮', completed: true },
+        { id: 'c2', type: 'commandExecution', _turnId: 'two', command: 'ls', interrupted: true },
+        { id: 'c3', type: 'commandExecution', _turnId: 'three', command: 'ls', completed: false },
       ],
     });
-    expect(screen.getAllByLabelText('回合处理时间').map((node) => node.textContent)).toEqual([
-      '已处理 12 秒',
-      '处理记录 · 已停止',
-      '已处理 10 秒 · 连接中断',
-    ]);
+    expect(screen.getByRole('button', { name: /执行过程：已完成 · 12s/ })).toBeTruthy();
+    const stoppedBtn = screen.getByRole('button', { name: /执行过程：已停止/ });
+    expect(stoppedBtn.textContent).not.toContain('0s');
+    expect(screen.getByRole('button', { name: /执行过程：连接中断 · 10s/ })).toBeTruthy();
   });
 });
 
@@ -697,18 +820,20 @@ describe('生成中的 Composer 定位', () => {
 });
 
 describe('2.7.3–2.7.5 补齐项', () => {
-  it('操作收成组，计划、文件变更和产物保持独立可见', () => {
+  it('操作收成回合过程区，计划、文件变更和产物保持在折叠区外独立可见', () => {
     const { container } = renderWorkspace({
+      status: 'completed',
+      turns: [{ id: 't', status: 'completed', durationMs: 18_000 }],
       items: [
-        { id: 'c', type: 'commandExecution', completed: false, command: 'pnpm test' },
-        { id: 'f', type: 'fileChange', completed: true, changes: [{ path: 'a.ts' }] },
-        { id: 'i', type: 'imageGeneration', completed: true, prompt: '封面' },
+        { id: 'c', _turnId: 't', type: 'commandExecution', completed: true, command: 'pnpm test' },
+        { id: 'f', _turnId: 't', type: 'fileChange', completed: true, changes: [{ path: 'a.ts' }] },
+        { id: 'i', _turnId: 't', type: 'imageGeneration', completed: true, prompt: '封面' },
       ],
     });
     expect(
-      screen.getByRole('button', { name: /操作记录.*进行中/ }).getAttribute('aria-expanded'),
+      screen.getByRole('button', { name: /执行过程：已完成/ }).getAttribute('aria-expanded'),
     ).toBe('false');
-    expect(screen.getByLabelText('当前动作').textContent).toContain('pnpm test');
+    expect(container.querySelector('[data-kind="commandExecution"]')).toBeNull();
     expect(container.querySelector('[data-kind="imageGeneration"]')).not.toBeNull();
     expect(screen.getByText('a.ts')).toBeTruthy();
   });
@@ -798,7 +923,7 @@ describe('2.7.3–2.7.5 补齐项', () => {
     ];
     rerender(<TaskWorkspace {...props} turns={turns} />);
     const feed = screen.getByRole('feed');
-    expect(feed.textContent).toMatch(/初稿已完成.*初稿.docx.*资料.docx.*已处理/s);
+    expect(feed.textContent).toMatch(/初稿已完成.*初稿.docx.*资料.docx.*正在执行/s);
     rerender(
       <TaskWorkspace
         {...props}
@@ -826,7 +951,7 @@ describe('2.7.3–2.7.5 补齐项', () => {
       />,
     );
     expect(feed.textContent).toMatch(/初稿已完成.*初稿.docx.*资料.docx.*再做一份/s);
-    const process = screen.getByRole('group', { name: /^操作记录/ });
+    const process = screen.getByRole('group', { name: /^执行过程/ });
     expect(
       process.compareDocumentPosition(screen.getByText('新版.docx')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
