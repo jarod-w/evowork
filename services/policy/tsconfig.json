@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "src", "types": ["node"] },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "src/computer-use-windows.json"],
   "references": [{ "path": "../../packages/logging" }]
 }

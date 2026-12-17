@@ -1817,6 +1817,7 @@ export interface ComputerUseStepSummaryView {
 }
 
 export interface ComputerUseStatusView {
+  readonly platform?: 'windows' | 'macos' | undefined;
   readonly enabled: boolean;
   readonly state:
     | 'disabled'

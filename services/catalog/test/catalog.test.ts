@@ -199,7 +199,7 @@ describe('技能扫描', () => {
     expect(skill?.interface.category).toBe('工具');
     expect(skill?.source).toBe('official');
     expect(skill?.audit.level).toBe('p0');
-    expect(skill?.description).toContain('macOS 桌面应用');
+    expect(skill?.description).toContain('用户明确允许的桌面应用');
   });
 });
 

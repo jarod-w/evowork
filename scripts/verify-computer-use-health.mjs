@@ -5,19 +5,32 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-if (process.platform !== 'darwin') throw new Error('原生 Helper 健康检查仅支持 macOS');
+const windows = process.platform === 'win32' && process.arch === 'x64';
+if (!windows && process.platform !== 'darwin')
+  throw new Error('原生 Helper 健康检查仅支持 macOS 或 Windows x64');
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const app = join(root, 'build/computer-use/EvoWork Computer Use.app/Contents');
-const release = JSON.parse(readFileSync(join(app, 'Resources/release.json'), 'utf8'));
+const app = join(
+  root,
+  'build/computer-use',
+  windows ? 'win-x64' : 'EvoWork Computer Use.app/Contents',
+);
+const release = JSON.parse(
+  readFileSync(join(app, windows ? 'release.json' : 'Resources/release.json'), 'utf8'),
+);
 async function probe(method) {
   const body = Buffer.from(JSON.stringify({ method, params: {} }));
   const header = Buffer.alloc(4);
   header.writeUInt32BE(body.length);
 
-  const child = spawn(join(app, 'MacOS/EvoWorkComputerUse'), [], {
-    stdio: ['pipe', 'pipe', 'ignore'],
-    env: { EVOWORK_CUA_BUILD_VERSION: release.buildVersion },
-  });
+  const child = spawn(
+    join(app, windows ? 'EvoWorkComputerUse.exe' : 'MacOS/EvoWorkComputerUse'),
+    [],
+    {
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: { EVOWORK_CUA_BUILD_VERSION: release.buildVersion },
+    },
+  );
   const output = await new Promise((resolveOutput, reject) => {
     let chunks = [];
     let size = 0;
@@ -54,13 +67,20 @@ async function probe(method) {
 const response = await probe('health');
 if (
   response.ok !== true ||
+  (windows &&
+    (response.value?.platform !== 'windows' ||
+      !['medium', 'high'].includes(response.value.integrity) ||
+      typeof response.value.sameSigner !== 'boolean' ||
+      release.releaseVerified !== false)) ||
   response.value?.protocolVersion !== 1 ||
   response.value?.buildVersion !== release.buildVersion ||
   typeof response.value?.accessibility !== 'boolean' ||
   typeof response.value?.screenRecording !== 'boolean'
 )
   throw new Error('Helper health 响应字段无效');
+if (windows && (response.value?.trustedHost !== false || response.value?.platform !== 'windows'))
+  throw new Error('独立启动时 Helper 不得信任调用方');
 const denied = await probe('list_apps');
 if (denied.ok !== false || denied.code !== 'POLICY_DENIED')
   throw new Error('Helper 未拒绝非受信父进程');
-console.log('Helper health 握手通过；非受信父进程在读取应用前被拒绝，未请求 AX 或截图内容。');
+console.log('Helper health 握手通过，list_apps 被拒绝，未读取应用窗口。');

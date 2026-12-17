@@ -35,10 +35,8 @@ import {
 } from './computer-use.mjs';
 import { expect, test } from './fixtures.mjs';
 
-test.skip(
-  platform() !== 'darwin',
-  '电脑操控首版只支持 macOS 14.4+（CU-Q1=A），其它平台宿主直接报「不支持」',
-);
+const windows = platform() === 'win32';
+test.skip(!windows && platform() !== 'darwin', '桌面驱动测试仅覆盖 Windows 和 macOS');
 
 /** 模型请求里声明了电脑操控工具的样子（闸门那条判「没有」，链路那条判「有」—— 同一个查法两头都用） */
 const CUA_TOOLS_OFFERED = /cua_repl|"name":"get_app_state"/;
@@ -96,17 +94,22 @@ test.describe('发货的样子：未验收的构建', () => {
 
     // ① 如实说为什么不能用，按钮点不动（12 §17：不能把「未验证」变成「就绪」）
     await expect(section.getByRole('status', { name: '电脑操控状态' })).toHaveText(
-      '此构建尚未完成原生签名、历史删除与用户中断验收，暂不能启用。',
+      windows
+        ? 'Windows UIA 电脑操控驱动尚未提供。'
+        : '此构建尚未完成原生签名、历史删除与用户中断验收，暂不能启用。',
     );
     await expect(section.getByRole('checkbox', { name: '电脑操控', exact: true })).toBeDisabled();
     await expect(section.getByRole('button', { name: '停止控制' })).toHaveCount(0);
 
     // ② 内核里登记了 cua_repl，但它是关着的；令牌只登记变量名，值不落进配置文件
     const config = await cuaConfigSection(electronApp);
-    expect(config, '宿主没有把 cua_repl 写进内核配置').toBeTruthy();
-    expect(config).toMatch(/^enabled = false$/m);
-    expect(config).toContain('env_vars = ["EVOWORK_CUA_SOCKET", "EVOWORK_CUA_SESSION_TOKEN"]');
-    expect(config).not.toMatch(/EVOWORK_CUA_SESSION_TOKEN\s*=/);
+    if (windows) expect(config).toBeUndefined();
+    else {
+      expect(config, '宿主没有把 cua_repl 写进内核配置').toBeTruthy();
+      expect(config).toMatch(/^enabled = false$/m);
+      expect(config).toContain('env_vars = ["EVOWORK_CUA_SOCKET", "EVOWORK_CUA_SESSION_TOKEN"]');
+      expect(config).not.toMatch(/EVOWORK_CUA_SESSION_TOKEN\s*=/);
+    }
 
     /*
      * ③ **模型手里没有任何电脑操控工具。** 这是闸门真正的后果：
@@ -347,7 +350,7 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
     expect(outcome.card, '写动作的审批卡批不了（只有拒绝 / 取消）').not.toContain('暂不支持');
     // 卡上要说清在哪个 App、对哪个目标、做什么、会发送什么（12 §7.4），不能是内核的英文兜底句
     expect(outcome.card).not.toContain('Allow the cua_repl MCP server');
-    expect(outcome.card).toContain('com.apple.TextEdit');
+    expect(outcome.card).toContain(TEXTEDIT);
     expect(outcome.card).toContain('set_value');
     expect(outcome.card).toContain(value);
     const card = page.getByRole('alertdialog', { name: '需要你确认' });
@@ -380,56 +383,78 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
    * 12 §7.3「完全访问」：普通写动作不逐次弹卡 —— 但内容告知与应用准入照样要问（它们是宿主的闸，
    * 不是内核的审批档），硬禁止照样挡。
    */
-  test('完全访问：写动作不再逐次弹卡，告知、准入与硬禁止照旧', async ({ page, electronApp }) => {
-    await enableComputerUse(page, electronApp);
+  async function checkApprovalMode(page) {
     await page.getByRole('button', { name: '审批档' }).click();
-    await page.locator('.ew-menu-item').filter({ hasText: '完全访问' }).click();
+    const full = page.locator('.ew-menu-item').filter({ hasText: '完全访问' });
+    if (windows) {
+      await expect(full).toBeDisabled();
+      await page.keyboard.press('Escape');
+      return;
+    }
+    await full.click();
     await page.getByRole('button', { name: '仅当前任务使用完全访问' }).click();
     await expect(page.getByRole('button', { name: '审批档' })).toContainText('完全访问');
+  }
+  async function confirmWindowsEdit(page, value) {
+    const card = page.getByRole('alertdialog', { name: '需要你确认' });
+    await expect(card).toContainText('set_value', { timeout: 60000 });
+    await expect(card).toContainText(value);
+    await card.getByRole('button', { name: '确认本次动作', exact: true }).click();
+  }
+  test(
+    windows
+      ? '完全访问禁用，写动作单次审批，系统设置仍禁止'
+      : '完全访问：写动作不再逐次弹卡，告知、准入与硬禁止照旧',
+    async ({ page, electronApp }) => {
+      await enableComputerUse(page, electronApp);
+      await checkApprovalMode(page);
+      const value = newMarker('FULL');
+      const marker = newMarker('FULLACCESS');
+      await scriptComputerUse(electronApp, marker, [
+        /* 0 */ { tool: 'list_apps', args: {} },
+        /* 1 */ { tool: 'get_app_state', args: { app: TEXTEDIT } },
+        /* 2 */ {
+          tool: 'set_value',
+          args: { app: TEXTEDIT, element_index: BODY_ELEMENT, value },
+          withState: true,
+        },
+        /* 3 */ { tool: 'get_app_state', args: { app: SYSTEM_SETTINGS }, gate: 'cuaCountChecked' },
+        /* 4 */ { text: '写好了；系统设置需要你自己改。' },
+      ]);
+      await send(page, `在 TextEdit 里写一行字，再改一下系统设置 ${marker}`);
 
-    const value = newMarker('FULL');
-    const marker = newMarker('FULLACCESS');
-    await scriptComputerUse(electronApp, marker, [
-      /* 0 */ { tool: 'list_apps', args: {} },
-      /* 1 */ { tool: 'get_app_state', args: { app: TEXTEDIT } },
-      /* 2 */ {
-        tool: 'set_value',
-        args: { app: TEXTEDIT, element_index: BODY_ELEMENT, value },
-        withState: true,
-      },
-      /* 3 */ { tool: 'get_app_state', args: { app: SYSTEM_SETTINGS }, gate: 'cuaCountChecked' },
-      /* 4 */ { text: '写好了；系统设置需要你自己改。' },
-    ]);
-    await send(page, `在 TextEdit 里写一行字，再改一下系统设置 ${marker}`);
-
-    // 完全访问也要先告知、先准入
-    await grantTextEdit(page);
-    /*
-     * 2026-10-05 首次跑红在这里，已修：完全访问的审批策略是 `granular`（为了让删除仍然问），而内核
-     * 只在 `approval_policy == never` 时自动放行 MCP 写工具（`codex-mcp/src/mcp/mod.rs` 的
-     * `mcp_permission_prompt_is_auto_approved`）—— 这一档下写动作照样弹卡。现在由适配层按
-     * 「删除仍然要问，别的一律不问」放行（`approvals.ts` 的 `autoApproveMcpToolCalls`）。
-     */
-    const outcome = await writeOutcome(page, electronApp, value);
-    expect(outcome.card, '完全访问下写动作仍然弹了审批卡').toBeUndefined();
-    await expect(
-      page.locator('.ew-approval-bar[role="status"]').filter({ hasText: '正在使用' }),
-    ).toContainText('已尝试 1 / 100 次动作');
-    await electronApp.evaluate(() => {
-      globalThis.__evoworkE2E.cuaCountChecked = true;
-    });
-    // 系统设置：完全访问也覆盖不了硬禁止（CU-Q6）
-    expect(await stepBody(electronApp, marker, 4)).toContain('POLICY_DENIED');
-    await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle', {
-      timeout: 60_000,
-    });
-    const cards = await page.getByRole('alertdialog').count();
-    expect(cards, '完全访问下还剩一张没答的卡').toBe(0);
-    expect(
-      (await helperCalls(electronApp)).filter((call) => call.app === SYSTEM_SETTINGS),
-      '完全访问下系统设置被交给了 Helper',
-    ).toEqual([]);
-  });
+      // 完全访问也要先告知、先准入
+      await grantTextEdit(page);
+      /*
+       * 2026-10-05 首次跑红在这里，已修：完全访问的审批策略是 `granular`（为了让删除仍然问），而内核
+       * 只在 `approval_policy == never` 时自动放行 MCP 写工具（`codex-mcp/src/mcp/mod.rs` 的
+       * `mcp_permission_prompt_is_auto_approved`）—— 这一档下写动作照样弹卡。现在由适配层按
+       * 「删除仍然要问，别的一律不问」放行（`approvals.ts` 的 `autoApproveMcpToolCalls`）。
+       */
+      if (windows) await confirmWindowsEdit(page, value);
+      else {
+        const outcome = await writeOutcome(page, electronApp, value);
+        expect(outcome.card, '完全访问下写动作仍然弹了审批卡').toBeUndefined();
+      }
+      await expect(
+        page.locator('.ew-approval-bar[role="status"]').filter({ hasText: '正在使用' }),
+      ).toContainText('已尝试 1 / 100 次动作');
+      await electronApp.evaluate(() => {
+        globalThis.__evoworkE2E.cuaCountChecked = true;
+      });
+      // 系统设置：完全访问也覆盖不了硬禁止（CU-Q6）
+      expect(await stepBody(electronApp, marker, 4)).toContain('POLICY_DENIED');
+      await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle', {
+        timeout: 60_000,
+      });
+      const cards = await page.getByRole('alertdialog').count();
+      expect(cards, '完全访问下还剩一张没答的卡').toBe(0);
+      expect(
+        (await helperCalls(electronApp)).filter((call) => call.app === SYSTEM_SETTINGS),
+        '完全访问下系统设置被交给了 Helper',
+      ).toEqual([]);
+    },
+  );
 
   /*
    * 12 §5.3 有 `APP_NOT_FOUND`。模型把 `list_apps` 给的显示名当成 id 传过来时，该拿到的是
@@ -440,11 +465,12 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
    * 一个能改正的笔误，变成了一句误导人的硬停。
    */
   for (const choice of ['确认本次动作', '拒绝']) {
-    test(`完全访问下 Enter 提交仍需独立确认：${choice}`, async ({ page, electronApp }) => {
+    test(`${windows ? '请求批准' : '完全访问'}下 Enter 提交仍需独立确认：${choice}`, async ({
+      page,
+      electronApp,
+    }) => {
       await enableComputerUse(page, electronApp);
-      await page.getByRole('button', { name: '审批档' }).click();
-      await page.locator('.ew-menu-item').filter({ hasText: '完全访问' }).click();
-      await page.getByRole('button', { name: '仅当前任务使用完全访问' }).click();
+      await checkApprovalMode(page);
       const value = newMarker('SUBMIT-DATA'),
         marker = newMarker('RISK');
       await scriptComputerUse(electronApp, marker, [
@@ -461,6 +487,7 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
       ]);
       await send(page, `填写正文并提交 ${marker}`);
       await grantTextEdit(page);
+      if (windows) await confirmWindowsEdit(page, value);
       const card = page.getByRole('alertdialog', { name: '需要你确认' });
       await expect(card).toContainText('可能提交内容', { timeout: 90_000 });
       await expect(card).toContainText(value);
@@ -505,8 +532,8 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
     ).toBe(false);
     expect(afterRead, '认不出的应用名被当成了策略拒绝').not.toContain('POLICY_DENIED');
     expect(afterRead).toContain('APP_NOT_FOUND');
-    // 给模型一句它能照做的话：用 list_apps 的 bundle id 再试（12 §5.3 的 message）
-    expect(afterRead).toContain('bundle id');
+    // 给模型一句它能照做的话：用 list_apps 的 app 字段 再试（12 §5.3 的 message）
+    expect(afterRead).toContain('list_apps 返回的 app 字段');
   });
 
   test('不同意传输：Helper 一次都没被问过，同一任务里也不再追问', async ({ page, electronApp }) => {
@@ -582,20 +609,23 @@ test.describe('假原生 Helper：宿主到界面的整条链路', () => {
 
 test.describe('P2：权限与企业策略恢复（真内核、假 Helper）', () => {
   test.use({ fakeComputerUse: true });
-  test('辅助功能撤权注销工具；手动恢复后重新检查，AX-only 可重新启用', async ({
-    page,
-    electronApp,
-  }) => {
+  test('界面读取不可用时注销工具，恢复后可重新启用元素模式', async ({ page, electronApp }) => {
     await enableComputerUse(page, electronApp);
     await electronApp.evaluate(() =>
       globalThis.__evoworkE2E.computerUse.setHealth({ accessibility: false }),
     );
     const section = await openComputerUseSettings(page);
     await expect(section.getByRole('status', { name: '电脑操控状态' })).toContainText(
-      '手动授予辅助功能',
+      windows ? 'Windows 界面自动化不可用' : '手动授予辅助功能',
     );
-    await expect(section).toContainText('辅助功能：未授权');
-    await expect(section.getByRole('button', { name: '打开辅助功能设置' })).toBeVisible();
+    if (windows) {
+      await expect(
+        section.getByRole('button', { name: /打开辅助功能设置|打开屏幕录制设置/ }),
+      ).toHaveCount(0);
+    } else {
+      await expect(section).toContainText('辅助功能：未授权');
+      await expect(section.getByRole('button', { name: '打开辅助功能设置' })).toBeVisible();
+    }
     expect(await cuaConfigSection(electronApp)).toMatch(/^enabled = false$/m);
     await electronApp.evaluate(() =>
       globalThis.__evoworkE2E.computerUse.setHealth({
@@ -604,8 +634,11 @@ test.describe('P2：权限与企业策略恢复（真内核、假 Helper）', ()
       }),
     );
     await section.getByRole('button', { name: '重新检查组件与权限' }).click();
-    await expect(section).toContainText('辅助功能：已授权');
-    await expect(section).toContainText('未授权（可使用辅助功能模式）');
+    if (windows) await expect(section).toContainText('截图不可用，将只用界面元素模式');
+    else {
+      await expect(section).toContainText('辅助功能：已授权');
+      await expect(section).toContainText('未授权（可使用辅助功能模式）');
+    }
     await section.getByRole('checkbox', { name: '电脑操控', exact: true }).check();
     await expect(section.getByRole('checkbox', { name: '电脑操控', exact: true })).toBeChecked();
     expect(await cuaConfigSection(electronApp)).toMatch(/^enabled = true$/m);
@@ -616,7 +649,7 @@ test.describe('P2：权限与企业策略恢复（真内核、假 Helper）', ()
     );
     const section = await openComputerUseSettings(page);
     await expect(section.getByRole('status', { name: '电脑操控状态' })).toContainText(
-      '修复安装后重新检查',
+      windows ? '请重新安装 EvoWork' : '修复安装后重新检查',
     );
     await expect(section.getByRole('checkbox', { name: '电脑操控', exact: true })).toBeDisabled();
     expect(await cuaConfigSection(electronApp)).toMatch(/^enabled = false$/m);

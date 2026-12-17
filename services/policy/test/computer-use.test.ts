@@ -15,6 +15,23 @@ const access: ComputerUseAccess = {
   browserFallbackApproved: false,
 };
 describe('电脑操控准入', () => {
+  it('Windows 未签名进程拒绝既有持久授权，禁止列表优先于任务授权', () => {
+    const input = {
+      ...access,
+      platform: 'win32',
+      userAccess: 'allow' as const,
+      appId: 'unsigned:' + 'a'.repeat(64) + '/draft.exe',
+    };
+    expect(decideComputerUseAccess(input)).toBe('APP_DENIED');
+    expect(decideComputerUseAccess({ ...input, taskGranted: true })).toBe('allow');
+    expect(
+      decideComputerUseAccess({
+        ...input,
+        taskGranted: true,
+        appId: input.appId.replace('draft', 'powershell'),
+      }),
+    ).toBe('POLICY_DENIED');
+  });
   it('默认拒绝，任务授权或有效持久授权才允许', () => {
     expect(decideComputerUseAccess(access)).toBe('APP_DENIED');
     expect(decideComputerUseAccess({ ...access, taskGranted: true })).toBe('allow');
@@ -92,4 +109,35 @@ describe('电脑操控准入', () => {
       expect(result.audit[0]?.approvalResult).toBe('decline');
     }
   });
+});
+
+it.each([
+  'Microsoft.WindowsTerminal_8wekyb3d8bbwe!App',
+  'windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel',
+  'Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI',
+  'MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe!App',
+  ...[
+    'EvoWork',
+    'EvoWorkComputerUse',
+    'cmd',
+    'pwsh',
+    'PowerShell',
+    'OpenConsole',
+    'explorer',
+    'regedit',
+    'taskmgr',
+    'control',
+    'KeePassXC',
+    '1Password',
+    'mstsc',
+    'RustDesk',
+    'consent',
+    'chrome',
+    'msedge',
+    'firefox',
+  ].map((name) => 'exe:publisher/product/' + name + '.exe'),
+])('Windows 受限应用即使被标为 ordinary 也不得授权 %s', (appId) => {
+  expect(
+    decideComputerUseAccess({ ...access, appId, taskGranted: true, enterpriseAccess: 'allow' }),
+  ).toBe('POLICY_DENIED');
 });

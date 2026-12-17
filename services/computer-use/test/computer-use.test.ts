@@ -89,11 +89,11 @@ describe('给模型看的工具说明', () => {
    * 没有说明时模型只看得到工具名和 schema。2026-10-05 MiMo flash 把 list_apps 的显示名
    * `TextEdit` 当成 app 传进 get_app_state —— 「app 要填 bundle id」当时只写在 SKILL 里。
    */
-  it('每个工具都有说明；带 app 参数的都说清 app 要填 list_apps 的 bundle id', () => {
+  it('每个工具都有说明；带 app 参数的都说清 app 要填 list_apps 返回的 app 字段', () => {
     for (const tool of TOOLS) {
       expect(tool.description, tool.name).not.toBe('');
       if ('app' in tool.inputSchema.properties) {
-        expect(tool.description, tool.name).toContain('bundle id');
+        expect(tool.description, tool.name).toContain('list_apps 返回的 app 字段');
         expect(tool.description, tool.name).toContain('不是显示名');
       }
     }

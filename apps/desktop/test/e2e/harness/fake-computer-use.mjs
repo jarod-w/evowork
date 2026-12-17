@@ -14,9 +14,14 @@
  */
 import { randomBytes } from 'node:crypto';
 
-export const TEXTEDIT = 'com.apple.TextEdit';
-export const TERMINAL = 'com.apple.Terminal';
-export const SYSTEM_SETTINGS = 'com.apple.systempreferences';
+const windows = process.platform === 'win32';
+export const TEXTEDIT = windows
+  ? 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'
+  : 'com.apple.TextEdit';
+export const TERMINAL = windows ? 'exe:microsoft windows/windows/cmd.exe' : 'com.apple.Terminal';
+export const SYSTEM_SETTINGS = windows
+  ? 'windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel'
+  : 'com.apple.systempreferences';
 
 /** 元素编号（AX 扁平文本里的 `[n]`）。模型拿到的只有这几个数 */
 export const ELEMENT = Object.freeze({ window: 1, body: 2, save: 3, canary: 4 });
@@ -27,7 +32,7 @@ export function createFakeComputerUse() {
   const window = {
     app: TEXTEDIT,
     processId: 4242,
-    windowId: 'fake-textedit-1',
+    windowId: windows ? '123' : 'fake-textedit-1',
     x: 0,
     y: 0,
     width: 800,
@@ -70,6 +75,8 @@ export function createFakeComputerUse() {
   }
 
   const helper = {
+    // 测试入口只验证宿主链路，原生管道权限由 Windows 真机验收。
+    async securePipe() {},
     stop() {
       stops += 1;
     },
@@ -78,7 +85,12 @@ export function createFakeComputerUse() {
       switch (method) {
         case 'health':
           if (componentError) throw new Error('FAKE_COMPONENT_ERROR');
-          return { protocolVersion: 1, accessibility, screenRecording };
+          return {
+            protocolVersion: 1,
+            accessibility,
+            screenRecording,
+            ...(windows ? { platform: 'windows', integrity: 'medium' } : {}),
+          };
         case 'list_apps':
           return apps;
         case 'window_identity':

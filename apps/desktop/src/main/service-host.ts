@@ -1568,8 +1568,13 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   const pendingApprovalById = new Map<string, PendingApproval>();
 
   const writeComputerUseConfig = (enabled: boolean): void => {
-    // 不支持的平台无需注册。macOS 默认禁用；启用后供下一条任务加载。
-    if (process.platform !== 'darwin' || !options.pluginsDir) return;
+    // W4 签名打包和真机验收前，Windows 只有显式注入的测试驱动能注册。
+    if (
+      !options.pluginsDir ||
+      (process.platform !== 'darwin' &&
+        !(process.platform === 'win32' && computerUseReleaseVerified))
+    )
+      return;
     const content = existsSync(kernelConfigPath) ? readFileSync(kernelConfigPath, 'utf8') : '';
     writeFileSync(
       kernelConfigPath,
@@ -1582,12 +1587,11 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       { mode: 0o600 },
     );
   };
-  writeComputerUseConfig(false);
   const helperApp = join(
     options.pluginsDir ?? join(options.paths.home, 'missing-plugins'),
     '..',
     'computer-use',
-    'EvoWork Computer Use.app',
+    process.platform === 'win32' ? 'win-x64' : 'EvoWork Computer Use.app',
   );
   /*
    * 发布标记只判一次：宿主准入与给 hook 的 `EVOWORK_CUA_HOST_READY` 用同一个值。
@@ -1595,8 +1599,13 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
    * 宿主放行、hook 却以「授权链尚未就绪」拒掉，两边对同一件事说两种话。
    */
   let computerUseModelCatalog: ModelCatalogResult['models'] = [];
+  const windowsReleaseApproved = false; // W4 验收后再打开，不受环境变量和本地清单控制。
   const computerUseReleaseVerified =
-    options.computerUse?.releaseVerified ?? readComputerUseRelease(helperApp, options.appVersion);
+    options.computerUse?.releaseVerified ??
+    ((process.platform === 'darwin' ||
+      (windowsReleaseApproved && process.platform === 'win32' && process.arch === 'x64')) &&
+      readComputerUseRelease(helperApp, options.appVersion));
+  writeComputerUseConfig(false);
   const readComputerUsePolicy = createComputerUsePolicyReader({
     requirementsPath: options.paths.requirements,
     readManaged: () => adapter.readComputerUseRequirements(),
@@ -1896,7 +1905,10 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         extraEnv: {
           ...computerUse.environment,
           EVOWORK_CUA_HOST_READY:
-            process.platform === 'darwin' && computerUseReleaseVerified ? '1' : '0',
+            (process.platform === 'darwin' || process.platform === 'win32') &&
+            computerUseReleaseVerified
+              ? '1'
+              : '0',
           EVOWORK_AUDIT_LOG: options.paths.auditLog,
           EVOWORK_POLICY_DATA_DIR: options.paths.home,
           EVOWORK_ARTIFACT_LOG: options.paths.artifactLog,
@@ -2879,6 +2891,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     nextActions: nextActionsHost.service,
     skillExtraction: skillExtractionHost,
     openComputerUseSettings: async (permission = 'accessibility') => {
+      if (process.platform === 'win32') return;
       if (process.platform !== 'darwin' || !options.openExternal)
         throw new Error('当前平台不能打开此权限设置。');
       // 先主动触发一次系统 TCC 清单登记，避免用户在系统设置列表中找不到 EvoWork Computer Use。

@@ -1,12 +1,34 @@
 #!/usr/bin/env node
-/** macOS Helper 装配；只用系统 SDK，不下载执行组件。产物默认不可启用。 */
+/** 本机构建 Helper，未完成验收的产物始终不可启用。 */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, copyFileSync, writeFileSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-if (process.platform !== 'darwin') throw new Error('Helper 必须在 macOS 14.4+ / Xcode SDK 上构建');
 const version = JSON.parse(readFileSync(join(root, 'apps/desktop/package.json'), 'utf8')).version;
+const manifest =
+  JSON.stringify({ protocolVersion: 1, buildVersion: version, releaseVerified: false }) + '\n';
+if (process.platform === 'win32' && process.arch === 'x64') {
+  const cwd = join(root, 'apps/computer-use-windows');
+  const output = join(root, 'build/computer-use/win-x64');
+  const target = 'x86_64-pc-windows-msvc';
+  const exe = 'EvoWorkComputerUse.exe';
+  mkdirSync(output, { recursive: true });
+  writeFileSync(join(output, 'release.json'), manifest);
+  execFileSync(
+    'cargo',
+    ['build', '--locked', '--release', '--target', target, '--target-dir', 'target'],
+    {
+      cwd,
+      stdio: 'inherit',
+      env: { ...process.env, EVOWORK_CUA_BUILD_VERSION: version },
+    },
+  );
+  copyFileSync(join(cwd, 'target', target, 'release', exe), join(output, exe));
+  console.log('Windows Helper 已装配，releaseVerified=false，独立启动仅支持 health。');
+  process.exit(0);
+}
+if (process.platform !== 'darwin') throw new Error('Helper 仅支持 macOS 或 Windows x64 构建');
 const source = join(root, 'apps/computer-use-macos');
 execFileSync(
   'swift',
@@ -39,8 +61,5 @@ writeFileSync(
 <key>LSUIElement</key><true/>
 </dict></plist>\n`,
 );
-writeFileSync(
-  join(app, 'Contents/Resources/release.json'),
-  JSON.stringify({ protocolVersion: 1, buildVersion: version, releaseVerified: false }) + '\n',
-);
+writeFileSync(join(app, 'Contents/Resources/release.json'), manifest);
 console.log('Helper 已装配，releaseVerified=false；尚未签名、公证或通过原生验收。');

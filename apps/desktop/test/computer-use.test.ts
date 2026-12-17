@@ -1,3 +1,7 @@
+import { createConnection } from 'node:net';
+import { once } from 'node:events';
+import { encodeFrame, FrameDecoder } from '@evowork/computer-use';
+import { mergeComputerUseRequirements } from '@evowork/policy';
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +21,7 @@ function setup(
   nestedRoot = '',
   contextCheck?: () => Promise<void>,
   app = 'com.apple.TextEdit',
+  platform = 'darwin',
 ) {
   const temporary = mkdtempSync(join(tmpdir(), 'ew-cu-test-'));
   roots.push(temporary);
@@ -34,17 +39,29 @@ function setup(
   const window = {
     app,
     processId: 10,
-    windowId: 'w',
+    windowId: platform === 'win32' ? '123' : 'w',
     x: 0,
     y: 0,
     width: 100,
     height: 100,
     scale: 1,
   };
+  let interrupt: ((code: 'USER_STOPPED' | 'SCREEN_LOCKED') => void) | undefined;
   const helper: NativeHelper = {
+    securePipe: vi.fn(async () => {}),
+    onInterrupt(callback) {
+      interrupt = callback;
+    },
     stop: vi.fn(),
     call: vi.fn(async (method: string) => {
-      if (method === 'health') return { protocolVersion: 1, accessibility: true };
+      if (method === 'health')
+        return {
+          protocolVersion: 1,
+          accessibility: true,
+          ...(platform === 'win32'
+            ? { platform: 'windows', integrity: 'medium', screenRecording: false }
+            : {}),
+        };
       if (method === 'list_apps')
         return [
           {
@@ -78,7 +95,7 @@ function setup(
   const audit = vi.fn();
   const host = createComputerUseHost({
     root,
-    platform: 'darwin',
+    platform,
     releaseVerified: verified,
     helper,
     context: async () => {
@@ -97,6 +114,7 @@ function setup(
     ask,
     audit,
     root,
+    interrupt: (code: 'USER_STOPPED' | 'SCREEN_LOCKED') => interrupt?.(code),
     change: (patch: Partial<typeof context>) => {
       context = { ...context, ...patch };
     },
@@ -478,13 +496,50 @@ describe('电脑操控宿主边界', () => {
     expect(config).toContain('enabled = false');
     expect(patchComputerUseConfig(config, '/App/EvoWork', '/App/server.mjs', false)).toBe(config);
   });
-  it('关闭清理 socket 目录', async () => {
+  it('私有 socket 或命名管道拒绝伪造令牌和跨连接重放，关闭后无法再连接', async () => {
     const s = setup();
     await s.host.setEnabled(true);
     const socket = s.host.environment.EVOWORK_CUA_SOCKET;
-    expect(existsSync(socket)).toBe(true);
-    await s.host.close();
-    expect(existsSync(socket)).toBe(false);
+    const token = s.host.environment.EVOWORK_CUA_SESSION_TOKEN;
+    const exchange = async (candidate: string, sequence: number) => {
+      const client = createConnection(socket);
+      try {
+        await once(client, 'connect');
+        client.write(
+          encodeFrame({
+            token: candidate,
+            sequence,
+            payload: { name: 'list_apps', arguments: {}, threadId: 'thread', sessionId: 'session' },
+          }),
+        );
+        const decoder = new FrameDecoder();
+        for await (const chunk of client) {
+          const [reply] = decoder.push(chunk);
+          if (reply) return reply;
+        }
+        throw new Error('Missing response');
+      } finally {
+        client.destroy();
+      }
+    };
+    try {
+      await expect(exchange('x'.repeat(token.length), 1)).resolves.toEqual({ ok: false });
+      expect(s.ask).not.toHaveBeenCalled();
+      await expect(exchange(token, 1)).resolves.toMatchObject({
+        ok: true,
+        result: { content: expect.any(Array) },
+      });
+      await expect(exchange(token, 1)).resolves.toEqual({ ok: false });
+      expect(
+        vi.mocked(s.helper.call).mock.calls.filter(([method]) => method === 'list_apps'),
+      ).toHaveLength(1);
+    } finally {
+      await s.host.close();
+    }
+    await expect(exchange(token, 2)).rejects.toMatchObject({
+      code: expect.stringMatching(/ENOENT|ECONNREFUSED/),
+    });
+    if (process.platform !== 'win32') expect(existsSync(socket)).toBe(false);
   });
   it('用户数据路径过长时仍能启动短路径私有 socket', async () => {
     const s = setup(true, 'long-user-profile-'.repeat(5));
@@ -493,11 +548,13 @@ describe('电脑操控宿主边界', () => {
         process.platform === 'win32' ? /^\\\\\.\\pipe\\ew-cua-/ : /^\/tmp\/ew-cua-/,
       );
       expect((await s.host.setEnabled(true)).state).toBe('ready');
-      expect(existsSync(s.host.environment.EVOWORK_CUA_SOCKET)).toBe(true);
+      if (process.platform !== 'win32')
+        expect(existsSync(s.host.environment.EVOWORK_CUA_SOCKET)).toBe(true);
     } finally {
       await s.host.close();
     }
-    expect(existsSync(s.host.environment.EVOWORK_CUA_SOCKET)).toBe(false);
+    if (process.platform !== 'win32')
+      expect(existsSync(s.host.environment.EVOWORK_CUA_SOCKET)).toBe(false);
   });
 });
 
@@ -585,7 +642,7 @@ describe('P2 权限恢复与企业准入', () => {
       const host = createComputerUseHost({
         root: s.root,
         platform,
-        releaseVerified: true,
+        releaseVerified: platform !== 'win32',
         helper: s.helper,
         context: () => undefined,
         ask: s.ask,
@@ -852,6 +909,276 @@ describe('第二阶段：AX 增量 Diff、多窗口/后台模式、启动应用�
       expect(s.helper.call).toHaveBeenCalledWith('request_permissions', {
         permission: 'accessibility',
       });
+    } finally {
+      await s.host.close();
+    }
+  });
+});
+
+describe('Windows 宿主（注入驱动）', () => {
+  const app = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
+  it('原生管道权限接口缺失时拒绝启用', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    try {
+      delete s.helper.securePipe;
+      expect(await s.host.setEnabled(true)).toMatchObject({
+        enabled: false,
+        state: 'component-error',
+      });
+      await expect(s.call('list_apps')).rejects.toThrow('POLICY_DENIED');
+    } finally {
+      await s.host.close();
+    }
+  });
+  it('管道权限设置过程中关闭，完成后仍为关闭', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    let entered!: () => void, resume!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const waiting = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    try {
+      s.helper.securePipe = async () => {
+        entered();
+        await waiting;
+      };
+      const enabling = s.host.setEnabled(true);
+      await started;
+      await s.host.setEnabled(false);
+      resume();
+      expect(await enabling).toMatchObject({ enabled: false, state: 'disabled' });
+      await expect(s.call('list_apps')).rejects.toThrow('POLICY_DENIED');
+    } finally {
+      resume();
+      await s.host.close();
+    }
+  });
+  it.each([{ app }, { app: 'other', identity: 'sig' }, { app, identity: 'other' }])(
+    '启动回执缺失或不匹配时拒绝 %o',
+    async (response) => {
+      const s = setup(true, '', undefined, app, 'win32');
+      const original = s.helper.call;
+      s.helper.call = vi.fn(async (method, params) =>
+        method === 'launch_app' ? response : original(method, params),
+      );
+      try {
+        await s.host.setEnabled(true);
+        await expect(s.call('launch_app', { app })).rejects.toThrow('POLICY_DENIED');
+      } finally {
+        await s.host.close();
+      }
+    },
+  );
+  it('显式请求窗口时拒绝返回另一个窗口的内容', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    try {
+      await s.host.setEnabled(true);
+      await expect(s.call('get_app_state', { app, window_id: '999' })).rejects.toThrow(
+        'STALE_STATE',
+      );
+      expect(JSON.stringify(s.host.view())).not.toContain('PRIVATE_SCREEN');
+    } finally {
+      await s.host.close();
+    }
+  });
+  it.each([false, true])('目标变更即使正文相同也拒绝执行，审批后=%s', async (after) => {
+    const s = setup(true, '', undefined, app, 'win32');
+    const original = s.helper.call;
+    s.helper.call = vi.fn(async (method, params) => {
+      const result = await original(method, params);
+      if (method === 'inspect_action' && Boolean(params?.restore_focus) === after)
+        return { ...(result as object), targetUnchanged: false };
+      return result;
+    });
+    try {
+      await s.host.setEnabled(true);
+      const read = await s.call('get_app_state', { app });
+      const args = { app, state_id: JSON.parse(read.content[0]!.text!).state_id, key: 'Enter' };
+      await expect(s.call('press_key', args)).rejects.toThrow('STALE_STATE');
+      expect(vi.mocked(s.helper.call).mock.calls.some(([m]) => m === 'press_key')).toBe(false);
+    } finally {
+      await s.host.close();
+    }
+  });
+  it('未签名程序只能按本次任务授权，伪造的始终允许无效', async () => {
+    const id = 'unsigned:' + 'a'.repeat(64) + '/notes.exe';
+    const s = setup(true, '', undefined, id, 'win32');
+    try {
+      await s.host.setEnabled(true);
+      await expect(s.call('get_app_state', { app: id })).rejects.toThrow('APP_DENIED');
+      expect(s.ask.mock.calls.at(-1)?.[0].params.requestedSchema.properties.scope.enum).toEqual([
+        'task',
+        'deny',
+      ]);
+      s.ask.mockResolvedValueOnce({ decision: 'accept', optionId: 'task' });
+      await s.call('get_app_state', { app: id });
+      await s.call('get_app_state', { app: id });
+      expect(s.ask).toHaveBeenCalledTimes(3);
+      expect(s.host.view().grants).toEqual([]);
+    } finally {
+      await s.host.close();
+    }
+  });
+  it('确认前后传递同一个动作名、状态和参数，只有复查允许恢复焦点', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    try {
+      await s.host.setEnabled(true);
+      const read = await s.call('get_app_state', { app });
+      const args = { app, state_id: JSON.parse(read.content[0]!.text!).state_id, key: 'Enter' };
+      await s.call('press_key', args);
+      const action = { ...args, action_method: 'press_key', identity: 'sig' };
+      expect(vi.mocked(s.helper.call).mock.calls.slice(-4)).toEqual([
+        ['inspect_action', action],
+        ['pause_for_approval', action],
+        ['inspect_action', { ...action, restore_focus: true }],
+        ['press_key', action],
+      ]);
+    } finally {
+      await s.host.close();
+    }
+  });
+  it.each(['SCREEN_LOCKED', 'USER_STOPPED'] as const)(
+    '空闲时原生中断 %s 也终止当前回合',
+    async (code) => {
+      const s = setup(true, '', undefined, app, 'win32');
+      try {
+        await s.host.setEnabled(true);
+        await s.call('get_app_state', { app });
+        s.interrupt(code);
+        await expect(s.call('list_apps')).rejects.toThrow('USER_STOPPED');
+        expect(s.helper.stop).toHaveBeenCalled();
+      } finally {
+        await s.host.close();
+      }
+    },
+  );
+  it('原生层过滤硬禁止应用后显式请求依旧返回策略拒绝', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    try {
+      await s.host.setEnabled(true);
+      await expect(
+        s.call('get_app_state', { app: 'exe:microsoft windows/windows/cmd.exe' }),
+      ).rejects.toThrow('POLICY_DENIED');
+      expect(vi.mocked(s.helper.call).mock.calls.every(([method]) => method === 'health')).toBe(
+        true,
+      );
+    } finally {
+      await s.host.close();
+    }
+  });
+  it('管道访问控制设置失败时禁止启用且不复用失败的监听器', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    try {
+      const secure = vi.fn().mockRejectedValueOnce(new Error('DACL')).mockResolvedValue(undefined);
+      s.helper.securePipe = secure;
+      expect(await s.host.setEnabled(true)).toMatchObject({
+        enabled: false,
+        state: 'component-error',
+      });
+      await expect(s.call('list_apps')).rejects.toThrow('POLICY_DENIED');
+      expect(await s.host.setEnabled(true)).toMatchObject({ enabled: true, state: 'ready' });
+      expect(secure).toHaveBeenCalledTimes(2);
+    } finally {
+      await s.host.close();
+    }
+  });
+  it('目标窗口无法截图时返回元素和说明，不开放坐标动作', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    const original = s.helper.call;
+    s.helper.call = vi.fn(async (method, params) => {
+      const result = await original(method, params);
+      if (method === 'health') return { ...(result as object), screenRecording: true };
+      if (method === 'get_app_state')
+        return {
+          ...(result as object),
+          coordinateFallback: true,
+          screenshotUnavailable: true,
+          requiresScreenshot: false,
+        };
+      return result;
+    });
+    try {
+      s.change({ imageSupported: true });
+      await s.host.setEnabled(true);
+      const read = await s.call('get_app_state', { app, include_screenshot: true });
+      const state = JSON.parse(read.content[0]!.text!);
+      expect(state).toMatchObject({
+        requires_screenshot: false,
+        screenshot_error: '此窗口内容无法截图',
+      });
+      expect(read.content).toHaveLength(1);
+      await expect(s.call('click', { app, state_id: state.state_id, x: 2, y: 3 })).rejects.toThrow(
+        'POLICY_DENIED',
+      );
+      expect(vi.mocked(s.helper.call).mock.calls.some(([method]) => method === 'click')).toBe(
+        false,
+      );
+    } finally {
+      await s.host.close();
+    }
+  });
+  it.each(['high', 'unknown', undefined])(
+    '拒绝完整性级别 %s，且不触发系统授权',
+    async (integrity) => {
+      const s = setup(true, '', undefined, app, 'win32');
+      try {
+        s.helper.call = vi.fn(async () => ({
+          protocolVersion: 1,
+          platform: 'windows',
+          integrity,
+          accessibility: true,
+          screenRecording: true,
+        }));
+        const view = await s.host.setEnabled(true);
+        expect(view).toMatchObject({ state: 'component-error', enabled: false });
+        if (integrity === 'high') expect(view.message).toContain('普通身份');
+        await s.host.requestPermission('accessibility');
+        await expect(s.call('list_apps')).rejects.toThrow('POLICY_DENIED');
+        expect(s.helper.call).toHaveBeenCalledTimes(1);
+      } finally {
+        await s.host.close();
+      }
+    },
+  );
+  it('无截图时仍能读取元素，策略变更立即覆盖持久准入', async () => {
+    const s = setup(true, '', undefined, app, 'win32');
+    try {
+      expect(await s.host.setEnabled(true)).toMatchObject({ state: 'ready', platform: 'windows' });
+      expect((await s.call('get_app_state', { app })).content[0]?.text).toContain('PRIVATE_SCREEN');
+      expect(s.ask.mock.calls[0]?.[0].params.message).toContain('黄色边框');
+      s.change({ imageSupported: true });
+      await expect(s.call('get_app_state', { app, include_screenshot: true })).rejects.toThrow(
+        'PERMISSION_REQUIRED',
+      );
+      s.change({
+        requirements: mergeComputerUseRequirements({
+          computerUse: { windows: { aumids: { [app]: 'deny' } } },
+        }),
+      });
+      await expect(s.call('get_app_state', { app })).rejects.toThrow('APP_DENIED');
+      expect(
+        vi.mocked(s.helper.call).mock.calls.filter(([method]) => method === 'get_app_state'),
+      ).toHaveLength(1);
+    } finally {
+      await s.host.close();
+    }
+  });
+  it.each([
+    'com.apple.TextEdit',
+    'exe:acme/terminal/pwsh.exe',
+    'exe:acme/browser/msedge.exe',
+    'exe:acme/tools/power shell.exe',
+    'exe:acme/Cmd.exe/notes.exe',
+    'Acme.Tools_abc123!PowerShell',
+  ])('错误分类或非 Windows 身份不能读取 %s', async (id) => {
+    const s = setup(true, '', undefined, id, 'win32');
+    try {
+      await s.host.setEnabled(true);
+      expect((await s.call('list_apps')).content[0]?.text).toBe('[]');
+      await expect(s.call('get_app_state', { app: id })).rejects.toThrow('POLICY_DENIED');
+      expect(s.ask).toHaveBeenCalledTimes(1);
     } finally {
       await s.host.close();
     }

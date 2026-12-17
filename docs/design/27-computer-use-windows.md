@@ -1,9 +1,16 @@
 # 27 · Windows 电脑操控（Computer Use）设计
 
-> 状态：**Draft v0.2，CUW-Q1–Q12 已全部确认。未实现，Windows 上电脑操控保持关闭。**
-> 更新日期：2026-12-15（初稿 2026-12-14）
+> 状态：**Draft v0.2，CUW-Q1–Q12 已全部确认。W0–W3 代码已接入，Windows 真机验证待做，生产入口保持关闭。**
+> 更新日期：2026-12-16（v0.2 2026-12-15，初稿 2026-12-14）
 > 适用基线：EvoWork `e3750523`；Codex 签出同 [12](12-computer-use.md)
 > 关联文档：[12 电脑操控](12-computer-use.md)（macOS 首版，本文的上位设计）· [10 安全与权限 UX](10-security-permissions-ux.md) · [05 插件](05-experts-skills-connectors.md) · [总纲](../evowork-on-codex-design.md)
+
+## 实现进度（2026-12-16）
+
+- W0–W1 已接入双向验签、句柄限制、作业对象、命名管道 DACL、企业 AUMID 与 Win32 规则、管理员拒绝和设置页。常规打包不含 Windows Helper，独立启动只提供健康检查。
+- W2–W3 已实现应用与窗口枚举、UIA 读树、窗口截图、停止条、九种动作、审批复查、剪贴板恢复和中断。详见[原生实现与验证步骤](../../apps/computer-use-windows/README.md)。模型工具名与结果码不变。
+- 当前实现暂按 CUW-Q5 B 限制未签名程序，资源管理器已写窗口类和位置检查，CUW-Q7 评审前整体拒绝。§14 保留 2026-12-14 的基线记录。
+- macOS 已做 Windows x64 交叉检查。Windows 本机编译链接、签名启动、管道隔离、原生桌面用例、输入与中断及发布矩阵均未验收。
 
 ## 0. 一句话结论
 

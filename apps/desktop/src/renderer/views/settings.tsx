@@ -1983,7 +1983,11 @@ function SecuritySection(props: SettingsPageProps) {
                 : '尚未检查'}
           </p>
         ) : null}
-        {cu?.permissions ? (
+        {cu?.platform === 'windows' ? (
+          cu.permissions && !cu.permissions.screenRecording && cu.state !== 'component-error' ? (
+            <p className="ew-settings-note">截图不可用，将只用界面元素模式。</p>
+          ) : null
+        ) : cu?.permissions ? (
           <div className="ew-settings-subrows">
             <SettingsRow
               label={`辅助功能：${cu.permissions.accessibility ? '已授权' : '未授权'}`}

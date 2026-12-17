@@ -73,3 +73,35 @@ describe('P2 宿主有效企业策略读取器', () => {
     expect(s.readManaged).not.toHaveBeenCalled();
   });
 });
+
+it('Windows 本机 TOML 与内核驼峰规则共同生效，产品级拒绝可即时撤销', async () => {
+  const s = setup();
+  const app = 'exe:acme/editor/editor.exe';
+  s.readManaged.mockResolvedValue({
+    computerUse: {
+      defaultAppAccess: 'deny',
+      windows: {
+        aumids: null,
+        exes: [{ publisherName: 'ACME', productName: 'Editor', binaryName: null, access: 'allow' }],
+      },
+    },
+  });
+  const base = `[computer_use.windows.aumids]
+"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App" = "allow"
+`;
+  writeFileSync(
+    s.requirementsPath,
+    base +
+      `[[computer_use.windows.exes]]
+publisher_name = "Acme"
+product_name = "Editor"
+access = "deny"
+`,
+  );
+  expect(computerUseEnterpriseAccess(await s.read(), app)).toBe('deny');
+  writeFileSync(s.requirementsPath, base);
+  expect(computerUseEnterpriseAccess(await s.read(), app)).toBe('allow');
+  expect(
+    computerUseEnterpriseAccess(await s.read(), 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'),
+  ).toBe('deny');
+});

@@ -65,3 +65,86 @@ describe('电脑操控 requirements 分层合并', () => {
     expect(mergeComputerUseRequirements(layer).enabled).toBe(false);
   });
 });
+
+describe('Windows 企业应用规则', () => {
+  const app = 'exe:acme inc./editor/editor.exe';
+  const aumid = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App';
+  const product = { publisher_name: 'ACME Inc.', product_name: 'Editor' };
+  const managed = {
+    computerUse: {
+      windows: {
+        exes: [
+          {
+            publisherName: 'Acme Inc.',
+            productName: 'Editor',
+            binaryName: 'Editor.exe',
+            access: 'deny',
+          },
+        ],
+        aumids: { [aumid]: 'deny' },
+      },
+    },
+  };
+  const local = {
+    computer_use: {
+      default_app_access: 'deny',
+      windows: {
+        exes: [{ ...product, access: 'allow' }],
+        aumids: { [aumid]: 'allow' },
+      },
+    },
+  };
+  it('同层例外按产品匹配多个程序，跨层显式拒绝优先', () => {
+    const policy = mergeComputerUseRequirements(local);
+    expect(computerUseEnterpriseAccess(policy, app)).toBe('allow');
+    expect(computerUseEnterpriseAccess(policy, aumid)).toBe('allow');
+    expect(computerUseEnterpriseAccess(policy, 'exe:other/editor/editor.exe')).toBe('deny');
+    for (const layers of [
+      [local, managed],
+      [managed, local],
+    ]) {
+      const merged = mergeComputerUseRequirements(...layers);
+      expect(computerUseEnterpriseAccess(merged, app)).toBe('deny');
+      expect(computerUseEnterpriseAccess(merged, aumid.toLowerCase())).toBe('deny');
+      expect(computerUseEnterpriseAccess(merged, 'exe:acme inc./editor/helper.exe')).toBe('allow');
+    }
+  });
+  it('另一层默认拒绝和同层产品拒绝都优先于单个程序的允许', () => {
+    const exact = { ...product, binary_name: 'editor.exe', access: 'allow' };
+    const allow = { computer_use: { windows: { exes: [exact] } } };
+    expect(computerUseEnterpriseAccess(mergeComputerUseRequirements(allow), app)).toBe('allow');
+    expect(
+      computerUseEnterpriseAccess(
+        mergeComputerUseRequirements(allow, { computerUse: { defaultAppAccess: 'deny' } }),
+        app,
+      ),
+    ).toBe('deny');
+    for (const exes of [
+      [exact, { ...product, access: 'deny' }],
+      [{ ...product, access: 'deny' }, exact],
+    ]) {
+      expect(
+        computerUseEnterpriseAccess(
+          mergeComputerUseRequirements({ computer_use: { windows: { exes } } }),
+          app,
+        ),
+      ).toBe('deny');
+    }
+  });
+  it.each([
+    { exes: {} },
+    { exes: [product] },
+    { aumids: { [aumid]: 'maybe' } },
+    { aumids: { bad: 'allow' } },
+    { exe: [] },
+    ...[
+      { access: 'yes' },
+      { publisherName: 'other' },
+      { binary_name: '../evil.exe' },
+      { product_name: '' },
+      { extra: true },
+    ].map((change) => ({ exes: [{ ...product, access: 'allow', ...change }] })),
+  ])('非法 Windows 策略整体拒绝 %j', (windows) => {
+    expect(mergeComputerUseRequirements({ computerUse: { windows } }).enabled).toBe(false);
+  });
+});

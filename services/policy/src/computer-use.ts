@@ -1,3 +1,4 @@
+import { windowsAppKind } from './computer-use-windows.js';
 /** 12 §7：这些分类必须由宿主基于已验证的 App 身份提供，不能来自工具参数。 */
 export type ComputerUseAppKind =
   | 'ordinary'
@@ -53,6 +54,7 @@ export interface ComputerUseAccess {
   source: 'interactive' | 'automation' | 'unknown';
   disclosed: boolean;
   locked: boolean;
+  platform?: string;
   appId: string;
   appKind: ComputerUseAppKind;
   identityVerified: boolean;
@@ -71,17 +73,22 @@ export function decideComputerUseAccess(input: ComputerUseAccess): ComputerUseAc
   if (input.source !== 'interactive') return 'COMPUTER_USE_UNATTENDED_DENIED';
   if (!input.enabled || !input.enterpriseEnabled || !input.disclosed) return 'POLICY_DENIED';
   if (input.locked) return 'SCREEN_LOCKED';
+  const windows = input.platform === 'win32' || /^(?:exe|unsigned):|!/i.test(input.appId);
+  const kind = windows ? windowsAppKind(input.appId) : input.appKind;
   if (
+    !['ordinary', 'browser'].includes(kind) ||
     !input.identityVerified ||
     HARD_DENIED.has(input.appId.toLowerCase()) ||
     !['ordinary', 'browser'].includes(input.appKind)
   )
     return 'POLICY_DENIED';
-  if (input.appKind === 'browser' && !input.browserFallbackApproved) return 'POLICY_DENIED';
+  if ((input.appKind === 'browser' || kind === 'browser') && !input.browserFallbackApproved)
+    return 'POLICY_DENIED';
   if (input.enterpriseAccess === 'deny' || input.userAccess === 'deny') return 'APP_DENIED';
   if (
     input.taskGranted ||
     (input.userAccess === 'allow' &&
+      !/^unsigned:/i.test(input.appId) &&
       input.allowPersistentApproval &&
       input.persistentIdentityMatches)
   )
