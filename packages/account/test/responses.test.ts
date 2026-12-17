@@ -174,6 +174,19 @@ describe('mapResponsesHttpError', () => {
     expect(quota.message).toContain('本月额度已用完');
   });
 
+  it('模型密钥过期时提示换密钥，拒绝无效密钥时不回显上游返回的凭据', () => {
+    const expired = mapResponsesHttpError(401, {
+      error: { message: 'Your API key has expired. Create a new API key to continue.' },
+    });
+    expect(expired.code).toBe('invalid_prompt');
+    expect(expired.message).toContain('密钥已过期');
+    const invalid = mapResponsesHttpError(401, {
+      error: { code: 'invalid_api_key', message: 'Incorrect API key provided: secret-placeholder' },
+    });
+    expect(invalid.message).toContain('密钥无效');
+    expect(invalid.message).not.toContain('secret-placeholder');
+  });
+
   it('401/403/404 永久错误映射为 invalid_prompt 并保留中文原因', () => {
     expect(
       mapResponsesHttpError(401, { error: { code: 'not_signed_in', message: '请先登录。' } }),

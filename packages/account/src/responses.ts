@@ -242,6 +242,24 @@ export function mapResponsesHttpError(
 
   const lowerCode = code?.toLowerCase();
   const lowerType = type?.toLowerCase();
+  // 鉴权错误可能在原文中带回部分密钥。只对明确的模型密钥错误给出换密钥指引。
+  if (effectiveStatus === 401) {
+    const expired =
+      lowerCode === 'api_key_expired' || /\bapi key has expired\b/iu.test(message ?? '');
+    if (
+      expired ||
+      lowerCode === 'invalid_api_key' ||
+      /^incorrect api key provided\b/iu.test(message ?? '')
+    ) {
+      return {
+        code: 'invalid_prompt',
+        type: 'invalid_request_error',
+        message: expired
+          ? '模型服务的 API 密钥已过期，请在模型设置中更换密钥，或联系管理员更新。'
+          : '模型服务的 API 密钥无效，请在模型设置中检查密钥，或联系管理员更新。',
+      };
+    }
+  }
   if (
     (lowerCode !== undefined && QUOTA_ALIAS_CODES.has(lowerCode)) ||
     (lowerType !== undefined && QUOTA_ALIAS_CODES.has(lowerType))
