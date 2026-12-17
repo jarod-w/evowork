@@ -38,13 +38,15 @@ test('输出流保持进度与操作顺序，当前动作可见，停止和刷�
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const first = page.getByText('先核对本机执行环境，再整理结果。', { exact: true });
   await expect(first).toBeVisible();
-  const group = page.getByRole('button', { name: /操作记录/ });
+  const group = page.getByRole('button', { name: /^执行过程：/ });
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  await group.click();
   await expect(group).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByLabel('当前动作')).toContainText('正在');
   await page.screenshot({ path: testInfo.outputPath('running.png') });
+  await group.click();
   await expect(page.getByText('执行环境已核对，正在整理结果。', { exact: true })).toBeVisible();
   await expect(page.getByLabel('当前动作')).toHaveCount(0);
-  await group.click();
   const command = page.locator('.ew-process-body [data-kind="commandExecution"]');
   await command.locator('.ew-item-summary').click();
   await expect(command.locator('.ew-command-output').nth(1)).toHaveText('STREAM_TOOL_OK\n');
@@ -54,7 +56,8 @@ test('输出流保持进度与操作顺序，当前动作可见，停止和刷�
   await page.screenshot({ path: testInfo.outputPath('expanded.png') });
   await page.getByRole('button', { name: '停止', exact: true }).click();
   const clock = page.getByLabel('回合处理时间');
-  await expect(clock).toContainText('已停止');
+  await expect(group).toContainText('已停止');
+  await expect(clock).toBeVisible();
   const stopped = await clock.innerText();
   await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle');
   await page.reload();
@@ -66,10 +69,10 @@ test('输出流保持进度与操作顺序，当前动作可见，停止和刷�
   await expect(first).toBeVisible();
   await expect(page.getByText('执行环境已核对，正在整理结果。', { exact: true })).toBeVisible();
   await expect(clock).toHaveText(stopped);
-  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await expect(group).toContainText('已停止');
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByLabel('当前动作')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('restored.png') });
-  await group.click();
   await command.locator('.ew-item-summary').click();
   await expect(command.locator('.ew-command-output').nth(1)).toHaveText('STREAM_TOOL_OK\n');
   await group.click();
@@ -83,7 +86,9 @@ test('输出流保持进度与操作顺序，当前动作可见，停止和刷�
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.getByText('执行环境核对完成，结果已经整理。', { exact: true })).toBeVisible();
   await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle');
-  await expect(clock).toHaveCount(2);
+  // 第二轮是纯文本回答，没有过程，不应显示空状态条。
+  await expect(clock).toHaveCount(1);
+  await expect(group).toContainText('已停止');
   const durations = await clock.allTextContents();
   await page.reload();
   await page
@@ -92,7 +97,7 @@ test('输出流保持进度与操作顺序，当前动作可见，停止和刷�
     .first()
     .click();
   await expect(page.getByText('执行环境核对完成，结果已经整理。', { exact: true })).toBeVisible();
-  await expect(clock).toHaveCount(2);
+  await expect(clock).toHaveCount(1);
   expect(await clock.allTextContents()).toEqual(durations);
   await expect(page.getByLabel('当前动作')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('completed.png') });

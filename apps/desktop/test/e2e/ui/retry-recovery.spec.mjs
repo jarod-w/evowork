@@ -43,8 +43,11 @@ test('自动重连丢弃失败尝试的预览，保留已经交付的进度与�
   await electronApp.evaluate(() => globalThis.__evoworkE2E.gateway.releaseScriptedTurn());
   await expect(page.getByText(answer, { exact: true })).toBeVisible();
   await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle');
-  await expect(page.getByText(fragment, { exact: true })).toHaveCount(0, { timeout: 2500 });
+  const processButton = page.getByRole('button', { name: /^执行过程：已完成/ });
+  await expect(processButton).toHaveAttribute('aria-expanded', 'false');
+  await processButton.click();
   await expect(page.getByText(progress, { exact: true })).toBeVisible();
+  await expect(page.getByText(fragment, { exact: true })).toHaveCount(0, { timeout: 2500 });
   const current = await currentTask(page, marker);
   expect(
     (await history(page, current.id)).items
@@ -54,6 +57,9 @@ test('自动重连丢弃失败尝试的预览，保留已经交付的进度与�
   await page.reload();
   await page.getByRole('button', { name: current.title, exact: true }).click();
   await expect(page.getByText(answer, { exact: true })).toBeVisible();
+  await expect(processButton).toHaveAttribute('aria-expanded', 'false');
+  await processButton.click();
+  await expect(page.getByText(progress, { exact: true })).toBeVisible();
   await expect(page.getByText(fragment, { exact: true })).toHaveCount(0);
 });
 
@@ -107,4 +113,24 @@ test('写入成功后总结失败，点击重试只请求恢复，不重提原�
   expect(users[0].content[0].text).toBe(prompt);
   expect(users[1].content[0].text).toContain('只执行剩余步骤');
   expect(result.items.filter((item) => item.type === 'commandExecution')).toHaveLength(1);
+});
+
+test('模型密钥过期时，失败卡直接说明原因并能进入模型设置', async ({ page, electronApp }) => {
+  const { mapResponsesHttpError } =
+    await import('../../../../../packages/account/dist/responses.js');
+  const error = mapResponsesHttpError(401, {
+    error: { message: 'Your API key has expired. Create a new API key to continue.' },
+  });
+  await electronApp.evaluate((_, mapped) => {
+    globalThis.__evoworkE2E.gateway.scriptWhen(
+      'expired',
+      (view) => view.text.includes('KEY-CHECK'),
+      { kind: 'fail', code: mapped.code, text: mapped.message },
+    );
+  }, error);
+  await startTaskInWorkspace(page, electronApp, 'KEY-CHECK');
+  const card = page.getByRole('alert', { name: '回合失败' });
+  await expect(card.locator('p')).toContainText('密钥已过期');
+  await card.getByRole('button', { name: '打开模型设置' }).click();
+  await expect(page.getByRole('heading', { name: '模型', exact: true, level: 1 })).toBeVisible();
 });

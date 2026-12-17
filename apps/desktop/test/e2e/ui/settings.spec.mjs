@@ -185,3 +185,46 @@ test('图片表单保留失败草稿，标签和业务导航均保护未保存�
   await page.getByRole('button', { name: '配置图片模型' }).click();
   await expect(input).toHaveValue(initial.baseUrl);
 });
+
+test('OpenAI 官方模型切换后重填密钥，测试连接、保存和刷新', async ({ page, electronApp }) => {
+  await openSettings(page);
+  const fallback = page.getByRole('button', { name: /以明文文件保存/ });
+  if (await fallback.isVisible()) {
+    await fallback.click();
+    await expect(fallback).toBeHidden();
+  }
+  await electronApp.evaluate(() => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (input, options) => {
+      if (String(input) === 'https://api.openai.com/v1/models') {
+        if (
+          options.headers.authorization !== 'Bearer openai-test-only' ||
+          options.redirect !== 'error'
+        )
+          return new Response(null, { status: 401 });
+        return Response.json({ data: [{ id: 'gpt-4.1-mini' }] });
+      }
+      return realFetch(input, options);
+    };
+  });
+  await page.getByRole('button', { name: '添加模型', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '添加模型' });
+  const provider = dialog.getByRole('button', { name: '供应商' });
+  await provider.click();
+  await page.getByRole('menuitem', { name: 'DeepSeek API', exact: true }).click();
+  const key = dialog.getByLabel('API Key', { exact: true });
+  await key.fill('original-test-only');
+  await provider.click();
+  await page.getByRole('menuitem', { name: 'OpenAI 官方 API' }).click();
+  await expect(key).toHaveValue('');
+  await expect(dialog.getByLabel('endpoint 地址')).toHaveCount(0);
+  await key.fill('openai-test-only');
+  await dialog.getByRole('button', { name: '测试连接' }).click();
+  await expect(dialog.getByText(/上游返回了 1 个模型/)).toBeVisible({ timeout: 5000 });
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await page.getByLabel('需求输入').waitFor();
+  await openSettings(page);
+  await expect(page.getByText('gpt-4.1-mini', { exact: true })).toBeVisible();
+});

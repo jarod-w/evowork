@@ -12,6 +12,24 @@
  * 写错的后果是静默的（比如声明支持看图，内核就会把图发过去，模型却在编）。
  */
 export const REAL_MODEL_PRESETS = Object.freeze({
+  // 能力取自 known-models；实测仅覆盖流式对话、文件工具与跨轮追问。
+  'gpt-4.1-mini': {
+    id: 'openai/gpt-4.1-mini',
+    displayName: 'GPT-4.1 mini',
+    provider: 'openai',
+    upstreamModel: 'gpt-4.1-mini',
+    baseUrl: 'https://api.openai.com/v1',
+    probeUrl: 'https://api.openai.com/v1/models',
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: true,
+      reasoning: false,
+      promptCache: true,
+      imageInput: true,
+      maxContextTokens: 1_047_576,
+    },
+  },
   /** 能力位抄自 `known-models.ts` 的 `deepseek-flash`（2026-09-26 实测 23 条全通过） */
   'deepseek-flash': {
     id: 'deepseek/deepseek-flash',
@@ -147,10 +165,19 @@ export const REAL_MODEL_PRESETS = Object.freeze({
 /** 选中的预设。拼错就当场报错 —— 静默回落到默认模型会让人以为测的是另一个 */
 export function selectRealModel(env = process.env) {
   const name = env.EVOWORK_UI_MODEL_PRESET ?? 'deepseek-flash';
+  // 同时覆盖用户手填的不带 /v1 的官方根地址。
+  if (name === 'deepseek-flash-root') {
+    return {
+      ...REAL_MODEL_PRESETS['deepseek-flash'],
+      name,
+      baseUrl: 'https://api.deepseek.com/',
+      probeUrl: 'https://api.deepseek.com/models',
+    };
+  }
   const preset = REAL_MODEL_PRESETS[name];
   if (!preset) {
     throw new Error(
-      `不认识的 EVOWORK_UI_MODEL_PRESET「${name}」。可选：${Object.keys(REAL_MODEL_PRESETS).join(' / ')}`,
+      `不认识的 EVOWORK_UI_MODEL_PRESET「${name}」。可选：${[...Object.keys(REAL_MODEL_PRESETS), 'deepseek-flash-root'].join(' / ')}`,
     );
   }
   return { name, ...preset };
