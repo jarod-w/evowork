@@ -387,6 +387,111 @@ export interface UploadChunkPayload {
   readonly dataB64: string;
 }
 
+export interface UploadInitResult {
+  readonly uploadId: string;
+  readonly accepted: boolean;
+}
+
+export interface UploadChunkResult {
+  readonly uploadId: string;
+  readonly chunkIndex: number;
+  readonly receivedChunks: number;
+  readonly completed: boolean;
+  readonly sha256Verified?: boolean | undefined;
+}
+
+export interface FormExtractPayload {
+  readonly uploadIds: readonly string[];
+  /** `'auto'` 由桌面先判断单据类型并推荐技能表单，或指定具体模板 id */
+  readonly templateId: string;
+  readonly addToLibrary: boolean;
+}
+
+export interface FormExtractResult {
+  readonly extractionId: string;
+  readonly template: SkillFormTemplate;
+  readonly recognitionRoute: RecognitionRoute;
+  readonly routeNotice: string;
+  readonly pageCount: number;
+  readonly fields: readonly ExtractedFormField[];
+  readonly validation: {
+    readonly canSubmit: boolean;
+    readonly blockingCount: number;
+    readonly issues: readonly FormValidationIssue[];
+  };
+}
+
+export interface FormCropPayload {
+  readonly extractionId: string;
+  readonly fieldKey: string;
+}
+
+export interface FormCropResult {
+  readonly extractionId: string;
+  readonly fieldKey: string;
+  readonly pageIndex: number;
+  readonly bbox?: NormalizedBBox | undefined;
+  readonly mimeType: 'image/png' | 'image/jpeg' | 'image/svg+xml';
+  readonly dataB64: string;
+  readonly caption: string;
+}
+
+export interface FormSubmitPayload {
+  readonly extractionId: string;
+  readonly templateId: string;
+  readonly fields: readonly ExtractedFormField[];
+  readonly idempotencyKey: string;
+}
+
+export interface FormSubmitResult {
+  readonly status: 'pending_approval' | 'written' | 'blocked';
+  readonly approvalRequestId?: string | undefined;
+  readonly targetSummary?: string | undefined;
+  readonly blockingIssues?: readonly FormValidationIssue[] | undefined;
+}
+
+export interface ArtifactPreviewPayload {
+  readonly artifactId: string;
+  readonly page?: number | undefined;
+  readonly maxRows?: number | undefined;
+}
+
+export type ArtifactPreviewBody =
+  | {
+      readonly kind: 'table';
+      readonly headers: readonly string[];
+      readonly rows: readonly (readonly string[])[];
+      readonly totalRows: number;
+      readonly sheetName?: string | undefined;
+      readonly unitNote?: string | undefined;
+    }
+  | {
+      readonly kind: 'pages';
+      readonly page: number;
+      readonly totalPages: number;
+      readonly mimeType: 'image/png' | 'image/jpeg';
+      readonly imageB64: string;
+    }
+  | {
+      readonly kind: 'text';
+      readonly content: string;
+      readonly truncated: boolean;
+    };
+
+export interface ArtifactPreviewResult {
+  readonly artifactId: string;
+  readonly name: string;
+  readonly desktopName: string;
+  readonly readonlyNotice: string;
+  readonly body: ArtifactPreviewBody;
+}
+
+export interface ArtifactShareResult {
+  readonly ok: boolean;
+  readonly shareUrl?: string | undefined;
+  readonly reason?: string | undefined;
+}
+
 export interface MobileRpcRequest<M extends MobileRpcMethod = MobileRpcMethod, P = unknown> {
   readonly kind: 'request';
   readonly id: string;

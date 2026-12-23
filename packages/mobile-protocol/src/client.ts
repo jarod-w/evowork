@@ -12,14 +12,24 @@ export {
   type ApprovalDecidePayload,
   type ApprovalRequestedPayload,
   type ApprovalResolvedPayload,
+  type ArtifactPreviewBody,
+  type ArtifactPreviewPayload,
+  type ArtifactPreviewResult,
+  type ArtifactShareResult,
   type AutomationSummaryView,
   type DesktopCapabilitiesPayload,
   type DeviceKind,
   type DevicePresenceStatus,
   type ExtractedFormField,
+  type FormCropPayload,
+  type FormCropResult,
+  type FormExtractPayload,
+  type FormExtractResult,
   type FormFieldSource,
   type FormFieldSpec,
   type FormFieldType,
+  type FormSubmitPayload,
+  type FormSubmitResult,
   type FormTargetSpec,
   type FormValidationIssue,
   type FormValidationRule,
@@ -53,7 +63,9 @@ export {
   type TaskDetailView,
   type TaskStartPayload,
   type UploadChunkPayload,
+  type UploadChunkResult,
   type UploadInitPayload,
+  type UploadInitResult,
   type UsageSummaryView,
 } from './types.js';
 
@@ -94,3 +106,10 @@ export {
 } from './relay-ws-transport.js';
 
 export { validateExtractedForm, type FormValidationResult } from './form-validator.js';
+
+export {
+  BUILTIN_SAMPLE_FORMS,
+  parseSkillFormTemplate,
+  SAMPLE_SUPPLIER_CARD_FORM,
+  SAMPLE_TRAVEL_EXPENSE_FORM,
+} from './sample-forms.js';

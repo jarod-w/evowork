@@ -19,10 +19,19 @@ import {
   type ApprovalDecidePayload,
   type ApprovalRequestedPayload,
   type ApprovalResolvedPayload,
+  type ArtifactPreviewPayload,
+  type ArtifactPreviewResult,
+  type ArtifactShareResult,
   type AutomationSummaryView,
   type CryptoProvider,
   type DesktopCapabilitiesPayload,
   type ExtractedFormField,
+  type FormCropPayload,
+  type FormCropResult,
+  type FormExtractPayload,
+  type FormExtractResult,
+  type FormSubmitPayload,
+  type FormSubmitResult,
   type FormValidationResult,
   type InboxActPayload,
   type InboxItemView,
@@ -38,6 +47,9 @@ import {
   type SkillFormTemplate,
   type TaskDetailView,
   type TransportState,
+  type UploadChunkResult,
+  type UploadInitPayload,
+  type UploadInitResult,
   type UsageSummaryView,
   type WebSocketFactory,
 } from '@evowork/mobile-protocol/client';
@@ -300,6 +312,89 @@ export class MobileClient {
 
   async readUsage(): Promise<UsageSummaryView> {
     return this.request<UsageSummaryView>('usage.read', {});
+  }
+
+  /**
+   * 加密分片上传单据照片到执行电脑（每片 48KB，自动计算 SHA-256 校验摘要，零 Buffer 依赖）。
+   */
+  async uploadPhoto(
+    bytes: Uint8Array,
+    meta: {
+      readonly mimeType: UploadInitPayload['mimeType'];
+      readonly addToLibrary: boolean;
+      readonly captureOrder: number;
+      readonly capturedAt?: string | undefined;
+      readonly chunkSizeBytes?: number | undefined;
+    },
+  ): Promise<{ readonly uploadId: string; readonly sha256Hex: string }> {
+    const chunkSize = meta.chunkSizeBytes ?? 48 * 1024;
+    const totalChunks = Math.max(1, Math.ceil(bytes.length / chunkSize));
+    const uploadId = this.randomId('up');
+    const sha256Hex = bytesToHex(this.options.crypto.sha256(bytes));
+
+    const initRes = await this.request<UploadInitResult>('upload.init', {
+      uploadId,
+      mimeType: meta.mimeType,
+      totalBytes: bytes.length,
+      totalChunks,
+      sha256Hex,
+      addToLibrary: meta.addToLibrary,
+      captureOrder: meta.captureOrder,
+      ...(meta.capturedAt ? { capturedAt: meta.capturedAt } : {}),
+    });
+    if (!initRes.accepted) throw new Error('UPLOAD_REJECTED');
+
+    for (let i = 0; i < totalChunks; i += 1) {
+      const slice = bytes.subarray(i * chunkSize, Math.min(bytes.length, (i + 1) * chunkSize));
+      const chunkRes = await this.request<UploadChunkResult>('upload.chunk', {
+        uploadId,
+        chunkIndex: i,
+        dataB64: toBase64(slice),
+      });
+      if (i === totalChunks - 1 && !chunkRes.completed) {
+        throw new Error('UPLOAD_INCOMPLETE');
+      }
+    }
+
+    return { uploadId, sha256Hex };
+  }
+
+  async extractForm(payload: FormExtractPayload): Promise<FormExtractResult> {
+    return this.request<FormExtractResult>('form.extract', payload, 30_000);
+  }
+
+  async fetchFieldCrop(extractionId: string, fieldKey: string): Promise<FormCropResult> {
+    const payload: FormCropPayload = { extractionId, fieldKey };
+    return this.request<FormCropResult>('form.crop', payload);
+  }
+
+  async submitForm(
+    payload: Omit<FormSubmitPayload, 'idempotencyKey'> & { readonly idempotencyKey?: string },
+  ): Promise<FormSubmitResult> {
+    return this.request<FormSubmitResult>('form.submit', {
+      ...payload,
+      idempotencyKey: payload.idempotencyKey ?? this.randomId('fsub'),
+    });
+  }
+
+  async previewArtifact(
+    artifactId: string,
+    options?: { readonly page?: number; readonly maxRows?: number },
+  ): Promise<ArtifactPreviewResult> {
+    const payload: ArtifactPreviewPayload = {
+      artifactId,
+      ...(options?.page !== undefined ? { page: options.page } : {}),
+      ...(options?.maxRows !== undefined ? { maxRows: options.maxRows } : {}),
+    };
+    return this.request<ArtifactPreviewResult>('artifact.preview', payload);
+  }
+
+  async shareArtifact(artifactId: string): Promise<ArtifactShareResult> {
+    return this.request<ArtifactShareResult>('artifact.share', { artifactId });
+  }
+
+  async openArtifactOnDesktop(artifactId: string): Promise<{ readonly ok: boolean }> {
+    return this.request<{ readonly ok: boolean }>('artifact.openOnDesktop', { artifactId });
   }
 
   /** M-Q7：强制以 `approvalPolicy: 'ask'` 发起任务。 */

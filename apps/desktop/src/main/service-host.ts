@@ -1,4 +1,6 @@
 import { createBrowserRouteHost } from './browser-route.js';
+import { createDesktopMobileArtifactService } from './mobile-artifacts.js';
+import { createDesktopMobileFormEngine } from './mobile-forms.js';
 import { createDesktopMobileHost, type DesktopMobileHost } from './mobile-host.js';
 import { patchHostMcpServer, skillAllowsImplicit } from '@evowork/catalog';
 import { desktopConversationAudit } from './conversation-audit.js';
@@ -2892,6 +2894,51 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   };
 
   if (relayUrl) {
+    const pendingFormWriteCommits = new Map<string, () => Promise<void>>();
+    const mobileForms = createDesktopMobileFormEngine({
+      attachmentsDir: join(options.paths.home, 'mobile-attachments'),
+      skillDirs: options.pluginsDir ? [join(options.pluginsDir, 'skills')] : [],
+      getRecognitionPolicy: async () => {
+        const sensitive = policyView.sensitive as
+          (typeof policyView.sensitive & { readonly blockImages?: boolean }) | undefined;
+        const blockImages = sensitive?.enabled === true && sensitive.blockImages === true;
+        const catalog = await readModelCatalog();
+        const visionSupported = catalog.models.some((m) =>
+          m.capabilities.some((c) => c.id === 'image-input' && c.available),
+        );
+        return { visionSupported, blockImages };
+      },
+      requestWriteApproval: async ({ template, targetSummary, commitWrite }) => {
+        const approvalRequestId = `form_write_${randomUUID()}`;
+        pendingFormWriteCommits.set(approvalRequestId, commitWrite);
+        mobileHost?.notifyApprovalRequested({
+          approvalRequestId,
+          taskId: `form:${template.id}`,
+          kind: 'file_write',
+          summary: '需要你确认：写入文件',
+          detail: targetSummary,
+        });
+        return { approvalRequestId };
+      },
+    });
+
+    const mobileArtifacts = createDesktopMobileArtifactService({
+      desktopName: hostname(),
+      findArtifact: (artifactId) => {
+        const found = services.artifacts
+          .listAllForProjects()
+          .find((item) => item.id === artifactId);
+        if (!found) return undefined;
+        return {
+          id: found.id,
+          title: found.title,
+          path: found.path,
+          artifactType: found.artifactType,
+        };
+      },
+      ...(options.openPath ? { openPathOnDesktop: options.openPath } : {}),
+    });
+
     mobileHost = createDesktopMobileHost({
       desktopDeviceId: store.deviceId,
       desktopName: hostname(),
@@ -2918,11 +2965,19 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           const projects = createProjectRepo(store.db)
             .list()
             .map((p) => ({ id: p.id, name: p.name }));
+          const availableForms = mobileForms.listTemplates().map((t) => ({
+            id: t.id,
+            title: t.title,
+            skillId: t.skillId,
+            skillTitle: t.skillTitle,
+            fields: t.fields,
+            target: t.target,
+          }));
           return {
             visionSupported,
             blockImages,
             recognitionRoute,
-            availableForms: [],
+            availableForms,
             projects,
           };
         },
@@ -3076,6 +3131,19 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           await actions.interrupt(taskId);
         },
         decideApproval: async (payload) => {
+          const pendingFormCommit = pendingFormWriteCommits.get(payload.approvalRequestId);
+          if (pendingFormCommit) {
+            pendingFormWriteCommits.delete(payload.approvalRequestId);
+            if (payload.decision === 'allow_once') {
+              await pendingFormCommit();
+            }
+            mobileHost?.notifyApprovalResolved({
+              approvalRequestId: payload.approvalRequestId,
+              taskId: payload.taskId,
+              outcome: payload.decision,
+            });
+            return { outcome: payload.decision };
+          }
           const exists = pendingApprovalById.has(payload.approvalRequestId);
           if (!exists) return { outcome: 'resolved_on_desktop' };
           resolveApproval(payload.approvalRequestId, {
@@ -3148,6 +3216,14 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
             limitTokens: dec.quotaLimit ?? 0,
           };
         },
+        initUpload: (payload) => mobileForms.initUpload(payload),
+        appendUploadChunk: (payload) => mobileForms.appendUploadChunk(payload),
+        extractForm: (payload) => mobileForms.extractForm(payload),
+        getFieldCrop: (payload) => mobileForms.getFieldCrop(payload),
+        submitForm: (payload) => mobileForms.submitForm(payload),
+        previewArtifact: (payload) => mobileArtifacts.previewArtifact(payload),
+        shareArtifact: (artifactId) => mobileArtifacts.shareArtifact(artifactId),
+        openArtifactOnDesktop: (artifactId) => mobileArtifacts.openOnDesktop(artifactId),
       },
     });
   }

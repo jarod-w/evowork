@@ -1,35 +1,61 @@
 /**
- * EvoWork 手机端 Phase 1 状态机与 6 屏交互控制器（28 篇 §5 / 对应原型）。
+ * EvoWork 手机端全十屏状态机与交互控制器（28 篇 §5–§6 / 完整覆盖 Phase 1 + Phase 2）。
  *
- * 覆盖 Phase 1 全部 6 屏：
- *   - `home`    首页 · 新任务（执行设备在线/离线条、项目默认「不使用项目」、权限固定「请求批准」、语音听写）
- *   - `tasks`   任务列表（排序：待你确认 → 执行中 → 最近活动；筛选：全部/执行中/待确认/已完成）
- *   - `task`    任务详情 · 审批（折叠工具摘要、底部审批卡仅「拒绝 / 允许本次」、追问/停止）
- *   - `inbox`   收件箱（未读计数、卡片直达操作）
- *   - `me`      我的 · 设备（已配对电脑在线态、自动化暂停/恢复、本月用量只读）
- *   - `pairing` 扫码配对（核对二维码指纹、等待桌面确认）
+ * 覆盖全部界面：
+ *   - Phase 1：`pairing`、`home`、`tasks`、`task`、`inbox`、`me`
+ *   - Phase 2：`capture`（扫单连拍）、`album`（受限相册）、`confirm`（确认照片选表单 + 3 路径识别提示）、
+ *              `form`（逐项核对 + 原图局部裁剪 + 本地校验 + 写入文件审批）、`artifact`（只读预览 + 链接转发）
  *
  * 硬约束：零 `node:*`、零 `Buffer`，可在 React Native (Hermes) 与 Node 测试环境直接运行。
  */
-import type {
-  ApprovalRequestedPayload,
-  ApprovalResolvedPayload,
-  AutomationSummaryView,
-  DesktopCapabilitiesPayload,
-  InboxItemView,
-  MobileApprovalDecision,
-  MobileTaskSummaryView,
-  TaskDetailView,
-  TransportState,
-  UsageSummaryView,
+import {
+  validateExtractedForm,
+  type ApprovalRequestedPayload,
+  type ApprovalResolvedPayload,
+  type ArtifactPreviewResult,
+  type AutomationSummaryView,
+  type DesktopCapabilitiesPayload,
+  type ExtractedFormField,
+  type FormCropResult,
+  type FormExtractResult,
+  type FormValidationResult,
+  type InboxItemView,
+  type MobileApprovalDecision,
+  type MobileTaskSummaryView,
+  type TaskDetailView,
+  type TransportState,
+  type UsageSummaryView,
 } from '@evowork/mobile-protocol/client';
 
 import type { MobileClient, PairedDesktop, PairWithQrResult } from '../client/mobile-client.js';
-import type { VoiceDictationAdapter } from '../native/contracts.js';
+import type {
+  CapturedPage,
+  DocumentScannerAdapter,
+  PhotoPickerAdapter,
+  ScanMode,
+  TempFileJanitor,
+  VoiceDictationAdapter,
+} from '../native/contracts.js';
 
 export type MobileTab = 'home' | 'tasks' | 'inbox' | 'me';
-export type Phase1Screen = 'home' | 'tasks' | 'task' | 'inbox' | 'me' | 'pairing';
+export type MobileScreen =
+  | 'home'
+  | 'capture'
+  | 'album'
+  | 'confirm'
+  | 'form'
+  | 'tasks'
+  | 'task'
+  | 'artifact'
+  | 'inbox'
+  | 'me'
+  | 'pairing';
+/** 兼容 Phase 1 别名 */
+export type Phase1Screen = MobileScreen;
 export type TaskListFilter = 'all' | 'running' | 'waiting_approval' | 'completed';
+export type FormStage = 'edit' | 'approve' | 'done';
+
+export const MAX_STAGED_PHOTOS = 9;
 
 export const HOME_SUGGESTIONS: readonly string[] = [
   '把今天收到的合同整理成要点清单',
@@ -37,8 +63,23 @@ export const HOME_SUGGESTIONS: readonly string[] = [
   '帮我起草明天周会的议程',
 ];
 
+export interface ActiveFormSession {
+  readonly extractionId: string;
+  readonly template: FormExtractResult['template'];
+  readonly recognitionRoute: FormExtractResult['recognitionRoute'];
+  readonly routeNotice: string;
+  readonly pageCount: number;
+  readonly fields: readonly ExtractedFormField[];
+  readonly validation: FormValidationResult;
+  readonly peekFieldKey: string | null;
+  readonly peekCrop: FormCropResult | null;
+  readonly stage: FormStage;
+  readonly pendingApprovalId: string | null;
+  readonly targetSummary: string | null;
+}
+
 export interface MobileAppState {
-  readonly screen: Phase1Screen;
+  readonly screen: MobileScreen;
   readonly activeTab: MobileTab;
   readonly transportState: TransportState;
   readonly pairedDesktops: readonly PairedDesktop[];
@@ -47,6 +88,7 @@ export interface MobileAppState {
   readonly capabilities: DesktopCapabilitiesPayload | null;
   readonly selectedProjectId: string | null;
   readonly composerDraft: string;
+  readonly composerAttachmentIds: readonly string[];
   readonly dictating: boolean;
   readonly tasks: readonly MobileTaskSummaryView[];
   readonly taskFilter: TaskListFilter;
@@ -55,13 +97,25 @@ export interface MobileAppState {
   readonly inbox: readonly InboxItemView[];
   readonly automations: readonly AutomationSummaryView[];
   readonly usage: UsageSummaryView | null;
+  // Phase 2: 拍照填表与产物只读预览状态（仅驻留内存）
+  readonly stagedPages: readonly CapturedPage[];
+  readonly selectedFormTemplateId: string;
+  readonly addToLibrary: boolean;
+  readonly activeForm: ActiveFormSession | null;
+  readonly activeArtifactPreview: ArtifactPreviewResult | null;
+  readonly lastArtifactShareUrl: string | null;
   readonly lastError: string | null;
 }
 
-const SCREEN_TO_TAB: Readonly<Record<Phase1Screen, MobileTab>> = {
+const SCREEN_TO_TAB: Readonly<Record<MobileScreen, MobileTab>> = {
   home: 'home',
+  capture: 'home',
+  album: 'home',
+  confirm: 'home',
+  form: 'home',
   tasks: 'tasks',
   task: 'tasks',
+  artifact: 'tasks',
   inbox: 'inbox',
   me: 'me',
   pairing: 'me',
@@ -102,19 +156,36 @@ export function filterMobileTasks(
   );
 }
 
+export interface MobileAppStoreOptions {
+  readonly client: MobileClient;
+  readonly voice?: VoiceDictationAdapter | undefined;
+  readonly scanner?: DocumentScannerAdapter | undefined;
+  readonly photoPicker?: PhotoPickerAdapter | undefined;
+  readonly janitor?: TempFileJanitor | undefined;
+  readonly readTempFileBytes?: ((tempUri: string) => Promise<Uint8Array>) | undefined;
+  readonly nowDate?: (() => Date) | undefined;
+}
+
 export class MobileAppStore {
   private readonly client: MobileClient;
   private readonly voice?: VoiceDictationAdapter | undefined;
+  private readonly scanner?: DocumentScannerAdapter | undefined;
+  private readonly photoPicker?: PhotoPickerAdapter | undefined;
+  private readonly janitor?: TempFileJanitor | undefined;
+  private readonly readTempFileBytes?: ((tempUri: string) => Promise<Uint8Array>) | undefined;
+  private readonly nowDate: () => Date;
   private state: MobileAppState;
   private readonly listeners = new Set<(state: MobileAppState) => void>();
   private readonly unsubs: (() => void)[] = [];
 
-  constructor(options: {
-    readonly client: MobileClient;
-    readonly voice?: VoiceDictationAdapter | undefined;
-  }) {
+  constructor(options: MobileAppStoreOptions) {
     this.client = options.client;
     this.voice = options.voice;
+    this.scanner = options.scanner;
+    this.photoPicker = options.photoPicker;
+    this.janitor = options.janitor;
+    this.readTempFileBytes = options.readTempFileBytes;
+    this.nowDate = options.nowDate ?? (() => new Date());
     this.state = {
       screen: 'home',
       activeTab: 'home',
@@ -125,6 +196,7 @@ export class MobileAppStore {
       capabilities: null,
       selectedProjectId: null,
       composerDraft: '',
+      composerAttachmentIds: [],
       dictating: false,
       tasks: [],
       taskFilter: 'all',
@@ -133,6 +205,12 @@ export class MobileAppStore {
       inbox: [],
       automations: [],
       usage: null,
+      stagedPages: [],
+      selectedFormTemplateId: 'auto',
+      addToLibrary: false,
+      activeForm: null,
+      activeArtifactPreview: null,
+      lastArtifactShareUrl: null,
       lastError: null,
     };
 
@@ -193,6 +271,15 @@ export class MobileAppStore {
     return this.isSelectedDesktopOnline && this.state.composerDraft.trim().length > 0;
   }
 
+  get canSubmitActiveForm(): boolean {
+    return (
+      this.isSelectedDesktopOnline &&
+      this.state.activeForm !== null &&
+      this.state.activeForm.stage === 'edit' &&
+      this.state.activeForm.validation.canSubmit
+    );
+  }
+
   get visibleTasks(): readonly MobileTaskSummaryView[] {
     return filterMobileTasks(this.state.tasks, this.state.taskFilter);
   }
@@ -224,8 +311,15 @@ export class MobileAppStore {
     }
   }
 
-  navigate(screen: Phase1Screen): void {
-    this.patch({ screen, activeTab: SCREEN_TO_TAB[screen], lastError: null });
+  navigate(screen: MobileScreen): void {
+    // 离开产物只读预览页时立即释放内存中的预览内容（28 §5.2 零留存）
+    const clearPreview = this.state.screen === 'artifact' && screen !== 'artifact';
+    this.patch({
+      screen,
+      activeTab: SCREEN_TO_TAB[screen],
+      lastError: null,
+      ...(clearPreview ? { activeArtifactPreview: null, lastArtifactShareUrl: null } : {}),
+    });
   }
 
   setComposerDraft(text: string): void {
@@ -309,8 +403,11 @@ export class MobileAppStore {
 
     const { taskId } = await this.client.startTask(prompt, {
       ...(this.state.selectedProjectId ? { projectId: this.state.selectedProjectId } : {}),
+      ...(this.state.composerAttachmentIds.length > 0
+        ? { attachmentIds: this.state.composerAttachmentIds }
+        : {}),
     });
-    this.patch({ composerDraft: '', lastError: null });
+    this.patch({ composerDraft: '', composerAttachmentIds: [], lastError: null });
     await this.openTask(taskId);
     return taskId;
   }
@@ -319,6 +416,8 @@ export class MobileAppStore {
     const detail = await this.client.getTaskDetail(taskId);
     this.patch({
       activeTaskDetail: detail,
+      activeArtifactPreview: null,
+      lastArtifactShareUrl: null,
       screen: 'task',
       activeTab: 'tasks',
       expandedToolIds: [],
@@ -371,6 +470,305 @@ export class MobileAppStore {
     });
   }
 
+  // ==================== Phase 2：拍照 / 选图 / 确认 / 填表 ====================
+
+  async captureWithScanner(mode: ScanMode = 'receipt'): Promise<boolean> {
+    if (!this.scanner) {
+      this.patch({ lastError: '当前环境未挂载扫单相机模块。' });
+      return false;
+    }
+    const remaining = MAX_STAGED_PHOTOS - this.state.stagedPages.length;
+    if (remaining <= 0) {
+      this.patch({ lastError: `最多连续选择 ${MAX_STAGED_PHOTOS} 张照片。` });
+      return false;
+    }
+    const perm = await this.scanner.checkPermission();
+    if (perm === 'denied') {
+      this.patch({ lastError: '相机权限已被拒绝，请前往系统设置开启。' });
+      return false;
+    }
+    if (perm === 'undetermined' && (await this.scanner.requestPermission()) !== 'granted') {
+      this.patch({ lastError: '未获得相机权限，无法拍摄单据。' });
+      return false;
+    }
+
+    const res = await this.scanner.capture({ mode, maxPages: remaining });
+    if (res.cancelled || res.pages.length === 0) return false;
+    this.stageCapturedPages(res.pages);
+    return true;
+  }
+
+  async pickFromAlbum(): Promise<boolean> {
+    if (!this.photoPicker) {
+      this.patch({ lastError: '当前环境未挂载系统受限相册选择器。' });
+      return false;
+    }
+    const remaining = MAX_STAGED_PHOTOS - this.state.stagedPages.length;
+    if (remaining <= 0) {
+      this.patch({ lastError: `最多连续选择 ${MAX_STAGED_PHOTOS} 张照片。` });
+      return false;
+    }
+    const res = await this.photoPicker.pick({ maxSelection: remaining });
+    if (res.cancelled || res.pages.length === 0) return false;
+    this.stageCapturedPages(res.pages);
+    return true;
+  }
+
+  reorderStagedPage(fromIndex: number, toIndex: number): void {
+    const list = [...this.state.stagedPages];
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= list.length ||
+      toIndex >= list.length ||
+      fromIndex === toIndex
+    ) {
+      return;
+    }
+    const [moved] = list.splice(fromIndex, 1);
+    if (moved) list.splice(toIndex, 0, moved);
+    this.patch({ stagedPages: list });
+  }
+
+  async removeStagedPage(index: number): Promise<void> {
+    const target = this.state.stagedPages[index];
+    if (!target) return;
+    const next = this.state.stagedPages.filter((_, i) => i !== index);
+    this.patch({ stagedPages: next });
+    await this.janitor?.purge([target.tempUri]);
+  }
+
+  async discardStagedPages(): Promise<void> {
+    const uris = this.state.stagedPages.map((p) => p.tempUri);
+    this.patch({ stagedPages: [], addToLibrary: false, selectedFormTemplateId: 'auto' });
+    if (uris.length > 0) await this.janitor?.purge(uris);
+  }
+
+  selectFormTemplate(templateId: string): void {
+    this.patch({ selectedFormTemplateId: templateId });
+  }
+
+  setAddToLibrary(enabled: boolean): void {
+    this.patch({ addToLibrary: enabled });
+  }
+
+  /**
+   * 确认照片并上传至执行电脑：
+   *   - 无论成功失败都在 `finally` 中调用 `TempFileJanitor.purge()` 销毁手机临时照片（零文件留存）；
+   *   - 选「不填表，作为附件」时回到首页附带到输入框；否则触发 `form.extract` 进入核对填表页。
+   */
+  async confirmAndRecognize(): Promise<boolean> {
+    if (!this.isSelectedDesktopOnline) {
+      this.patch({ lastError: '当前执行设备离线，无法上传照片。' });
+      return false;
+    }
+    if (this.state.stagedPages.length === 0) return false;
+    if (!this.readTempFileBytes) {
+      this.patch({ lastError: '缺少临时文件读取适配器。' });
+      return false;
+    }
+
+    const pages = [...this.state.stagedPages];
+    const uris = pages.map((p) => p.tempUri);
+    const uploadIds: string[] = [];
+
+    try {
+      for (let i = 0; i < pages.length; i += 1) {
+        const page = pages[i]!;
+        const bytes = await this.readTempFileBytes(page.tempUri);
+        const uploaded = await this.client.uploadPhoto(bytes, {
+          mimeType: page.mimeType,
+          addToLibrary: this.state.addToLibrary,
+          captureOrder: i,
+          ...(page.capturedAt ? { capturedAt: page.capturedAt } : {}),
+        });
+        uploadIds.push(uploaded.uploadId);
+      }
+
+      if (this.state.selectedFormTemplateId === 'attachment_only') {
+        this.patch({
+          composerAttachmentIds: [...this.state.composerAttachmentIds, ...uploadIds],
+          stagedPages: [],
+          addToLibrary: false,
+          screen: 'home',
+          activeTab: 'home',
+          lastError: null,
+        });
+        return true;
+      }
+
+      const extracted = await this.client.extractForm({
+        uploadIds,
+        templateId: this.state.selectedFormTemplateId,
+        addToLibrary: this.state.addToLibrary,
+      });
+
+      this.patch({
+        stagedPages: [],
+        addToLibrary: false,
+        activeForm: {
+          extractionId: extracted.extractionId,
+          template: extracted.template,
+          recognitionRoute: extracted.recognitionRoute,
+          routeNotice: extracted.routeNotice,
+          pageCount: extracted.pageCount,
+          fields: extracted.fields,
+          validation: extracted.validation,
+          peekFieldKey: null,
+          peekCrop: null,
+          stage: 'edit',
+          pendingApprovalId: null,
+          targetSummary: null,
+        },
+        screen: 'form',
+        activeTab: 'home',
+        lastError: null,
+      });
+      return true;
+    } finally {
+      await this.janitor?.purge(uris);
+    }
+  }
+
+  updateFormField(key: string, value: string): void {
+    const form = this.state.activeForm;
+    if (!form) return;
+    const fields: ExtractedFormField[] = form.fields.map((f) =>
+      f.key === key
+        ? {
+            ...f,
+            value,
+            source: value.trim().length > 0 ? 'extracted' : 'missing',
+          }
+        : f,
+    );
+    const validation = validateExtractedForm(form.template, fields, this.nowDate());
+    this.patch({
+      activeForm: {
+        ...form,
+        fields,
+        validation,
+        ...(form.peekFieldKey === key ? { peekFieldKey: null, peekCrop: null } : {}),
+      },
+    });
+  }
+
+  async peekFieldOriginal(fieldKey: string): Promise<FormCropResult | null> {
+    const form = this.state.activeForm;
+    if (!form) return null;
+    if (form.peekFieldKey === fieldKey) {
+      this.patch({ activeForm: { ...form, peekFieldKey: null, peekCrop: null } });
+      return null;
+    }
+    const crop = await this.client.fetchFieldCrop(form.extractionId, fieldKey);
+    this.patch({ activeForm: { ...form, peekFieldKey: fieldKey, peekCrop: crop } });
+    return crop;
+  }
+
+  async submitActiveForm(): Promise<boolean> {
+    const form = this.state.activeForm;
+    if (!form || !form.validation.canSubmit) return false;
+
+    const res = await this.client.submitForm({
+      extractionId: form.extractionId,
+      templateId: form.template.id,
+      fields: form.fields,
+    });
+
+    if (res.status === 'blocked') {
+      this.patch({
+        activeForm: {
+          ...form,
+          validation: {
+            canSubmit: false,
+            blockingCount: res.blockingIssues?.length ?? 1,
+            issues: res.blockingIssues ?? [],
+          },
+        },
+      });
+      return false;
+    }
+
+    if (res.status === 'pending_approval') {
+      this.patch({
+        activeForm: {
+          ...form,
+          stage: 'approve',
+          pendingApprovalId: res.approvalRequestId ?? null,
+          targetSummary: res.targetSummary ?? null,
+        },
+      });
+      return true;
+    }
+
+    this.patch({
+      activeForm: {
+        ...form,
+        stage: 'done',
+        pendingApprovalId: null,
+        targetSummary: res.targetSummary ?? null,
+      },
+    });
+    return true;
+  }
+
+  async confirmFormWriteApproval(decision: MobileApprovalDecision): Promise<void> {
+    const form = this.state.activeForm;
+    if (!form || form.stage !== 'approve' || !form.pendingApprovalId) return;
+
+    await this.client.decideApproval(form.pendingApprovalId, `form:${form.template.id}`, decision);
+    this.patch({
+      activeForm: {
+        ...form,
+        stage: decision === 'allow_once' ? 'done' : 'edit',
+        pendingApprovalId: null,
+      },
+    });
+  }
+
+  // ==================== Phase 2：产物只读预览与分享 ====================
+
+  async openArtifactPreview(
+    artifactId: string,
+    options?: { readonly page?: number; readonly maxRows?: number },
+  ): Promise<void> {
+    const preview = await this.client.previewArtifact(artifactId, options);
+    this.patch({
+      activeArtifactPreview: preview,
+      lastArtifactShareUrl: null,
+      screen: 'artifact',
+      activeTab: 'tasks',
+      lastError: null,
+    });
+  }
+
+  async shareActiveArtifact(): Promise<string | null> {
+    const preview = this.state.activeArtifactPreview;
+    if (!preview) return null;
+    const res = await this.client.shareArtifact(preview.artifactId);
+    if (!res.ok || !res.shareUrl) {
+      this.patch({ lastError: res.reason ?? '暂时无法生成分享链接。' });
+      return null;
+    }
+    this.patch({ lastArtifactShareUrl: res.shareUrl, lastError: null });
+    return res.shareUrl;
+  }
+
+  async openActiveArtifactOnDesktop(): Promise<boolean> {
+    const preview = this.state.activeArtifactPreview;
+    if (!preview) return false;
+    const res = await this.client.openArtifactOnDesktop(preview.artifactId);
+    return res.ok;
+  }
+
+  async requestArtifactModification(instruction: string): Promise<void> {
+    const taskId = this.state.activeTaskDetail?.taskId;
+    if (!taskId || !instruction.trim()) return;
+    await this.sendFollowup(instruction.trim());
+  }
+
+  // ==================== 收件箱 / 自动化 / 语音 ====================
+
   async actOnInboxItem(item: InboxItemView): Promise<void> {
     if ((item.action === 'open_task' || item.action === 'view_task') && item.taskId) {
       await this.openTask(item.taskId);
@@ -419,6 +817,18 @@ export class MobileAppStore {
   dispose(): void {
     for (const off of this.unsubs.splice(0)) off();
     this.listeners.clear();
+  }
+
+  private stageCapturedPages(pages: readonly CapturedPage[]): void {
+    // 强校验零相册留存与去 GPS EXIF 契约
+    const safePages = pages.filter((p) => !p.savedToSystemGallery && p.gpsExifStripped);
+    const merged = [...this.state.stagedPages, ...safePages].slice(0, MAX_STAGED_PHOTOS);
+    this.patch({
+      stagedPages: merged,
+      screen: 'confirm',
+      activeTab: 'home',
+      lastError: null,
+    });
   }
 
   private handleApprovalRequested(approval: ApprovalRequestedPayload): void {

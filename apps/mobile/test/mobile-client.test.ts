@@ -1,16 +1,23 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { generateEs256KeyPair, signAccessToken, type AccessClaims } from '@evowork/account';
+import { createDesktopMobileArtifactService } from '../../desktop/src/main/mobile-artifacts.js';
+import { createDesktopMobileFormEngine } from '../../desktop/src/main/mobile-forms.js';
 import {
   createDesktopMobileHost,
   type DesktopMobileHost,
   type PendingPairingRequest,
 } from '../../desktop/src/main/mobile-host.js';
-import { nodeCryptoProvider, type ApprovalRequestedPayload } from '@evowork/mobile-protocol';
+import {
+  nodeCryptoProvider,
+  SAMPLE_TRAVEL_EXPENSE_FORM,
+  type ApprovalRequestedPayload,
+} from '@evowork/mobile-protocol';
 import { listenRelayServer, type RelayServerHandle } from '@evowork/relay';
 
 import {
@@ -18,7 +25,9 @@ import {
   MOBILE_LIGHT_THEME,
   MobileAppStore,
   MobileClient,
+  type DocumentScannerAdapter,
   type SecureVaultAdapter,
+  type TempFileJanitor,
   type VoiceDictationAdapter,
 } from '../src/index.js';
 
@@ -74,6 +83,7 @@ describe('Hermes / React Native runtime safety guard', () => {
       resolve(here, '../../../packages/mobile-protocol/src/pairing-core.ts'),
       resolve(here, '../../../packages/mobile-protocol/src/relay-ws-transport.ts'),
       resolve(here, '../../../packages/mobile-protocol/src/form-validator.ts'),
+      resolve(here, '../../../packages/mobile-protocol/src/sample-forms.ts'),
       resolve(here, '../../../packages/mobile-protocol/src/types.ts'),
       resolve(here, '../src/client/mobile-client.ts'),
       resolve(here, '../src/state/mobile-store.ts'),
@@ -330,5 +340,197 @@ describe('Phase 1 MobileAppStore <-> Relay <-> DesktopMobileHost 6-screen E2E', 
     expect(appStore.usagePercent).toBe(41);
     await appStore.toggleAutomation('auto_1');
     expect(appStore.getState().automations[0]?.enabled).toBe(false);
+  });
+
+  it('exercises Phase 2 end-to-end: scanner capture -> confirm -> chunked E2EE upload -> janitor purge -> form review/crop/approval -> artifact preview & zero retention', async () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'evowork-phase2-e2e-'));
+    try {
+      const jwtKeys = generateEs256KeyPair();
+      const relay = await listenRelayServer({ jwtVerify: { publicPem: jwtKeys.publicPem } });
+      relays.push(relay);
+
+      const csvPath = join(tempRoot, 'quotes.csv');
+      writeFileSync(csvPath, '物料,A,B\nM-001 铝型材,12.40,11.85\nM-002 螺栓,0.42,0.39\n', 'utf8');
+
+      const writeTargetSpy = vi.fn(async () => undefined);
+      const pendingFormCommits = new Map<string, () => Promise<void>>();
+
+      const formEngine = createDesktopMobileFormEngine({
+        attachmentsDir: join(tempRoot, 'attachments'),
+        getRecognitionPolicy: async () => ({ visionSupported: true, blockImages: false }),
+        extractWithVisionModel: async () => [
+          { key: 'invoice_date', value: '2026-12-18', source: 'extracted' },
+          { key: 'seller', value: '上海锦江之星酒店', source: 'extracted' },
+          {
+            key: 'invoice_no',
+            value: '24312000000012345?78',
+            source: 'needs_review',
+            pageIndex: 0,
+            bbox: [0.1, 0.2, 0.5, 0.08],
+          },
+          { key: 'amount_excl_tax', value: '566.04', source: 'extracted' },
+          { key: 'tax_amount', value: '33.96', source: 'extracted' },
+          { key: 'total_amount', value: '600.00', source: 'extracted' },
+          { key: 'category', value: '住宿费', source: 'inferred' },
+          { key: 'reason', value: '', source: 'missing' },
+        ],
+        requestWriteApproval: async ({ commitWrite }) => {
+          pendingFormCommits.set('apr_write_9', commitWrite);
+          return { approvalRequestId: 'apr_write_9' };
+        },
+        writeFormTarget: writeTargetSpy,
+        nowDate: () => new Date('2026-12-23T00:00:00Z'),
+      });
+
+      const artifactService = createDesktopMobileArtifactService({
+        desktopName: 'MacBook-Pro-J',
+        findArtifact: (id) =>
+          id === 'art_1'
+            ? { id, title: '报价对比.csv', path: csvPath, artifactType: 'spreadsheet' }
+            : undefined,
+        createShareLink: async () => ({
+          ok: true,
+          shareUrl: 'https://share.evowork.example/s/quotes-1',
+        }),
+        openPathOnDesktop: async () => undefined,
+      });
+
+      const desktopHost = createDesktopMobileHost({
+        desktopDeviceId: 'dev_mac_p2',
+        desktopName: 'MacBook-Pro-J',
+        relayUrl: relay.wsUrl,
+        vault: createDesktopVault(),
+        getAccessToken: () => makeJwt(jwtKeys.privatePem, 'user_jarod', 'dev_mac_p2'),
+        onPairingRequest: (req: PendingPairingRequest) => {
+          void desktopHost.confirmPairing(req.pairingNonce, true);
+        },
+        bridge: {
+          getCapabilities: async () => ({
+            visionSupported: true,
+            blockImages: false,
+            recognitionRoute: 'vision',
+            availableForms: formEngine.listTemplates(),
+            projects: [],
+          }),
+          listTasks: async () => [],
+          startTask: async () => ({ taskId: 't_1' }),
+          followupTask: async () => undefined,
+          interruptTask: async () => undefined,
+          decideApproval: async (payload) => {
+            const commit = pendingFormCommits.get(payload.approvalRequestId);
+            if (commit && payload.decision === 'allow_once') {
+              pendingFormCommits.delete(payload.approvalRequestId);
+              await commit();
+            }
+            return { outcome: payload.decision };
+          },
+          initUpload: (p) => formEngine.initUpload(p),
+          appendUploadChunk: (p) => formEngine.appendUploadChunk(p),
+          extractForm: (p) => formEngine.extractForm(p),
+          getFieldCrop: (p) => formEngine.getFieldCrop(p),
+          submitForm: (p) => formEngine.submitForm(p),
+          previewArtifact: (p) => artifactService.previewArtifact(p),
+          shareArtifact: (id) => artifactService.shareArtifact(id),
+          openArtifactOnDesktop: (id) => artifactService.openOnDesktop(id),
+          readUsage: async () => ({ usedTokens: 0, limitTokens: 3_000_000 }),
+        },
+      });
+      hosts.push(desktopHost);
+
+      const pairing = await desktopHost.startPairing();
+      expect(pairing.ok).toBe(true);
+      if (!pairing.ok) return;
+
+      const fakeImageBytes = new Uint8Array(64 * 1024).fill(0xab);
+      const purgedUris: string[] = [];
+      const janitor: TempFileJanitor = {
+        purge: async (uris) => {
+          purgedUris.push(...uris);
+        },
+        purgeAll: async () => undefined,
+      };
+      const scanner: DocumentScannerAdapter = {
+        backend: 'android_offline_non_gms',
+        checkPermission: async () => 'granted',
+        requestPermission: async () => 'granted',
+        capture: async () => ({
+          cancelled: false,
+          pages: [
+            {
+              tempUri: 'file:///sandbox/tmp/invoice-01.jpg',
+              mimeType: 'image/jpeg',
+              width: 1200,
+              height: 1600,
+              byteSize: fakeImageBytes.length,
+              sha256Hex: 'unused',
+              mode: 'receipt',
+              savedToSystemGallery: false,
+              gpsExifStripped: true,
+            },
+          ],
+        }),
+      };
+
+      const mobileClient = new MobileClient({
+        mobileDeviceId: 'dev_android_p2',
+        platform: 'android',
+        appVersion: '0.1.0',
+        crypto: nodeCryptoProvider,
+        vault: createMemorySecureVault(),
+        getAccessToken: () => makeJwt(jwtKeys.privatePem, 'user_jarod', 'dev_android_p2'),
+      });
+      clients.push(mobileClient);
+
+      const store = new MobileAppStore({
+        client: mobileClient,
+        scanner,
+        janitor,
+        readTempFileBytes: async () => fakeImageBytes,
+        nowDate: () => new Date('2026-12-23T00:00:00Z'),
+      });
+      stores.push(store);
+
+      await store.pairWithQr(pairing.qrUri);
+
+      // 1. 扫单拍照 -> 进入 confirm 确认页（默认 addToLibrary=false）
+      expect(await store.captureWithScanner('receipt')).toBe(true);
+      expect(store.getState().screen).toBe('confirm');
+      expect(store.getState().addToLibrary).toBe(false);
+      store.selectFormTemplate(SAMPLE_TRAVEL_EXPENSE_FORM.id);
+
+      // 2. 分片加密上传 + 识别 -> 手机临时照片立刻被 janitor 清除
+      expect(await store.confirmAndRecognize()).toBe(true);
+      expect(purgedUris).toEqual(['file:///sandbox/tmp/invoice-01.jpg']);
+      expect(store.getState().screen).toBe('form');
+      expect(store.canSubmitActiveForm).toBe(false);
+
+      // 3. 点「原图」查看模糊发票号码裁剪区 -> 核对并补全必填项 -> 解锁提交 -> 写入审批
+      const crop = await store.peekFieldOriginal('invoice_no');
+      expect(crop?.fieldKey).toBe('invoice_no');
+
+      store.updateFormField('invoice_no', '24312000000012345678');
+      store.updateFormField('reason', '杭州客户现场实施');
+      expect(store.canSubmitActiveForm).toBe(true);
+
+      expect(await store.submitActiveForm()).toBe(true);
+      expect(store.getState().activeForm?.stage).toBe('approve');
+      expect(writeTargetSpy).not.toHaveBeenCalled();
+
+      await store.confirmFormWriteApproval('allow_once');
+      expect(store.getState().activeForm?.stage).toBe('done');
+      expect(writeTargetSpy).toHaveBeenCalledTimes(1);
+
+      // 4. 产物只读预览 -> 链接转发 -> 离开页面自动清空内存预览
+      await store.openArtifactPreview('art_1');
+      expect(store.getState().screen).toBe('artifact');
+      expect(store.getState().activeArtifactPreview?.body.kind).toBe('table');
+      expect(await store.shareActiveArtifact()).toBe('https://share.evowork.example/s/quotes-1');
+      expect(await store.openActiveArtifactOnDesktop()).toBe(true);
+
+      store.navigate('tasks');
+      expect(store.getState().activeArtifactPreview).toBeNull();
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 });

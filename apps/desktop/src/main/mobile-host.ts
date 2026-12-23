@@ -23,9 +23,18 @@ import {
   type ApprovalDecidePayload,
   type ApprovalRequestedPayload,
   type ApprovalResolvedPayload,
+  type ArtifactPreviewPayload,
+  type ArtifactPreviewResult,
+  type ArtifactShareResult,
   type AutomationSummaryView,
   type CryptoProvider,
   type DesktopCapabilitiesPayload,
+  type FormCropPayload,
+  type FormCropResult,
+  type FormExtractPayload,
+  type FormExtractResult,
+  type FormSubmitPayload,
+  type FormSubmitResult,
   type InboxActPayload,
   type InboxItemView,
   type MobileHelloPayload,
@@ -42,6 +51,10 @@ import {
   type TaskDetailView,
   type TaskStartPayload,
   type TransportState,
+  type UploadChunkPayload,
+  type UploadChunkResult,
+  type UploadInitPayload,
+  type UploadInitResult,
   type UsageSummaryView,
   type WebSocketFactory,
 } from '@evowork/mobile-protocol';
@@ -89,6 +102,15 @@ export interface DesktopMobileBridge {
     readonly enabled: boolean;
   }): Promise<{ readonly enabled: boolean }>;
   readUsage?(): Promise<UsageSummaryView>;
+  // Phase 2: 拍照填表与产物只读预览
+  initUpload?(payload: UploadInitPayload): Promise<UploadInitResult> | UploadInitResult;
+  appendUploadChunk?(payload: UploadChunkPayload): Promise<UploadChunkResult> | UploadChunkResult;
+  extractForm?(payload: FormExtractPayload): Promise<FormExtractResult>;
+  getFieldCrop?(payload: FormCropPayload): Promise<FormCropResult>;
+  submitForm?(payload: FormSubmitPayload): Promise<FormSubmitResult>;
+  previewArtifact?(payload: ArtifactPreviewPayload): Promise<ArtifactPreviewResult>;
+  shareArtifact?(artifactId: string): Promise<ArtifactShareResult>;
+  openArtifactOnDesktop?(artifactId: string): Promise<{ readonly ok: boolean }>;
 }
 
 export interface DesktopMobileHostOptions {
@@ -512,6 +534,120 @@ export function createDesktopMobileHost(options: DesktopMobileHostOptions): Desk
           }
           const usage = await options.bridge.readUsage();
           sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result: usage });
+          return;
+        }
+        case 'upload.init': {
+          if (!options.bridge.initUpload) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const result = await options.bridge.initUpload(req.params as UploadInitPayload);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'upload.chunk': {
+          if (!options.bridge.appendUploadChunk) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const result = await options.bridge.appendUploadChunk(req.params as UploadChunkPayload);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'form.extract': {
+          if (!options.bridge.extractForm) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const result = await options.bridge.extractForm(req.params as FormExtractPayload);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'form.crop': {
+          if (!options.bridge.getFieldCrop) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const result = await options.bridge.getFieldCrop(req.params as FormCropPayload);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'form.submit': {
+          if (!options.bridge.submitForm) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const result = await options.bridge.submitForm(req.params as FormSubmitPayload);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'artifact.preview': {
+          if (!options.bridge.previewArtifact) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const result = await options.bridge.previewArtifact(req.params as ArtifactPreviewPayload);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'artifact.share': {
+          if (!options.bridge.shareArtifact) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const params = req.params as { readonly artifactId: string };
+          const result = await options.bridge.shareArtifact(params.artifactId);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'artifact.openOnDesktop': {
+          if (!options.bridge.openArtifactOnDesktop) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const params = req.params as { readonly artifactId: string };
+          const result = await options.bridge.openArtifactOnDesktop(params.artifactId);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
           return;
         }
         default: {
