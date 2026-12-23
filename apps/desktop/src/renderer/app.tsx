@@ -48,6 +48,8 @@ import type {
   ComposerReferenceView,
   DirEntryView,
   AccountActionResult,
+  MobileCompanionStatusView,
+  MobilePairingStartResult,
   DeeplinkDelivery,
   DeeplinkTargetView,
   LibraryDataView,
@@ -485,6 +487,16 @@ export interface EvoworkBridge
   getUpdateQuitImpact?(): Promise<UpdateQuitImpactView>;
   quitAndOpenInstaller?(): Promise<{ ok: boolean; refused?: string | undefined }>;
   onUpdateStatus?(handler: (status: UpdateStatusView) => void): () => void;
+  getMobileCompanionStatus?(): Promise<MobileCompanionStatusView>;
+  startMobilePairing?(): Promise<MobilePairingStartResult>;
+  confirmMobilePairing?(input: {
+    pairingNonce: string;
+    accept: boolean;
+  }): Promise<{ ok: boolean; status: MobileCompanionStatusView }>;
+  revokePairedMobile?(input: {
+    deviceId: string;
+  }): Promise<{ ok: boolean; status: MobileCompanionStatusView }>;
+  onMobileStatus?(handler: (status: MobileCompanionStatusView) => void): () => void;
 }
 
 /**
@@ -819,6 +831,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
   const [runtimeError, setRuntimeError] = useState<string | undefined>(undefined);
   /** 在线升级的状态。主进程推完整视图过来，这里只存 */
   const [update, setUpdate] = useState<UpdateStatusView | null>(null);
+  const [mobileStatus, setMobileStatus] = useState<MobileCompanionStatusView | null>(null);
   /**
    * 正在拉当前任务的历史。点开已完成任务到条目到达之前，不能显示
    * 「这个任务还没有消息」—— 那是刚创建的空态，不是加载中。
@@ -1914,6 +1927,15 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
       .then(setUpdate)
       .catch(() => setUpdate(null));
     return bridge.onUpdateStatus?.(setUpdate);
+  }, [bridge]);
+
+  /** 手机遥控状态：进来先取一次，配对请求与连接态变化由主进程实时推送 */
+  useEffect(() => {
+    void bridge
+      .getMobileCompanionStatus?.()
+      .then(setMobileStatus)
+      .catch(() => setMobileStatus(null));
+    return bridge.onMobileStatus?.(setMobileStatus);
   }, [bridge]);
 
   const runUpdateAction = useCallback(
@@ -4512,6 +4534,26 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
               })
               .catch((error: unknown) => reportFailure(error, '打不开账号页。'));
           }}
+          mobileCompanionStatus={mobileStatus}
+          onStartMobilePairing={
+            bridge.startMobilePairing ? () => bridge.startMobilePairing!() : undefined
+          }
+          onConfirmMobilePairing={
+            bridge.confirmMobilePairing
+              ? async (pairingNonce, accept) => {
+                  const res = await bridge.confirmMobilePairing!({ pairingNonce, accept });
+                  setMobileStatus(res.status);
+                }
+              : undefined
+          }
+          onRevokePairedMobile={
+            bridge.revokePairedMobile
+              ? async (deviceId) => {
+                  const res = await bridge.revokePairedMobile!({ deviceId });
+                  setMobileStatus(res.status);
+                }
+              : undefined
+          }
           library={library}
           libraryInitialNav={libraryInitialNav}
           shares={shares}
@@ -5363,6 +5405,11 @@ function MainPage(props: {
   readonly onLogout: () => void;
   readonly onRevokeDevice: (deviceId: string) => void;
   readonly onOpenAccountWeb: (path: string) => void;
+  readonly mobileCompanionStatus?: MobileCompanionStatusView | null | undefined;
+  readonly onStartMobilePairing?: (() => Promise<MobilePairingStartResult>) | undefined;
+  readonly onConfirmMobilePairing?:
+    ((pairingNonce: string, accept: boolean) => Promise<void>) | undefined;
+  readonly onRevokePairedMobile?: ((deviceId: string) => Promise<void>) | undefined;
   readonly library: LibraryDataView | null;
   readonly libraryActions?: LibraryActions | undefined;
   readonly onReferenceLibrary: (input: LibraryDocumentInput) => void;
@@ -5562,6 +5609,10 @@ function MainPage(props: {
           onLogout={props.onLogout}
           onRevokeDevice={props.onRevokeDevice}
           onOpenAccountWeb={props.onOpenAccountWeb}
+          mobileCompanionStatus={props.mobileCompanionStatus}
+          onStartMobilePairing={props.onStartMobilePairing}
+          onConfirmMobilePairing={props.onConfirmMobilePairing}
+          onRevokePairedMobile={props.onRevokePairedMobile}
           hubStatus={props.catalog?.hub?.status}
           onHubFetchWhenSignedOut={props.onHubFetchWhenSignedOut}
           update={props.update}

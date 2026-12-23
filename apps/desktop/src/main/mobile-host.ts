@@ -23,20 +23,26 @@ import {
   type ApprovalDecidePayload,
   type ApprovalRequestedPayload,
   type ApprovalResolvedPayload,
+  type AutomationSummaryView,
   type CryptoProvider,
   type DesktopCapabilitiesPayload,
+  type InboxActPayload,
+  type InboxItemView,
   type MobileHelloPayload,
   type MobileRpcEvent,
   type MobileRpcMessage,
   type MobileRpcRequest,
   type MobileRpcResponse,
+  type MobileTaskSummaryView,
   type MobileTransport,
   type PairingQrPayload,
   type RelayEnvelopeFrame,
   type RelayPairFrame,
   type RelayWireFrame,
+  type TaskDetailView,
   type TaskStartPayload,
   type TransportState,
+  type UsageSummaryView,
   type WebSocketFactory,
 } from '@evowork/mobile-protocol';
 
@@ -63,28 +69,26 @@ export interface PendingPairingRequest {
   readonly receivedAt: number;
 }
 
-export interface MobileTaskSummary {
-  readonly id: string;
-  readonly title: string;
-  readonly status: 'running' | 'waiting_approval' | 'completed' | 'failed' | 'stopped' | 'paused';
-  readonly projectName?: string | undefined;
-  readonly updatedAt: number;
-}
+export type MobileTaskSummary = MobileTaskSummaryView;
 
 export interface DesktopMobileBridge {
   getCapabilities(): Promise<Omit<DesktopCapabilitiesPayload, 'protocolVersion' | 'desktopName'>>;
   listTasks(): Promise<readonly MobileTaskSummary[]>;
+  getTaskDetail?(taskId: string): Promise<Omit<TaskDetailView, 'desktopName'> | undefined>;
   startTask(payload: TaskStartPayload): Promise<{ readonly taskId: string }>;
   followupTask(payload: { readonly taskId: string; readonly prompt: string }): Promise<void>;
   interruptTask(payload: { readonly taskId: string }): Promise<void>;
   decideApproval(
     payload: ApprovalDecidePayload,
   ): Promise<{ readonly outcome: ApprovalResolvedPayload['outcome'] }>;
+  listInbox?(): Promise<readonly InboxItemView[]>;
+  actInbox?(payload: InboxActPayload): Promise<{ readonly ok: boolean }>;
+  listAutomations?(): Promise<readonly AutomationSummaryView[]>;
   toggleAutomation?(payload: {
     readonly automationId: string;
     readonly enabled: boolean;
   }): Promise<{ readonly enabled: boolean }>;
-  readUsage?(): Promise<{ readonly usedTokens: number; readonly limitTokens: number }>;
+  readUsage?(): Promise<UsageSummaryView>;
 }
 
 export interface DesktopMobileHostOptions {
@@ -114,9 +118,16 @@ export interface StartPairingFailure {
   readonly reason: 'KEYRING_UNAVAILABLE' | 'NOT_SIGNED_IN' | 'CONNECT_FAILED';
 }
 
+export interface DesktopMobileStatusSnapshot {
+  readonly transportState: TransportState;
+  readonly pairedDevices: readonly TrustedMobileDevice[];
+  readonly pendingPairing?: PendingPairingRequest | undefined;
+}
+
 export interface DesktopMobileHost {
   readonly transportState: TransportState;
   listPairedDevices(): readonly TrustedMobileDevice[];
+  getStatus(): DesktopMobileStatusSnapshot;
   /** 若已有绑定手机则连接中继；无绑定手机时零出网直接返回 false（K6）。 */
   connectIfPaired(): Promise<boolean>;
   /** 打开一次性扫码配对窗口（120s），并按需建立中继连接。 */
@@ -328,6 +339,40 @@ export function createDesktopMobileHost(options: DesktopMobileHostOptions): Desk
           sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result: { tasks } });
           return;
         }
+        case 'tasks.detail': {
+          if (!options.bridge.getTaskDetail) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const params = req.params as { readonly taskId?: string } | undefined;
+          if (!params?.taskId) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'INVALID_TASK_ID',
+            });
+            return;
+          }
+          const detail = await options.bridge.getTaskDetail(params.taskId);
+          if (!detail) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'TASK_NOT_FOUND',
+            });
+            return;
+          }
+          const full: TaskDetailView = { ...detail, desktopName: options.desktopName };
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result: full });
+          return;
+        }
         case 'task.start': {
           const params = req.params as TaskStartPayload;
           if (!params || typeof params.prompt !== 'string' || params.prompt.trim().length === 0) {
@@ -402,6 +447,38 @@ export function createDesktopMobileHost(options: DesktopMobileHostOptions): Desk
             id: req.id,
             ok: true,
             result: { outcome: decided.outcome, deduplicated: false },
+          });
+          return;
+        }
+        case 'inbox.list': {
+          const items = options.bridge.listInbox ? await options.bridge.listInbox() : [];
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result: { items } });
+          return;
+        }
+        case 'inbox.act': {
+          if (!options.bridge.actInbox) {
+            sendRpcResponse(session, {
+              kind: 'response',
+              id: req.id,
+              ok: false,
+              errorCode: 'NOT_SUPPORTED',
+            });
+            return;
+          }
+          const params = req.params as InboxActPayload;
+          const result = await options.bridge.actInbox(params);
+          sendRpcResponse(session, { kind: 'response', id: req.id, ok: true, result });
+          return;
+        }
+        case 'automations.list': {
+          const automations = options.bridge.listAutomations
+            ? await options.bridge.listAutomations()
+            : [];
+          sendRpcResponse(session, {
+            kind: 'response',
+            id: req.id,
+            ok: true,
+            result: { automations },
           });
           return;
         }
@@ -513,6 +590,14 @@ export function createDesktopMobileHost(options: DesktopMobileHostOptions): Desk
 
     listPairedDevices(): readonly TrustedMobileDevice[] {
       return loadTrustedDevices();
+    },
+
+    getStatus(): DesktopMobileStatusSnapshot {
+      return {
+        transportState: transport.state,
+        pairedDevices: loadTrustedDevices(),
+        ...(activePairing?.pendingRequest ? { pendingPairing: activePairing.pendingRequest } : {}),
+      };
     },
 
     async connectIfPaired(): Promise<boolean> {

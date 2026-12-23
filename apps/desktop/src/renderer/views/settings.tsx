@@ -1,7 +1,12 @@
 import { memoryPreparationLabel } from '../components/memory-preparation.js';
 import { MemoryImportOverview, type MemoryImportPorts } from '../components/memory-import.js';
 import { ImageSettings, type ImageUiPorts } from '../components/image-settings.js';
-import type { ComputerUseStatusView } from '../../shared/ipc.js';
+import { MobileCompanionSection } from '../components/mobile-companion.js';
+import type {
+  ComputerUseStatusView,
+  MobileCompanionStatusView,
+  MobilePairingStartResult,
+} from '../../shared/ipc.js';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   SettingsRow,
@@ -133,6 +138,11 @@ export interface SettingsPageProps {
   readonly onLogout?: () => void;
   readonly onRevokeDevice?: (deviceId: string) => void;
   readonly onOpenAccountWeb?: (path: string) => void;
+  readonly mobileCompanionStatus?: MobileCompanionStatusView | null | undefined;
+  readonly onStartMobilePairing?: (() => Promise<MobilePairingStartResult>) | undefined;
+  readonly onConfirmMobilePairing?:
+    ((pairingNonce: string, accept: boolean) => Promise<void>) | undefined;
+  readonly onRevokePairedMobile?: ((deviceId: string) => Promise<void>) | undefined;
   /** 插件 Hub 的状态（13 §5.6）。没加载时缺席，开关不出现。 */
   readonly hubStatus?: HubStatusView | undefined;
   readonly onHubFetchWhenSignedOut?: ((enabled: boolean) => void | Promise<void>) | undefined;
@@ -690,6 +700,13 @@ function AccountSection(props: SettingsPageProps) {
           ))
         )}
       </div>
+      <MobileCompanionSection
+        signedIn={signedIn}
+        status={props.mobileCompanionStatus}
+        onStartPairing={props.onStartMobilePairing}
+        onConfirmPairing={props.onConfirmMobilePairing}
+        onRevokeMobile={props.onRevokePairedMobile}
+      />
       {signedIn && onOpenAccountWeb ? (
         <div className="ew-settings-danger-zone">
           <SettingsRow label="注销账号" description="在浏览器中完成账号注销。" danger>

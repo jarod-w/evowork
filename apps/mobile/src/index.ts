@@ -8,6 +8,19 @@ export {
   type PairWithQrResult,
 } from './client/mobile-client.js';
 
+export {
+  filterMobileTasks,
+  HOME_SUGGESTIONS,
+  MobileAppStore,
+  sortMobileTasks,
+  type MobileAppState,
+  type MobileTab,
+  type Phase1Screen,
+  type TaskListFilter,
+} from './state/mobile-store.js';
+
+export { MOBILE_DARK_THEME, MOBILE_LIGHT_THEME, type MobileTheme } from './ui/theme.js';
+
 export type {
   CapturedPage,
   DocumentScannerAdapter,

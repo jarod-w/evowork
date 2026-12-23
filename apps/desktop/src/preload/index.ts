@@ -38,6 +38,8 @@ export const RENDERER_CHANNELS = Object.freeze({
    * 渲染层不自己推算 —— 与 `runtimeProgress` 同一条理由。
    */
   updateStatus: 'evowork:update-status',
+  /** 手机遥控配对与中继连接状态（28 篇 / D13） */
+  mobileStatus: 'evowork:mobile-status',
 });
 
 /**
@@ -303,6 +305,14 @@ export const RENDERER_ACTIONS = Object.freeze([
   'setUpdateAutoCheck',
   'getUpdateQuitImpact',
   'quitAndOpenInstaller',
+  /*
+   * 手机遥控伴侣（28 篇 / D13）。配对二维码与受信任手机公钥都在主进程管理，
+   * 渲染层拿不到任何 E2EE 私钥。
+   */
+  'getMobileCompanionStatus',
+  'startMobilePairing',
+  'confirmMobilePairing',
+  'revokePairedMobile',
 ] as const);
 
 export function installBridge(bridge: ContextBridgeLike, ipc: IpcRendererLike): void {
@@ -322,6 +332,7 @@ export function installBridge(bridge: ContextBridgeLike, ipc: IpcRendererLike): 
     onPendingApprovals: subscribe(RENDERER_CHANNELS.pendingApprovals),
     onRuntimeProgress: subscribe(RENDERER_CHANNELS.runtimeProgress),
     onUpdateStatus: subscribe(RENDERER_CHANNELS.updateStatus),
+    onMobileStatus: subscribe(RENDERER_CHANNELS.mobileStatus),
   };
   for (const action of RENDERER_ACTIONS) {
     api[action] = (payload?: unknown) => ipc.invoke(`evowork:${action}`, payload);

@@ -1,4 +1,5 @@
 import { createBrowserRouteHost } from './browser-route.js';
+import { createDesktopMobileHost, type DesktopMobileHost } from './mobile-host.js';
 import { patchHostMcpServer, skillAllowsImplicit } from '@evowork/catalog';
 import { desktopConversationAudit } from './conversation-audit.js';
 import type { TrustedHubKey } from '@evowork/hub-protocol';
@@ -1149,6 +1150,8 @@ export interface ServiceHostOptions {
   readonly deliveryTimeoutMs?: number;
   /** 注入以便测试网关就绪探测，不必真起一个 HTTP 服务 */
   readonly fetchFn?: typeof fetch | undefined;
+  /** 可选：手机遥控中继 WebSocket 地址（默认读 EVOWORK_RELAY_WS_URL） */
+  readonly relayUrl?: string | undefined;
   /**
    * 测试注入：替代随包的原生 Helper 与它的发布标记（12 §4.0「开发测试中的注入驱动」）。
    *
@@ -1279,6 +1282,8 @@ export const IPC = {
   runtimeProgress: 'evowork:runtime-progress',
   /** 在线升级的完整状态（在线升级提案 §4 B4） */
   updateStatus: 'evowork:update-status',
+  /** 手机遥控配对与中继状态（28 篇 / D13） */
+  mobileStatus: 'evowork:mobile-status',
 } as const;
 
 const RECONCILE_INTERVAL_MS = 10 * 60_000;
@@ -2020,10 +2025,23 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       return new Promise((resolve) => {
         approvalReplies.set(approval.id, resolve);
         pendingApprovalById.set(approval.id, approval);
-        options.emitToRenderer(
-          IPC.askApproval,
-          toApprovalView(approval, adapter.allowsAcceptForSession(approval), Date.now()),
-        );
+        const view = toApprovalView(approval, adapter.allowsAcceptForSession(approval), Date.now());
+        options.emitToRenderer(IPC.askApproval, view);
+        mobileHost?.notifyApprovalRequested({
+          approvalRequestId: approval.id,
+          taskId: approval.threadId,
+          kind:
+            view.kind === 'command'
+              ? 'command'
+              : view.kind === 'fileChange'
+                ? 'file_write'
+                : view.kind === 'userInput'
+                  ? 'user_input'
+                  : 'permission',
+          summary: view.impact ?? view.reason ?? '需要你确认操作',
+          detail: view.command ?? view.question ?? view.reason ?? '请查看桌面任务详情',
+          ...(view.cwd ? { cwdDisplay: view.cwd } : {}),
+        });
       });
     },
     onSideEffect: (effect) => {
@@ -2133,6 +2151,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   /** 本机网关子进程（拓扑 A）。网关在服务器上时它一直是 undefined */
   let gateway: GatewayProcess | undefined;
 
+  let mobileHost: DesktopMobileHost | undefined;
+
   const resolveApproval = (id: string, reply: ApprovalReply): void => {
     const pending = approvalReplies.get(id);
     if (!pending) {
@@ -2140,9 +2160,22 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       logger.warn('desktop.approval.stale_decision', { reason: 'ALREADY_RESOLVED' });
       return;
     }
+    const approvalMeta = pendingApprovalById.get(id);
     approvalReplies.delete(id);
     pendingApprovalById.delete(id);
     pending(reply);
+    if (approvalMeta) {
+      mobileHost?.notifyApprovalResolved({
+        approvalRequestId: id,
+        taskId: approvalMeta.threadId,
+        outcome:
+          reply.decision === 'accept' || reply.decision === 'acceptForSession'
+            ? 'allow_once'
+            : reply.decision === 'decline'
+              ? 'deny'
+              : 'interrupted',
+      });
+    }
   };
 
   /*
@@ -2844,7 +2877,317 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     if (policyView.status === 'expired') throw new Error('执行策略已过期。');
     await environments.validate(cwd);
   });
+  const relayUrl = options.relayUrl?.trim() || baseEnv.EVOWORK_RELAY_WS_URL?.trim() || undefined;
+  const mobileStatusView = () => {
+    const snap = mobileHost?.getStatus();
+    return {
+      relayConfigured: Boolean(relayUrl),
+      transportState: snap?.transportState ?? ('disconnected' as const),
+      pairedDevices: snap?.pairedDevices ?? [],
+      ...(snap?.pendingPairing ? { pendingPairing: snap.pendingPairing } : {}),
+    };
+  };
+  const emitMobileStatus = (): void => {
+    options.emitToRenderer(IPC.mobileStatus, mobileStatusView());
+  };
+
+  if (relayUrl) {
+    mobileHost = createDesktopMobileHost({
+      desktopDeviceId: store.deviceId,
+      desktopName: hostname(),
+      relayUrl,
+      vault: modelAccess.accountVault,
+      getAccessToken: () => account.accessToken(),
+      logger,
+      onStateChange: () => emitMobileStatus(),
+      onPairingRequest: () => emitMobileStatus(),
+      bridge: {
+        getCapabilities: async () => {
+          const sensitive = policyView.sensitive as
+            (typeof policyView.sensitive & { readonly blockImages?: boolean }) | undefined;
+          const blockImages = sensitive?.enabled === true && sensitive.blockImages === true;
+          const catalog = await readModelCatalog();
+          const visionSupported = catalog.models.some((m) =>
+            m.capabilities.some((c) => c.id === 'image-input' && c.available),
+          );
+          const recognitionRoute = blockImages
+            ? 'local_ocr_blocked_images'
+            : visionSupported
+              ? 'vision'
+              : 'local_ocr_no_vision';
+          const projects = createProjectRepo(store.db)
+            .list()
+            .map((p) => ({ id: p.id, name: p.name }));
+          return {
+            visionSupported,
+            blockImages,
+            recognitionRoute,
+            availableForms: [],
+            projects,
+          };
+        },
+        listTasks: async () => {
+          const ids = store.threads.queryThreadIds({}).slice(0, 50);
+          const projectsById = new Map(
+            createProjectRepo(store.db)
+              .list()
+              .map((p) => [p.id, p.name]),
+          );
+          return ids
+            .map((id) => store.threads.get(id))
+            .filter((row): row is NonNullable<typeof row> => row !== undefined)
+            .map((row) => {
+              const hasPending = [...pendingApprovalById.values()].some(
+                (a) => a.threadId === row.thread_id,
+              );
+              const mappedStatus = hasPending
+                ? ('waiting_approval' as const)
+                : row.derived_status === 'running' || row.derived_status === 'planning'
+                  ? ('running' as const)
+                  : row.derived_status === 'failed'
+                    ? ('failed' as const)
+                    : row.derived_status === 'interrupted'
+                      ? ('stopped' as const)
+                      : row.derived_status === 'pending'
+                        ? ('waiting_approval' as const)
+                        : ('completed' as const);
+              const projectName = row.project_id ? projectsById.get(row.project_id) : undefined;
+              return {
+                id: row.thread_id,
+                title: row.title || '未命名的任务',
+                status: mappedStatus,
+                ...(projectName ? { projectName } : {}),
+                isAutomation: row.automation_id !== null,
+                updatedAt: row.updated_at ?? Date.now(),
+              };
+            });
+        },
+        getTaskDetail: async (taskId) => {
+          const row = store.threads.get(taskId);
+          if (!row) return undefined;
+          const opened = await actions.openTask({ threadId: taskId });
+          const updatedAt = row.updated_at ?? Date.now();
+          const entries: import('@evowork/mobile-protocol').TaskDetailEntry[] = [];
+          const toolLines: string[] = [];
+          const flushTools = (key: string): void => {
+            if (toolLines.length === 0) return;
+            entries.push({
+              kind: 'tool_summary',
+              id: `tools:${key}`,
+              summary: `执行了 ${toolLines.length} 项操作`,
+              details: [...toolLines],
+            });
+            toolLines.length = 0;
+          };
+
+          for (const item of opened.items) {
+            const text = typeof item.text === 'string' ? item.text : undefined;
+            if (item.type === 'userMessage' && text) {
+              flushTools(item.id);
+              entries.push({ kind: 'user', id: item.id, text, createdAt: updatedAt });
+            } else if (item.type === 'agentMessage' && text) {
+              flushTools(item.id);
+              entries.push({ kind: 'assistant', id: item.id, text, createdAt: updatedAt });
+            } else if (
+              item.type === 'commandExecution' ||
+              item.type === 'fileChange' ||
+              item.type === 'mcpToolCall' ||
+              item.type === 'webSearch'
+            ) {
+              const label =
+                typeof item.command === 'string'
+                  ? item.command
+                  : typeof item.tool === 'string'
+                    ? item.tool
+                    : typeof item.label === 'string'
+                      ? item.label
+                      : item.type;
+              toolLines.push(label);
+            }
+          }
+          flushTools('tail');
+
+          for (const art of services.artifacts.listForThread(taskId)) {
+            entries.push({
+              kind: 'artifact',
+              id: art.id,
+              artifactId: art.id,
+              name: art.title,
+              pathDisplay: art.path,
+              action: art.operationKind === 'CREATED' ? 'created' : 'updated',
+            });
+          }
+          const pending = [...pendingApprovalById.values()].find((a) => a.threadId === taskId);
+          const pendingView = pending
+            ? toApprovalView(pending, adapter.allowsAcceptForSession(pending), Date.now())
+            : undefined;
+          return {
+            taskId,
+            title: row.title || '未命名的任务',
+            status: pending
+              ? 'waiting_approval'
+              : row.derived_status === 'running' || row.derived_status === 'planning'
+                ? 'running'
+                : row.derived_status === 'failed'
+                  ? 'failed'
+                  : row.derived_status === 'interrupted'
+                    ? 'stopped'
+                    : 'completed',
+            updatedAt,
+            entries,
+            ...(pending && pendingView
+              ? {
+                  pendingApproval: {
+                    approvalRequestId: pending.id,
+                    taskId,
+                    kind:
+                      pendingView.kind === 'command'
+                        ? 'command'
+                        : pendingView.kind === 'fileChange'
+                          ? 'file_write'
+                          : pendingView.kind === 'userInput'
+                            ? 'user_input'
+                            : 'permission',
+                    summary: pendingView.impact ?? pendingView.reason ?? '需要你确认操作',
+                    detail:
+                      pendingView.command ??
+                      pendingView.question ??
+                      pendingView.reason ??
+                      '请查看桌面任务详情',
+                    ...(pendingView.cwd ? { cwdDisplay: pendingView.cwd } : {}),
+                  },
+                }
+              : {}),
+          };
+        },
+        startTask: async (payload) => {
+          const res = await actions.send({
+            text: payload.prompt,
+            modeId: 'request-approval',
+            ...(payload.projectId ? { projectId: payload.projectId } : {}),
+          });
+          if (!res.threadId) throw new Error('TASK_START_FAILED');
+          return { taskId: res.threadId };
+        },
+        followupTask: async ({ taskId, prompt }) => {
+          await actions.send({ threadId: taskId, text: prompt, modeId: 'request-approval' });
+        },
+        interruptTask: async ({ taskId }) => {
+          await actions.interrupt(taskId);
+        },
+        decideApproval: async (payload) => {
+          const exists = pendingApprovalById.has(payload.approvalRequestId);
+          if (!exists) return { outcome: 'resolved_on_desktop' };
+          resolveApproval(payload.approvalRequestId, {
+            decision: payload.decision === 'allow_once' ? 'accept' : 'decline',
+          });
+          return { outcome: payload.decision };
+        },
+        listInbox: async () => {
+          const items: import('@evowork/mobile-protocol').InboxItemView[] = [];
+          for (const approval of pendingApprovalById.values()) {
+            const thread = store.threads.get(approval.threadId);
+            const view = toApprovalView(approval, false, Date.now());
+            items.push({
+              id: `apr:${approval.id}`,
+              kind: 'approval',
+              title: thread?.title || '待确认任务',
+              detail: view.impact ?? view.command ?? '需要你确认操作',
+              action: 'open_task',
+              actionLabel: '去确认',
+              taskId: approval.threadId,
+              createdAt: Date.now(),
+              read: false,
+            });
+          }
+          for (const auto of services.automations.listAll(store.deviceId)) {
+            if (auto.status === 'PAUSED' && auto.consecutiveFailures >= 3) {
+              items.push({
+                id: `auto:${auto.id}`,
+                kind: 'automation_paused',
+                title: auto.name,
+                detail: `连续失败 ${auto.consecutiveFailures} 次，已自动暂停`,
+                action: 'resume_automation',
+                actionLabel: '恢复',
+                automationId: auto.id,
+                createdAt: auto.lastFireTime ?? Date.now(),
+                read: false,
+              });
+            }
+          }
+          return items;
+        },
+        actInbox: async (payload) => {
+          if (payload.action === 'resume_automation' && payload.automationId) {
+            services.automations.updateAutomation(payload.automationId, {
+              status: 'ACTIVE',
+              consecutiveFailures: 0,
+            });
+            return { ok: true };
+          }
+          return { ok: true };
+        },
+        listAutomations: async () =>
+          services.automations.listAll(store.deviceId).map((a) => ({
+            id: a.id,
+            name: a.name,
+            enabled: a.status === 'ACTIVE',
+            pausedByFailures: a.status === 'PAUSED' && a.consecutiveFailures >= 3,
+          })),
+        toggleAutomation: async ({ automationId, enabled }) => {
+          services.automations.updateAutomation(automationId, {
+            status: enabled ? 'ACTIVE' : 'PAUSED',
+            ...(enabled ? { consecutiveFailures: 0 } : {}),
+          });
+          return { enabled };
+        },
+        readUsage: async () => {
+          const dec = account.decorate();
+          return {
+            usedTokens: dec.quotaUsed ?? 0,
+            limitTokens: dec.quotaLimit ?? 0,
+          };
+        },
+      },
+    });
+  }
+
   const actions = createRendererActions({
+    mobileCompanion: {
+      relayConfigured: Boolean(relayUrl),
+      getStatus: () => mobileStatusView(),
+      startPairing: async () => {
+        if (!mobileHost) {
+          return { ok: false, reason: '尚未配置手机中继服务地址（EVOWORK_RELAY_WS_URL）。' };
+        }
+        const started = await mobileHost.startPairing();
+        emitMobileStatus();
+        if (!started.ok) {
+          const reasonMap = {
+            KEYRING_UNAVAILABLE: '当前电脑没有可用的系统密钥库，无法安全保存配对密钥。',
+            NOT_SIGNED_IN: '请先登录 EvoWork 账号后再绑定手机。',
+            CONNECT_FAILED: '无法连接到手机中继服务，请检查网络或中继地址。',
+          } as const;
+          return { ok: false, reason: reasonMap[started.reason] };
+        }
+        return {
+          ok: true,
+          qrUri: started.qrUri,
+          desktopFingerprint: started.payload.desktopFingerprint,
+          expiresAt: started.payload.expiresAt,
+        };
+      },
+      confirmPairing: async ({ pairingNonce, accept }) => {
+        const ok = mobileHost ? await mobileHost.confirmPairing(pairingNonce, accept) : false;
+        emitMobileStatus();
+        return { ok, status: mobileStatusView() };
+      },
+      revokeMobile: async ({ deviceId }) => {
+        const ok = mobileHost ? await mobileHost.revokePairedMobile(deviceId) : false;
+        emitMobileStatus();
+        return { ok, status: mobileStatusView() };
+      },
+    },
     managedConversationAudit: Boolean(conversationAudit),
     agentWorkspaceRunner,
     fileHost,
@@ -3431,11 +3774,19 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           errorClass: err instanceof Error ? err.name : 'UnknownError',
         });
       });
+
+      // K6：仅在已有绑定手机且已登录时建立中继长连；未绑定时零出网
+      void mobileHost?.connectIfPaired().catch((err: unknown) => {
+        logger.warn('desktop.mobile.connect_failed', {
+          errorClass: err instanceof Error ? err.name : 'UnknownError',
+        });
+      });
     },
 
     async stop() {
       if (stopping) return;
       stopping = true;
+      await mobileHost?.dispose();
       account.dispose();
       agentWorkspaceRunner.close();
       /*

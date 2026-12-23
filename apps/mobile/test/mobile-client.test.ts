@@ -13,7 +13,14 @@ import {
 import { nodeCryptoProvider, type ApprovalRequestedPayload } from '@evowork/mobile-protocol';
 import { listenRelayServer, type RelayServerHandle } from '@evowork/relay';
 
-import { MobileClient, type SecureVaultAdapter } from '../src/index.js';
+import {
+  MOBILE_DARK_THEME,
+  MOBILE_LIGHT_THEME,
+  MobileAppStore,
+  MobileClient,
+  type SecureVaultAdapter,
+  type VoiceDictationAdapter,
+} from '../src/index.js';
 
 function createMemorySecureVault(): SecureVaultAdapter {
   const store = new Map<string, string>();
@@ -69,6 +76,8 @@ describe('Hermes / React Native runtime safety guard', () => {
       resolve(here, '../../../packages/mobile-protocol/src/form-validator.ts'),
       resolve(here, '../../../packages/mobile-protocol/src/types.ts'),
       resolve(here, '../src/client/mobile-client.ts'),
+      resolve(here, '../src/state/mobile-store.ts'),
+      resolve(here, '../src/ui/theme.ts'),
       resolve(here, '../src/native/contracts.ts'),
       resolve(here, '../src/index.ts'),
     ];
@@ -80,26 +89,33 @@ describe('Hermes / React Native runtime safety guard', () => {
       expect(content, `${file} must not import node:* builtins`).not.toMatch(/['"]node:/);
       expect(content, `${file} must not reference Node Buffer`).not.toMatch(/\bBuffer\b/);
     }
+
+    expect(MOBILE_LIGHT_THEME.accent).toBeTruthy();
+    expect(MOBILE_DARK_THEME.accent).toBeTruthy();
   });
 });
 
-describe('MobileClient <-> Relay <-> DesktopMobileHost end-to-end', () => {
+describe('Phase 1 MobileAppStore <-> Relay <-> DesktopMobileHost 6-screen E2E', () => {
   const relays: RelayServerHandle[] = [];
   const hosts: DesktopMobileHost[] = [];
   const clients: MobileClient[] = [];
+  const stores: MobileAppStore[] = [];
 
   afterEach(async () => {
+    for (const s of stores.splice(0)) s.dispose();
     for (const c of clients.splice(0)) await c.disconnect();
     for (const h of hosts.splice(0)) await h.dispose();
     for (const r of relays.splice(0)) await r.close();
   });
 
-  it('runs complete iOS/Android pairing, capabilities, task launch, and approval round-trip', async () => {
+  it('exercises Pairing, Home (voice + offline guard), Tasks (sort + filter), TaskDetail (approval + interrupt), Inbox, and Me', async () => {
     const jwtKeys = generateEs256KeyPair();
     const relay = await listenRelayServer({ jwtVerify: { publicPem: jwtKeys.publicPem } });
     relays.push(relay);
 
+    let autoEnabled = false;
     const decideSpy = vi.fn(async () => ({ outcome: 'allow_once' as const }));
+    const interruptSpy = vi.fn(async () => undefined);
 
     const desktopHost = createDesktopMobileHost({
       desktopDeviceId: 'dev_macbook_pro',
@@ -120,71 +136,199 @@ describe('MobileClient <-> Relay <-> DesktopMobileHost end-to-end', () => {
         }),
         listTasks: async () => [
           {
-            id: 'task_1',
+            id: 'task_done',
+            title: '会议录音转成纪要',
+            status: 'completed',
+            projectName: '产品周会',
+            updatedAt: 1_766_400_500_000,
+          },
+          {
+            id: 'task_wait',
             title: '整理 Q4 供应商报价对比表',
             status: 'waiting_approval',
             projectName: '采购分析',
-            updatedAt: 1_766_400_000_000,
+            updatedAt: 1_766_400_100_000,
+          },
+          {
+            id: 'task_run',
+            title: '汇总销售日报',
+            status: 'running',
+            updatedAt: 1_766_400_200_000,
           },
         ],
-        startTask: async () => ({ taskId: 'task_2' }),
+        getTaskDetail: async (taskId) => ({
+          taskId,
+          title: taskId === 'task_new' ? '起草明天周会议程' : '整理 Q4 供应商报价对比表',
+          status: 'running',
+          projectName: '采购分析',
+          updatedAt: 1_766_400_600_000,
+          entries: [
+            {
+              kind: 'user',
+              id: 'u1',
+              text: '把三家报价合并成对比表',
+              createdAt: 1_766_400_500_000,
+            },
+            {
+              kind: 'tool_summary',
+              id: 't1',
+              summary: '读取 3 个文件 · 运行 1 条命令',
+              details: ['读取 供应商A报价.xlsx', '运行 python inspect_quotes.py'],
+            },
+            {
+              kind: 'assistant',
+              id: 'a1',
+              text: '已识别 42 个物料，接下来运行合并脚本。',
+              createdAt: 1_766_400_550_000,
+            },
+          ],
+        }),
+        startTask: async () => ({ taskId: 'task_new' }),
         followupTask: async () => undefined,
-        interruptTask: async () => undefined,
+        interruptTask: interruptSpy,
         decideApproval: decideSpy,
+        listInbox: async () =>
+          autoEnabled
+            ? []
+            : [
+                {
+                  id: 'auto:auto_1',
+                  kind: 'automation_paused',
+                  title: '每日同步销售日报',
+                  detail: '连续失败 3 次，已自动暂停',
+                  action: 'resume_automation',
+                  actionLabel: '恢复',
+                  automationId: 'auto_1',
+                  createdAt: 1_766_400_000_000,
+                  read: false,
+                },
+              ],
+        actInbox: async (payload) => {
+          if (payload.action === 'resume_automation' && payload.automationId === 'auto_1') {
+            autoEnabled = true;
+          }
+          return { ok: true };
+        },
+        listAutomations: async () => [
+          {
+            id: 'auto_1',
+            name: '每日同步销售日报',
+            enabled: autoEnabled,
+            pausedByFailures: !autoEnabled,
+          },
+        ],
+        toggleAutomation: async ({ enabled }) => {
+          autoEnabled = enabled;
+          return { enabled };
+        },
+        readUsage: async () => ({ usedTokens: 1_240_000, limitTokens: 3_000_000 }),
       },
     });
     hosts.push(desktopHost);
 
+    const voiceMock: VoiceDictationAdapter = {
+      backend: 'ios_speech',
+      isAvailable: async () => true,
+      start: async (onPartial) => onPartial('帮我起草明天'),
+      stop: async () => '帮我起草明天周会的议程',
+      cancel: async () => undefined,
+    };
+
+    const mobileClient = new MobileClient({
+      mobileDeviceId: 'dev_iphone_16',
+      platform: 'ios',
+      appVersion: '0.1.0',
+      crypto: nodeCryptoProvider,
+      vault: createMemorySecureVault(),
+      getAccessToken: () => makeJwt(jwtKeys.privatePem, 'user_jarod', 'dev_iphone_16'),
+    });
+    clients.push(mobileClient);
+
+    const appStore = new MobileAppStore({ client: mobileClient, voice: voiceMock });
+    stores.push(appStore);
+
+    // 1. 未配对启动 -> 自动引导到 pairing 屏，且禁止发送
+    await appStore.hydrate();
+    expect(appStore.getState().screen).toBe('pairing');
+    expect(appStore.canSendNewTask).toBe(false);
+
+    // 2. Pairing 屏：扫描桌面二维码完成配对并自动切回 Home
     const pairing = await desktopHost.startPairing();
     expect(pairing.ok).toBe(true);
     if (!pairing.ok) return;
 
-    const mobile = new MobileClient({
-      mobileDeviceId: 'dev_android_1',
-      platform: 'android',
-      appVersion: '0.1.0',
-      crypto: nodeCryptoProvider,
-      vault: createMemorySecureVault(),
-      getAccessToken: () => makeJwt(jwtKeys.privatePem, 'user_jarod', 'dev_android_1'),
-    });
-    clients.push(mobile);
-
-    // 1. 扫码完成双端 E2EE 配对
-    const paired = await mobile.pairWithQrUri(pairing.qrUri);
+    const paired = await appStore.pairWithQr(pairing.qrUri);
     expect(paired.ok).toBe(true);
-    if (!paired.ok) return;
-    expect(paired.desktop.desktopName).toBe('MacBook-Pro-J');
-    expect(await mobile.listPairedDesktops()).toHaveLength(1);
+    expect(appStore.getState().screen).toBe('home');
+    expect(appStore.isSelectedDesktopOnline).toBe(true);
+    expect(appStore.getState().capabilities?.recognitionRoute).toBe('local_ocr_blocked_images');
 
-    // 2. 拉取桌面能力（包含组织 blockImages -> local_ocr_blocked_images 状态）与任务列表
-    const caps = await mobile.hello();
-    expect(caps.blockImages).toBe(true);
-    expect(caps.recognitionRoute).toBe('local_ocr_blocked_images');
+    // 3. Tasks 屏：校验「待确认 → 执行中 → 最近活动」排序与 4 个筛选
+    appStore.navigate('tasks');
+    expect(appStore.visibleTasks.map((t) => t.id)).toEqual(['task_wait', 'task_run', 'task_done']);
+    appStore.setTaskFilter('waiting_approval');
+    expect(appStore.visibleTasks.map((t) => t.id)).toEqual(['task_wait']);
+    appStore.setTaskFilter('completed');
+    expect(appStore.visibleTasks.map((t) => t.id)).toEqual(['task_done']);
+    appStore.setTaskFilter('all');
 
-    const tasks = await mobile.listTasks();
-    expect(tasks).toHaveLength(1);
-    expect(tasks[0]?.title).toBe('整理 Q4 供应商报价对比表');
+    // 4. Home 屏：语音听写填草稿 → 发起任务 → 自动跳入 TaskDetail
+    appStore.navigate('home');
+    expect(await appStore.startVoiceDictation()).toBe(true);
+    expect(appStore.getState().composerDraft).toBe('帮我起草明天');
+    await appStore.stopVoiceDictation();
+    expect(appStore.getState().composerDraft).toBe('帮我起草明天周会的议程');
+    expect(appStore.canSendNewTask).toBe(true);
 
-    // 3. 发起新任务 + 接收桌面推送的审批卡 + 在手机上点击「允许本次」
-    const started = await mobile.startTask('帮我把发票写进报销台账');
-    expect(started.taskId).toBe('task_2');
+    const newTaskId = await appStore.submitNewTask();
+    expect(newTaskId).toBe('task_new');
+    expect(appStore.getState().screen).toBe('task');
+    expect(appStore.getState().activeTaskDetail?.entries).toHaveLength(3);
 
-    const receivedApproval = new Promise<ApprovalRequestedPayload>((resolve) => {
-      mobile.onApprovalRequested(resolve);
+    // 折叠工具摘要展开切换
+    appStore.toggleToolExpansion('t1');
+    expect(appStore.getState().expandedToolIds).toEqual(['t1']);
+
+    // 5. TaskDetail 实时审批卡推送 → 手机点「允许本次」 → 停止任务
+    const approvalCard: ApprovalRequestedPayload = {
+      approvalRequestId: 'apr_phase1',
+      taskId: 'task_new',
+      kind: 'command',
+      summary: '运行合并脚本',
+      detail: 'python merge_quotes.py',
+      cwdDisplay: '~/采购分析',
+    };
+    const approvalArrived = new Promise<void>((resolve) => {
+      const off = appStore.subscribe((st) => {
+        if (st.activeTaskDetail?.pendingApproval?.approvalRequestId === 'apr_phase1') {
+          off();
+          resolve();
+        }
+      });
     });
-    desktopHost.notifyApprovalRequested({
-      approvalRequestId: 'apr_88',
-      taskId: 'task_2',
-      kind: 'file_write',
-      summary: '写入文件',
-      detail: '在 ~/财务/报销台账.xlsx 末尾追加 1 行（第 15 行）',
-    });
+    desktopHost.notifyApprovalRequested(approvalCard);
+    await approvalArrived;
+    expect(appStore.inboxUnreadCount).toBe(2); // 1 条自动化暂停 + 1 条新审批
 
-    const card = await receivedApproval;
-    expect(card.approvalRequestId).toBe('apr_88');
-
-    const decided = await mobile.decideApproval('apr_88', 'task_2', 'allow_once');
-    expect(decided).toEqual({ outcome: 'allow_once', deduplicated: false });
+    await appStore.decideActiveApproval('allow_once');
     expect(decideSpy).toHaveBeenCalledTimes(1);
+    expect(appStore.getState().activeTaskDetail?.pendingApproval).toBeUndefined();
+
+    await appStore.interruptActiveTask();
+    expect(interruptSpy).toHaveBeenCalledWith({ taskId: 'task_new' });
+    expect(appStore.getState().activeTaskDetail?.status).toBe('stopped');
+
+    // 6. Inbox 屏直达「恢复自动化」 + Me 屏查看用量与开关自动化
+    appStore.navigate('inbox');
+    const pausedItem = appStore.getState().inbox.find((i) => i.kind === 'automation_paused');
+    expect(pausedItem).toBeDefined();
+    await appStore.actOnInboxItem(pausedItem!);
+    expect(appStore.getState().inbox).toHaveLength(0);
+    expect(appStore.getState().automations[0]?.enabled).toBe(true);
+
+    appStore.navigate('me');
+    expect(appStore.usagePercent).toBe(41);
+    await appStore.toggleAutomation('auto_1');
+    expect(appStore.getState().automations[0]?.enabled).toBe(false);
   });
 });

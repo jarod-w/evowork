@@ -1295,6 +1295,36 @@ export interface DeviceView {
   readonly revoked: boolean;
 }
 
+export interface MobileCompanionDeviceView {
+  readonly deviceId: string;
+  readonly fingerprint: string;
+  readonly platform: 'ios' | 'android';
+  readonly pairedAt: number;
+}
+
+export interface MobileCompanionPendingPairView {
+  readonly pairingNonce: string;
+  readonly mobileDeviceId: string;
+  readonly mobileFingerprint: string;
+  readonly mobilePlatform: 'ios' | 'android';
+  readonly receivedAt: number;
+}
+
+export interface MobileCompanionStatusView {
+  readonly relayConfigured: boolean;
+  readonly transportState: 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+  readonly pairedDevices: readonly MobileCompanionDeviceView[];
+  readonly pendingPairing?: MobileCompanionPendingPairView | undefined;
+}
+
+export interface MobilePairingStartResult {
+  readonly ok: boolean;
+  readonly qrUri?: string | undefined;
+  readonly desktopFingerprint?: string | undefined;
+  readonly expiresAt?: number | undefined;
+  readonly reason?: string | undefined;
+}
+
 export interface AccountActionResult {
   readonly ok: boolean;
   readonly refused?: string | undefined;

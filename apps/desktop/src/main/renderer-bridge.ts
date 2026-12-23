@@ -586,6 +586,24 @@ export interface RendererBridgeOptions {
   readonly openComputerUseSettings?:
     ((permission?: 'accessibility' | 'screenRecording') => Promise<void>) | undefined;
   readonly computerUse?: ComputerUseHost | undefined;
+  readonly mobileCompanion?:
+    | {
+        readonly relayConfigured: boolean;
+        readonly getStatus: () => import('../shared/ipc.js').MobileCompanionStatusView;
+        readonly startPairing: () => Promise<import('../shared/ipc.js').MobilePairingStartResult>;
+        readonly confirmPairing: (input: {
+          readonly pairingNonce: string;
+          readonly accept: boolean;
+        }) => Promise<{
+          readonly ok: boolean;
+          readonly status: import('../shared/ipc.js').MobileCompanionStatusView;
+        }>;
+        readonly revokeMobile: (input: { readonly deviceId: string }) => Promise<{
+          readonly ok: boolean;
+          readonly status: import('../shared/ipc.js').MobileCompanionStatusView;
+        }>;
+      }
+    | undefined;
   readonly resolveApproval?: ((id: string, reply: ApprovalReply) => void) | undefined;
   /** 当前仍悬着的审批。切到完全访问时只处理同一任务里的命令与文件审批。 */
   readonly pendingApprovals?: (() => readonly PendingApproval[]) | undefined;
@@ -4338,6 +4356,60 @@ export function createRendererActions(options: RendererBridgeOptions) {
         );
       }
       return Promise.resolve(removeExpert(ports, input.id));
+    },
+
+    getMobileCompanionStatus(): Promise<import('../shared/ipc.js').MobileCompanionStatusView> {
+      const mobile = options.mobileCompanion;
+      if (!mobile) {
+        return Promise.resolve({
+          relayConfigured: false,
+          transportState: 'disconnected',
+          pairedDevices: [],
+        });
+      }
+      return Promise.resolve(mobile.getStatus());
+    },
+
+    startMobilePairing(): Promise<import('../shared/ipc.js').MobilePairingStartResult> {
+      const mobile = options.mobileCompanion;
+      if (!mobile || !mobile.relayConfigured) {
+        return Promise.resolve({
+          ok: false,
+          reason: '尚未配置手机中继服务地址（EVOWORK_RELAY_WS_URL）。',
+        });
+      }
+      return mobile.startPairing();
+    },
+
+    confirmMobilePairing(input: {
+      readonly pairingNonce: string;
+      readonly accept: boolean;
+    }): Promise<{
+      readonly ok: boolean;
+      readonly status: import('../shared/ipc.js').MobileCompanionStatusView;
+    }> {
+      const mobile = options.mobileCompanion;
+      if (!mobile) {
+        return Promise.resolve({
+          ok: false,
+          status: { relayConfigured: false, transportState: 'disconnected', pairedDevices: [] },
+        });
+      }
+      return mobile.confirmPairing(input);
+    },
+
+    revokePairedMobile(input: { readonly deviceId: string }): Promise<{
+      readonly ok: boolean;
+      readonly status: import('../shared/ipc.js').MobileCompanionStatusView;
+    }> {
+      const mobile = options.mobileCompanion;
+      if (!mobile) {
+        return Promise.resolve({
+          ok: false,
+          status: { relayConfigured: false, transportState: 'disconnected', pairedDevices: [] },
+        });
+      }
+      return mobile.revokeMobile(input);
     },
   };
 }

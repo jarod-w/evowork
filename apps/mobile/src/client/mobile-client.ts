@@ -19,20 +19,26 @@ import {
   type ApprovalDecidePayload,
   type ApprovalRequestedPayload,
   type ApprovalResolvedPayload,
+  type AutomationSummaryView,
   type CryptoProvider,
   type DesktopCapabilitiesPayload,
   type ExtractedFormField,
   type FormValidationResult,
+  type InboxActPayload,
+  type InboxItemView,
   type MobileApprovalDecision,
   type MobileRpcEvent,
   type MobileRpcMessage,
   type MobileRpcRequest,
   type MobileRpcResponse,
+  type MobileTaskSummaryView,
   type MobileTransport,
   type RelayPresenceFrame,
   type RelayWireFrame,
   type SkillFormTemplate,
+  type TaskDetailView,
   type TransportState,
+  type UsageSummaryView,
   type WebSocketFactory,
 } from '@evowork/mobile-protocol/client';
 
@@ -253,25 +259,47 @@ export class MobileClient {
     });
   }
 
-  async listTasks(): Promise<
-    readonly {
-      readonly id: string;
-      readonly title: string;
-      readonly status: string;
-      readonly projectName?: string;
-      readonly updatedAt: number;
-    }[]
-  > {
-    const res = await this.request<{
-      readonly tasks: readonly {
-        readonly id: string;
-        readonly title: string;
-        readonly status: string;
-        readonly projectName?: string;
-        readonly updatedAt: number;
-      }[];
-    }>('tasks.list', {});
+  async listTasks(): Promise<readonly MobileTaskSummaryView[]> {
+    const res = await this.request<{ readonly tasks: readonly MobileTaskSummaryView[] }>(
+      'tasks.list',
+      {},
+    );
     return res.tasks;
+  }
+
+  async getTaskDetail(taskId: string): Promise<TaskDetailView> {
+    return this.request<TaskDetailView>('tasks.detail', { taskId });
+  }
+
+  async listInbox(): Promise<readonly InboxItemView[]> {
+    const res = await this.request<{ readonly items: readonly InboxItemView[] }>('inbox.list', {});
+    return res.items;
+  }
+
+  async actInbox(payload: InboxActPayload): Promise<{ readonly ok: boolean }> {
+    return this.request<{ readonly ok: boolean }>('inbox.act', payload);
+  }
+
+  async listAutomations(): Promise<readonly AutomationSummaryView[]> {
+    const res = await this.request<{ readonly automations: readonly AutomationSummaryView[] }>(
+      'automations.list',
+      {},
+    );
+    return res.automations;
+  }
+
+  async toggleAutomation(
+    automationId: string,
+    enabled: boolean,
+  ): Promise<{ readonly enabled: boolean }> {
+    return this.request<{ readonly enabled: boolean }>('automation.toggle', {
+      automationId,
+      enabled,
+    });
+  }
+
+  async readUsage(): Promise<UsageSummaryView> {
+    return this.request<UsageSummaryView>('usage.read', {});
   }
 
   /** M-Q7：强制以 `approvalPolicy: 'ask'` 发起任务。 */

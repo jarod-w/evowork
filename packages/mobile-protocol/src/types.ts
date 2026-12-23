@@ -197,6 +197,7 @@ export type MobileRpcMethod =
   | 'mobile.hello'
   | 'desktop.capabilities'
   | 'tasks.list'
+  | 'tasks.detail'
   | 'tasks.events'
   | 'task.start'
   | 'task.followup'
@@ -214,6 +215,7 @@ export type MobileRpcMethod =
   | 'artifact.openOnDesktop'
   | 'inbox.list'
   | 'inbox.act'
+  | 'automations.list'
   | 'automation.toggle'
   | 'usage.read';
 
@@ -264,6 +266,107 @@ export interface ApprovalResolvedPayload {
   readonly approvalRequestId: string;
   readonly taskId: string;
   readonly outcome: 'allow_once' | 'deny' | 'expired' | 'resolved_on_desktop' | 'interrupted';
+}
+
+export type MobileTaskStatus =
+  | 'running'
+  | 'waiting_approval'
+  | 'completed'
+  | 'failed'
+  | 'stopped'
+  | 'paused'
+  | 'budget_exhausted';
+
+export interface MobileTaskSummaryView {
+  readonly id: string;
+  readonly title: string;
+  readonly status: MobileTaskStatus;
+  readonly projectName?: string | undefined;
+  readonly isAutomation?: boolean | undefined;
+  readonly updatedAt: number;
+}
+
+export type TaskDetailEntry =
+  | {
+      readonly kind: 'user';
+      readonly id: string;
+      readonly text: string;
+      readonly createdAt: number;
+    }
+  | {
+      readonly kind: 'assistant';
+      readonly id: string;
+      readonly text: string;
+      readonly createdAt: number;
+    }
+  | {
+      readonly kind: 'tool_summary';
+      readonly id: string;
+      readonly summary: string;
+      readonly details: readonly string[];
+    }
+  | {
+      readonly kind: 'artifact';
+      readonly id: string;
+      readonly artifactId: string;
+      readonly name: string;
+      readonly pathDisplay: string;
+      readonly action: 'created' | 'updated';
+    }
+  | { readonly kind: 'system_note'; readonly id: string; readonly text: string };
+
+export interface TaskDetailView {
+  readonly taskId: string;
+  readonly title: string;
+  readonly status: MobileTaskStatus;
+  readonly projectName?: string | undefined;
+  readonly desktopName: string;
+  readonly updatedAt: number;
+  readonly entries: readonly TaskDetailEntry[];
+  readonly pendingApproval?: ApprovalRequestedPayload | undefined;
+}
+
+export type InboxEventKind =
+  | 'approval'
+  | 'budget_exhausted'
+  | 'automation_paused'
+  | 'task_completed'
+  | 'task_failed'
+  | 'trigger_skipped';
+
+export type InboxActionKind = 'open_task' | 'extend_budget' | 'resume_automation' | 'view_task';
+
+export interface InboxItemView {
+  readonly id: string;
+  readonly kind: InboxEventKind;
+  readonly title: string;
+  readonly detail: string;
+  readonly action: InboxActionKind;
+  readonly actionLabel: string;
+  readonly taskId?: string | undefined;
+  readonly automationId?: string | undefined;
+  readonly createdAt: number;
+  readonly read: boolean;
+}
+
+export interface InboxActPayload {
+  readonly itemId: string;
+  readonly action: InboxActionKind;
+  readonly taskId?: string | undefined;
+  readonly automationId?: string | undefined;
+}
+
+export interface AutomationSummaryView {
+  readonly id: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly pausedByFailures?: boolean | undefined;
+  readonly lastStatus?: string | undefined;
+}
+
+export interface UsageSummaryView {
+  readonly usedTokens: number;
+  readonly limitTokens: number;
 }
 
 export interface UploadInitPayload {

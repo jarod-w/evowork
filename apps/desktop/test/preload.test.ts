@@ -37,6 +37,8 @@ describe('暴露面', () => {
         'onRuntimeProgress',
         // 在线升级的状态（在线升级提案 §4 B4）：下载进度与自动检查结果都推这一份
         'onUpdateStatus',
+        // 手机遥控配对与中继状态（28 篇 / D13）
+        'onMobileStatus',
         ...RENDERER_ACTIONS,
       ].sort(),
     );
