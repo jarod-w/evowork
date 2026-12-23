@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -232,5 +233,16 @@ describe('DesktopMobileArtifactService (Phase 2)', () => {
     });
     expect(await svc.openOnDesktop('art_quotes')).toEqual({ ok: true });
     expect(openSpy).toHaveBeenCalledWith(csvPath);
+  });
+
+  it('loads built-in travel-expense and supplier-card form manifests from plugins/skills/scan-to-ledger/forms', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const templates = loadSkillFormTemplates([resolve(here, '../../../plugins/skills')]);
+    const travel = templates.find((t) => t.id === 'travel-expense-v1');
+    const supplier = templates.find((t) => t.id === 'supplier-card-v1');
+    expect(travel?.skillId).toBe('scan-to-ledger');
+    expect(supplier?.skillId).toBe('scan-to-ledger');
+    expect(travel?.fields.length).toBeGreaterThanOrEqual(8);
+    expect(supplier?.fields.length).toBeGreaterThanOrEqual(5);
   });
 });

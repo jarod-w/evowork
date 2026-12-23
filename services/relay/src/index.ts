@@ -20,6 +20,19 @@ export {
   type SanitizedPushPayload,
 } from './push.js';
 export {
+  createApnsDispatcher,
+  createFcmDispatcher,
+  createMultiProviderPushDispatcher,
+  createPushDispatcherFromEnv,
+  createVendorPushDispatcher,
+  formatSanitizedPushAlert,
+  signApnsJwt,
+  signGoogleServiceJwt,
+  type ApnsDispatcherConfig,
+  type FcmDispatcherConfig,
+  type VendorPushEndpointConfig,
+} from './push-dispatchers.js';
+export {
   RELAY_CLOSE_REPLACED,
   RELAY_CLOSE_REVOKED,
   RELAY_EXTRA_FIELDS,

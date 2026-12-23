@@ -1,0 +1,91 @@
+{
+  "id": "travel-expense-v1",
+  "title": "差旅报销单",
+  "skillId": "scan-to-ledger",
+  "skillTitle": "财务报销助手",
+  "fields": [
+    {
+      "key": "invoice_type",
+      "label": "票据类型",
+      "type": "string",
+      "required": false,
+      "allowInfer": false
+    },
+    {
+      "key": "invoice_date",
+      "label": "开票日期",
+      "type": "date",
+      "required": true,
+      "allowInfer": false
+    },
+    { "key": "seller", "label": "销售方", "type": "string", "required": true, "allowInfer": false },
+    {
+      "key": "invoice_no",
+      "label": "发票号码",
+      "type": "string",
+      "required": true,
+      "allowInfer": false,
+      "monospace": true
+    },
+    {
+      "key": "amount_excl_tax",
+      "label": "金额（不含税）",
+      "type": "decimal",
+      "required": false,
+      "allowInfer": false,
+      "monospace": true
+    },
+    {
+      "key": "tax_amount",
+      "label": "税额",
+      "type": "decimal",
+      "required": false,
+      "allowInfer": false,
+      "monospace": true
+    },
+    {
+      "key": "total_amount",
+      "label": "价税合计",
+      "type": "decimal",
+      "required": true,
+      "allowInfer": false,
+      "monospace": true
+    },
+    {
+      "key": "category",
+      "label": "费用类别",
+      "type": "enum",
+      "options": ["住宿费", "交通费", "餐饮费", "办公用品"],
+      "required": false,
+      "allowInfer": true
+    },
+    {
+      "key": "reason",
+      "label": "出差事由",
+      "type": "string",
+      "required": true,
+      "allowInfer": false
+    }
+  ],
+  "validations": [
+    {
+      "id": "sum-check",
+      "kind": "sum_equals",
+      "addends": ["amount_excl_tax", "tax_amount"],
+      "total": "total_amount",
+      "message": "金额 + 税额 必须等于价税合计"
+    },
+    {
+      "id": "date-window",
+      "kind": "date_within_days",
+      "field": "invoice_date",
+      "maxDaysAgo": 90,
+      "message": "开票日期需在 90 天报销期限内"
+    }
+  ],
+  "target": {
+    "kind": "spreadsheet_append",
+    "path": "~/财务/报销台账.xlsx",
+    "sheet": "明细"
+  }
+}

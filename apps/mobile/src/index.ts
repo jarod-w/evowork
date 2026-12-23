@@ -2,6 +2,16 @@
  * @evowork/mobile —— EvoWork 手机端核心模块（iOS & Android · React Native + Expo Prebuild）。
  */
 export {
+  fromBase64Url,
+  MobileAuthSession,
+  parseJwtClaimsUnsafe,
+  toBase64Url,
+  type MobileAuthSessionOptions,
+  type PkceAuthorizationRequest,
+  type StoredAuthSession,
+} from './auth/mobile-auth.js';
+
+export {
   MobileClient,
   type MobileClientOptions,
   type PairedDesktop,

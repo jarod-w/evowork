@@ -1,0 +1,54 @@
+{
+  "id": "supplier-card-v1",
+  "title": "供应商名片入库",
+  "skillId": "scan-to-ledger",
+  "skillTitle": "供应商管理助手",
+  "fields": [
+    {
+      "key": "company",
+      "label": "公司名称",
+      "type": "string",
+      "required": true,
+      "allowInfer": false
+    },
+    {
+      "key": "contact_name",
+      "label": "联系人",
+      "type": "string",
+      "required": true,
+      "allowInfer": false
+    },
+    { "key": "title", "label": "职位", "type": "string", "required": false, "allowInfer": false },
+    {
+      "key": "phone",
+      "label": "手机号",
+      "type": "string",
+      "required": true,
+      "allowInfer": false,
+      "monospace": true
+    },
+    { "key": "email", "label": "邮箱", "type": "string", "required": false, "allowInfer": false },
+    {
+      "key": "category",
+      "label": "供应品类",
+      "type": "enum",
+      "options": ["金属结构件", "电子元器件", "包装耗材", "物流服务", "其他"],
+      "required": false,
+      "allowInfer": true
+    }
+  ],
+  "validations": [
+    {
+      "id": "phone-format",
+      "kind": "regex",
+      "field": "phone",
+      "pattern": "^[+0-9\\-\\s]{7,20}$",
+      "message": "联系电话格式不正确"
+    }
+  ],
+  "target": {
+    "kind": "spreadsheet_append",
+    "path": "~/采购/供应商名录.xlsx",
+    "sheet": "联系人"
+  }
+}

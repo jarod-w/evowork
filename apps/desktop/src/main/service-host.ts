@@ -1,7 +1,10 @@
 import { createBrowserRouteHost } from './browser-route.js';
 import { createDesktopMobileArtifactService } from './mobile-artifacts.js';
 import {
+  classifyAutomationNoticeEvent,
+  createGatewayFormExtractors,
   createImageBboxCropper,
+  createLocalOcrRunner,
   createPdfPagePreviewRenderer,
   createSensitiveOcrRedactor,
   createSpreadsheetFormWriter,
@@ -1992,6 +1995,16 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           if (event.type === 'turn-completed') conversationAudit.forget(thread, event.turnId);
         }
       } else display();
+      if (event.type === 'turn-completed') {
+        if (event.status === 'completed' || event.status === 'failed') {
+          const title = store.threads.get(event.threadId)?.title ?? '桌面任务';
+          pushToPairedMobiles(
+            event.status === 'completed' ? 'task_completed' : 'task_failed',
+            title,
+            event.threadId,
+          );
+        }
+      }
       if (event.type === 'turn-completed' && event.status === 'completed') {
         void adapter.startNextQueued(event.threadId).catch((error: unknown) => {
           logger.warn('desktop.queue.start_failed', {
@@ -2053,21 +2066,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           detail: view.command ?? view.question ?? view.reason ?? '请查看桌面任务详情',
           ...(view.cwd ? { cwdDisplay: view.cwd } : {}),
         });
-        const pushToken = account.accessToken();
-        if (relayUrl && pushToken && mobileHost) {
-          const title = store.threads.get(approval.threadId)?.title ?? '待你确认的任务';
-          for (const dev of mobileHost.listPairedDevices()) {
-            void notifyRelayPush({
-              relayUrl,
-              accessToken: pushToken,
-              targetMobileDeviceId: dev.deviceId,
-              eventType: 'approval',
-              displayTitle: title,
-              taskId: approval.threadId,
-              fetchFn: options.fetchFn,
-            });
-          }
-        }
+        const title = store.threads.get(approval.threadId)?.title ?? '待你确认的任务';
+        pushToPairedMobiles('approval', title, approval.threadId);
       });
     },
     onSideEffect: (effect) => {
@@ -2127,7 +2127,10 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     environments,
     store,
     adapter,
-    notify: (text) => options.emitToRenderer(IPC.notice, { kind: 'automation', text }),
+    notify: (text) => {
+      options.emitToRenderer(IPC.notice, { kind: 'automation', text });
+      pushToPairedMobiles(classifyAutomationNoticeEvent(text), text);
+    },
     // 安装进度单独一个频道：它要在同一个位置连续更新几分钟，
     // 走 notice 的话界面上会堆出几十条"正在下载 3%…4%…"
     onRuntimeProgress: (progress) => options.emitToRenderer(IPC.runtimeProgress, progress),
@@ -2178,6 +2181,32 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   let gateway: GatewayProcess | undefined;
 
   let mobileHost: DesktopMobileHost | undefined;
+
+  function pushToPairedMobiles(
+    eventType:
+      | 'approval'
+      | 'task_completed'
+      | 'task_failed'
+      | 'automation_paused'
+      | 'budget_exhausted'
+      | 'trigger_skipped',
+    displayTitle: string,
+    taskId?: string,
+  ): void {
+    const pushToken = account.accessToken();
+    if (!relayUrl || !pushToken || !mobileHost) return;
+    for (const dev of mobileHost.listPairedDevices()) {
+      void notifyRelayPush({
+        relayUrl,
+        accessToken: pushToken,
+        targetMobileDeviceId: dev.deviceId,
+        eventType,
+        displayTitle,
+        ...(taskId ? { taskId } : {}),
+        fetchFn: options.fetchFn,
+      });
+    }
+  }
 
   const resolveApproval = (id: string, reply: ApprovalReply): void => {
     const pending = approvalReplies.get(id);
@@ -2920,6 +2949,29 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   if (relayUrl) {
     const pendingFormWriteCommits = new Map<string, () => Promise<void>>();
     const redactOcrText = createSensitiveOcrRedactor();
+    const gatewayExtractors = createGatewayFormExtractors({
+      resolveGateway: async () => {
+        if (!gatewayBaseUrl) return undefined;
+        const catalog = await readModelCatalog();
+        const availableModels = catalog.models.filter((m) => !m.denied);
+        const visionEntry = availableModels.find((m) =>
+          m.capabilities.some((c) => c.id === 'image-input' && c.available),
+        );
+        const defaultEntry = availableModels[0];
+        return {
+          baseUrl: gatewayBaseUrl,
+          ...(gatewayToken ? { token: gatewayToken } : {}),
+          ...(visionEntry ? { visionModel: visionEntry.id } : {}),
+          ...(defaultEntry ? { textModel: defaultEntry.id } : {}),
+        };
+      },
+      fetchFn: options.fetchFn,
+    });
+    const runLocalOcr = createLocalOcrRunner({
+      runtimeRoot: join(options.paths.home, 'runtime', 'ocr'),
+      cacheRoot: join(options.paths.home, 'cache', 'mobile-ocr'),
+      interpreter: officeInterpreter,
+    });
     const mobileForms = createDesktopMobileFormEngine({
       attachmentsDir: join(options.paths.home, 'mobile-attachments'),
       skillDirs: options.pluginsDir ? [join(options.pluginsDir, 'skills')] : [],
@@ -2928,14 +2980,23 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           (typeof policyView.sensitive & { readonly blockImages?: boolean }) | undefined;
         const blockImages = sensitive?.enabled === true && sensitive.blockImages === true;
         const catalog = await readModelCatalog();
-        const visionSupported = catalog.models.some((m) =>
-          m.capabilities.some((c) => c.id === 'image-input' && c.available),
+        const visionSupported = catalog.models.some(
+          (m) => !m.denied && m.capabilities.some((c) => c.id === 'image-input' && c.available),
         );
         return { visionSupported, blockImages };
       },
+      extractWithVisionModel: gatewayExtractors.extractWithVisionModel,
+      runLocalOcr,
       redactOcrText,
+      extractFromOcrText: gatewayExtractors.extractFromOcrText,
       cropImageRegion: createImageBboxCropper(officeInterpreter),
       writeFormTarget: createSpreadsheetFormWriter({ interpreter: officeInterpreter }),
+      onAddToLibrary: async (attachments) => {
+        const lib = await getLibraryHost();
+        for (const att of attachments) {
+          await lib.joinAttachment(att.filePath);
+        }
+      },
       requestWriteApproval: async ({ template, targetSummary, commitWrite }) => {
         const approvalRequestId = `form_write_${randomUUID()}`;
         pendingFormWriteCommits.set(approvalRequestId, commitWrite);
@@ -2946,6 +3007,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           summary: '需要你确认：写入文件',
           detail: targetSummary,
         });
+        pushToPairedMobiles('approval', `写入「${template.title}」待确认`, `form:${template.id}`);
         return { approvalRequestId };
       },
     });
@@ -2966,6 +3028,17 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       },
       readSpreadsheetTable: createSpreadsheetTableReader(officeInterpreter),
       renderPageImage: createPdfPagePreviewRenderer(officeInterpreter),
+      createShareLink: async (artifactId) => {
+        const out = await shareFlowPorts().create({
+          artifactId,
+          ttl: '7d',
+          confirmed: true,
+        });
+        if (!out.ok) {
+          return { ok: false, reason: out.refused };
+        }
+        return { ok: true, shareUrl: out.url };
+      },
       ...(options.openPath ? { openPathOnDesktop: options.openPath } : {}),
     });
 

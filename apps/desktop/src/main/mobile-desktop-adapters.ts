@@ -24,12 +24,14 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { createOcrProcessor, type OcrPage } from '@evowork/ingest';
 import { renderPdfPages } from '@evowork/ingest/pdf-pages.js';
 import type {
   ExtractedFormField,
   NormalizedBBox,
   SkillFormTemplate,
 } from '@evowork/mobile-protocol';
+import type { LocalOcrLine, UploadedAttachmentRecord } from './mobile-forms.js';
 import {
   compileRules,
   createDefaultSensitivePolicy,
@@ -388,4 +390,447 @@ async function execPythonJson<T>(
   proc.stdin?.end(JSON.stringify(stdinPayload));
   const { stdout } = await child;
   return JSON.parse(stdout.trim()) as T;
+}
+
+/**
+ * 7. 基于 `@evowork/ingest` 本机离线 OCR 引擎的表单图片文字与坐标提取（K6 零出网）。
+ */
+export function ocrPageToLines(page: OcrPage, pageIndex: number): LocalOcrLine[] {
+  if (page.words && page.words.length > 0) {
+    // 按 y 中心接近程度把同行词聚合为行，并求并集 bbox
+    const sorted = [...page.words].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
+    const groups: {
+      words: {
+        readonly text: string;
+        readonly confidence: number;
+        readonly box: readonly [number, number, number, number];
+      }[];
+      yCenter: number;
+      lineHeight: number;
+    }[] = [];
+
+    for (const w of sorted) {
+      const [x, y, bw, bh] = w.box;
+      if (w.text.trim().length === 0) continue;
+      const center = y + bh / 2;
+      const match = groups.find(
+        (g) => Math.abs(g.yCenter - center) <= Math.max(g.lineHeight, bh, 0.015) * 0.7,
+      );
+      if (match) {
+        match.words.push({ text: w.text, confidence: w.confidence, box: [x, y, bw, bh] });
+        const count = match.words.length;
+        match.yCenter = (match.yCenter * (count - 1) + center) / count;
+        match.lineHeight = Math.max(match.lineHeight, bh);
+      } else {
+        groups.push({
+          words: [{ text: w.text, confidence: w.confidence, box: [x, y, bw, bh] }],
+          yCenter: center,
+          lineHeight: bh,
+        });
+      }
+    }
+
+    return groups.map((g) => {
+      g.words.sort((a, b) => a.box[0] - b.box[0]);
+      let minX = 1;
+      let minY = 1;
+      let maxX = 0;
+      let maxY = 0;
+      let confSum = 0;
+      for (const w of g.words) {
+        const [wx, wy, ww, wh] = w.box;
+        minX = Math.min(minX, wx);
+        minY = Math.min(minY, wy);
+        maxX = Math.max(maxX, wx + ww);
+        maxY = Math.max(maxY, wy + wh);
+        confSum += w.confidence;
+      }
+      const clamp01 = (n: number): number => Math.max(0, Math.min(1, n));
+      const bx = clamp01(minX);
+      const by = clamp01(minY);
+      const bw = clamp01(maxX - minX);
+      const bh = clamp01(maxY - minY);
+      const rawConf = confSum / g.words.length;
+      const normalizedConf = rawConf > 1 ? Math.min(1, rawConf / 100) : Math.max(0, rawConf);
+      const bbox: NormalizedBBox | undefined = bw > 0 && bh > 0 ? [bx, by, bw, bh] : undefined;
+      return {
+        text: g.words
+          .map((w) => w.text)
+          .join(' ')
+          .trim(),
+        pageIndex,
+        confidence: Number(normalizedConf.toFixed(3)),
+        ...(bbox ? { bbox } : {}),
+      };
+    });
+  }
+
+  const fallbackConf =
+    page.confidence !== undefined
+      ? page.confidence > 1
+        ? Math.min(1, page.confidence / 100)
+        : Math.max(0, page.confidence)
+      : 0.78;
+  return page.text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((text) => ({
+      text,
+      pageIndex,
+      confidence: Number(fallbackConf.toFixed(3)),
+    }));
+}
+
+export function createLocalOcrRunner(options: {
+  readonly runtimeRoot: string;
+  readonly cacheRoot: string;
+  readonly interpreter?: (() => string | undefined) | undefined;
+}): (attachments: readonly UploadedAttachmentRecord[]) => Promise<readonly LocalOcrLine[]> {
+  return async (attachments) => {
+    const interpreter = options.interpreter?.();
+    const processor = createOcrProcessor({
+      runtimeRoot: options.runtimeRoot,
+      cacheRoot: options.cacheRoot,
+      ...(interpreter ? { interpreter } : {}),
+    });
+    const out: LocalOcrLine[] = [];
+    for (let i = 0; i < attachments.length; i += 1) {
+      const att = attachments[i]!;
+      const result = await processor.recognize({ path: att.filePath, priority: 'foreground' });
+      for (const page of result.pages) {
+        if (page.state !== 'complete') continue;
+        out.push(...ocrPageToLines(page, i));
+      }
+    }
+    return out;
+  };
+}
+
+function isValidBBox(value: unknown): value is NormalizedBBox {
+  if (!Array.isArray(value) || value.length !== 4) return false;
+  const nums = value as unknown[];
+  if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
+  const [x, y, w, h] = nums as [number, number, number, number];
+  return x >= 0 && y >= 0 && x <= 1 && y <= 1 && w > 0 && h > 0 && w <= 1 && h <= 1;
+}
+
+function findMatchingOcrLine(
+  value: string,
+  lines: readonly LocalOcrLine[] | undefined,
+): LocalOcrLine | undefined {
+  if (!lines || lines.length === 0) return undefined;
+  const needle = value.trim();
+  if (needle.length < 2) return undefined;
+  const direct = lines.find((line) => line.bbox && line.text.includes(needle));
+  if (direct) return direct;
+  const compact = needle.replace(/[\s,￥¥]/g, '');
+  if (compact.length < 2) return undefined;
+  return lines.find((line) => line.bbox && line.text.replace(/[\s,￥¥]/g, '').includes(compact));
+}
+
+function extractJsonBlock(rawText: string): unknown {
+  const trimmed = rawText.trim();
+  if (trimmed.length === 0) return undefined;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced?.[1]?.trim() ?? trimmed;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(candidate.slice(start, end + 1));
+      } catch {
+        return undefined;
+      }
+    }
+    return undefined;
+  }
+}
+
+/**
+ * 解析模型返回的表单抽取 JSON，并确定性执行 28 篇 §6.3 的四态与反幻觉约束：
+ *   - 缺失的必填项强制标 `missing` 且值置空；
+ *   - `allowInfer === false` 时不允许 `inferred`，降级为 `needs_review`；
+ *   - 置信度低于 0.8 或枚举值不在可选列表中时强制标 `needs_review`；
+ *   - 若提供 `ocrLines`，自动回填匹配行的高亮 `bbox` 供手机「原图定位」使用。
+ */
+export function parseExtractedFieldsJson(
+  rawText: string,
+  template: SkillFormTemplate,
+  ocrLines?: readonly LocalOcrLine[],
+): readonly ExtractedFormField[] {
+  const parsed = extractJsonBlock(rawText);
+  const rawList: readonly Record<string, unknown>[] = Array.isArray(parsed)
+    ? (parsed.filter((item) => item && typeof item === 'object') as Record<string, unknown>[])
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { fields?: unknown }).fields)
+      ? ((parsed as { fields: unknown[] }).fields.filter(
+          (item) => item && typeof item === 'object',
+        ) as Record<string, unknown>[])
+      : [];
+
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const entry of rawList) {
+    if (typeof entry.key === 'string' && entry.key.trim().length > 0) {
+      byKey.set(entry.key.trim(), entry);
+    }
+  }
+
+  return template.fields.map((def): ExtractedFormField => {
+    const raw = byKey.get(def.key);
+    const value =
+      raw && (typeof raw.value === 'string' || typeof raw.value === 'number')
+        ? String(raw.value).trim()
+        : '';
+    if (value.length === 0) {
+      return {
+        key: def.key,
+        value: '',
+        source: def.required ? 'missing' : 'extracted',
+      };
+    }
+
+    const rawSource = typeof raw?.source === 'string' ? raw.source : 'extracted';
+    const rawConfidence =
+      typeof raw?.confidence === 'number' && Number.isFinite(raw.confidence)
+        ? Math.max(0, Math.min(1, raw.confidence))
+        : undefined;
+
+    let source: ExtractedFormField['source'] =
+      rawSource === 'inferred'
+        ? def.allowInfer
+          ? 'inferred'
+          : 'needs_review'
+        : rawSource === 'needs_review'
+          ? 'needs_review'
+          : rawSource === 'missing'
+            ? 'missing'
+            : 'extracted';
+
+    if (def.type === 'enum' && def.options && !def.options.includes(value)) {
+      source = 'needs_review';
+    }
+    if (rawConfidence !== undefined && rawConfidence < 0.8 && source !== 'missing') {
+      source = 'needs_review';
+    }
+
+    const matchedLine = findMatchingOcrLine(value, ocrLines);
+    const bbox = isValidBBox(raw?.bbox) ? raw.bbox : matchedLine?.bbox;
+    const pageIndex =
+      typeof raw?.pageIndex === 'number' && Number.isInteger(raw.pageIndex) && raw.pageIndex >= 0
+        ? raw.pageIndex
+        : matchedLine?.pageIndex;
+
+    return {
+      key: def.key,
+      value,
+      source,
+      ...(rawConfidence !== undefined ? { confidence: rawConfidence } : {}),
+      ...(bbox ? { bbox } : {}),
+      ...(pageIndex !== undefined ? { pageIndex } : {}),
+    };
+  });
+}
+
+function buildFormExtractionPrompt(template: SkillFormTemplate): string {
+  const schemaLines = template.fields.map((f) => {
+    const extras: string[] = [
+      `type=${f.type}`,
+      f.required ? 'required=true' : 'required=false',
+      f.allowInfer ? 'allowInfer=true' : 'allowInfer=false',
+    ];
+    if (f.options && f.options.length > 0) extras.push(`options=${JSON.stringify(f.options)}`);
+    return `- ${f.key} (${f.label}): ${extras.join(', ')}`;
+  });
+  return [
+    `你是精准单据表单抽取助手。请从提供的单据中提取「${template.title}」的字段。`,
+    '严格规则：',
+    '1. 仅输出 JSON 对象：{"fields":[{"key":"...","value":"...","source":"extracted|inferred|needs_review|missing","confidence":0.95,"pageIndex":0,"bbox":[x,y,w,h]}]}。不要输出任何解释或 Markdown。',
+    '2. 图中或文本中未出现的必填字段，value 必须为空字符串 "" 且 source 为 "missing"，严禁编造。',
+    '3. 仅当 allowInfer=true 时才允许 source="inferred"；不确定或模糊时请标 source="needs_review"。',
+    '4. 日期统一为 YYYY-MM-DD，金额统一为纯数字（不含货币符号和逗号）。',
+    '字段定义：',
+    ...schemaLines,
+  ].join('\n');
+}
+
+function parseResponsesSseText(rawBody: string): string {
+  // 兼容纯 JSON 响应与 SSE (`text/event-stream`) 响应
+  const trimmed = rawBody.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const json = JSON.parse(trimmed) as {
+        output_text?: string;
+        output?: { content?: { type?: string; text?: string }[] }[];
+      };
+      if (typeof json.output_text === 'string') return json.output_text;
+      if (Array.isArray(json.output)) {
+        const parts: string[] = [];
+        for (const item of json.output) {
+          for (const c of item.content ?? []) {
+            if (typeof c.text === 'string') parts.push(c.text);
+          }
+        }
+        if (parts.length > 0) return parts.join('');
+      }
+    } catch {
+      /* 退回 SSE 解析 */
+    }
+  }
+
+  let deltas = '';
+  let completedText = '';
+  for (const line of rawBody.split(/\r?\n/)) {
+    if (!line.startsWith('data:')) continue;
+    const payload = line.slice(5).trim();
+    if (payload.length === 0 || payload === '[DONE]') continue;
+    try {
+      const evt = JSON.parse(payload) as {
+        type?: string;
+        delta?: string;
+        text?: string;
+        response?: { output?: { content?: { type?: string; text?: string }[] }[] };
+      };
+      if (evt.type === 'response.output_text.delta' && typeof evt.delta === 'string') {
+        deltas += evt.delta;
+      } else if (evt.type === 'response.output_text.done' && typeof evt.text === 'string') {
+        completedText = evt.text;
+      } else if (evt.type === 'response.completed' && Array.isArray(evt.response?.output)) {
+        const parts: string[] = [];
+        for (const item of evt.response.output) {
+          for (const c of item.content ?? []) {
+            if (typeof c.text === 'string') parts.push(c.text);
+          }
+        }
+        if (parts.length > 0) completedText = parts.join('');
+      }
+    } catch {
+      /* 忽略非 JSON 心跳行 */
+    }
+  }
+  return deltas.length > 0 ? deltas : completedText;
+}
+
+/**
+ * 8. 基于桌面本地网关 `/v1/responses` 的表单抽取适配器（读图路径 + 脱敏 OCR 文本路径）。
+ */
+export function createGatewayFormExtractors(options: {
+  readonly resolveGateway: () => Promise<
+    | {
+        readonly baseUrl: string;
+        readonly token?: string | undefined;
+        readonly visionModel?: string | undefined;
+        readonly textModel?: string | undefined;
+      }
+    | undefined
+  >;
+  readonly fetchFn?: typeof fetch | undefined;
+}): {
+  readonly extractWithVisionModel: (
+    template: SkillFormTemplate,
+    attachments: readonly UploadedAttachmentRecord[],
+  ) => Promise<readonly ExtractedFormField[]>;
+  readonly extractFromOcrText: (
+    template: SkillFormTemplate,
+    lines: readonly LocalOcrLine[],
+  ) => Promise<readonly ExtractedFormField[]>;
+} {
+  const invokeGateway = async (input: {
+    readonly baseUrl: string;
+    readonly token?: string | undefined;
+    readonly model: string;
+    readonly instructions: string;
+    readonly content: readonly (
+      | { readonly type: 'input_text'; readonly text: string }
+      | { readonly type: 'input_image'; readonly image_url: string }
+    )[];
+  }): Promise<string> => {
+    const endpoint = `${input.baseUrl.replace(/\/+$/, '')}/v1/responses`;
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      accept: 'text/event-stream, application/json',
+    };
+    if (input.token) headers.authorization = `Bearer ${input.token}`;
+    const res = await (options.fetchFn ?? fetch)(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: input.model,
+        instructions: input.instructions,
+        input: [{ type: 'message', role: 'user', content: input.content }],
+        stream: true,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`GATEWAY_FORM_EXTRACT_HTTP_${res.status}`);
+    }
+    return parseResponsesSseText(await res.text());
+  };
+
+  return {
+    async extractWithVisionModel(template, attachments) {
+      const gw = await options.resolveGateway();
+      const model = gw?.visionModel ?? gw?.textModel;
+      if (!gw || !model) {
+        return parseExtractedFieldsJson('', template);
+      }
+      const content: (
+        | { readonly type: 'input_text'; readonly text: string }
+        | { readonly type: 'input_image'; readonly image_url: string }
+      )[] = [{ type: 'input_text', text: `请抽取以下 ${attachments.length} 页单据中的字段。` }];
+      for (const att of attachments) {
+        const b64 = readFileSync(att.filePath).toString('base64');
+        content.push({
+          type: 'input_image',
+          image_url: `data:${att.mimeType};base64,${b64}`,
+        });
+      }
+      const raw = await invokeGateway({
+        baseUrl: gw.baseUrl,
+        token: gw.token,
+        model,
+        instructions: buildFormExtractionPrompt(template),
+        content,
+      });
+      return parseExtractedFieldsJson(raw, template);
+    },
+
+    async extractFromOcrText(template, lines) {
+      const gw = await options.resolveGateway();
+      const model = gw?.textModel ?? gw?.visionModel;
+      if (!gw || !model || lines.length === 0) {
+        return parseExtractedFieldsJson('', template, lines);
+      }
+      const textBlock = lines
+        .map((line, idx) => `[p${line.pageIndex + 1}#${idx + 1}] ${line.text}`)
+        .join('\n');
+      const raw = await invokeGateway({
+        baseUrl: gw.baseUrl,
+        token: gw.token,
+        model,
+        instructions: buildFormExtractionPrompt(template),
+        content: [
+          {
+            type: 'input_text',
+            text: `以下是本机 OCR 识别（已按规则脱敏）的文本行：\n${textBlock}`,
+          },
+        ],
+      });
+      return parseExtractedFieldsJson(raw, template, lines);
+    },
+  };
+}
+
+/**
+ * 9. 将桌面定时任务通知文案归类为脱敏推送事件类型（28 篇 §8）。
+ */
+export function classifyAutomationNoticeEvent(
+  text: string,
+): 'automation_paused' | 'budget_exhausted' | 'trigger_skipped' {
+  if (text.includes('预算')) return 'budget_exhausted';
+  if (text.includes('跳过')) return 'trigger_skipped';
+  return 'automation_paused';
 }

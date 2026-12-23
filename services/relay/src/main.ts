@@ -12,6 +12,7 @@ import { checkEs256PublicPem } from '@evowork/account';
 import { createLogger, jsonLinesSink } from '@evowork/logging';
 
 import { listenRelayServer } from './http.js';
+import { createPushDispatcherFromEnv } from './push-dispatchers.js';
 import { RELAY_EXTRA_FIELDS } from './relay.js';
 
 const logger = createLogger({
@@ -38,11 +39,16 @@ async function main(): Promise<void> {
 
   const host = process.env.RELAY_HOST ?? '127.0.0.1';
   const port = Number(process.env.RELAY_PORT ?? '8795');
+  const pushEnabled =
+    process.env.RELAY_PUSH_ENABLED !== '0' && process.env.RELAY_PUSH_ENABLED !== 'false';
+  const pushDispatcher = pushEnabled ? createPushDispatcherFromEnv(process.env) : undefined;
   const handle = await listenRelayServer({
     host,
     port,
     jwtVerify: { publicPem: pem },
     internalRevokeSecret: process.env.RELAY_INTERNAL_SECRET,
+    pushEnabled,
+    ...(pushDispatcher ? { pushDispatcher } : {}),
     logger,
   });
 

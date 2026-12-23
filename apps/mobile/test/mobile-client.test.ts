@@ -91,6 +91,7 @@ describe('Hermes / React Native runtime safety guard', () => {
       resolve(here, '../../../packages/mobile-protocol/src/form-validator.ts'),
       resolve(here, '../../../packages/mobile-protocol/src/sample-forms.ts'),
       resolve(here, '../../../packages/mobile-protocol/src/types.ts'),
+      resolve(here, '../src/auth/mobile-auth.ts'),
       resolve(here, '../src/client/mobile-client.ts'),
       resolve(here, '../src/state/mobile-store.ts'),
       resolve(here, '../src/ui/screen-models.ts'),

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,11 +8,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_TRAVEL_EXPENSE_FORM } from '@evowork/mobile-protocol';
 
 import {
+  classifyAutomationNoticeEvent,
+  createGatewayFormExtractors,
   createSensitiveOcrRedactor,
   createSpreadsheetFormWriter,
   expandUserPath,
   notifyRelayPush,
   notifyRelayRevoke,
+  ocrPageToLines,
+  parseExtractedFieldsJson,
   relayHttpOriginFromWs,
 } from '../src/main/mobile-desktop-adapters.js';
 
@@ -98,5 +102,118 @@ describe('mobile-desktop-adapters', () => {
     ).toBe(true);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('groups OCR words into lines with union normalized bboxes and classifies automation notices', () => {
+    const lines = ocrPageToLines(
+      {
+        page: 1,
+        state: 'complete',
+        source: 'ocr',
+        text: '价税合计 600.00\n开票日期 2026-12-18',
+        words: [
+          { text: '价税合计', confidence: 96, box: [0.1, 0.2, 0.15, 0.04] },
+          { text: '600.00', confidence: 94, box: [0.28, 0.205, 0.12, 0.04] },
+          { text: '开票日期', confidence: 92, box: [0.1, 0.35, 0.15, 0.04] },
+          { text: '2026-12-18', confidence: 98, box: [0.27, 0.35, 0.18, 0.04] },
+        ],
+      },
+      0,
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.text).toBe('价税合计 600.00');
+    expect(lines[0]?.bbox?.[0]).toBeCloseTo(0.1);
+    expect(lines[0]?.bbox?.[2]).toBeCloseTo(0.3);
+    expect(lines[0]?.confidence).toBeCloseTo(0.95);
+
+    expect(classifyAutomationNoticeEvent('「日报」已因预算耗尽暂停')).toBe('budget_exhausted');
+    expect(classifyAutomationNoticeEvent('「周报」本次触发被跳过')).toBe('trigger_skipped');
+    expect(classifyAutomationNoticeEvent('「同步」已暂停：工作空间路径不存在')).toBe(
+      'automation_paused',
+    );
+  });
+
+  it('extracts form fields via gateway SSE (vision & OCR) with strict anti-hallucination and bbox backfill', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'evowork-gw-extract-'));
+    tempDirs.push(dir);
+    const imgPath = join(dir, 'invoice.jpg');
+    writeFileSync(imgPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+    const modelPayload = JSON.stringify({
+      fields: [
+        { key: 'invoice_type', value: '电子普票', source: 'extracted', confidence: 0.96 },
+        { key: 'invoice_date', value: '2026-12-18', source: 'extracted', confidence: 0.95 },
+        // allowInfer=false 但模型标了 inferred -> 必须降级为 needs_review
+        { key: 'seller', value: '上海锦江酒店', source: 'inferred', confidence: 0.9 },
+        // 置信度低于 0.8 -> 必须标 needs_review
+        { key: 'invoice_no', value: '24312000000012345678', source: 'extracted', confidence: 0.65 },
+        { key: 'amount_excl_tax', value: '566.04', source: 'extracted', confidence: 0.99 },
+        { key: 'tax_amount', value: '33.96', source: 'extracted', confidence: 0.99 },
+        { key: 'total_amount', value: '600.00', source: 'extracted', confidence: 0.99 },
+        { key: 'category', value: '住宿费', source: 'inferred', confidence: 0.92 },
+        // 故意不返回 reason（必填）-> 必须强制标 missing 且值置空
+      ],
+    });
+    const sseBody = [
+      `data: ${JSON.stringify({ type: 'response.output_text.delta', delta: modelPayload.slice(0, 40) })}`,
+      `data: ${JSON.stringify({ type: 'response.output_text.delta', delta: modelPayload.slice(40) })}`,
+      'data: [DONE]',
+      '',
+    ].join('\n');
+
+    const capturedBodies: string[] = [];
+    const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      capturedBodies.push(String(init?.body ?? ''));
+      return new Response(sseBody, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    });
+
+    const extractors = createGatewayFormExtractors({
+      resolveGateway: async () => ({
+        baseUrl: 'http://127.0.0.1:8787',
+        token: 'gw_tok',
+        visionModel: 'vision-1',
+        textModel: 'text-1',
+      }),
+      fetchFn: fetchMock as unknown as typeof fetch,
+    });
+
+    // 1. 读图路径：请求包含 input_image
+    const visionFields = await extractors.extractWithVisionModel(SAMPLE_TRAVEL_EXPENSE_FORM, [
+      {
+        uploadId: 'up_1',
+        filePath: imgPath,
+        mimeType: 'image/jpeg',
+        sha256Hex: 'abc',
+        totalBytes: 4,
+        addToLibrary: false,
+        captureOrder: 0,
+      },
+    ]);
+    expect(capturedBodies[0]).toContain('input_image');
+    expect(visionFields.find((f) => f.key === 'seller')?.source).toBe('needs_review');
+    expect(visionFields.find((f) => f.key === 'invoice_no')?.source).toBe('needs_review');
+    expect(visionFields.find((f) => f.key === 'category')?.source).toBe('inferred');
+    expect(visionFields.find((f) => f.key === 'reason')).toEqual({
+      key: 'reason',
+      value: '',
+      source: 'missing',
+    });
+
+    // 2. OCR 文本路径：绝不发送 input_image，并自动从 OCR 行回填 bbox
+    const ocrFields = await extractors.extractFromOcrText(SAMPLE_TRAVEL_EXPENSE_FORM, [
+      { text: '价税合计 600.00', pageIndex: 0, confidence: 0.98, bbox: [0.1, 0.2, 0.3, 0.04] },
+    ]);
+    expect(capturedBodies[1]).not.toContain('input_image');
+    expect(ocrFields.find((f) => f.key === 'total_amount')?.bbox).toEqual([0.1, 0.2, 0.3, 0.04]);
+
+    // 3. 枚举值非法时强制 needs_review
+    const badEnum = parseExtractedFieldsJson(
+      JSON.stringify({ fields: [{ key: 'category', value: '未知分类', source: 'extracted' }] }),
+      SAMPLE_TRAVEL_EXPENSE_FORM,
+    );
+    expect(badEnum.find((f) => f.key === 'category')?.source).toBe('needs_review');
   });
 });
