@@ -31,6 +31,7 @@
     "@evowork/protocol": "workspace:*",
     "@evowork/runtime-installer": "workspace:*",
     "@evowork/scheduler": "workspace:*",
+    "@evowork/sensitive": "workspace:*",
     "@evowork/store": "workspace:*",
     "@evowork/tokens": "workspace:*",
     "dompurify": "^3.4.14",

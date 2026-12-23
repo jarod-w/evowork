@@ -10,6 +10,7 @@ import {
   MOBILE_PROTOCOL_VERSION,
   nodeCryptoProvider,
   parsePairingUri,
+  RelayWebSocketTransport,
   toBase64,
   type ApprovalDecidePayload,
   type ApprovalRequestedPayload,
@@ -23,7 +24,9 @@ import {
   RELAY_CLOSE_REVOKED,
   RELAY_EXTRA_FIELDS,
   RELAY_SUBPROTOCOL,
+  sanitizePushTitle,
   type RelayServerHandle,
+  type SanitizedPushPayload,
 } from '../src/index.js';
 
 interface TestClient {
@@ -469,5 +472,91 @@ describe('services/relay end-to-end', () => {
 
     // 用未过期的旧 JWT 重连被拒绝
     await expect(connectClient(handle.wsUrl, mobileToken, 'mobile')).rejects.toThrow();
+  });
+
+  it('supports heartbeat, exponential auto-reconnect (stopping on 4001 revoke), and sanitized push notifications', async () => {
+    const jwtKeys = generateEs256KeyPair();
+    const dispatched: SanitizedPushPayload[] = [];
+
+    const handle = await listenRelayServer({
+      jwtVerify: { publicPem: jwtKeys.publicPem },
+      internalRevokeSecret: 'sec_push_test',
+      pushEnabled: true,
+      pushDispatcher: async (_target, payload) => {
+        dispatched.push(payload);
+        return { delivered: true };
+      },
+    });
+    handles.push(handle);
+
+    const desktopToken = makeToken(jwtKeys.privatePem, {
+      sub: 'user_p15',
+      deviceId: 'dev_mac_p15',
+    });
+    const mobileToken = makeToken(jwtKeys.privatePem, {
+      sub: 'user_p15',
+      deviceId: 'dev_ios_p15',
+    });
+
+    // 1. 手机注册 APNs 推送令牌，桌面触发带路径的提醒 -> 推送网关强力净化路径
+    const regRes = await fetch(`${handle.url}/v1/push/register`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${mobileToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        platform: 'ios',
+        provider: 'apns',
+        pushToken: 'apns_token_1234567890',
+      }),
+    });
+    expect(regRes.status).toBe(200);
+
+    const notifyRes = await fetch(`${handle.url}/v1/push/notify`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${desktopToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        targetMobileDeviceId: 'dev_ios_p15',
+        eventType: 'approval',
+        displayTitle: '待确认 ~/财务/机密报价.xlsx\n下一行正文',
+        taskId: 'task_p15',
+      }),
+    });
+    expect(notifyRes.status).toBe(200);
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]?.displayTitle).not.toContain('机密报价.xlsx');
+    expect(dispatched[0]?.displayTitle).not.toContain('\n');
+    expect(sanitizePushTitle('  ')).toBe('EvoWork 有一条新提醒');
+
+    // 2. RelayWebSocketTransport 心跳与异常断线自动重连；收到 4001 吊销则停止重连
+    let pongSeen = false;
+    const states: string[] = [];
+    const transport = new RelayWebSocketTransport({
+      relayUrl: handle.wsUrl,
+      deviceKind: 'mobile',
+      getAccessToken: async () => mobileToken,
+      autoReconnect: true,
+      reconnectBaseMs: 30,
+      reconnectMaxMs: 60,
+      heartbeatIntervalMs: 40,
+      heartbeatTimeoutMs: 500,
+    });
+    transport.onStateChange((s) => states.push(s));
+    transport.onFrame((f) => {
+      if (f.type === 'relay.pong') pongSeen = true;
+    });
+
+    await transport.connect();
+    await new Promise((r) => setTimeout(r, 90));
+    expect(pongSeen).toBe(true);
+
+    // 吊销设备 -> 收到 4001 后停止重连，保持 disconnected 且注销 push 目标
+    await fetch(`${handle.url}/internal/revoke`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer sec_push_test', 'content-type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'dev_ios_p15' }),
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    expect(transport.state).toBe('disconnected');
+    expect(handle.pushGateway.getTarget('dev_ios_p15')).toBeUndefined();
+    await transport.disconnect();
   });
 });

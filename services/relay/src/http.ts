@@ -14,6 +14,14 @@ import { bearer, timingSafeEqual, verifyAccessToken, type VerifyOptions } from '
 import { type Logger } from '@evowork/logging';
 import { isValidRelayId, type DeviceKind } from '@evowork/mobile-protocol';
 
+import {
+  ALLOWED_PUSH_EVENT_TYPES,
+  MobilePushGateway,
+  type PushDispatcher,
+  type PushEventType,
+  type PushPlatform,
+  type PushProviderKind,
+} from './push.js';
 import { RelayHub } from './relay.js';
 import { rejectUpgrade, upgradeWebSocket } from './ws-server.js';
 
@@ -27,11 +35,15 @@ export interface RelayServerOptions {
   readonly logger?: Logger | undefined;
   readonly nowMs?: (() => number) | undefined;
   readonly revocationTtlMs?: number | undefined;
+  /** Phase 1.5：后台脱敏推送开关（完全断网企业部署设为 false） */
+  readonly pushEnabled?: boolean | undefined;
+  readonly pushDispatcher?: PushDispatcher | undefined;
 }
 
 export interface RelayServerHandle {
   readonly server: Server;
   readonly hub: RelayHub;
+  readonly pushGateway: MobilePushGateway;
   readonly url: string;
   readonly wsUrl: string;
   close(): Promise<void>;
@@ -109,15 +121,20 @@ function extractUpgradeToken(req: IncomingMessage): {
 export function createRelayServer(options: RelayServerOptions): {
   readonly server: Server;
   readonly hub: RelayHub;
+  readonly pushGateway: MobilePushGateway;
 } {
   const hub = new RelayHub({
     logger: options.logger,
     nowMs: options.nowMs,
     revocationTtlMs: options.revocationTtlMs,
   });
+  const pushGateway = new MobilePushGateway({
+    enabled: options.pushEnabled,
+    dispatcher: options.pushDispatcher,
+  });
 
   const server = createServer((req, res) => {
-    void handleHttp(req, res, hub, options.internalRevokeSecret);
+    void handleHttp(req, res, hub, pushGateway, options.jwtVerify, options.internalRevokeSecret);
   });
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -159,19 +176,102 @@ export function createRelayServer(options: RelayServerOptions): {
     hub.attach(verified.claims, deviceKind, ws);
   });
 
-  return { server, hub };
+  return { server, hub, pushGateway };
 }
 
 async function handleHttp(
   req: IncomingMessage,
   res: ServerResponse,
   hub: RelayHub,
+  pushGateway: MobilePushGateway,
+  jwtVerify: VerifyOptions,
   internalRevokeSecret: string | undefined,
 ): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
 
   if (req.method === 'GET' && url.pathname === '/healthz') {
     writeJson(res, 200, { ok: true, connectedDevices: hub.connectedCount });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/v1/push/register') {
+    const token = bearer(req.headers.authorization);
+    if (!token) {
+      writeJson(res, 401, { error: 'UNAUTHORIZED' });
+      return;
+    }
+    const verified = verifyAccessToken(token, jwtVerify);
+    if (!verified.ok || hub.isDeviceRevoked(verified.claims.deviceId)) {
+      writeJson(res, 401, { error: 'UNAUTHORIZED' });
+      return;
+    }
+    try {
+      const body = (await readJsonBody(req)) as Record<string, unknown>;
+      const platform: PushPlatform | undefined =
+        body.platform === 'ios' || body.platform === 'android' ? body.platform : undefined;
+      const providers: readonly PushProviderKind[] = [
+        'apns',
+        'fcm',
+        'huawei',
+        'xiaomi',
+        'oppo',
+        'vivo',
+      ];
+      const provider = providers.includes(body.provider as PushProviderKind)
+        ? (body.provider as PushProviderKind)
+        : undefined;
+      const pushToken = typeof body.pushToken === 'string' ? body.pushToken : '';
+      if (
+        !platform ||
+        !provider ||
+        !pushGateway.register(verified.claims, { platform, provider, pushToken })
+      ) {
+        writeJson(res, 400, { error: 'INVALID_PUSH_REGISTRATION' });
+        return;
+      }
+      writeJson(res, 200, { ok: true });
+    } catch {
+      writeJson(res, 400, { error: 'INVALID_BODY' });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/v1/push/notify') {
+    const token = bearer(req.headers.authorization);
+    if (!token) {
+      writeJson(res, 401, { error: 'UNAUTHORIZED' });
+      return;
+    }
+    const verified = verifyAccessToken(token, jwtVerify);
+    if (!verified.ok || hub.isDeviceRevoked(verified.claims.deviceId)) {
+      writeJson(res, 401, { error: 'UNAUTHORIZED' });
+      return;
+    }
+    try {
+      const body = (await readJsonBody(req)) as Record<string, unknown>;
+      const targetMobileDeviceId =
+        typeof body.targetMobileDeviceId === 'string' ? body.targetMobileDeviceId : '';
+      const eventType = (ALLOWED_PUSH_EVENT_TYPES as readonly string[]).includes(
+        String(body.eventType),
+      )
+        ? (body.eventType as PushEventType)
+        : undefined;
+      const displayTitle = typeof body.displayTitle === 'string' ? body.displayTitle : '';
+      const taskId = typeof body.taskId === 'string' ? body.taskId : undefined;
+      if (!eventType || !isValidRelayId(targetMobileDeviceId)) {
+        writeJson(res, 400, { error: 'INVALID_PUSH_NOTIFY' });
+        return;
+      }
+      const result = await pushGateway.notify(verified.claims, {
+        targetMobileDeviceId,
+        eventType,
+        displayTitle,
+        ...(taskId ? { taskId } : {}),
+      });
+      writeJson(res, result.ok ? 200 : 400, result);
+    } catch {
+      writeJson(res, 400, { error: 'INVALID_BODY' });
+    }
     return;
   }
 
@@ -192,6 +292,7 @@ async function handleHttp(
         return;
       }
       const kicked = hub.revokeDevice(body.deviceId);
+      pushGateway.unregisterDevice(body.deviceId);
       writeJson(res, 200, { ok: true, kicked });
     } catch {
       writeJson(res, 400, { error: 'INVALID_BODY' });
@@ -205,7 +306,7 @@ async function handleHttp(
 export async function listenRelayServer(
   options: RelayServerOptions & { readonly host?: string; readonly port?: number },
 ): Promise<RelayServerHandle> {
-  const { server, hub } = createRelayServer(options);
+  const { server, hub, pushGateway } = createRelayServer(options);
   const host = options.host ?? '127.0.0.1';
   const port = options.port ?? 0;
 
@@ -224,6 +325,7 @@ export async function listenRelayServer(
   return {
     server,
     hub,
+    pushGateway,
     url,
     wsUrl,
     async close(): Promise<void> {

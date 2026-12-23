@@ -21,6 +21,12 @@ import {
 import { listenRelayServer, type RelayServerHandle } from '@evowork/relay';
 
 import {
+  buildConfirmScreenModel,
+  buildFormScreenModel,
+  buildHomeScreenModel,
+  buildMeScreenModel,
+  buildTabBarModel,
+  buildTasksScreenModel,
   MOBILE_DARK_THEME,
   MOBILE_LIGHT_THEME,
   MobileAppStore,
@@ -87,6 +93,7 @@ describe('Hermes / React Native runtime safety guard', () => {
       resolve(here, '../../../packages/mobile-protocol/src/types.ts'),
       resolve(here, '../src/client/mobile-client.ts'),
       resolve(here, '../src/state/mobile-store.ts'),
+      resolve(here, '../src/ui/screen-models.ts'),
       resolve(here, '../src/ui/theme.ts'),
       resolve(here, '../src/native/contracts.ts'),
       resolve(here, '../src/index.ts'),
@@ -338,6 +345,11 @@ describe('Phase 1 MobileAppStore <-> Relay <-> DesktopMobileHost 6-screen E2E', 
 
     appStore.navigate('me');
     expect(appStore.usagePercent).toBe(41);
+    const meModel = buildMeScreenModel(appStore.getState());
+    expect(meModel.usage.percent).toBe(41);
+    expect(buildTabBarModel(appStore.getState()).find((t) => t.id === 'me')?.active).toBe(true);
+    expect(buildHomeScreenModel(appStore.getState()).approvalPolicyLabel).toBe('请求批准');
+    expect(buildTasksScreenModel(appStore.getState()).filters).toHaveLength(4);
     await appStore.toggleAutomation('auto_1');
     expect(appStore.getState().automations[0]?.enabled).toBe(false);
   });
@@ -497,12 +509,14 @@ describe('Phase 1 MobileAppStore <-> Relay <-> DesktopMobileHost 6-screen E2E', 
       expect(store.getState().screen).toBe('confirm');
       expect(store.getState().addToLibrary).toBe(false);
       store.selectFormTemplate(SAMPLE_TRAVEL_EXPENSE_FORM.id);
+      expect(buildConfirmScreenModel(store.getState()).primaryButtonLabel).toBe('开始识别');
 
       // 2. 分片加密上传 + 识别 -> 手机临时照片立刻被 janitor 清除
       expect(await store.confirmAndRecognize()).toBe(true);
       expect(purgedUris).toEqual(['file:///sandbox/tmp/invoice-01.jpg']);
       expect(store.getState().screen).toBe('form');
       expect(store.canSubmitActiveForm).toBe(false);
+      expect(buildFormScreenModel(store.getState())?.submitLabel).toBe('还有 2 项需要处理');
 
       // 3. 点「原图」查看模糊发票号码裁剪区 -> 核对并补全必填项 -> 解锁提交 -> 写入审批
       const crop = await store.peekFieldOriginal('invoice_no');

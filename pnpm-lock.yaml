@@ -101,6 +101,9 @@ importers:
       '@evowork/scheduler':
         specifier: workspace:*
         version: link:../../services/scheduler
+      '@evowork/sensitive':
+        specifier: workspace:*
+        version: link:../../packages/sensitive
       '@evowork/store':
         specifier: workspace:*
         version: link:../../services/store

@@ -26,6 +26,19 @@ export {
 
 export { MOBILE_DARK_THEME, MOBILE_LIGHT_THEME, type MobileTheme } from './ui/theme.js';
 
+export {
+  buildConfirmScreenModel,
+  buildFormScreenModel,
+  buildHomeScreenModel,
+  buildMeScreenModel,
+  buildTabBarModel,
+  buildTasksScreenModel,
+  FIELD_SOURCE_LABEL,
+  RECOGNITION_ROUTE_NOTICE,
+  TASK_STATUS_LABEL,
+  type TabBarItemModel,
+} from './ui/screen-models.js';
+
 export type {
   CapturedPage,
   DocumentScannerAdapter,

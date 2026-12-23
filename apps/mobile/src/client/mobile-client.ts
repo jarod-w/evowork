@@ -75,8 +75,11 @@ export interface MobileClientOptions {
   readonly appVersion: string;
   readonly crypto: CryptoProvider;
   readonly vault: SecureVaultAdapter;
-  readonly getAccessToken: () => string | undefined;
+  readonly getAccessToken: () => string | undefined | Promise<string | undefined>;
   readonly createWebSocket?: WebSocketFactory | undefined;
+  readonly autoReconnect?: boolean | undefined;
+  readonly heartbeatIntervalMs?: number | undefined;
+  readonly fetchFn?: typeof fetch | undefined;
   readonly nowMs?: (() => number) | undefined;
 }
 
@@ -397,6 +400,39 @@ export class MobileClient {
     return this.request<{ readonly ok: boolean }>('artifact.openOnDesktop', { artifactId });
   }
 
+  /**
+   * Phase 1.5：向中继推送网关上报本机推送令牌（iOS APNs / Android FCM 或国内厂商通道）。
+   */
+  async registerPushToken(
+    relayWsUrl: string,
+    provider: 'apns' | 'fcm' | 'huawei' | 'xiaomi' | 'oppo' | 'vivo',
+    pushToken: string,
+  ): Promise<boolean> {
+    const token = await this.options.getAccessToken();
+    if (!token) return false;
+    let origin: string;
+    try {
+      const parsed = new URL(relayWsUrl);
+      parsed.protocol = parsed.protocol === 'wss:' ? 'https:' : 'http:';
+      origin = parsed.origin;
+    } catch {
+      return false;
+    }
+    const res = await (this.options.fetchFn ?? fetch)(`${origin}/v1/push/register`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        platform: this.options.platform,
+        provider,
+        pushToken,
+      }),
+    });
+    return res.ok;
+  }
+
   /** M-Q7：强制以 `approvalPolicy: 'ask'` 发起任务。 */
   async startTask(
     prompt: string,
@@ -517,6 +553,8 @@ export class MobileClient {
       deviceKind: 'mobile',
       getAccessToken: this.options.getAccessToken,
       createWebSocket: this.options.createWebSocket,
+      autoReconnect: this.options.autoReconnect,
+      heartbeatIntervalMs: this.options.heartbeatIntervalMs,
     });
     this.transport = next;
     this.unsubState = next.onStateChange((state) => {

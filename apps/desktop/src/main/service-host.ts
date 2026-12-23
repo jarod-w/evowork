@@ -1,5 +1,14 @@
 import { createBrowserRouteHost } from './browser-route.js';
 import { createDesktopMobileArtifactService } from './mobile-artifacts.js';
+import {
+  createImageBboxCropper,
+  createPdfPagePreviewRenderer,
+  createSensitiveOcrRedactor,
+  createSpreadsheetFormWriter,
+  createSpreadsheetTableReader,
+  notifyRelayPush,
+  notifyRelayRevoke,
+} from './mobile-desktop-adapters.js';
 import { createDesktopMobileFormEngine } from './mobile-forms.js';
 import { createDesktopMobileHost, type DesktopMobileHost } from './mobile-host.js';
 import { patchHostMcpServer, skillAllowsImplicit } from '@evowork/catalog';
@@ -2044,6 +2053,21 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           detail: view.command ?? view.question ?? view.reason ?? '请查看桌面任务详情',
           ...(view.cwd ? { cwdDisplay: view.cwd } : {}),
         });
+        const pushToken = account.accessToken();
+        if (relayUrl && pushToken && mobileHost) {
+          const title = store.threads.get(approval.threadId)?.title ?? '待你确认的任务';
+          for (const dev of mobileHost.listPairedDevices()) {
+            void notifyRelayPush({
+              relayUrl,
+              accessToken: pushToken,
+              targetMobileDeviceId: dev.deviceId,
+              eventType: 'approval',
+              displayTitle: title,
+              taskId: approval.threadId,
+              fetchFn: options.fetchFn,
+            });
+          }
+        }
       });
     },
     onSideEffect: (effect) => {
@@ -2895,6 +2919,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
 
   if (relayUrl) {
     const pendingFormWriteCommits = new Map<string, () => Promise<void>>();
+    const redactOcrText = createSensitiveOcrRedactor();
     const mobileForms = createDesktopMobileFormEngine({
       attachmentsDir: join(options.paths.home, 'mobile-attachments'),
       skillDirs: options.pluginsDir ? [join(options.pluginsDir, 'skills')] : [],
@@ -2908,6 +2933,9 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         );
         return { visionSupported, blockImages };
       },
+      redactOcrText,
+      cropImageRegion: createImageBboxCropper(officeInterpreter),
+      writeFormTarget: createSpreadsheetFormWriter({ interpreter: officeInterpreter }),
       requestWriteApproval: async ({ template, targetSummary, commitWrite }) => {
         const approvalRequestId = `form_write_${randomUUID()}`;
         pendingFormWriteCommits.set(approvalRequestId, commitWrite);
@@ -2936,6 +2964,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           artifactType: found.artifactType,
         };
       },
+      readSpreadsheetTable: createSpreadsheetTableReader(officeInterpreter),
+      renderPageImage: createPdfPagePreviewRenderer(officeInterpreter),
       ...(options.openPath ? { openPathOnDesktop: options.openPath } : {}),
     });
 
@@ -2945,6 +2975,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       relayUrl,
       vault: modelAccess.accountVault,
       getAccessToken: () => account.accessToken(),
+      autoReconnect: true,
+      heartbeatIntervalMs: 25_000,
       logger,
       onStateChange: () => emitMobileStatus(),
       onPairingRequest: () => emitMobileStatus(),
@@ -3260,6 +3292,15 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       },
       revokeMobile: async ({ deviceId }) => {
         const ok = mobileHost ? await mobileHost.revokePairedMobile(deviceId) : false;
+        const internalSecret = baseEnv.EVOWORK_RELAY_INTERNAL_SECRET?.trim();
+        if (ok && relayUrl && internalSecret) {
+          void notifyRelayRevoke({
+            relayUrl,
+            internalSecret,
+            deviceId,
+            fetchFn: options.fetchFn,
+          });
+        }
         emitMobileStatus();
         return { ok, status: mobileStatusView() };
       },

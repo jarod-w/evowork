@@ -9,6 +9,17 @@ export {
   type RelayServerOptions,
 } from './http.js';
 export {
+  ALLOWED_PUSH_EVENT_TYPES,
+  MobilePushGateway,
+  sanitizePushTitle,
+  type PushDispatcher,
+  type PushEventType,
+  type PushPlatform,
+  type PushProviderKind,
+  type RegisteredPushTarget,
+  type SanitizedPushPayload,
+} from './push.js';
+export {
   RELAY_CLOSE_REPLACED,
   RELAY_CLOSE_REVOKED,
   RELAY_EXTRA_FIELDS,

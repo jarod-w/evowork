@@ -124,6 +124,8 @@ export interface DesktopMobileHostOptions {
   readonly onStateChange?: ((state: TransportState) => void) | undefined;
   readonly createWebSocket?: WebSocketFactory | undefined;
   readonly transport?: MobileTransport | undefined;
+  readonly autoReconnect?: boolean | undefined;
+  readonly heartbeatIntervalMs?: number | undefined;
   readonly crypto?: CryptoProvider | undefined;
   readonly nowMs?: (() => number) | undefined;
   readonly logger?: Logger | undefined;
@@ -180,6 +182,8 @@ export function createDesktopMobileHost(options: DesktopMobileHostOptions): Desk
       deviceKind: 'desktop',
       getAccessToken: options.getAccessToken,
       createWebSocket: options.createWebSocket,
+      autoReconnect: options.autoReconnect,
+      heartbeatIntervalMs: options.heartbeatIntervalMs,
     });
 
   let activePairing: ActivePairingWindow | null = null;
