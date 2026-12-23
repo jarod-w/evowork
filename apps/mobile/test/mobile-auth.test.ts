@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { generateEs256KeyPair, signAccessToken, type AccessClaims } from '@evowork/account';
-import { nodeCryptoProvider } from '@evowork/mobile-protocol';
+import {
+  computePublicKeyFingerprint,
+  E2EESession,
+  nodeCryptoProvider,
+} from '@evowork/mobile-protocol';
 
-import { MobileAuthSession, type SecureVaultAdapter } from '../src/index.js';
+import { hermesCryptoProvider, MobileAuthSession, type SecureVaultAdapter } from '../src/index.js';
 
 function createMemoryVault(): SecureVaultAdapter {
   const map = new Map<string, string>();
@@ -134,5 +138,63 @@ describe('MobileAuthSession (OAuth PKCE S256 + single-flight refresh + offline l
     expect(restored.isSignedIn).toBe(false);
     expect(await restored.load()).toBeUndefined();
     await expect(restored.getAccessToken()).rejects.toThrow('MOBILE_AUTH_REQUIRED');
+  });
+
+  it('interoperates byte-for-byte between hermesCryptoProvider (mobile) and nodeCryptoProvider (desktop)', () => {
+    const mobileKp = hermesCryptoProvider.generateX25519KeyPair();
+    const desktopKp = nodeCryptoProvider.generateX25519KeyPair();
+
+    expect(computePublicKeyFingerprint(mobileKp.publicKey, hermesCryptoProvider)).toBe(
+      computePublicKeyFingerprint(mobileKp.publicKey, nodeCryptoProvider),
+    );
+    expect(computePublicKeyFingerprint(desktopKp.publicKey, hermesCryptoProvider)).toBe(
+      computePublicKeyFingerprint(desktopKp.publicKey, nodeCryptoProvider),
+    );
+
+    const mobileSession = new E2EESession({
+      sessionId: 'sess_interop',
+      localRole: 'mobile',
+      localDeviceId: 'dev_ios_1',
+      peerDeviceId: 'dev_mac_1',
+      localPrivateKey: mobileKp.privateKey,
+      peerPublicKey: desktopKp.publicKey,
+      crypto: hermesCryptoProvider,
+    });
+    const desktopSession = new E2EESession({
+      sessionId: 'sess_interop',
+      localRole: 'desktop',
+      localDeviceId: 'dev_mac_1',
+      peerDeviceId: 'dev_ios_1',
+      localPrivateKey: desktopKp.privateKey,
+      peerPublicKey: mobileKp.publicKey,
+      crypto: nodeCryptoProvider,
+    });
+
+    const envFromMobile = mobileSession.sealMessage({
+      kind: 'request',
+      id: 'req_1',
+      method: 'tasks.list',
+      payload: {},
+    });
+    const decOnDesktop = desktopSession.openMessage(envFromMobile);
+    expect(decOnDesktop).toEqual({
+      kind: 'request',
+      id: 'req_1',
+      method: 'tasks.list',
+      payload: {},
+    });
+
+    const envFromDesktop = desktopSession.sealMessage({
+      kind: 'response',
+      id: 'req_1',
+      ok: true,
+      result: { tasks: [] },
+    });
+    expect(mobileSession.openMessage(envFromDesktop)).toEqual({
+      kind: 'response',
+      id: 'req_1',
+      ok: true,
+      result: { tasks: [] },
+    });
   });
 });

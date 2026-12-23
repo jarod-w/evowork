@@ -36,6 +36,32 @@
         "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
+    "plugins": [
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": "EvoWork 使用面容 ID 保护已配对设备的加密密钥。"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "EvoWork 需要访问摄像头以扫描桌面配对二维码或拍摄单据（不保存至相册）。",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": false
+        }
+      ],
+      "expo-notifications",
+      "./plugins/withEvoworkNativeConfig.cjs"
+    ],
     "extra": {
       "evowork": {
         "mobileProtocolVersion": 1,

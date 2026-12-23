@@ -49,6 +49,12 @@ export {
   type TabBarItemModel,
 } from './ui/screen-models.js';
 
+export {
+  createHermesCryptoProvider,
+  hermesCryptoProvider,
+  type HermesCryptoOptions,
+} from './native/hermes-crypto.js';
+
 export type {
   CapturedPage,
   DocumentScannerAdapter,

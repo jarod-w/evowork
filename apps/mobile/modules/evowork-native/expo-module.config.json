@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["EvoworkNativeModule"]
+  },
+  "android": {
+    "modules": ["cn.nucleant.evowork.nativebridge.EvoworkNativeModule"]
+  }
+}
