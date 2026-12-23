@@ -1,0 +1,27 @@
+{
+  "name": "@evowork/relay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "手机端 ↔ 桌面端无状态 E2EE WebSocket 中继服务（D13 / M-Q1，公有云与企业私有化通用）",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run",
+    "start": "node --experimental-strip-types src/main.ts"
+  },
+  "dependencies": {
+    "@evowork/account": "workspace:*",
+    "@evowork/logging": "workspace:*",
+    "@evowork/mobile-protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,454 @@
+/**
+ * EvoWork 手机端核心客户端（运行于 React Native Hermes / Node 测试环境）。
+ *
+ * 硬约束：
+ *   1. 仅从 `@evowork/mobile-protocol/client` 导入，零 `node:*` 与零 `Buffer` 依赖；
+ *   2. 手机 X25519 私钥与已绑定桌面公钥持久化在 `SecureVaultAdapter`（Keychain / Keystore）；
+ *   3. 发起任务硬编码 `approvalPolicy: 'ask'`（M-Q7），审批仅提供 `allow_once | deny` 并自动生成幂等键。
+ */
+import {
+  bytesToHex,
+  computePublicKeyFingerprint,
+  E2EESession,
+  fromBase64,
+  MOBILE_PROTOCOL_VERSION,
+  parsePairingUriCore,
+  RelayWebSocketTransport,
+  toBase64,
+  validateExtractedForm,
+  type ApprovalDecidePayload,
+  type ApprovalRequestedPayload,
+  type ApprovalResolvedPayload,
+  type CryptoProvider,
+  type DesktopCapabilitiesPayload,
+  type ExtractedFormField,
+  type FormValidationResult,
+  type MobileApprovalDecision,
+  type MobileRpcEvent,
+  type MobileRpcMessage,
+  type MobileRpcRequest,
+  type MobileRpcResponse,
+  type MobileTransport,
+  type RelayPresenceFrame,
+  type RelayWireFrame,
+  type SkillFormTemplate,
+  type TransportState,
+  type WebSocketFactory,
+} from '@evowork/mobile-protocol/client';
+
+import type { MobilePlatform, SecureVaultAdapter } from '../native/contracts.js';
+
+const MOBILE_PRIV_KEY = 'evowork.mobile.e2ee.priv';
+const MOBILE_PUB_KEY = 'evowork.mobile.e2ee.pub';
+const PAIRED_DESKTOPS_KEY = 'evowork.mobile.paired.desktops';
+
+export interface PairedDesktop {
+  readonly desktopDeviceId: string;
+  readonly desktopName: string;
+  readonly relayUrl: string;
+  readonly desktopPubKeyB64: string;
+  readonly desktopFingerprint: string;
+  readonly pairedAt: number;
+}
+
+export interface MobileClientOptions {
+  readonly mobileDeviceId: string;
+  readonly platform: MobilePlatform;
+  readonly appVersion: string;
+  readonly crypto: CryptoProvider;
+  readonly vault: SecureVaultAdapter;
+  readonly getAccessToken: () => string | undefined;
+  readonly createWebSocket?: WebSocketFactory | undefined;
+  readonly nowMs?: (() => number) | undefined;
+}
+
+export type PairWithQrResult =
+  | { readonly ok: true; readonly desktop: PairedDesktop }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | 'INVALID_SCHEME'
+        | 'MALFORMED'
+        | 'FINGERPRINT_MISMATCH'
+        | 'EXPIRED'
+        | 'REJECTED'
+        | 'TIMEOUT';
+    };
+
+export class MobileClient {
+  private readonly options: MobileClientOptions;
+  private readonly nowMs: () => number;
+  private transport: MobileTransport | null = null;
+  private currentDesktopId: string | null = null;
+  private session: E2EESession | null = null;
+  private unsubFrame: (() => void) | null = null;
+  private unsubState: (() => void) | null = null;
+
+  private readonly pendingRpcs = new Map<
+    string,
+    {
+      resolve: (res: MobileRpcResponse) => void;
+      reject: (err: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+  private readonly pairAckWaiters = new Map<
+    string,
+    (frame: Extract<RelayWireFrame, { type: 'relay.pair.ack' }>) => void
+  >();
+
+  private readonly approvalReqListeners = new Set<(payload: ApprovalRequestedPayload) => void>();
+  private readonly approvalResListeners = new Set<(payload: ApprovalResolvedPayload) => void>();
+  private readonly presenceListeners = new Set<(frame: RelayPresenceFrame) => void>();
+  private readonly stateListeners = new Set<(state: TransportState) => void>();
+
+  constructor(options: MobileClientOptions) {
+    this.options = options;
+    this.nowMs = options.nowMs ?? (() => Date.now());
+  }
+
+  get transportState(): TransportState {
+    return this.transport?.state ?? 'disconnected';
+  }
+
+  get activeDesktopDeviceId(): string | null {
+    return this.currentDesktopId;
+  }
+
+  onApprovalRequested(listener: (payload: ApprovalRequestedPayload) => void): () => void {
+    this.approvalReqListeners.add(listener);
+    return () => this.approvalReqListeners.delete(listener);
+  }
+
+  onApprovalResolved(listener: (payload: ApprovalResolvedPayload) => void): () => void {
+    this.approvalResListeners.add(listener);
+    return () => this.approvalResListeners.delete(listener);
+  }
+
+  onPresence(listener: (frame: RelayPresenceFrame) => void): () => void {
+    this.presenceListeners.add(listener);
+    return () => this.presenceListeners.delete(listener);
+  }
+
+  onStateChange(listener: (state: TransportState) => void): () => void {
+    this.stateListeners.add(listener);
+    return () => this.stateListeners.delete(listener);
+  }
+
+  async listPairedDesktops(): Promise<readonly PairedDesktop[]> {
+    const raw = await this.options.vault.getItem(PAIRED_DESKTOPS_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as PairedDesktop[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * 扫描桌面一次性二维码完成 E2EE 公钥配对并落入系统安全存储（Keychain / Keystore）。
+   */
+  async pairWithQrUri(qrUri: string, timeoutMs = 15_000): Promise<PairWithQrResult> {
+    const parsed = parsePairingUriCore(qrUri, {
+      nowMs: this.nowMs(),
+      crypto: this.options.crypto,
+    });
+    if (!parsed.ok) return { ok: false, reason: parsed.reason };
+
+    const keys = await this.ensureIdentityKeys();
+    const fingerprint = computePublicKeyFingerprint(keys.publicKey, this.options.crypto);
+
+    await this.connectTransport(parsed.payload.relayUrl);
+
+    const ackPromise = new Promise<Extract<RelayWireFrame, { type: 'relay.pair.ack' }>>(
+      (resolve, reject) => {
+        const timer = setTimeout(() => {
+          this.pairAckWaiters.delete(parsed.payload.pairingNonce);
+          reject(new Error('PAIR_TIMEOUT'));
+        }, timeoutMs);
+        this.pairAckWaiters.set(parsed.payload.pairingNonce, (ack) => {
+          clearTimeout(timer);
+          resolve(ack);
+        });
+      },
+    );
+
+    this.transport!.send({
+      type: 'relay.pair',
+      v: MOBILE_PROTOCOL_VERSION,
+      frameId: this.randomId('pair'),
+      fromDeviceId: this.options.mobileDeviceId,
+      toDeviceId: parsed.payload.desktopDeviceId,
+      pairingNonce: parsed.payload.pairingNonce,
+      mobilePubKeyB64: toBase64(keys.publicKey),
+      mobileFingerprint: fingerprint,
+      mobilePlatform: this.options.platform,
+    });
+
+    let ack: Extract<RelayWireFrame, { type: 'relay.pair.ack' }>;
+    try {
+      ack = await ackPromise;
+    } catch {
+      return { ok: false, reason: 'TIMEOUT' };
+    }
+
+    if (!ack.accepted) {
+      return { ok: false, reason: ack.reasonCode === 'EXPIRED' ? 'EXPIRED' : 'REJECTED' };
+    }
+
+    const desktop: PairedDesktop = {
+      desktopDeviceId: parsed.payload.desktopDeviceId,
+      desktopName: parsed.payload.desktopName,
+      relayUrl: parsed.payload.relayUrl,
+      desktopPubKeyB64: parsed.payload.desktopPubKeyB64,
+      desktopFingerprint: parsed.payload.desktopFingerprint,
+      pairedAt: this.nowMs(),
+    };
+
+    const existing = (await this.listPairedDesktops()).filter(
+      (d) => d.desktopDeviceId !== desktop.desktopDeviceId,
+    );
+    await this.options.vault.setItem(PAIRED_DESKTOPS_KEY, JSON.stringify([...existing, desktop]));
+
+    this.currentDesktopId = desktop.desktopDeviceId;
+    this.session = new E2EESession({
+      sessionId: this.randomId('sess'),
+      localRole: 'mobile',
+      localDeviceId: this.options.mobileDeviceId,
+      peerDeviceId: desktop.desktopDeviceId,
+      localPrivateKey: keys.privateKey,
+      peerPublicKey: fromBase64(desktop.desktopPubKeyB64),
+      crypto: this.options.crypto,
+    });
+
+    return { ok: true, desktop };
+  }
+
+  async connectDesktop(desktopDeviceId: string): Promise<void> {
+    const desktop = (await this.listPairedDesktops()).find(
+      (d) => d.desktopDeviceId === desktopDeviceId,
+    );
+    if (!desktop) throw new Error('DESKTOP_NOT_PAIRED');
+
+    const keys = await this.ensureIdentityKeys();
+    await this.connectTransport(desktop.relayUrl);
+    this.currentDesktopId = desktop.desktopDeviceId;
+    this.session = new E2EESession({
+      sessionId: this.randomId('sess'),
+      localRole: 'mobile',
+      localDeviceId: this.options.mobileDeviceId,
+      peerDeviceId: desktop.desktopDeviceId,
+      localPrivateKey: keys.privateKey,
+      peerPublicKey: fromBase64(desktop.desktopPubKeyB64),
+      crypto: this.options.crypto,
+    });
+  }
+
+  async hello(): Promise<DesktopCapabilitiesPayload> {
+    return this.request<DesktopCapabilitiesPayload>('mobile.hello', {
+      protocolVersion: MOBILE_PROTOCOL_VERSION,
+      appVersion: this.options.appVersion,
+      platform: this.options.platform,
+    });
+  }
+
+  async listTasks(): Promise<
+    readonly {
+      readonly id: string;
+      readonly title: string;
+      readonly status: string;
+      readonly projectName?: string;
+      readonly updatedAt: number;
+    }[]
+  > {
+    const res = await this.request<{
+      readonly tasks: readonly {
+        readonly id: string;
+        readonly title: string;
+        readonly status: string;
+        readonly projectName?: string;
+        readonly updatedAt: number;
+      }[];
+    }>('tasks.list', {});
+    return res.tasks;
+  }
+
+  /** M-Q7：强制以 `approvalPolicy: 'ask'` 发起任务。 */
+  async startTask(
+    prompt: string,
+    options?: { readonly projectId?: string; readonly attachmentIds?: readonly string[] },
+  ): Promise<{ readonly taskId: string }> {
+    return this.request<{ readonly taskId: string }>('task.start', {
+      prompt,
+      approvalPolicy: 'ask',
+      ...(options?.projectId !== undefined ? { projectId: options.projectId } : {}),
+      ...(options?.attachmentIds !== undefined ? { attachmentIds: options.attachmentIds } : {}),
+    });
+  }
+
+  async followupTask(taskId: string, prompt: string): Promise<void> {
+    await this.request('task.followup', { taskId, prompt });
+  }
+
+  async interruptTask(taskId: string): Promise<void> {
+    await this.request('task.interrupt', { taskId });
+  }
+
+  async decideApproval(
+    approvalRequestId: string,
+    taskId: string,
+    decision: MobileApprovalDecision,
+    idempotencyKey?: string,
+  ): Promise<{
+    readonly outcome: ApprovalResolvedPayload['outcome'];
+    readonly deduplicated: boolean;
+  }> {
+    const payload: ApprovalDecidePayload = {
+      approvalRequestId,
+      taskId,
+      decision,
+      idempotencyKey: idempotencyKey ?? this.randomId('idem'),
+    };
+    return this.request('approval.decide', payload);
+  }
+
+  /** 复用共享包确定性表单本地校验（不发网络请求）。 */
+  validateForm(
+    template: SkillFormTemplate,
+    fields: readonly ExtractedFormField[],
+    nowDate?: Date,
+  ): FormValidationResult {
+    return validateExtractedForm(template, fields, nowDate);
+  }
+
+  async disconnect(): Promise<void> {
+    for (const pending of this.pendingRpcs.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('MOBILE_CLIENT_DISCONNECTED'));
+    }
+    this.pendingRpcs.clear();
+    this.pairAckWaiters.clear();
+    this.session = null;
+    this.currentDesktopId = null;
+    this.unsubFrame?.();
+    this.unsubState?.();
+    this.unsubFrame = null;
+    this.unsubState = null;
+    const t = this.transport;
+    this.transport = null;
+    if (t) await t.disconnect();
+  }
+
+  private async request<T>(
+    method: MobileRpcRequest['method'],
+    params: unknown,
+    timeoutMs = 10_000,
+  ): Promise<T> {
+    if (!this.transport || this.transport.state !== 'connected' || !this.session) {
+      throw new Error('MOBILE_NOT_CONNECTED');
+    }
+    const id = this.randomId('req');
+    const rpc: MobileRpcRequest = { kind: 'request', id, method, params };
+    const responsePromise = new Promise<MobileRpcResponse>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingRpcs.delete(id);
+        reject(new Error(`RPC_TIMEOUT:${method}`));
+      }, timeoutMs);
+      this.pendingRpcs.set(id, { resolve, reject, timer });
+    });
+
+    this.transport.send(this.session.sealMessage(rpc));
+    const res = await responsePromise;
+    if (!res.ok) {
+      throw new Error(res.errorCode ?? 'RPC_FAILED');
+    }
+    return res.result as T;
+  }
+
+  private async ensureIdentityKeys(): Promise<{
+    readonly publicKey: Uint8Array;
+    readonly privateKey: Uint8Array;
+  }> {
+    const privB64 = await this.options.vault.getItem(MOBILE_PRIV_KEY);
+    const pubB64 = await this.options.vault.getItem(MOBILE_PUB_KEY);
+    if (privB64 && pubB64) {
+      const privateKey = fromBase64(privB64);
+      const publicKey = fromBase64(pubB64);
+      if (privateKey.length === 32 && publicKey.length === 32) {
+        return { publicKey, privateKey };
+      }
+    }
+    const fresh = this.options.crypto.generateX25519KeyPair();
+    await this.options.vault.setItem(MOBILE_PRIV_KEY, toBase64(fresh.privateKey));
+    await this.options.vault.setItem(MOBILE_PUB_KEY, toBase64(fresh.publicKey));
+    return fresh;
+  }
+
+  private async connectTransport(relayUrl: string): Promise<void> {
+    if (this.transport) {
+      await this.disconnect();
+    }
+    const next = new RelayWebSocketTransport({
+      relayUrl,
+      deviceKind: 'mobile',
+      getAccessToken: this.options.getAccessToken,
+      createWebSocket: this.options.createWebSocket,
+    });
+    this.transport = next;
+    this.unsubState = next.onStateChange((state) => {
+      for (const listener of this.stateListeners) listener(state);
+    });
+    this.unsubFrame = next.onFrame((frame) => this.handleIncomingFrame(frame));
+    await next.connect();
+  }
+
+  private handleIncomingFrame(frame: RelayWireFrame): void {
+    if (frame.type === 'relay.presence') {
+      for (const listener of this.presenceListeners) listener(frame);
+      return;
+    }
+    if (frame.type === 'relay.pair.ack') {
+      const waiter = this.pairAckWaiters.get(frame.pairingNonce);
+      if (waiter) {
+        this.pairAckWaiters.delete(frame.pairingNonce);
+        waiter(frame);
+      }
+      return;
+    }
+    if (frame.type === 'relay.envelope' && this.session) {
+      let msg: MobileRpcMessage;
+      try {
+        msg = this.session.openMessage(frame);
+      } catch {
+        return;
+      }
+      if (msg.kind === 'response') {
+        const pending = this.pendingRpcs.get(msg.id);
+        if (pending) {
+          clearTimeout(pending.timer);
+          this.pendingRpcs.delete(msg.id);
+          pending.resolve(msg);
+        }
+        return;
+      }
+      if (msg.kind === 'event') {
+        this.handleRpcEvent(msg);
+      }
+    }
+  }
+
+  private handleRpcEvent(event: MobileRpcEvent): void {
+    if (event.method === 'approval.requested') {
+      const payload = event.params as ApprovalRequestedPayload;
+      for (const listener of this.approvalReqListeners) listener(payload);
+    } else if (event.method === 'approval.resolved') {
+      const payload = event.params as ApprovalResolvedPayload;
+      for (const listener of this.approvalResListeners) listener(payload);
+    }
+  }
+
+  private randomId(prefix: string): string {
+    return `${prefix}_${bytesToHex(this.options.crypto.randomBytes(8))}`;
+  }
+}

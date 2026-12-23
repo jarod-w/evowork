@@ -26,6 +26,9 @@
       "path": "../../packages/protocol"
     },
     {
+      "path": "../../packages/mobile-protocol"
+    },
+    {
       "path": "../../packages/tokens"
     },
     {

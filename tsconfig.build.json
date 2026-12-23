@@ -19,6 +19,9 @@
       "path": "packages/protocol"
     },
     {
+      "path": "packages/mobile-protocol"
+    },
+    {
       "path": "packages/tokens"
     },
     {
@@ -61,7 +64,13 @@
       "path": "services/share"
     },
     {
+      "path": "services/relay"
+    },
+    {
       "path": "apps/desktop/tsconfig.main.json"
+    },
+    {
+      "path": "apps/mobile"
     },
     {
       "path": "services/computer-use"

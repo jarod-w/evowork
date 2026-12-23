@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "EvoWork",
+    "slug": "evowork-mobile",
+    "version": "0.1.0",
+    "scheme": "evowork-mobile",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "cn.nucleant.evowork.mobile",
+      "deploymentTarget": "16.0",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "EvoWork 需要访问摄像头以扫描桌面配对二维码或拍摄单据（拍摄的照片不会写入系统相册）。",
+        "NSMicrophoneUsageDescription": "EvoWork 需要访问麦克风以通过语音输入任务需求。",
+        "NSSpeechRecognitionUsageDescription": "EvoWork 使用系统语音听写将你的语音转为输入框文字。",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "cn.nucleant.evowork.mobile",
+      "minSdkVersion": 29,
+      "edgeToEdgeEnabled": true,
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.INTERNET"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "extra": {
+      "evowork": {
+        "mobileProtocolVersion": 1,
+        "androidScannerStrategy": "offline_non_gms",
+        "zeroFileRetention": true
+      }
+    }
+  }
+}

@@ -83,6 +83,9 @@ importers:
       '@evowork/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@evowork/mobile-protocol':
+        specifier: workspace:*
+        version: link:../../packages/mobile-protocol
       '@evowork/policy':
         specifier: workspace:*
         version: link:../../services/policy
@@ -126,6 +129,9 @@ importers:
         specifier: 1.9.0
         version: 1.9.0
     devDependencies:
+      '@evowork/relay':
+        specifier: workspace:*
+        version: link:../../services/relay
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.1
@@ -147,6 +153,28 @@ importers:
       vite:
         specifier: ^7.1.9
         version: 7.3.6(@types/node@24.13.3)(jiti@2.7.0)
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))
+
+  apps/mobile:
+    dependencies:
+      '@evowork/mobile-protocol':
+        specifier: workspace:*
+        version: link:../../packages/mobile-protocol
+      '@evowork/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
+    devDependencies:
+      '@evowork/account':
+        specifier: workspace:*
+        version: link:../../packages/account
+      '@evowork/desktop':
+        specifier: workspace:*
+        version: link:../desktop
+      '@evowork/relay':
+        specifier: workspace:*
+        version: link:../../services/relay
       vitest:
         specifier: ^3.2.4
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))
@@ -245,6 +273,12 @@ importers:
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))
 
   packages/logging:
+    devDependencies:
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))
+
+  packages/mobile-protocol:
     devDependencies:
       vitest:
         specifier: ^3.2.4
@@ -426,6 +460,22 @@ importers:
       '@evowork/policy':
         specifier: workspace:*
         version: link:../policy
+    devDependencies:
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))
+
+  services/relay:
+    dependencies:
+      '@evowork/account':
+        specifier: workspace:*
+        version: link:../../packages/account
+      '@evowork/logging':
+        specifier: workspace:*
+        version: link:../../packages/logging
+      '@evowork/mobile-protocol':
+        specifier: workspace:*
+        version: link:../../packages/mobile-protocol
     devDependencies:
       vitest:
         specifier: ^3.2.4

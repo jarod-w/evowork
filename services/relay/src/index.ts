@@ -1,0 +1,24 @@
+/**
+ * @evowork/relay —— 手机端 ↔ 桌面端无状态 E2EE WebSocket 中继服务（28 篇 / D13）。
+ */
+export {
+  createRelayServer,
+  listenRelayServer,
+  RELAY_SUBPROTOCOL,
+  type RelayServerHandle,
+  type RelayServerOptions,
+} from './http.js';
+export {
+  RELAY_CLOSE_REPLACED,
+  RELAY_CLOSE_REVOKED,
+  RELAY_EXTRA_FIELDS,
+  RelayHub,
+  type ConnectedDevice,
+  type RelayHubOptions,
+} from './relay.js';
+export {
+  rejectUpgrade,
+  upgradeWebSocket,
+  WsConnection,
+  type WsConnectionOptions,
+} from './ws-server.js';
