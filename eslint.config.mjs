@@ -28,6 +28,8 @@ export default tseslint.config(
       'build/.kernel-target/**',
       'patches/**',
       'docs/**/*.html',
+      // 设计原型在 Cursor canvas 中运行，不走产品 token 与组件清单。
+      'docs/design/mobile-prototype/**',
       // 验证录制、源码快照与模型生成的交付物是原始证据，不是产品源码。
       'docs/verification/assets/**',
     ],
