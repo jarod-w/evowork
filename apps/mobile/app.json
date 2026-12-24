@@ -7,6 +7,17 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F9F9F9",
+      "dark": {
+        "image": "./assets/splash-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#101010"
+      }
+    },
     "ios": {
       "bundleIdentifier": "cn.nucleant.evowork.mobile",
       "deploymentTarget": "16.0",
@@ -23,6 +34,10 @@
       "minSdkVersion": 29,
       "edgeToEdgeEnabled": true,
       "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1B6B4F"
+      },
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
@@ -59,12 +74,19 @@
           "cameraPermission": false
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#2FA37A"
+        }
+      ],
       "./plugins/withEvoworkNativeConfig.cjs"
     ],
     "extra": {
       "evowork": {
         "mobileProtocolVersion": 1,
+        "defaultIdentityOrigin": "https://id.evowork.cn",
         "androidScannerStrategy": "offline_non_gms",
         "zeroFileRetention": true
       }

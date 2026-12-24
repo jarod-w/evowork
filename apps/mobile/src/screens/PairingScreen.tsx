@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 
+import { DEFAULT_CLOUD_IDENTITY_ORIGIN, normalizeIdentityOrigin } from '../auth/identity-origin.js';
 import type { MobileTheme } from '../ui/theme.js';
 import { HeaderBar, PrimaryButton, SecondaryButton, SurfaceCard } from './components.js';
 
 export function PairingScreen(props: {
   readonly theme: MobileTheme;
   readonly signedIn: boolean;
+  readonly identityOrigin: string;
+  readonly onChangeIdentityOrigin: (origin: string) => Promise<void>;
   readonly onSignIn: () => Promise<void>;
   readonly onPairQr: (uri: string) => Promise<void>;
   readonly onBack?: (() => void) | undefined;
@@ -18,6 +21,22 @@ export function PairingScreen(props: {
   const [scanning, setScanning] = useState(false);
   const [manualUri, setManualUri] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showEnterpriseServer, setShowEnterpriseServer] = useState(
+    props.identityOrigin !== DEFAULT_CLOUD_IDENTITY_ORIGIN,
+  );
+  const [originDraft, setOriginDraft] = useState(props.identityOrigin);
+  const [originError, setOriginError] = useState<string | null>(null);
+
+  const applyIdentityOrigin = async (): Promise<void> => {
+    const check = normalizeIdentityOrigin(originDraft);
+    if (!check.ok) {
+      setOriginError(check.message);
+      return;
+    }
+    setOriginError(null);
+    setOriginDraft(check.origin);
+    await props.onChangeIdentityOrigin(check.origin);
+  };
 
   const submitQr = async (uri: string): Promise<void> => {
     const trimmed = uri.trim();
@@ -50,6 +69,9 @@ export function PairingScreen(props: {
             >
               通过系统浏览器安全登录（OAuth PKCE），手机端不保存账号密码，也不会留存你的工作文件。
             </Text>
+            <Text style={{ color: theme.textMuted, fontSize: 12, marginTop: 8 }}>
+              当前服务器：{props.identityOrigin}
+            </Text>
             <View style={{ marginTop: 14 }}>
               <PrimaryButton
                 theme={theme}
@@ -57,6 +79,60 @@ export function PairingScreen(props: {
                 onPress={() => void props.onSignIn()}
               />
             </View>
+
+            <Pressable
+              onPress={() => setShowEnterpriseServer((v) => !v)}
+              style={{ marginTop: 14, alignSelf: 'flex-start' }}
+            >
+              <Text style={{ color: theme.accent, fontSize: 12, fontWeight: '600' }}>
+                {showEnterpriseServer ? '收起企业私有部署地址' : '企业私有部署？设置自定义服务地址'}
+              </Text>
+            </Pressable>
+
+            {showEnterpriseServer ? (
+              <View style={{ marginTop: 10, gap: 8 }}>
+                <TextInput
+                  value={originDraft}
+                  onChangeText={setOriginDraft}
+                  placeholder="https://id.your-company.com"
+                  placeholderTextColor={theme.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  style={[
+                    styles.input,
+                    {
+                      color: theme.textPrimary,
+                      borderColor: originError ? theme.danger : theme.border,
+                      backgroundColor: theme.surfaceSubtle,
+                    },
+                  ]}
+                />
+                {originError ? (
+                  <Text style={{ color: theme.danger, fontSize: 12 }}>{originError}</Text>
+                ) : null}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <SecondaryButton
+                      theme={theme}
+                      label="恢复默认云端"
+                      onPress={() => {
+                        setOriginDraft(DEFAULT_CLOUD_IDENTITY_ORIGIN);
+                        setOriginError(null);
+                        void props.onChangeIdentityOrigin(DEFAULT_CLOUD_IDENTITY_ORIGIN);
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <SecondaryButton
+                      theme={theme}
+                      label="保存服务器地址"
+                      onPress={() => void applyIdentityOrigin()}
+                    />
+                  </View>
+                </View>
+              </View>
+            ) : null}
           </SurfaceCard>
         ) : (
           <SurfaceCard theme={theme}>

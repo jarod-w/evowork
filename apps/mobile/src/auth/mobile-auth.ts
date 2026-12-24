@@ -79,7 +79,7 @@ export function parseJwtClaimsUnsafe(jwt: string): {
 }
 
 export class MobileAuthSession {
-  private readonly identityOrigin: string;
+  private identityOrigin: string;
   private readonly deviceId: string;
   private readonly vault: SecureVaultAdapter;
   private readonly crypto: CryptoProvider;
@@ -97,6 +97,15 @@ export class MobileAuthSession {
     this.crypto = options.crypto;
     this.fetchFn = options.fetchFn ?? fetch;
     this.now = options.now ?? (() => Date.now());
+  }
+
+  get currentIdentityOrigin(): string {
+    return this.identityOrigin;
+  }
+
+  setIdentityOrigin(nextOrigin: string): void {
+    this.identityOrigin = nextOrigin.replace(/\/+$/, '');
+    this.pendingPkce = undefined;
   }
 
   get currentSession(): StoredAuthSession | undefined {

@@ -7,7 +7,14 @@ import {
   nodeCryptoProvider,
 } from '@evowork/mobile-protocol';
 
-import { hermesCryptoProvider, MobileAuthSession, type SecureVaultAdapter } from '../src/index.js';
+import {
+  DEFAULT_CLOUD_IDENTITY_ORIGIN,
+  hermesCryptoProvider,
+  MobileAuthSession,
+  normalizeIdentityOrigin,
+  resolveInitialIdentityOrigin,
+  type SecureVaultAdapter,
+} from '../src/index.js';
 
 function createMemoryVault(): SecureVaultAdapter {
   const map = new Map<string, string>();
@@ -196,5 +203,33 @@ describe('MobileAuthSession (OAuth PKCE S256 + single-flight refresh + offline l
       ok: true,
       result: { tasks: [] },
     });
+  });
+
+  it('normalizes enterprise custom identity origins and enforces HTTPS on public hosts', () => {
+    expect(normalizeIdentityOrigin('id.corp.example.com/v1/login')).toEqual({
+      ok: true,
+      origin: 'https://id.corp.example.com',
+    });
+    expect(normalizeIdentityOrigin('http://192.168.10.20:8788/foo')).toEqual({
+      ok: true,
+      origin: 'http://192.168.10.20:8788',
+    });
+    expect(normalizeIdentityOrigin('http://id.public.example.com').ok).toBe(false);
+    expect(normalizeIdentityOrigin('https://user:pass@id.corp.example.com').ok).toBe(false);
+
+    expect(
+      resolveInitialIdentityOrigin({
+        persisted: 'https://private.corp.local:8443/',
+        envOrigin: 'https://env.example.com',
+        configOrigin: 'https://cfg.example.com',
+      }),
+    ).toBe('https://private.corp.local:8443');
+    expect(
+      resolveInitialIdentityOrigin({
+        envOrigin: 'https://env.example.com',
+        configOrigin: 'https://cfg.example.com',
+      }),
+    ).toBe('https://env.example.com');
+    expect(resolveInitialIdentityOrigin({})).toBe(DEFAULT_CLOUD_IDENTITY_ORIGIN);
   });
 });

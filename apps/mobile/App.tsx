@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { bytesToHex } from '@evowork/mobile-protocol/client';
 
+import appConfig from './app.json';
+import {
+  IDENTITY_ORIGIN_STORAGE_KEY,
+  resolveInitialIdentityOrigin,
+} from './src/auth/identity-origin.js';
 import { MobileAuthSession } from './src/auth/mobile-auth.js';
 import { MobileClient } from './src/client/mobile-client.js';
 import {
@@ -40,8 +46,10 @@ import { buildTabBarModel } from './src/ui/screen-models.js';
 import { MOBILE_DARK_THEME, MOBILE_LIGHT_THEME } from './src/ui/theme.js';
 
 const DEVICE_ID_STORAGE_KEY = 'evowork.mobile.device_id.v1';
-const DEFAULT_IDENTITY_ORIGIN = 'https://id.evowork.cn';
 const OAUTH_REDIRECT_URI = 'evowork-mobile://oauth/callback';
+const CONFIG_IDENTITY_ORIGIN = appConfig.expo?.extra?.evowork?.defaultIdentityOrigin;
+const ENV_IDENTITY_ORIGIN =
+  typeof process !== 'undefined' ? process.env?.EXPO_PUBLIC_IDENTITY_ORIGIN : undefined;
 
 configureForegroundNotifications();
 
@@ -50,6 +58,7 @@ interface RuntimeBundle {
   readonly client: MobileClient;
   readonly store: MobileAppStore;
   readonly janitor: ReturnType<typeof createTempFileJanitor>;
+  readonly vault: ReturnType<typeof createSecureVaultAdapter>;
 }
 
 export default function App() {
@@ -63,6 +72,16 @@ export default function App() {
   const runtimeRef = useRef<RuntimeBundle | null>(null);
   const [appState, setAppState] = useState<MobileAppState | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [identityOrigin, setIdentityOrigin] = useState<string>(() =>
+    resolveInitialIdentityOrigin({
+      envOrigin: ENV_IDENTITY_ORIGIN,
+      configOrigin: CONFIG_IDENTITY_ORIGIN,
+    }),
+  );
+
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(theme.bg);
+  }, [theme.bg]);
 
   useEffect(() => {
     let active = true;
@@ -88,8 +107,15 @@ export default function App() {
         await vault.setItem(DEVICE_ID_STORAGE_KEY, deviceId);
       }
 
+      const persistedOrigin = await vault.getItem(IDENTITY_ORIGIN_STORAGE_KEY);
+      const initialOrigin = resolveInitialIdentityOrigin({
+        persisted: persistedOrigin,
+        envOrigin: ENV_IDENTITY_ORIGIN,
+        configOrigin: CONFIG_IDENTITY_ORIGIN,
+      });
+
       const auth = new MobileAuthSession({
-        identityOrigin: DEFAULT_IDENTITY_ORIGIN,
+        identityOrigin: initialOrigin,
         deviceId,
         vault,
         crypto,
@@ -121,7 +147,8 @@ export default function App() {
         return;
       }
 
-      runtimeRef.current = { auth, client, store, janitor };
+      runtimeRef.current = { auth, client, store, janitor, vault };
+      setIdentityOrigin(initialOrigin);
       setSignedIn(auth.isSignedIn);
       unsubscribeStore = store.subscribe((next) => setAppState(next));
       await store.hydrate();
@@ -162,13 +189,19 @@ export default function App() {
     );
   }
 
-  const { auth, client, store, janitor } = runtime;
+  const { auth, client, store, janitor, vault } = runtime;
   const tabItems = buildTabBarModel(appState);
   const showTabBar =
     appState.screen === 'home' ||
     appState.screen === 'tasks' ||
     appState.screen === 'inbox' ||
     appState.screen === 'me';
+
+  const handleChangeIdentityOrigin = async (nextOrigin: string): Promise<void> => {
+    auth.setIdentityOrigin(nextOrigin);
+    await vault.setItem(IDENTITY_ORIGIN_STORAGE_KEY, nextOrigin);
+    setIdentityOrigin(nextOrigin);
+  };
 
   const handleSignIn = async (): Promise<void> => {
     const req = auth.beginPkceAuthorization(OAUTH_REDIRECT_URI);
@@ -208,6 +241,8 @@ export default function App() {
         <PairingScreen
           theme={theme}
           signedIn={signedIn}
+          identityOrigin={identityOrigin}
+          onChangeIdentityOrigin={handleChangeIdentityOrigin}
           onSignIn={handleSignIn}
           onPairQr={handlePairQr}
           onBack={

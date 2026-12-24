@@ -2,6 +2,14 @@
  * @evowork/mobile —— EvoWork 手机端核心模块（iOS & Android · React Native + Expo Prebuild）。
  */
 export {
+  DEFAULT_CLOUD_IDENTITY_ORIGIN,
+  IDENTITY_ORIGIN_STORAGE_KEY,
+  normalizeIdentityOrigin,
+  resolveInitialIdentityOrigin,
+  type NormalizeOriginResult,
+} from './auth/identity-origin.js';
+
+export {
   fromBase64Url,
   MobileAuthSession,
   parseJwtClaimsUnsafe,
