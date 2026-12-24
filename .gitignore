@@ -64,5 +64,6 @@ build/computer-use/
 test-results/
 playwright-report/
 
-# 构建时安装好的办公运行时（按平台/架构生成，不提交二进制）
+# 构建时安装好的办公运行时与随包静态 FFmpeg（按平台/架构生成，不提交二进制）
 build/office/*-*/
+build/ffmpeg/

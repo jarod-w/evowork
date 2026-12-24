@@ -133,6 +133,14 @@ const officeFontPath = isPackaged
  */
 const bundledFontPath = isPackaged || existsSync(officeFontPath) ? officeFontPath : undefined;
 
+const osKey = { darwin: 'mac', win32: 'win', linux: 'linux' }[process.platform] ?? process.platform;
+const ffmpegBinName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+const ffmpegCandidatePath = isPackaged
+  ? join(resourceRoot, 'ffmpeg', ffmpegBinName)
+  : join(repoRoot, 'build/ffmpeg', `${osKey}-${process.arch}`, ffmpegBinName);
+const bundledFfmpegPath =
+  isPackaged || existsSync(ffmpegCandidatePath) ? ffmpegCandidatePath : undefined;
+
 /*
  * **不要在这里用顶层 await。**
  *
@@ -255,6 +263,7 @@ if (isPrimaryInstance) {
     // 正式包始终传路径，缺成品也不得改走在线安装。
     ...(isPackaged ? { prebuiltRuntimeDir: join(resourceRoot, 'office', 'runtime') } : {}),
     ...(bundledFontPath !== undefined ? { bundledFontPath } : {}),
+    ...(bundledFfmpegPath !== undefined ? { bundledFfmpegPath } : {}),
     preloadPath: join(import.meta.dirname, '../preload/index.bundle.cjs'),
     rendererHtmlPath: join(import.meta.dirname, '../renderer/index.html'),
     // 只有"开发者真的起了 vite"才连它。与随包资源在哪**无关**（见文件头）

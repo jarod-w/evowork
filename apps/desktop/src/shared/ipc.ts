@@ -1903,6 +1903,66 @@ export interface ImageOperationView {
   submitted: boolean;
 }
 
+/** 视频配置与异步操作视图只带元数据，密钥只允许单向提交（设计 29）。 */
+export interface VideoSettingsView {
+  enabled: boolean;
+  model: string;
+  baseUrl: string;
+  hasKey: boolean;
+  keySource: 'dedicated' | 'shared-ark' | 'none';
+  ffmpegAvailable?: boolean | undefined;
+  ffmpegSource?: 'env' | 'bundled' | 'system' | 'none' | undefined;
+  models: readonly { id: string; name: string }[];
+  secretBackend: string;
+}
+export interface SaveVideoSettingsInput {
+  enabled: boolean;
+  model: string;
+  baseUrl: string;
+  apiKey?: string;
+  clearKey?: boolean;
+}
+export interface VideoOperationView {
+  id: string;
+  callId: string;
+  operationKind?: 't2v' | 'i2v' | 'compose_local' | undefined;
+  status: string;
+  model: string;
+  providerTaskId: string | null;
+  shotId: string | null;
+  resolution: string;
+  aspectRatio: string;
+  durationSec: number;
+  generateAudio: boolean;
+  artifactId: string | null;
+  posterUrl?: string | null | undefined;
+  fileSizeBytes: number | null;
+  errorCode: string | null;
+  submitted: boolean;
+}
+export interface VideoBrandViView {
+  workspacePath: string | null;
+  brandName: string;
+  slogan: string;
+  ctaText: string;
+  logoPath: string;
+  qrImagePath: string;
+  bgColor: string;
+  accentColor: string;
+  textColor: string;
+}
+export interface SaveVideoBrandViInput {
+  workspacePath?: string | undefined;
+  brandName?: string | undefined;
+  slogan?: string | undefined;
+  ctaText?: string | undefined;
+  logoPath?: string | undefined;
+  qrImagePath?: string | undefined;
+  bgColor?: string | undefined;
+  accentColor?: string | undefined;
+  textColor?: string | undefined;
+}
+
 export interface CommunicationSendInput {
   sourceThreadId: string;
   targetThreadId: string;

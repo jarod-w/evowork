@@ -192,7 +192,8 @@ export function planLocalGateway(options: GatewayProcessOptions): GatewayPlan {
     !hasCustomModels &&
     !hasTenantModels &&
     !hasPrivateUpstream &&
-    !(env.ARK_API_KEY ?? '').trim()
+    !(env.ARK_API_KEY ?? '').trim() &&
+    !(env.ARK_VIDEO_API_KEY ?? '').trim()
   ) {
     options.logger?.warn('gateway.child.skipped', { reason: 'NO_KEYS' });
     return {

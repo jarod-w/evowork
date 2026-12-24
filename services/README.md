@@ -16,6 +16,7 @@ Q1=A（纯本地桌面应用）之后，这一层分成**本机常驻**与**云�
 | [`projects/`](projects/)                   | 本机     | 「项目」的归属判定与视图组装（不做 I/O）                                  | M2       |
 | [`computer-use/`](computer-use/)           | 本机     | 电脑操控的固定协议与会话状态机（12）                                      | P1       |
 | [`image-generation/`](image-generation/)   | 本机     | AI 图片交付服务：授权 · 操作账本 · 落盘与恢复（15）                       | P1       |
+| [`video-generation/`](video-generation/)   | 本机     | AI 视频异步交付服务：授权 · 异步账本 · 轮询恢复 · MP4 校验落盘（29）      | V1       |
 | [`gateway/`](gateway/)                     | **云端** | Responses API 网关：全量协议适配 + 三家国内模型                           | **M1**   |
 | [`identity/`](identity/)                   | **云端** | 账号 · 租户 · 配额 · 计量 · 默认模型（M10b）。策略包签发随 M10c           | **M10b** |
 | [`share/`](share/)                         | **云端** | 分享托管（Q41）：与 identity 分进程分库                                   | Q41      |

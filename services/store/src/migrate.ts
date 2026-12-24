@@ -271,6 +271,14 @@ export const AUTHORITATIVE_MIGRATIONS: readonly Migration[] = [
         for (const ddl of table.ddl) db.exec(ddl);
     },
   },
+  {
+    version: 9,
+    summary: 'AI 视频异步操作权威记录',
+    up: (db) => {
+      const table = AUTHORITATIVE_TABLES.find((t) => t.name === 'video_operation')!;
+      for (const ddl of table.ddl) db.exec(ddl);
+    },
+  },
 ];
 
 export const PROJECTION_VERSION = PROJECTION_MIGRATIONS.at(-1)?.version ?? 0;

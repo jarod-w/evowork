@@ -63,6 +63,7 @@ export function createFakeGateway({
   usage = DEFAULT_USAGE,
   models = DEFAULT_MODELS,
   imageOperation,
+  videoRoute,
 }) {
   if (!turnMarker) throw new Error('假网关需要 turnMarker 才能认领回合请求。');
 
@@ -304,6 +305,10 @@ export function createFakeGateway({
       imageOperation
     ) {
       void imageOperation(request, response);
+      return;
+    }
+    if (url.pathname.startsWith('/v1/evowork/video-') && videoRoute) {
+      void videoRoute(request, response, url.pathname);
       return;
     }
     if (request.method === 'GET' && url.pathname === '/v1/evowork/models') {

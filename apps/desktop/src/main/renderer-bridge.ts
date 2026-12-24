@@ -7,9 +7,15 @@ import type { LibraryDocumentInput, LibrarySearchInput } from '../shared/ipc.js'
 import type { ThreadCommunication } from '@evowork/kernel-adapter';
 import type { CommunicationSendInput, CommunicationRecordView } from '../shared/ipc.js';
 import type { ImageHost } from './image-host.js';
+import type { VideoHost } from './video-host.js';
 import type { createFileHost } from './file-host.js';
 import type { RevertTaskFileInput } from '../shared/ipc.js';
-import type { SaveImageSettingsInput } from '../shared/ipc.js';
+import type {
+  SaveImageSettingsInput,
+  SaveVideoBrandViInput,
+  SaveVideoSettingsInput,
+  VideoBrandViView,
+} from '../shared/ipc.js';
 import type { ComputerUseHost } from './computer-use-host.js';
 import { elicitationChoice, mcpToolApproval } from '@evowork/kernel-adapter';
 import { describeMcpToolApproval } from './mcp-tool-approval-view.js';
@@ -545,6 +551,7 @@ export interface RendererBridgeOptions {
     | undefined;
   readonly library?: (() => Promise<LibraryHost>) | undefined;
   readonly imageGeneration?: ImageHost | undefined;
+  readonly videoGeneration?: VideoHost | undefined;
   readonly communication?: ThreadCommunication | undefined;
   readonly nextActions?: import('@evowork/kernel-adapter').NextActions | undefined;
   readonly environments?: TaskEnvironments | undefined;
@@ -1924,6 +1931,47 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async extendImageBudget(input: { threadId: string }) {
       options.imageGeneration?.extendBudget(input.threadId);
     },
+    async verifyVideoConnection() {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      return options.videoGeneration.verify();
+    },
+    async getVideoSettings() {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      return options.videoGeneration.view();
+    },
+    async saveVideoSettings(input: SaveVideoSettingsInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      return options.videoGeneration.save(input);
+    },
+    async getVideoBrandVi(input?: { workspacePath?: string }): Promise<VideoBrandViView> {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      const cwd = input?.workspacePath?.trim() || fallback;
+      return options.videoGeneration.readBrandVi(cwd);
+    },
+    async saveVideoBrandVi(input: SaveVideoBrandViInput): Promise<VideoBrandViView> {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      const cwd = input.workspacePath?.trim() || fallback;
+      if (!cwd) throw new Error('请先选择项目工作目录，再保存企业品牌 VI 配置。');
+      return options.videoGeneration.saveBrandVi(cwd, input);
+    },
+    async getVideoOperations(input: { threadId: string }) {
+      return options.videoGeneration?.list(input.threadId) ?? [];
+    },
+    async recoverVideoOperations() {
+      await options.videoGeneration?.recover();
+    },
+    async acknowledgeVideoOutcome(input: { operationId: string }) {
+      options.videoGeneration?.acknowledge(input.operationId);
+    },
+    async extendVideoBudget(input: { threadId: string }) {
+      options.videoGeneration?.extendBudget(input.threadId);
+    },
+    async cancelVideoOperation(input: { threadId: string; operationId: string }) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      await options.videoGeneration.cancel(input.threadId, input.operationId);
+    },
     /** 03 §1：没有 threadId 就是首页的第一条 —— 此时才 `thread/start`，所以首页不产生空任务 */
     async getNextActions(input: { threadId: string }) {
       return options.nextActions ? options.nextActions.list(input.threadId) : [];
@@ -2634,6 +2682,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
     },
     async interrupt(threadId: string): Promise<void> {
       options.imageGeneration?.stop(threadId);
+      options.videoGeneration?.stop(threadId);
       options.computerUse?.endTurn(threadId);
       await adapter.interrupt(threadId);
     },
@@ -2848,6 +2897,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
 
     async deleteTask(input: { readonly threadId: string }): Promise<void> {
       options.imageGeneration?.remove(input.threadId);
+      options.videoGeneration?.remove(input.threadId);
       options.computerUse?.endThread(input.threadId);
       await adapter.deleteTask(input.threadId);
       await options.environments?.remove(input.threadId);

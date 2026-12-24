@@ -110,6 +110,24 @@ export const TABLES: readonly TableSpec[] = [
       `CREATE INDEX IF NOT EXISTS ix_image_thread ON image_operation(thread_id,created_at)`,
     ],
   },
+  {
+    name: 'video_operation',
+    klass: 'authoritative',
+    ddl: [
+      `CREATE TABLE IF NOT EXISTS video_operation (
+        id TEXT PRIMARY KEY, cwd TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, call_id TEXT NOT NULL,
+        model TEXT NOT NULL, provider_endpoint TEXT NOT NULL, operation_kind TEXT NOT NULL, request_hash TEXT NOT NULL, status TEXT NOT NULL,
+        provider_task_id TEXT, shot_id TEXT, resolution TEXT NOT NULL, aspect_ratio TEXT NOT NULL,
+        duration_sec INTEGER NOT NULL, generate_audio INTEGER NOT NULL DEFAULT 0,
+        output_path TEXT, output_hash TEXT, artifact_id TEXT, parent_id TEXT,
+        file_size_bytes INTEGER, error_code TEXT, submitted_at INTEGER, last_polled_at INTEGER, completed_at INTEGER,
+        created_at INTEGER NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(thread_id,turn_id,call_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS ix_video_thread ON video_operation(thread_id,created_at)`,
+      `CREATE INDEX IF NOT EXISTS ix_video_status ON video_operation(status,last_polled_at)`,
+    ],
+  },
   // ───────────────────────── 投影类 ─────────────────────────
   {
     name: 'thread_projection',

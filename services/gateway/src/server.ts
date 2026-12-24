@@ -34,6 +34,7 @@ import { auditSegments } from './audit-stream.js';
 import { AuditError, type ConversationAudit } from './conversation-audit.js';
 import type { CapabilityLookup } from './capabilities.js';
 import { handleImageHttp, type ImageProviderConfig } from './images.js';
+import { handleVideoHttp, type VideoProviderConfig } from './videos.js';
 import {
   mergeCatalog,
   MODELS_ENDPOINT_PATH,
@@ -77,6 +78,7 @@ export interface ServerOptions extends PipelineDeps {
       }) => void)
     | undefined;
   readonly imageProvider?: ImageProviderConfig | undefined;
+  readonly videoProvider?: VideoProviderConfig | undefined;
   /**
    * **收窄成合并层的结果**（`layers.ts`）：目录端点必须透出 `credentialSource`
    * 与 `denied`，而基类型里没有它们。`PipelineDeps` 那一侧仍是基类型 ——
@@ -280,6 +282,23 @@ export function createGatewayServer(options: ServerOptions): Server {
         return;
       }
       await handleImageHttp(req, res, options.imageProvider);
+      return;
+    }
+
+    if (
+      url.pathname === '/v1/evowork/video-models' ||
+      url.pathname === '/v1/evowork/video-assets' ||
+      url.pathname.startsWith('/v1/evowork/video-assets/') ||
+      url.pathname === '/v1/evowork/video-operations' ||
+      url.pathname.startsWith('/v1/evowork/video-operations/')
+    ) {
+      const isPublicAssetFetch =
+        req.method === 'GET' && url.pathname.startsWith('/v1/evowork/video-assets/');
+      if (!isPublicAssetFetch && !(await authenticate(req.headers.authorization))) {
+        unauthorized(res);
+        return;
+      }
+      await handleVideoHttp(req, res, url.pathname, options.videoProvider);
       return;
     }
 

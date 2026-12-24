@@ -5,6 +5,11 @@ import type {
   ImageSettingsView,
   SaveImageSettingsInput,
   ImageOperationView,
+  VideoSettingsView,
+  SaveVideoSettingsInput,
+  VideoBrandViView,
+  SaveVideoBrandViInput,
+  VideoOperationView,
 } from '../shared/ipc.js';
 import { ComputerUsePip } from './components/computer-use-pip.js';
 import type { ComputerUseStatusView } from '../shared/ipc.js';
@@ -198,6 +203,16 @@ export interface EvoworkBridge
   recoverImageFiles?(): Promise<void>;
   acknowledgeImageOutcome?(input: { threadId: string; operationId: string }): Promise<void>;
   extendImageBudget?(input: { threadId: string }): Promise<void>;
+  verifyVideoConnection?(): Promise<string>;
+  getVideoSettings?(): Promise<VideoSettingsView>;
+  saveVideoSettings?(input: SaveVideoSettingsInput): Promise<VideoSettingsView>;
+  getVideoBrandVi?(input?: { workspacePath?: string }): Promise<VideoBrandViView>;
+  saveVideoBrandVi?(input: SaveVideoBrandViInput): Promise<VideoBrandViView>;
+  getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
+  recoverVideoOperations?(): Promise<void>;
+  acknowledgeVideoOutcome?(input: { operationId: string }): Promise<void>;
+  extendVideoBudget?(input: { threadId: string }): Promise<void>;
+  cancelVideoOperation?(input: { threadId: string; operationId: string }): Promise<void>;
   getComputerUseStatus?(): Promise<ComputerUseStatusView>;
   setComputerUseEnabled?(input: { enabled: boolean }): Promise<ComputerUseStatusView>;
   stopComputerUse?(): Promise<ComputerUseStatusView>;
@@ -4421,6 +4436,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
               .catch((error: unknown) => reportFailure(error, '没能打开系统设置。'));
           }}
           imagePorts={bridge}
+          videoPorts={bridge}
           workingDirectory={workingDirectory}
           workingDirectoryBusy={workingDirectoryBusy}
           onWorkingDirectory={async (reset) => {
@@ -4965,6 +4981,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
             artifacts: currentResults.artifacts,
             onOpenArtifact: openArtifact,
             imagePorts: bridge,
+            videoPorts: bridge,
             imageThreadId: interactionTaskId,
             onEditImage: (imageRef: string) => {
               setDraft('请编辑这张图片（imageRef: ' + imageRef + '）：');
@@ -5357,6 +5374,7 @@ function MainPage(props: {
   readonly onOpenLibrary: () => void;
   readonly onOpenAudit: () => void;
   readonly imagePorts?: EvoworkBridge | undefined;
+  readonly videoPorts?: EvoworkBridge | undefined;
   readonly computerUse?: ComputerUseStatusView | null | undefined;
   readonly onComputerUseEnabled?: ((enabled: boolean) => void | Promise<void>) | undefined;
   readonly onComputerUseStop?: (() => void) | undefined;
@@ -5565,6 +5583,7 @@ function MainPage(props: {
           onComputerUseSettings={props.onComputerUseSettings}
           onComputerUseRefresh={props.onComputerUseRefresh}
           imagePorts={props.imagePorts}
+          videoPorts={props.videoPorts}
           workingDirectory={props.workingDirectory}
           workingDirectoryBusy={props.workingDirectoryBusy}
           onWorkingDirectory={props.onWorkingDirectory}

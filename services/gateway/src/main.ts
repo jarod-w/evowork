@@ -34,6 +34,7 @@ import type { ProviderConfig } from './providers/types.js';
 import { createGatewayServer } from './server.js';
 import { configuredAudit } from './audit-kafka.js';
 import { IMAGE_API_BASE } from './images.js';
+import { createEphemeralVideoAssetStore, VIDEO_API_BASE } from './videos.js';
 import { configuredGatewaySensitiveStage } from './sensitive-stage.js';
 import {
   ACCESS_JWT_ENV,
@@ -206,7 +207,8 @@ export function main(): void {
   const upstreamBaseUrl = env(UPSTREAM_BASE_URL_ENV) ?? '';
   const canForward = accessJwt !== '' && upstreamBaseUrl !== '';
   const models = availableModelRegistry().list();
-  if (models.length === 0 && !canForward && !env('ARK_API_KEY')) {
+  const videoApiKey = env('ARK_VIDEO_API_KEY') ?? env('ARK_API_KEY');
+  if (models.length === 0 && !canForward && !env('ARK_API_KEY') && !videoApiKey) {
     // 没有任何厂商密钥就别假装能服务：起一个"看起来正常但每次请求都失败"的网关，
     // 会让排查从"网关没配密钥"变成"模型为什么总是报错"
     logger.error('gateway.boot.no_models', { reason: 'NO_PROVIDER_KEYS' });
@@ -268,6 +270,21 @@ export function main(): void {
             baseUrl: env('ARK_BASE_URL') ?? IMAGE_API_BASE,
             denied: env('EVOWORK_DISABLE_IMAGE_GENERATION') === '1' || policy.malformed,
             disabledModelIds: policy.disabledModelIds,
+          },
+        }
+      : {}),
+    ...(videoApiKey
+      ? {
+          videoProvider: {
+            apiKey: videoApiKey,
+            baseUrl: env('VIDEO_BASE_URL') ?? env('ARK_BASE_URL') ?? VIDEO_API_BASE,
+            denied: env('EVOWORK_DISABLE_VIDEO_GENERATION') === '1' || policy.malformed,
+            disabledModelIds: policy.disabledModelIds,
+            assetStore: createEphemeralVideoAssetStore(),
+            ...(env('EVOWORK_VIDEO_ASSET_PUBLIC_BASE')
+              ? { publicAssetBaseUrl: env('EVOWORK_VIDEO_ASSET_PUBLIC_BASE') }
+              : {}),
+            disableAssetRelay: env('EVOWORK_DISABLE_VIDEO_ASSET_RELAY') === '1',
           },
         }
       : {}),

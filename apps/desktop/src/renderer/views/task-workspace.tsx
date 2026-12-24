@@ -376,7 +376,11 @@ export type TimelineBlock =
     };
 
 function isProcessToolItem(item: RenderItem): boolean {
-  if (item.type === 'mcpToolCall' && item.server === 'image_generation') return false;
+  if (
+    item.type === 'mcpToolCall' &&
+    (item.server === 'image_generation' || item.server === 'video_generation')
+  )
+    return false;
   return PROCESS_ITEM_TYPES.has(item.type);
 }
 

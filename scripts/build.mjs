@@ -292,6 +292,40 @@ copyFileSync(
   }
 }
 
+// 视频 MCP 只依赖内置模块；从独立目录启动，防止安装包依赖 workspace。
+{
+  const alone = mkdtempSync(join(tmpdir(), 'evowork-video-bundle-'));
+  try {
+    const server = join(alone, 'server.mjs');
+    copyFileSync(join(ROOT, 'plugins/connectors/video-generation/server.mjs'), server);
+    const output = execFileSync(process.execPath, [server], {
+      encoding: 'utf8',
+      timeout: 5000,
+      input:
+        [
+          { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+          { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+        ]
+          .map((frame) => JSON.stringify(frame))
+          .join('\n') + '\n',
+    });
+    const tools = output
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .find((frame) => frame.id === 2)?.result?.tools;
+    if (
+      !['video_clip_submit', 'video_clip_status', 'video_clip_cancel', 'video_compose_local'].every(
+        (name) => tools?.some((tool) => tool.name === name),
+      )
+    )
+      throw new Error('视频 MCP 发布包缺少工具');
+    console.log('   video MCP 可脱离 workspace 独立启动');
+  } finally {
+    rmSync(alone, { recursive: true, force: true });
+  }
+}
+
 // 独立会话 MCP 同样必须脱离 workspace 启动，发货包只依赖 Node 内置模块。
 {
   const alone = mkdtempSync(join(tmpdir(), 'evowork-communication-bundle-'));

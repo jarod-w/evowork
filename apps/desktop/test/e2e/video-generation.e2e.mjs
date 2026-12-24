@@ -1,0 +1,432 @@
+/** 真 Electron + 真内核 + 视频 MCP + 本机 MP4 产物与受控预览；模型和服务商为确定性夹具，不产生费用。 */
+import { chmodSync, existsSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { app } from 'electron';
+import { bootApp, createE2EHome, writeKernelConfig } from './harness/boot.mjs';
+import { createFakeGateway } from './harness/fake-gateway.mjs';
+import { waitFor, removeE2EHome, createRunner } from './harness/runner.mjs';
+
+const { stage, report } = createRunner({
+  stagePrefix: '__EVOWORK_VIDEO_E2E_STAGE__',
+  resultPrefix: '__EVOWORK_VIDEO_E2E__',
+});
+
+stage('loaded');
+const repoRoot = process.env.EVOWORK_E2E_REPO_ROOT;
+const appServerPath = process.env.EVOWORK_APP_SERVER;
+const created = createE2EHome('evowork-videos-e2e-');
+const home = realpathSync(created.home);
+const workspace = realpathSync(created.workspace);
+const kernelHome = realpathSync(created.kernelHome);
+
+const VALID_MP4 = Buffer.from([
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00,
+  0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x31,
+]);
+
+let paidCalls = 0;
+let pollCalls = 0;
+let directoryCalls = 0;
+let downloadCalls = 0;
+
+const gateway = createFakeGateway({
+  turnMarker: 'unused first hold marker',
+  videoRoute: async (req, res, pathname) => {
+    if (req.method === 'GET' && pathname === '/v1/evowork/video-models') {
+      directoryCalls += 1;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          models: [
+            {
+              id: 'doubao-seedance-2-5-260628',
+              name: 'Seedance 2.5',
+              available: true,
+              evidence: 'directory',
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/v1/evowork/video-operations') {
+      let raw = '';
+      for await (const part of req) raw += part;
+      const body = JSON.parse(raw);
+      paidCalls += 1;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          providerTaskId: `task_seedance_${paidCalls}`,
+          status: 'queued',
+          model: body.model,
+        }),
+      );
+      return;
+    }
+    if (req.method === 'GET' && pathname.endsWith('/download')) {
+      downloadCalls += 1;
+      res
+        .writeHead(200, {
+          'content-type': 'video/mp4',
+          'content-length': String(VALID_MP4.length),
+        })
+        .end(VALID_MP4);
+      return;
+    }
+    if (req.method === 'GET' && pathname.startsWith('/v1/evowork/video-operations/')) {
+      const taskId = pathname.split('/').pop();
+      pollCalls += 1;
+      const status = pollCalls === 1 ? 'running' : 'succeeded';
+      res.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          providerTaskId: taskId,
+          status,
+          hasDownload: status === 'succeeded',
+        }),
+      );
+      return;
+    }
+    res.writeHead(404).end();
+  },
+});
+
+let booted;
+async function runAll() {
+  try {
+    const baseUrl = await gateway.listen();
+    writeKernelConfig(
+      kernelHome,
+      `model_provider = "evowork"
+default_permissions = "evowork-workspace"
+approval_policy = "never"
+[model_providers.evowork]
+name = "E2E Gateway"
+base_url = "${baseUrl}"
+wire_api = "responses"
+env_key = "EVOWORK_GATEWAY_TOKEN"
+[permissions.evowork-workspace]
+extends = ":workspace"
+`,
+    );
+
+    const fakeFfmpeg = join(home, 'fake-ffmpeg.sh');
+    writeFileSync(
+      fakeFfmpeg,
+      [
+        '#!/bin/sh',
+        'out=""',
+        'for arg in "$@"; do out="$arg"; done',
+        'case "$out" in',
+        '  *.jpg) printf \'\\377\\330\\377\\340\\000\\020JFIF\' > "$out" ;;',
+        '  *) printf \'\\000\\000\\000\\030ftypisom\\000\\000\\002\\000isommp41\' > "$out" ;;',
+        'esac',
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    chmodSync(fakeFfmpeg, 0o755);
+
+    stage('booting');
+    booted = await bootApp({
+      repoRoot,
+      appServerPath,
+      home,
+      hostEnv: {
+        EVOWORK_GATEWAY_TOKEN: 'e2e-only-token',
+        ARK_API_KEY: 'e2e-only-key',
+        EVOWORK_VIDEO_POLL_MS: '80',
+        EVOWORK_FFMPEG_BIN: fakeFfmpeg,
+        EVOWORK_AUDIT_DESKTOP_TENANT: '',
+      },
+      show: true,
+      captureKernelProcess: true,
+    });
+    const { evaluate, host } = booted;
+    stage('booted');
+
+    await evaluate(
+      `window.__videoApprovals=[];window.__videoEvents=[];window.evowork.onPendingApprovals(a=>window.__videoApprovals=a);window.evowork.onUiEvent(e=>window.__videoEvents.push(e));true;`,
+    );
+
+    const saved = await evaluate(
+      `window.evowork.saveVideoSettings({enabled:true,model:'doubao-seedance-2-5-260628',baseUrl:'https://ark.cn-beijing.volces.com/api/v3/'})`,
+    );
+    if (
+      !saved.enabled ||
+      saved.keySource !== 'shared-ark' ||
+      !saved.ffmpegAvailable ||
+      saved.ffmpegSource !== 'env'
+    ) {
+      throw new Error(`VIDEO_SETTINGS_UNEXPECTED:${JSON.stringify(saved)}`);
+    }
+
+    const verifyText = await evaluate(`window.evowork.verifyVideoConnection()`);
+    if (directoryCalls !== 1 || paidCalls !== 0 || !String(verifyText).includes('验证通过')) {
+      throw new Error('VIDEO_VERIFY_FAILED');
+    }
+
+    // 验证桌面端品牌 VI 可视化表单 IPC（自动写入工作区 .evowork/brand-vi.json）
+    const brandSaved = await evaluate(
+      `window.evowork.saveVideoBrandVi(${JSON.stringify({
+        workspacePath: workspace,
+        brandName: 'EvoWork 智造',
+        slogan: 'AI 驱动的办公生产力',
+        ctaText: '扫码预约演示',
+      })})`,
+    );
+    const brandRead = await evaluate(
+      `window.evowork.getVideoBrandVi(${JSON.stringify({ workspacePath: workspace })})`,
+    );
+    if (brandSaved.brandName !== 'EvoWork 智造' || brandRead.ctaText !== '扫码预约演示') {
+      throw new Error(`VIDEO_BRAND_VI_IPC_FAILED:${JSON.stringify({ brandSaved, brandRead })}`);
+    }
+
+    const project = await evaluate(
+      `window.evowork.createProject({name:'Videos E2E',path:${JSON.stringify(workspace)}})`,
+    );
+    if (!project.ok) throw new Error('PROJECT_NOT_CREATED');
+    const workspaceId = project.projectId ?? project.projects[0]?.id;
+
+    let videoThread;
+    async function run(marker, tool, args, accept) {
+      stage(marker);
+      const beforeCalls = paidCalls;
+      gateway.scriptWhen(marker, (v) => v.text.includes(marker), {
+        tool: (body) => {
+          const parsed = JSON.parse(body);
+          const names = (list) => list.flatMap((e) => (e.tools ? names(e.tools) : [e.name]));
+          const name = names(parsed.tools ?? []).find((n) => n?.endsWith(tool));
+          if (!name) throw new Error('VIDEO_TOOL_NOT_DISCOVERED');
+          return name;
+        },
+        args,
+      });
+      const result = await evaluate(
+        `window.evowork.send(${JSON.stringify({
+          text: marker,
+          modelId: 'e2e-model',
+          workspaceId,
+          modeId: 'full-access',
+          ...(videoThread ? { threadId: videoThread } : {}),
+        })})`,
+      );
+      if (!videoThread) videoThread = result.threadId;
+
+      if (accept !== null) {
+        const card = await waitFor(
+          () =>
+            evaluate(
+              `window.__videoApprovals.find(a=>a.threadId===${JSON.stringify(result.threadId)} && a.kind==='mcp' && a.options?.some(o=>o.id==='确认本次上传与费用'))`,
+            ),
+          '视频费用确认没有出现',
+          30000,
+        );
+        if (paidCalls !== beforeCalls) throw new Error('PAID_BEFORE_APPROVAL');
+
+        await evaluate(
+          `window.evowork.decideApproval(${JSON.stringify({
+            id: card.id,
+            decision: accept ? 'accept' : 'decline',
+            ...(accept ? { optionId: '确认本次上传与费用' } : {}),
+          })})`,
+        );
+      }
+      await waitFor(
+        () =>
+          evaluate(
+            `window.__videoEvents.some(e=>e.type==='turn-completed'&&e.taskId===${JSON.stringify(result.threadId)})`,
+          ),
+        '视频回合未结束',
+        30000,
+      );
+      return await evaluate(
+        `window.evowork.getVideoOperations({threadId:${JSON.stringify(result.threadId)}})`,
+      );
+    }
+
+    stage('generating-video');
+    const rows = await run(
+      'VIDEO_GEN',
+      'video_clip_submit',
+      {
+        prompt: '新品智能会议麦克风极简桌面微距环绕光影镜头',
+        resolution: '1080p',
+        aspectRatio: '16:9',
+        durationSec: 5,
+        generateAudio: true,
+        shotId: 'S1',
+      },
+      true,
+    );
+    const first = rows.find((o) => o.status === 'completed');
+    if (!first || paidCalls !== 1 || pollCalls < 2 || downloadCalls !== 1) {
+      throw new Error(
+        `VIDEO_NOT_DELIVERED:${JSON.stringify({ paidCalls, pollCalls, downloadCalls, rows })}`,
+      );
+    }
+
+    const results = await evaluate(
+      `window.evowork.getTaskResults({threadId:${JSON.stringify(videoThread)}})`,
+    );
+    if (!results.artifacts.some((a) => a.id === first.artifactId && a.artifactType === 'video')) {
+      throw new Error('VIDEO_ARTIFACT_NOT_INDEXED');
+    }
+
+    const preview = await evaluate(
+      `window.evowork.readResultPreview({artifactId:${JSON.stringify(first.artifactId)}})`,
+    );
+    if (preview.kind !== 'video' || !preview.content?.startsWith('http://127.0.0.1:')) {
+      throw new Error(`VIDEO_PREVIEW_MISSING:${JSON.stringify(preview)}`);
+    }
+
+    // V2 本机 FFmpeg 品牌合成 + 改稿零云端费重渲（版本递增 render_v1 / render_v2，不覆写）
+    await evaluate('window.__videoEvents=[]');
+    const afterV1Compose = await run(
+      'VIDEO_COMPOSE_V1',
+      'video_compose_local',
+      {
+        clipRefs: [first.id],
+        aspectRatio: '9:16',
+        resolution: '1080p',
+        title: '新品首发竖版广告',
+        subtitles: [{ startSec: 0.2, endSec: 2.5, text: '新品首发 降噪升级' }],
+        outro: { slogan: '限时首发价 ¥299' },
+      },
+      null,
+    );
+    const compose1 = afterV1Compose.find(
+      (o) => o.operationKind === 'compose_local' && o.status === 'completed',
+    );
+    const resultsAfterV1 = await evaluate(
+      `window.evowork.getTaskResults({threadId:${JSON.stringify(videoThread)}})`,
+    );
+    const compose1Artifact = resultsAfterV1.artifacts.find(
+      (a) => a.id === compose1?.artifactId && a.artifactType === 'video',
+    );
+    if (
+      !compose1 ||
+      !compose1Artifact?.path?.endsWith('render_v1.mp4') ||
+      !compose1.posterUrl?.startsWith('http://127.0.0.1:') ||
+      paidCalls !== 1 ||
+      !existsSync(join(dirname(compose1Artifact.path), 'poster_v1.jpg')) ||
+      !existsSync(join(dirname(compose1Artifact.path), 'subtitles_v1.srt')) ||
+      !existsSync(join(dirname(compose1Artifact.path), 'storyboard_v1.json'))
+    ) {
+      throw new Error(
+        `VIDEO_COMPOSE_V1_FAILED:${JSON.stringify({ paidCalls, afterV1Compose, compose1Artifact })}`,
+      );
+    }
+    const compose1Preview = await evaluate(
+      `window.evowork.readResultPreview({artifactId:${JSON.stringify(compose1.artifactId)}})`,
+    );
+    if (compose1Preview.kind !== 'video') {
+      throw new Error(`VIDEO_COMPOSE_PREVIEW_MISSING:${JSON.stringify(compose1Preview)}`);
+    }
+
+    await evaluate('window.__videoEvents=[]');
+    const afterV2Compose = await run(
+      'VIDEO_COMPOSE_V2',
+      'video_compose_local',
+      {
+        clipRefs: [first.id],
+        aspectRatio: '9:16',
+        resolution: '1080p',
+        title: '新品首发竖版广告',
+        subtitles: [{ startSec: 0.2, endSec: 2.5, text: '新品首发 限时直降' }],
+        outro: { slogan: '限时首发价 ¥199' },
+      },
+      null,
+    );
+    const compose2 = afterV2Compose.find(
+      (o) =>
+        o.operationKind === 'compose_local' && o.status === 'completed' && o.id !== compose1.id,
+    );
+    const resultsAfterV2 = await evaluate(
+      `window.evowork.getTaskResults({threadId:${JSON.stringify(videoThread)}})`,
+    );
+    const compose2Artifact = resultsAfterV2.artifacts.find(
+      (a) => a.id === compose2?.artifactId && a.artifactType === 'video',
+    );
+    if (
+      !compose2 ||
+      !compose2Artifact?.path?.endsWith('render_v2.mp4') ||
+      !existsSync(compose1Artifact.path) ||
+      paidCalls !== 1
+    ) {
+      throw new Error(
+        `VIDEO_COMPOSE_V2_FAILED:${JSON.stringify({ paidCalls, afterV2Compose, compose2Artifact })}`,
+      );
+    }
+
+    // 审批拒绝后必须零调用
+    await evaluate('window.__videoEvents=[]');
+    await run('VIDEO_DECLINE', 'video_clip_submit', { prompt: '被拒绝的镜头' }, false);
+    if (paidCalls !== 1) throw new Error('DECLINE_SUBMITTED');
+
+    // 渲染层 reload + 内核强杀重启：恢复历史与预览，绝不重放付费请求
+    stage('reload-and-restart');
+    booted.window.webContents.reload();
+    await waitFor(() => evaluate('Boolean(window.evowork)'), 'preload reload failed');
+    const reopened = await evaluate(
+      `window.evowork.openTask({threadId:${JSON.stringify(videoThread)}})`,
+    );
+    if (!JSON.stringify(reopened).includes('video_generation')) {
+      throw new Error('VIDEO_HISTORY_LOST');
+    }
+
+    await evaluate(
+      'window.__videoNotices=[];window.evowork.onNotice(n=>window.__videoNotices.push(n));true',
+    );
+    booted.killKernel();
+    await waitFor(
+      () => evaluate("window.__videoNotices.some(n=>n.kind==='kernel-restarted')"),
+      'kernel recovery failed',
+      30000,
+    );
+
+    const restored = await evaluate(
+      `window.evowork.getVideoOperations({threadId:${JSON.stringify(videoThread)}})`,
+    );
+    const restoredPreview = await evaluate(
+      `window.evowork.readResultPreview({artifactId:${JSON.stringify(first.artifactId)}})`,
+    );
+    if (
+      restored.filter((o) => o.status === 'completed').length !== 3 ||
+      restored.filter((o) => o.operationKind === 'compose_local' && o.status === 'completed')
+        .length !== 2 ||
+      restoredPreview.kind !== 'video' ||
+      paidCalls !== 1
+    ) {
+      throw new Error('RESTART_REPLAY_OR_VIDEO_LOST');
+    }
+
+    report({
+      ok: true,
+      directoryCalls,
+      paidCalls,
+      pollCalls,
+      downloadCalls,
+      preview: true,
+      localComposeV1: true,
+      localRecomposeV2: true,
+      declineZeroCalls: true,
+      rendererReload: true,
+      kernelRestartZeroReplay: true,
+    });
+    await host.stop();
+    gateway.close();
+    removeE2EHome(home);
+    app.exit(0);
+  } catch (e) {
+    console.error('Video E2E failed:', e.message, 'home:', home);
+    if (booted) {
+      console.error(
+        'Approval snapshot',
+        await booted.evaluate('JSON.stringify(window.__videoApprovals)').catch(() => ''),
+      );
+    }
+    await booted?.host.stop();
+    gateway.close();
+    app.exit(1);
+  }
+}
+
+void runAll();

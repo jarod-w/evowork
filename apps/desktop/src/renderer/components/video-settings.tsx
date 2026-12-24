@@ -1,0 +1,697 @@
+import { useEffect, useRef, useState } from 'react';
+import type {
+  FilePreviewView,
+  SaveVideoBrandViInput,
+  SaveVideoSettingsInput,
+  VideoBrandViView,
+  VideoOperationView,
+  VideoSettingsView,
+} from '../../shared/ipc.js';
+import { Banner, Dialog, PillButton } from './primitives.js';
+import { InlineSelect } from './menu.js';
+import {
+  SettingsFeedback,
+  SettingsRow,
+  useSettingsAction,
+  type SettingsFormState,
+} from './settings-controls.js';
+
+export interface VideoUiPorts {
+  verifyVideoConnection?(): Promise<string>;
+  getVideoSettings?(): Promise<VideoSettingsView>;
+  saveVideoSettings?(input: SaveVideoSettingsInput): Promise<VideoSettingsView>;
+  getVideoBrandVi?(input?: { workspacePath?: string }): Promise<VideoBrandViView>;
+  saveVideoBrandVi?(input: SaveVideoBrandViInput): Promise<VideoBrandViView>;
+  getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
+  recoverVideoOperations?(): Promise<void>;
+  acknowledgeVideoOutcome?(input: { operationId: string }): Promise<void>;
+  extendVideoBudget?(input: { threadId: string }): Promise<void>;
+  cancelVideoOperation?(input: { threadId: string; operationId: string }): Promise<void>;
+  readResultPreview?(input: { artifactId: string }): Promise<FilePreviewView>;
+}
+
+const KEY_SOURCE_LABEL: Record<VideoSettingsView['keySource'], string> = {
+  dedicated: '已保存独立视频密钥',
+  'shared-ark': '复用已保存的火山方舟 Ark 密钥',
+  none: '尚未配置密钥',
+};
+
+export function VideoSettings({
+  ports,
+  onFormState,
+  resetRevision = 0,
+}: {
+  readonly ports?: VideoUiPorts | undefined;
+  readonly onFormState?: ((state: SettingsFormState) => void) | undefined;
+  readonly resetRevision?: number | undefined;
+}) {
+  const [saved, setSaved] = useState<VideoSettingsView>();
+  const [draft, setDraft] = useState<VideoSettingsView>();
+  const [key, setKey] = useState('');
+  const [pendingEnabled, setPendingEnabled] = useState<boolean | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [brandExpanded, setBrandExpanded] = useState(false);
+  const [brandSaved, setBrandSaved] = useState<VideoBrandViView>();
+  const [brandDraft, setBrandDraft] = useState<VideoBrandViView>();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const action = useSettingsAction();
+  const revision = useRef(resetRevision);
+  const verification = useRef('');
+
+  const brandDirty =
+    !!brandSaved &&
+    !!brandDraft &&
+    (brandDraft.brandName !== brandSaved.brandName ||
+      brandDraft.slogan !== brandSaved.slogan ||
+      brandDraft.ctaText !== brandSaved.ctaText ||
+      brandDraft.logoPath !== brandSaved.logoPath ||
+      brandDraft.qrImagePath !== brandSaved.qrImagePath ||
+      brandDraft.bgColor !== brandSaved.bgColor ||
+      brandDraft.accentColor !== brandSaved.accentColor ||
+      brandDraft.textColor !== brandSaved.textColor);
+
+  const dirty =
+    brandDirty ||
+    (!!saved &&
+      !!draft &&
+      (key !== '' || draft.model !== saved.model || draft.baseUrl !== saved.baseUrl));
+
+  useEffect(() => {
+    let active = true;
+    setLoadError(undefined);
+    void ports
+      ?.getVideoSettings?.()
+      .then((view) => {
+        if (active) {
+          setSaved(view);
+          setDraft(view);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadError('未能读取视频设置，请重试。');
+      });
+    void ports
+      ?.getVideoBrandVi?.()
+      .then((vi) => {
+        if (active) {
+          setBrandSaved(vi);
+          setBrandDraft(vi);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [ports, attempt]);
+
+  useEffect(() => {
+    onFormState?.({ dirty, busy: action.busy });
+  }, [dirty, action.busy, onFormState]);
+
+  useEffect(
+    () => () => {
+      onFormState?.({ dirty: false, busy: false });
+    },
+    [onFormState],
+  );
+
+  useEffect(() => {
+    if (revision.current === resetRevision) return;
+    revision.current = resetRevision;
+    setDraft(saved);
+    setBrandDraft(brandSaved);
+    setKey('');
+    setExpanded(false);
+    setBrandExpanded(false);
+  }, [resetRevision, saved, brandSaved]);
+
+  async function saveBrandVi() {
+    if (!brandDraft || !ports?.saveVideoBrandVi) return;
+    const ok = await action.run(async () => {
+      const next = await ports.saveVideoBrandVi!({
+        ...(brandDraft.workspacePath ? { workspacePath: brandDraft.workspacePath } : {}),
+        brandName: brandDraft.brandName,
+        slogan: brandDraft.slogan,
+        ctaText: brandDraft.ctaText,
+        logoPath: brandDraft.logoPath,
+        qrImagePath: brandDraft.qrImagePath,
+        bgColor: brandDraft.bgColor,
+        accentColor: brandDraft.accentColor,
+        textColor: brandDraft.textColor,
+      });
+      setBrandSaved(next);
+      setBrandDraft(next);
+    }, '企业品牌 VI 已保存到工作区 .evowork/brand-vi.json（仅本机合成使用，永不上传云端）。');
+    if (ok) setBrandExpanded(false);
+  }
+
+  async function save(clearKey = false) {
+    if (!draft || !ports?.saveVideoSettings) return;
+    const input: SaveVideoSettingsInput = {
+      enabled: draft.enabled,
+      model: draft.model,
+      baseUrl: draft.baseUrl.trim(),
+      ...(key.trim() ? { apiKey: key.trim() } : {}),
+      ...(clearKey ? { clearKey: true } : {}),
+    };
+    const ok = await action.run(
+      async () => {
+        const next = await ports.saveVideoSettings!(input);
+        setSaved(next);
+        setDraft(next);
+        setKey('');
+      },
+      clearKey ? '独立视频密钥已移除。' : '已保存。视频工具对新任务生效；已有任务请重新打开。',
+    );
+    if (ok) {
+      setExpanded(false);
+      setConfirmRemove(false);
+    }
+  }
+
+  if (!ports?.getVideoSettings)
+    return <p className="ew-settings-note">当前版本不支持视频模型配置。</p>;
+  if (loadError)
+    return (
+      <Banner
+        tone="danger"
+        action={<PillButton onClick={() => setAttempt((value) => value + 1)}>重试</PillButton>}
+      >
+        {loadError}
+      </Banner>
+    );
+  if (!saved || !draft)
+    return (
+      <p className="ew-settings-note" role="status">
+        正在读取视频设置…
+      </p>
+    );
+
+  return (
+    <div className="ew-settings-section ew-video-settings">
+      <SettingsRow
+        label="启用 AI 视频"
+        htmlFor="settings-video-enabled"
+        description="在任务中生成广告或产品推广视频（火山方舟 Seedance，支持首帧图生视频与原生音效）。"
+      >
+        <input
+          id="settings-video-enabled"
+          className="ew-settings-switch"
+          type="checkbox"
+          checked={pendingEnabled ?? saved.enabled}
+          disabled={action.busy || dirty || !ports.saveVideoSettings}
+          onChange={(event) => {
+            const enabled = event.target.checked;
+            setPendingEnabled(enabled);
+            void action
+              .run(async () => {
+                const next = await ports.saveVideoSettings!({
+                  enabled,
+                  model: saved.model,
+                  baseUrl: saved.baseUrl,
+                });
+                setSaved(next);
+                setDraft(next);
+              })
+              .finally(() => setPendingEnabled(null));
+          }}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label={saved.models.find((model) => model.id === saved.model)?.name ?? saved.model}
+        description={
+          <>
+            <p>独立于对话模型；可复用图片 Ark 密钥或独立配置</p>
+            <p>{KEY_SOURCE_LABEL[saved.keySource]}</p>
+            <p>
+              本机合成（FFmpeg 多镜拼接/字幕/品牌尾板）：
+              {saved.ffmpegAvailable
+                ? `已就绪（${saved.ffmpegSource === 'env' ? '环境变量' : saved.ffmpegSource === 'bundled' ? '随包' : '系统路径'}）`
+                : '未检测到（需安装 FFmpeg 或设置 EVOWORK_FFMPEG_BIN）'}
+            </p>
+          </>
+        }
+      >
+        <PillButton
+          disabled={action.busy}
+          onClick={() => setExpanded((value) => !value)}
+          expanded={expanded}
+        >
+          配置视频模型
+        </PillButton>
+      </SettingsRow>
+      {expanded ? (
+        <div className="ew-settings-form">
+          <div className="ew-field">
+            <span>视频模型</span>
+            <InlineSelect
+              ariaLabel="视频模型"
+              value={draft.model}
+              placeholder="选择视频模型"
+              options={draft.models.map((model) => ({ id: model.id, label: model.name }))}
+              disabled={action.busy}
+              onChange={(model) => setDraft({ ...draft, model })}
+            />
+          </div>
+          <label className="ew-field">
+            <span>接口地址</span>
+            <input
+              aria-label="视频接口地址"
+              value={draft.baseUrl}
+              disabled={action.busy}
+              onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
+            />
+          </label>
+          <label className="ew-field">
+            <span>Ark 视频 API Key（留空自动复用图片 Ark 密钥）</span>
+            <input
+              aria-label="Ark 视频 API Key"
+              type="password"
+              autoComplete="off"
+              value={key}
+              disabled={action.busy}
+              onChange={(event) => setKey(event.target.value)}
+              placeholder={
+                saved.keySource === 'dedicated'
+                  ? '已保存独立密钥；留空保持'
+                  : saved.keySource === 'shared-ark'
+                    ? '当前复用图片 Ark 密钥；如需独立请粘贴'
+                    : '粘贴火山方舟密钥'
+              }
+            />
+          </label>
+          <p className="ew-settings-note">
+            更改参数后需要保存。视频工具对新任务生效；已有任务请重新打开。
+          </p>
+          <div className="ew-settings-form-actions">
+            <PillButton
+              disabled={
+                action.busy ||
+                dirty ||
+                !saved.enabled ||
+                !saved.hasKey ||
+                !ports.verifyVideoConnection
+              }
+              disabledReason={dirty ? '请先保存配置，再测试已保存的视频型号与凭据。' : undefined}
+              onClick={() =>
+                void action.run(
+                  async () => {
+                    verification.current = await ports.verifyVideoConnection!();
+                  },
+                  () => verification.current,
+                  '正在测试已保存视频配置…',
+                )
+              }
+            >
+              测试已保存配置
+            </PillButton>
+            <span className="ew-settings-note" role="status">
+              {dirty ? '未保存' : null}
+            </span>
+            <PillButton
+              disabled={action.busy}
+              onClick={() => {
+                setDraft(saved);
+                setKey('');
+                setExpanded(false);
+              }}
+            >
+              取消
+            </PillButton>
+            <PillButton
+              variant="accent"
+              disabled={action.busy || !dirty || !draft.baseUrl.trim() || !ports.saveVideoSettings}
+              onClick={() => void save()}
+            >
+              {action.busy ? '正在保存…' : '保存视频设置'}
+            </PillButton>
+          </div>
+          <PillButton
+            variant="danger"
+            disabled={
+              action.busy || dirty || saved.keySource !== 'dedicated' || !ports.saveVideoSettings
+            }
+            onClick={() => setConfirmRemove(true)}
+          >
+            移除独立视频密钥
+          </PillButton>
+        </div>
+      ) : null}
+      {ports.getVideoBrandVi && brandDraft ? (
+        <>
+          <SettingsRow
+            label="企业品牌包装（VI）"
+            description={
+              <>
+                <p>
+                  {brandSaved?.brandName
+                    ? `${brandSaved.brandName}${brandSaved.slogan ? ` · ${brandSaved.slogan}` : ''}`
+                    : '尚未配置片尾品牌信息；保存后写入当前工作区 .evowork/brand-vi.json'}
+                </p>
+                <p>仅用于本机 FFmpeg 品牌尾板与水印合成，永不上传云端。</p>
+              </>
+            }
+          >
+            <PillButton
+              disabled={action.busy}
+              onClick={() => setBrandExpanded((value) => !value)}
+              expanded={brandExpanded}
+            >
+              配置品牌尾板
+            </PillButton>
+          </SettingsRow>
+          {brandExpanded ? (
+            <div className="ew-settings-form">
+              <label className="ew-field">
+                <span>公司 / 品牌名称</span>
+                <input
+                  aria-label="品牌名称"
+                  value={brandDraft.brandName}
+                  disabled={action.busy}
+                  placeholder="例如：EvoWork 智造科技"
+                  onChange={(event) =>
+                    setBrandDraft({ ...brandDraft, brandName: event.target.value })
+                  }
+                />
+              </label>
+              <label className="ew-field">
+                <span>核心宣传语（Slogan）</span>
+                <input
+                  aria-label="品牌宣传语"
+                  value={brandDraft.slogan}
+                  disabled={action.busy}
+                  placeholder="例如：新品首发 · 效率翻倍"
+                  onChange={(event) => setBrandDraft({ ...brandDraft, slogan: event.target.value })}
+                />
+              </label>
+              <label className="ew-field">
+                <span>片尾行动引导（CTA）</span>
+                <input
+                  aria-label="片尾 CTA"
+                  value={brandDraft.ctaText}
+                  disabled={action.busy}
+                  placeholder="例如：扫码预约演示 · 限时特惠"
+                  onChange={(event) =>
+                    setBrandDraft({ ...brandDraft, ctaText: event.target.value })
+                  }
+                />
+              </label>
+              <label className="ew-field">
+                <span>Logo 图片路径（工作区相对路径，可选）</span>
+                <input
+                  aria-label="Logo 图片路径"
+                  value={brandDraft.logoPath}
+                  disabled={action.busy}
+                  placeholder="例如：assets/logo.png"
+                  onChange={(event) =>
+                    setBrandDraft({ ...brandDraft, logoPath: event.target.value })
+                  }
+                />
+              </label>
+              <label className="ew-field">
+                <span>二维码图片路径（工作区相对路径，可选）</span>
+                <input
+                  aria-label="二维码图片路径"
+                  value={brandDraft.qrImagePath}
+                  disabled={action.busy}
+                  placeholder="例如：assets/qr.png"
+                  onChange={(event) =>
+                    setBrandDraft({ ...brandDraft, qrImagePath: event.target.value })
+                  }
+                />
+              </label>
+              <label className="ew-field">
+                <span>尾板底色（Hex）</span>
+                <input
+                  aria-label="尾板底色"
+                  value={brandDraft.bgColor}
+                  disabled={action.busy}
+                  placeholder="输入 6 位十六进制色值（默认深蓝底）"
+                  onChange={(event) =>
+                    setBrandDraft({ ...brandDraft, bgColor: event.target.value })
+                  }
+                />
+              </label>
+              <label className="ew-field">
+                <span>强调按钮色（Hex）</span>
+                <input
+                  aria-label="强调按钮色"
+                  value={brandDraft.accentColor}
+                  disabled={action.busy}
+                  placeholder="输入 6 位十六进制色值（默认品牌绿）"
+                  onChange={(event) =>
+                    setBrandDraft({ ...brandDraft, accentColor: event.target.value })
+                  }
+                />
+              </label>
+              <label className="ew-field">
+                <span>文字颜色（Hex）</span>
+                <input
+                  aria-label="文字颜色"
+                  value={brandDraft.textColor}
+                  disabled={action.busy}
+                  placeholder="输入 6 位十六进制色值（默认纯白）"
+                  onChange={(event) =>
+                    setBrandDraft({ ...brandDraft, textColor: event.target.value })
+                  }
+                />
+              </label>
+              <div className="ew-settings-form-actions">
+                <span className="ew-settings-note" role="status">
+                  {brandDirty ? '未保存' : null}
+                </span>
+                <PillButton
+                  disabled={action.busy}
+                  onClick={() => {
+                    setBrandDraft(brandSaved);
+                    setBrandExpanded(false);
+                  }}
+                >
+                  取消
+                </PillButton>
+                <PillButton
+                  variant="accent"
+                  disabled={action.busy || !brandDirty || !ports.saveVideoBrandVi}
+                  onClick={() => void saveBrandVi()}
+                >
+                  {action.busy ? '正在保存…' : '保存品牌 VI'}
+                </PillButton>
+              </div>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      <SettingsFeedback feedback={action.feedback} />
+      {saved.secretBackend === 'plaintext-fallback' || saved.secretBackend === 'unavailable' ? (
+        <Banner tone="warning">
+          {saved.secretBackend === 'plaintext-fallback'
+            ? '视频密钥以明文文件保存，请留意这台电脑的访问权限。'
+            : '系统密钥库不可用，视频密钥无法加密保存。'}
+        </Banner>
+      ) : null}
+      <p className="ew-settings-note">
+        使用自备凭据，费用由服务商按规格与时长收取。每次上传参考图与发起生成前均需确认。默认每个任务最多
+        4 个云端镜头，全局最多 2 个同时在途；重启后只恢复查询不重发扣费。
+      </p>
+      {confirmRemove ? (
+        <Dialog
+          title="移除独立视频密钥？"
+          confirmLabel="确认移除"
+          variant="danger"
+          confirmDisabled={action.busy}
+          onCancel={() => {
+            if (!action.busy) setConfirmRemove(false);
+          }}
+          onConfirm={() => void save(true)}
+        >
+          <p>移除后若仍保存了图片 Ark 密钥将自动回落复用；已有视频产物和任务历史不会被删除。</p>
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}
+
+const VIDEO_STATES: Record<string, string> = {
+  awaitingApproval: '等待上传与费用确认',
+  submitting: '正在提交异步视频任务',
+  queued: '已进入云端渲染队列',
+  running: '服务商正在渲染视频',
+  downloading: '正在流式下载并校验 MP4',
+  composing: '本机 FFmpeg 正在拼接合成与压制字幕',
+  saving: '本机交付保存需要恢复',
+  completed: '视频已完成',
+  failed: '视频生成失败',
+  cancelled: '已取消',
+  expired: '远端临时片源已过期',
+  outcomeUnknown: '结果未知，可能已计费',
+};
+
+const ACTIVE_VIDEO_STATES = new Set([
+  'awaitingApproval',
+  'submitting',
+  'queued',
+  'running',
+  'downloading',
+]);
+
+export function VideoOperationCard({
+  ports,
+  threadId,
+  callId,
+  onOpen,
+}: {
+  readonly ports?: VideoUiPorts | undefined;
+  readonly threadId?: string | undefined;
+  readonly callId: string;
+  readonly onOpen?: ((id: string) => void) | undefined;
+}) {
+  const [operations, setOperations] = useState<VideoOperationView[]>([]);
+  const [preview, setPreview] = useState('');
+  const [error, setError] = useState('');
+  const [confirm, setConfirm] = useState<'retry' | 'budget' | undefined>(undefined);
+
+  useEffect(() => {
+    if (!threadId || !ports?.getVideoOperations) return;
+    let active = true;
+    const refresh = () =>
+      void ports.getVideoOperations!({ threadId })
+        .then((rows) => {
+          if (active) setOperations(rows);
+        })
+        .catch(() => {
+          if (active) setError('未能读取视频操作状态。');
+        });
+    refresh();
+    const timer = setInterval(refresh, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [ports, threadId]);
+
+  const operation =
+    operations.find((o) => o.id === callId) ?? operations.find((o) => o.callId === callId);
+
+  useEffect(() => {
+    let active = true;
+    setPreview('');
+    if (operation?.artifactId) {
+      void ports
+        ?.readResultPreview?.({ artifactId: operation.artifactId })
+        .then((p) => {
+          if (active && p.kind === 'video' && p.content) setPreview(p.content);
+        })
+        .catch(() => {
+          if (active) setError('视频预览不可用，可从结果面板打开。');
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [operation?.artifactId, ports]);
+
+  async function resolveConfirm() {
+    if (!threadId || !operation) return;
+    try {
+      if (confirm === 'retry') {
+        await ports?.acknowledgeVideoOutcome?.({ operationId: operation.id });
+      } else {
+        await ports?.extendVideoBudget?.({ threadId });
+      }
+      setConfirm(undefined);
+      setError('已确认。再次发送视频需求后会发起新操作。');
+    } catch {
+      setError('操作未完成。');
+    }
+  }
+
+  return (
+    <div className="ew-video-operation" aria-label="AI 视频操作">
+      <strong>
+        {operation ? (VIDEO_STATES[operation.status] ?? operation.status) : '正在核对视频操作…'}
+      </strong>
+      {operation ? (
+        <p>
+          {operation.operationKind === 'compose_local' ? '本机品牌合成（¥0）' : operation.model}
+          {operation.shotId
+            ? operation.operationKind === 'compose_local'
+              ? ` · 版本 ${operation.shotId}`
+              : ` · 镜头 ${operation.shotId}`
+            : ''}{' '}
+          · {operation.resolution} · {operation.aspectRatio}
+          {operation.operationKind === 'compose_local'
+            ? ''
+            : ` · ${operation.durationSec}s · ${operation.generateAudio ? '含原生音效' : '无声'}`}
+        </p>
+      ) : null}
+      {preview ? (
+        <video
+          className="ew-video-operation-player"
+          src={preview}
+          poster={operation?.posterUrl ?? undefined}
+          controls
+          preload="metadata"
+          playsInline
+          aria-label="AI 生成的视频"
+        />
+      ) : null}
+      <div>
+        {operation?.artifactId ? (
+          <PillButton onClick={() => onOpen?.(operation.artifactId!)}>打开视频</PillButton>
+        ) : null}
+        {operation && ACTIVE_VIDEO_STATES.has(operation.status) && ports?.cancelVideoOperation ? (
+          <PillButton
+            variant="danger"
+            onClick={() =>
+              void ports.cancelVideoOperation!({ threadId: threadId!, operationId: operation.id })
+                .then(() => setError('已请求取消；不能保证服务商免除已产生的计算费用。'))
+                .catch(() => setError('取消视频任务失败。'))
+            }
+          >
+            取消生成
+          </PillButton>
+        ) : null}
+        {operation?.status === 'outcomeUnknown' ? (
+          <PillButton onClick={() => setConfirm('retry')}>确认可能重复计费后再生成</PillButton>
+        ) : null}
+        {operation &&
+        ['queued', 'running', 'downloading', 'saving'].includes(operation.status) &&
+        ports?.recoverVideoOperations ? (
+          <PillButton
+            onClick={() =>
+              void ports.recoverVideoOperations!().catch(() => setError('恢复视频状态失败。'))
+            }
+          >
+            检查并恢复状态
+          </PillButton>
+        ) : null}
+        {operation && operation.operationKind !== 'compose_local' ? (
+          <PillButton onClick={() => setConfirm('budget')}>增加本任务 4 个镜头额度</PillButton>
+        ) : null}
+      </div>
+      {confirm ? (
+        <div role="alert">
+          <p>
+            {confirm === 'retry'
+              ? '原请求可能已经计费。确认允许随后发起新的付费视频生成？'
+              : '增加本任务 4 个云端视频镜头额度？每次仍需费用确认。'}
+          </p>
+          <PillButton onClick={() => void resolveConfirm()}>确认</PillButton>
+          <PillButton onClick={() => setConfirm(undefined)}>取消</PillButton>
+        </div>
+      ) : null}
+      {operation?.errorCode ? (
+        <p>
+          {operation.errorCode === 'VIDEO_MODEL_NOT_ACTIVATED'
+            ? '所选视频型号尚未在火山方舟控制台开通模型服务，请开通后再试。'
+            : operation.errorCode === 'VIDEO_FFMPEG_UNAVAILABLE'
+              ? '本机未检测到 FFmpeg，无法执行多镜拼接与品牌包装；请安装 FFmpeg 或配置 EVOWORK_FFMPEG_BIN。'
+              : operation.errorCode}
+        </p>
+      ) : null}
+      {error ? <p role="status">{error}</p> : null}
+    </div>
+  );
+}

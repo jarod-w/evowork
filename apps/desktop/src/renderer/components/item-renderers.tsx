@@ -3,6 +3,7 @@ import { skillToken } from '../../shared/skill-token.js';
 import { activityIcon, activityState, describeActivity } from '../../shared/activity.js';
 import { renderIcon } from './icons.js';
 import { ImageOperationCard, type ImageUiPorts } from './image-settings.js';
+import { VideoOperationCard, type VideoUiPorts } from './video-settings.js';
 /**
  * 19 类 Item 的渲染规范（04 §5.2）。
  *
@@ -49,6 +50,7 @@ export interface MarkdownArtifact {
 
 export interface ItemRenderContext {
   readonly imagePorts?: ImageUiPorts | undefined;
+  readonly videoPorts?: VideoUiPorts | undefined;
   readonly imageThreadId?: string | null | undefined;
   readonly onEditImage?: ((id: string) => void) | undefined;
   /** 模型是否有推理能力（来自网关的能力声明，D2）。false 时 Reasoning 整体不渲染 */
@@ -823,6 +825,15 @@ export function ItemRenderer({
             callId={item.id}
             onOpen={context.onOpenArtifact}
             onEdit={context.onEditImage}
+          />
+        );
+      if (server === 'video_generation')
+        return (
+          <VideoOperationCard
+            ports={context.videoPorts}
+            threadId={context.imageThreadId ?? undefined}
+            callId={item.id}
+            onOpen={context.onOpenArtifact}
           />
         );
       if (

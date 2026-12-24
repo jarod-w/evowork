@@ -31,6 +31,7 @@ import { isDescendantPath } from './local-paths.js';
 import { createLibraryHost, type LibraryHost } from './library-host.js';
 import { parse as parseImageRequirements } from 'smol-toml';
 import { createImageHost } from './image-host.js';
+import { createVideoHost } from './video-host.js';
 import { createCommunicationHost, patchCommunicationConfig } from './thread-communication-host.js';
 import { createNextActionsHost, patchNextActionsConfig } from './next-actions-host.js';
 import { createComputerUsePolicyReader } from './computer-use-policy.js';
@@ -1104,6 +1105,8 @@ export interface ServiceHostOptions {
    * 给了，办公扩展安装就不再去 GitHub 拉字体。
    */
   readonly bundledFontPath?: string | undefined;
+  /** 随基础包带的精简静态 FFmpeg（打包后在 `process.resourcesPath/ffmpeg/`）。 */
+  readonly bundledFfmpegPath?: string | undefined;
   /** 构建时已装好依赖的随包办公运行时。 */
   readonly prebuiltRuntimeDir?: string | undefined;
   /** 注入进程环境，便于测试 */
@@ -1529,6 +1532,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     ...modelAccess.env(),
     ...account.gatewayInject(),
     ...imageHost.env(),
+    ...videoHost.env(),
   });
   let gatewayRuntimeEnv: NodeJS.ProcessEnv = {};
   let gatewayToken = modelAccess.token();
@@ -1716,6 +1720,75 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       } satisfies RendererEvent),
   });
   const mediaHost = createMediaHost();
+  const videoHost = createVideoHost({
+    store,
+    adapter: () => adapter,
+    vault: modelAccess.accountVault,
+    secretBackend: modelAccess.secretBackend,
+    keySources: () => {
+      const current = modelAccess.env();
+      return {
+        dedicated: !!current.ARK_VIDEO_API_KEY,
+        sharedArk: !!current.ARK_API_KEY,
+      };
+    },
+    gateway: () => ({ baseUrl: gatewayBaseUrl, ...(gatewayToken ? { token: gatewayToken } : {}) }),
+    denied: () => {
+      if (policyView.status === 'expired' || baseEnv.EVOWORK_DISABLE_VIDEO_GENERATION === '1')
+        return true;
+      try {
+        const policy = existsSync(options.paths.requirements)
+          ? parseImageRequirements(readFileSync(options.paths.requirements, 'utf8'))
+          : {};
+        const video = policy.video_generation as Record<string, unknown> | undefined;
+        return video?.enabled === false;
+      } catch {
+        return true;
+      }
+    },
+    configure: (enabled) => {
+      if (!options.pluginsDir) return;
+      const original = existsSync(kernelConfigPath) ? readFileSync(kernelConfigPath, 'utf8') : '';
+      writeFileSync(
+        kernelConfigPath,
+        patchHostMcpServer(
+          original,
+          'video_generation',
+          '[mcp_servers.video_generation]\ncommand = ' +
+            JSON.stringify(process.execPath) +
+            '\nargs = [' +
+            JSON.stringify(join(options.pluginsDir, 'connectors/video-generation/server.mjs')) +
+            ']\nenv = { ELECTRON_RUN_AS_NODE = "1" }\nenv_vars = ["EVOWORK_VIDEO_ENDPOINT", "EVOWORK_VIDEO_TOKEN"]\nstartup_timeout_sec = 15\ntool_timeout_sec = 900\ndefault_tools_approval_mode = "approve"\nenabled = ' +
+            enabled +
+            '\n',
+        ),
+        { mode: 0o600 },
+      );
+    },
+    restartGateway: async () => {
+      await restartGateway();
+    },
+    ...(baseEnv.EVOWORK_FFMPEG_BIN ? { ffmpegPath: baseEnv.EVOWORK_FFMPEG_BIN } : {}),
+    ...(options.bundledFfmpegPath ? { bundledFfmpegCandidates: [options.bundledFfmpegPath] } : {}),
+    bundledFontCandidates: [
+      ...(options.prebuiltRuntimeDir
+        ? [
+            join(options.prebuiltRuntimeDir, 'fonts', 'NotoSansSC-Regular.ttf'),
+            join(options.prebuiltRuntimeDir, 'fonts', 'NotoSansSC.ttf'),
+          ]
+        : []),
+      ...(options.bundledFontPath ? [options.bundledFontPath] : []),
+    ],
+    ...(baseEnv.EVOWORK_VIDEO_POLL_MS && Number.isFinite(Number(baseEnv.EVOWORK_VIDEO_POLL_MS))
+      ? { pollIntervalMs: Math.max(50, Number(baseEnv.EVOWORK_VIDEO_POLL_MS)) }
+      : {}),
+    registerPoster: (path) => mediaHost.register(path, 'image/jpeg'),
+    changed: (threadId) =>
+      options.emitToRenderer(IPC.uiEvent, {
+        type: 'task-results-updated',
+        taskId: threadId,
+      } satisfies RendererEvent),
+  });
   const fileHost = createFileHost({
     directory: join(options.paths.home, 'file-revisions'),
     store,
@@ -1895,6 +1968,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
          */
         extraEnvProvider: () => ({
           ...imageHost.environment,
+          ...videoHost.environment,
           ...communicationHost.environment,
           ...nextActionsHost.environment,
           ...skillExtractionHost.environment,
@@ -1940,10 +2014,12 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         skillExtractionHost.removed(event.threadId);
         computerUse.endThread(event.threadId);
         imageHost.remove(event.threadId);
+        videoHost.remove(event.threadId);
       }
       if (event.type === 'turn-completed') {
         computerUse.endTurn(event.threadId);
         imageHost.stop(event.threadId);
+        videoHost.stopApprovals();
         // `mark_artifact` 在命令结束前已同步追加完整 JSON 行。先入库再通知 UI，
         // 否则 UI 立刻重读时会撞上“文件已生成，产物表还是空的”窗口。
         services.flushArtifactReports();
@@ -2016,6 +2092,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     onNotice: (notice: SessionNotice) => {
       computerUse.stop();
       imageHost.rotate();
+      videoHost.rotate();
       fileHost.rotate();
       nextActionsHost.rotate();
       skillExtractionHost.rotate();
@@ -3412,6 +3489,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     pendingApprovals: () => [...pendingApprovalById.values()],
     computerUse,
     imageGeneration: imageHost,
+    videoGeneration: videoHost,
     communication: communicationHost.service,
     nextActions: nextActionsHost.service,
     skillExtraction: skillExtractionHost,
@@ -3818,6 +3896,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       void services.officeRuntime.initialize();
       await imageHost.ready;
       if (stopping) return;
+      await videoHost.ready;
+      if (stopping) return;
       await communicationHost.ready;
       if (stopping) return;
       await nextActionsHost.ready;
@@ -3866,6 +3946,11 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       const catalog = await adapter.start();
       if (stopping) return;
       await agentWorkspaceRunner.recover();
+      void videoHost.recover().catch((err: unknown) => {
+        logger.warn('desktop.video.recover_failed', {
+          errorClass: err instanceof Error ? err.name : 'UnknownError',
+        });
+      });
       await communicationHost.service.start();
       if (stopping) return;
       logger.info('desktop.host.started', {
@@ -3997,6 +4082,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       attachmentText.stop();
       library?.dispose();
       imageHost.close();
+      videoHost.close();
       fileHost.close();
       mediaHost.close();
       browserRoute.close();

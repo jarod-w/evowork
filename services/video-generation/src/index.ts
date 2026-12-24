@@ -1,0 +1,1169 @@
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import {
+  VideoApiError,
+  VIDEO_MAX_BYTES,
+  type VideoPollResponse,
+  type VideoSubmitRequest,
+  type VideoSubmitResponse,
+} from '@evowork/gateway';
+import { createArtifactRepo, readMeta, writeMeta, type SqliteLike } from '@evowork/store';
+import { inspectMp4 } from './mp4.js';
+import {
+  buildFfmpegComposePlan,
+  buildPosterExtractArgs,
+  defaultFfmpegRunner,
+  detectFfmpeg,
+  findCjkFont,
+  isValidJpegHeader,
+  loadBrandVi,
+  posterPathForVideo,
+  resolveWorkspaceMediaPath,
+  type BrandViConfig,
+  type FfmpegDetection,
+  type FfmpegRunner,
+  type OutroSpec,
+  type SubtitleCue,
+} from './compose.js';
+
+export { inspectMp4, type Mp4Info } from './mp4.js';
+export {
+  buildAssContent,
+  buildFfmpegComposePlan,
+  buildPosterExtractArgs,
+  buildSrtContent,
+  detectFfmpeg,
+  escapeFilterPath,
+  findCjkFont,
+  isValidJpegHeader,
+  loadBrandVi,
+  normalizeSubtitles,
+  posterPathForVideo,
+  readBrandViRaw,
+  recommendedFfmpegThreads,
+  resolveTargetSize,
+  resolveWorkspaceMediaPath,
+  sanitizeHexColor,
+  saveBrandVi,
+  type BrandViConfig,
+  type ComposeClipInput,
+  type ComposePlan,
+  type FfmpegComposeRequest,
+  type FfmpegDetection,
+  type FfmpegRunner,
+  type OutroSpec,
+  type SubtitleCue,
+} from './compose.js';
+
+export type VideoState =
+  | 'awaitingApproval'
+  | 'submitting'
+  | 'queued'
+  | 'running'
+  | 'downloading'
+  | 'composing'
+  | 'saving'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'outcomeUnknown';
+
+export interface VideoOperation {
+  readonly id: string;
+  readonly cwd: string;
+  readonly thread_id: string;
+  readonly turn_id: string;
+  readonly call_id: string;
+  readonly model: string;
+  readonly provider_endpoint: string;
+  readonly operation_kind: 't2v' | 'i2v' | 'compose_local';
+  readonly request_hash: string;
+  readonly status: VideoState;
+  readonly provider_task_id: string | null;
+  readonly shot_id: string | null;
+  readonly resolution: string;
+  readonly aspect_ratio: string;
+  readonly duration_sec: number;
+  readonly generate_audio: number;
+  readonly output_path: string | null;
+  readonly output_hash: string | null;
+  readonly artifact_id: string | null;
+  readonly parent_id: string | null;
+  readonly file_size_bytes: number | null;
+  readonly error_code: string | null;
+  readonly submitted_at: number | null;
+  readonly last_polled_at: number | null;
+  readonly completed_at: number | null;
+  readonly created_at: number;
+  readonly cancelled: number;
+}
+
+export interface VideoContext {
+  readonly threadId: string;
+  readonly turnId: string;
+  readonly callId: string;
+  readonly cwd: string;
+  readonly model: string;
+  readonly baseUrl: string;
+  readonly isSubagent?: boolean | undefined;
+  readonly isAutomation?: boolean | undefined;
+}
+
+export interface VideoClipToolInput {
+  readonly prompt: string;
+  readonly resolution?: '480p' | '720p' | '1080p' | undefined;
+  readonly aspectRatio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4' | undefined;
+  readonly durationSec?: number | undefined;
+  readonly generateAudio?: boolean | undefined;
+  readonly shotId?: string | undefined;
+  readonly referenceImageRefs?: readonly string[] | undefined;
+}
+
+export interface VideoComposeInput {
+  readonly clipRefs: readonly string[];
+  readonly aspectRatio?: '16:9' | '9:16' | '1:1' | undefined;
+  readonly resolution?: '720p' | '1080p' | undefined;
+  readonly title?: string | undefined;
+  readonly subtitles?: readonly SubtitleCue[] | undefined;
+  readonly outro?:
+    | {
+        readonly enabled?: boolean | undefined;
+        readonly brandName?: string | undefined;
+        readonly slogan?: string | undefined;
+        readonly ctaText?: string | undefined;
+        readonly durationSec?: number | undefined;
+        readonly logoPath?: string | undefined;
+        readonly qrImagePath?: string | undefined;
+        readonly bgColor?: string | undefined;
+        readonly accentColor?: string | undefined;
+        readonly textColor?: string | undefined;
+      }
+    | undefined;
+  readonly watermarkLogoPath?: string | undefined;
+  readonly bgmPath?: string | undefined;
+  readonly bgmVolume?: number | undefined;
+}
+
+export interface VideoServiceOptions {
+  readonly db: SqliteLike;
+  readonly ask: (context: VideoContext, message: string, signal: AbortSignal) => Promise<boolean>;
+  readonly submit: (
+    request: VideoSubmitRequest,
+    signal: AbortSignal,
+  ) => Promise<VideoSubmitResponse>;
+  readonly poll: (providerTaskId: string, signal: AbortSignal) => Promise<VideoPollResponse>;
+  readonly download: (providerTaskId: string, signal: AbortSignal) => Promise<Buffer>;
+  readonly cancelRemote?:
+    ((providerTaskId: string, signal: AbortSignal) => Promise<{ cancelled: boolean }>) | undefined;
+  readonly valid: (context: VideoContext) => boolean;
+  readonly changed?: ((threadId: string) => void) | undefined;
+  readonly indexed?: ((threadId: string) => void) | undefined;
+  readonly pollIntervalMs?: number | undefined;
+  readonly maxPollAttempts?: number | undefined;
+  readonly defaultMaxPerThread?: number | undefined;
+  readonly maxInFlight?: number | undefined;
+  readonly ffmpegPath?: string | undefined;
+  readonly bundledFfmpegCandidates?: readonly string[] | undefined;
+  readonly bundledFontCandidates?: readonly string[] | undefined;
+  readonly runFfmpeg?: FfmpegRunner | undefined;
+  readonly now?: (() => number) | undefined;
+}
+
+const ACTIVE_STATES: ReadonlySet<VideoState> = new Set([
+  'submitting',
+  'queued',
+  'running',
+  'downloading',
+  'composing',
+  'saving',
+]);
+const QUOTA_STATES: ReadonlySet<VideoState> = new Set([
+  'submitting',
+  'queued',
+  'running',
+  'downloading',
+  'saving',
+  'completed',
+  'outcomeUnknown',
+  'expired',
+]);
+
+const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
+
+function inside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== '' && !rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel);
+}
+
+function secureReadFile(root: string, target: string, maxBytes: number): Buffer {
+  const realRoot = realpathSync(root);
+  const abs = resolve(target);
+  const stat = lstatSync(abs);
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0 || stat.size > maxBytes) {
+    throw new VideoApiError('VIDEO_PATH_DENIED');
+  }
+  const realTarget = realpathSync(abs);
+  if (!inside(realRoot, realTarget)) {
+    throw new VideoApiError('VIDEO_PATH_DENIED');
+  }
+  return readFileSync(realTarget);
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolvePromise, reject) => {
+    if (signal.aborted) {
+      reject(new VideoApiError('VIDEO_CANCELLED'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolvePromise();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new VideoApiError('VIDEO_CANCELLED'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function detectImageMime(bytes: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return 'image/png';
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    bytes.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  throw new VideoApiError('VIDEO_REFERENCE_IMAGE_INVALID');
+}
+
+export function createVideoService(options: VideoServiceOptions) {
+  const db = options.db;
+  const now = options.now ?? (() => Date.now());
+  const pollIntervalMs = options.pollIntervalMs ?? 10_000;
+  const maxPollAttempts = options.maxPollAttempts ?? 120;
+  const defaultMaxPerThread = options.defaultMaxPerThread ?? 4;
+  const maxInFlight = options.maxInFlight ?? 2;
+
+  const running = new Map<
+    string,
+    { threadId: string; abort: AbortController; promise: Promise<VideoOperation> }
+  >();
+  const deletedThreads = new Set<string>();
+  /** 本机 FFmpeg 全局串行锁：同一时间最多运行 1 个压片子进程，保护低配办公电脑不卡顿。 */
+  let composeTail: Promise<unknown> = Promise.resolve();
+  function enqueueCompose<T>(task: () => Promise<T>): Promise<T> {
+    const next = composeTail.then(task, task);
+    composeTail = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  /** 尽力抽取视频首帧封面（poster_vN.jpg）；失败不影响主视频交付。 */
+  async function extractPosterBestEffort(
+    videoPath: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    const ffmpeg = ffmpegStatus();
+    if (!ffmpeg.available || !ffmpeg.path || !existsSync(videoPath)) return null;
+    const posterPath = posterPathForVideo(videoPath);
+    const partialPoster = `${posterPath}.partial.jpg`;
+    try {
+      const runner = options.runFfmpeg ?? defaultFfmpegRunner;
+      const timeout = AbortSignal.timeout(15_000);
+      const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      await runner(ffmpeg.path, buildPosterExtractArgs(videoPath, partialPoster, 0.5), combined);
+      if (!existsSync(partialPoster)) return null;
+      const bytes = readFileSync(partialPoster);
+      if (!isValidJpegHeader(bytes)) {
+        rmSync(partialPoster, { force: true });
+        return null;
+      }
+      renameSync(partialPoster, posterPath);
+      return posterPath;
+    } catch {
+      if (existsSync(partialPoster)) rmSync(partialPoster, { force: true });
+      return null;
+    }
+  }
+
+  const get = (id: string): VideoOperation | undefined =>
+    db.prepare('SELECT * FROM video_operation WHERE id = ?').get(id) as VideoOperation | undefined;
+
+  const list = (threadId: string): VideoOperation[] =>
+    db
+      .prepare('SELECT * FROM video_operation WHERE thread_id = ? ORDER BY created_at DESC')
+      .all(threadId) as VideoOperation[];
+
+  function isThreadDeleted(threadId: string): boolean {
+    return deletedThreads.has(threadId) || readMeta(db, `video.deleted.${threadId}`) === '1';
+  }
+
+  function update(id: string, patch: Partial<VideoOperation>): VideoOperation | undefined {
+    const keys = Object.keys(patch) as (keyof VideoOperation)[];
+    if (keys.length === 0) return get(id);
+    db.prepare(
+      `UPDATE video_operation SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+    ).run(...keys.map((k) => patch[k]), id);
+    const updated = get(id);
+    if (updated) options.changed?.(updated.thread_id);
+    return updated;
+  }
+
+  function quotaLimit(threadId: string): number {
+    const extra = Number(readMeta(db, `video.quota.extra.${threadId}`) ?? '0');
+    return defaultMaxPerThread + (Number.isFinite(extra) && extra > 0 ? Math.floor(extra) : 0);
+  }
+
+  function allowMore(threadId: string, extra = 2): number {
+    const next = quotaLimit(threadId) - defaultMaxPerThread + Math.max(1, Math.floor(extra));
+    writeMeta(db, `video.quota.extra.${threadId}`, String(next));
+    return defaultMaxPerThread + next;
+  }
+
+  function acknowledgeUnknown(id: string): VideoOperation {
+    const op = get(id);
+    if (!op) throw new VideoApiError('VIDEO_OPERATION_NOT_FOUND');
+    if (op.status !== 'outcomeUnknown') return op;
+    writeMeta(db, `video.unknown.ack.${id}`, '1');
+    options.changed?.(op.thread_id);
+    return op;
+  }
+
+  function hasUnacknowledgedUnknown(threadId: string): boolean {
+    return list(threadId).some(
+      (op) => op.status === 'outcomeUnknown' && readMeta(db, `video.unknown.ack.${op.id}`) !== '1',
+    );
+  }
+
+  /** 登记本机受控参考图，仅允许同工作区真实文件成为视频生成参考输入。 */
+  function registerReference(cwd: string, path: string, threadId?: string): string {
+    const bytes = secureReadFile(cwd, path, 10 * 1024 * 1024);
+    detectImageMime(bytes);
+    const ref = `vimg_${randomUUID()}`;
+    writeMeta(
+      db,
+      `video.ref.${ref}`,
+      JSON.stringify({
+        cwd: realpathSync(cwd),
+        path: realpathSync(path),
+        hash: sha256(bytes),
+        threadId: threadId ?? null,
+      }),
+    );
+    return ref;
+  }
+
+  function resolveReferenceImages(
+    context: VideoContext,
+    refs: readonly string[] | undefined,
+  ): Array<{ ref: string; path: string; hash: string; dataUri: string }> {
+    if (!refs || refs.length === 0) return [];
+    if (refs.length > 4) throw new VideoApiError('VIDEO_REQUEST_INVALID');
+    const result: Array<{ ref: string; path: string; hash: string; dataUri: string }> = [];
+    for (const ref of refs) {
+      let info: { cwd: string; path: string; hash: string; threadId: string | null } | undefined;
+      const saved = readMeta(db, `video.ref.${ref}`) ?? readMeta(db, `image.ref.${ref}`);
+      if (saved) {
+        info = JSON.parse(saved) as {
+          cwd: string;
+          path: string;
+          hash: string;
+          threadId: string | null;
+        };
+      } else {
+        const artifact = createArtifactRepo(db)
+          .listForThread(context.threadId)
+          .find((a) => a.id === ref && a.artifactType === 'image');
+        if (artifact && artifact.contentHash) {
+          info = {
+            cwd: realpathSync(context.cwd),
+            path: artifact.path,
+            hash: artifact.contentHash,
+            threadId: context.threadId,
+          };
+        }
+      }
+      if (!info) throw new VideoApiError('VIDEO_REFERENCE_NOT_FOUND');
+      if (info.threadId && info.threadId !== context.threadId) {
+        throw new VideoApiError('VIDEO_REFERENCE_CROSS_THREAD');
+      }
+      if (info.cwd !== realpathSync(context.cwd)) {
+        throw new VideoApiError('VIDEO_PATH_DENIED');
+      }
+      const bytes = secureReadFile(context.cwd, info.path, 10 * 1024 * 1024);
+      const currentHash = sha256(bytes);
+      if (currentHash !== info.hash) throw new VideoApiError('VIDEO_REFERENCE_CHANGED');
+      const mime = detectImageMime(bytes);
+      result.push({
+        ref,
+        path: info.path,
+        hash: currentHash,
+        dataUri: `data:${mime};base64,${bytes.toString('base64')}`,
+      });
+    }
+    return result;
+  }
+
+  function commitFileAndIndex(op: VideoOperation, bytes: Buffer): VideoOperation {
+    inspectMp4(bytes);
+    if (isThreadDeleted(op.thread_id) || get(op.id)?.cancelled === 1) {
+      return update(op.id, { status: 'cancelled', error_code: 'VIDEO_CANCELLED' }) ?? op;
+    }
+    const realRoot = realpathSync(op.cwd);
+    const dir = join(realRoot, 'artifacts', 'videos', op.id);
+    mkdirSync(dir, { recursive: true });
+    const finalPath = join(dir, 'render_v1.mp4');
+    const partialPath = join(dir, 'render_v1.mp4.partial');
+    if (!inside(realRoot, finalPath)) throw new VideoApiError('VIDEO_PATH_DENIED');
+
+    writeFileSync(partialPath, bytes);
+    const fd = openSync(partialPath, 'r+');
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(partialPath, finalPath);
+
+    const outputHash = sha256(bytes);
+    update(op.id, {
+      status: 'saving',
+      output_path: finalPath,
+      output_hash: outputHash,
+      file_size_bytes: bytes.length,
+    });
+    const completed = indexDeliveredFile(get(op.id)!);
+    // 云端成片落盘后顺手抽一张低开销封面图（异步尽力执行，不阻塞交付）
+    void extractPosterBestEffort(finalPath).then((poster) => {
+      if (poster && !isThreadDeleted(op.thread_id)) options.changed?.(op.thread_id);
+    });
+    return completed;
+  }
+
+  function indexDeliveredFile(op: VideoOperation): VideoOperation {
+    if (!op.output_path || !op.output_hash) throw new VideoApiError('VIDEO_FILE_MISSING');
+    const bytes = secureReadFile(op.cwd, op.output_path, VIDEO_MAX_BYTES);
+    inspectMp4(bytes);
+    if (sha256(bytes) !== op.output_hash) throw new VideoApiError('VIDEO_FILE_CHANGED');
+    const repo = createArtifactRepo(db);
+    const artifactId = op.artifact_id ?? op.id;
+    if (!repo.latestFor(op.output_path)) {
+      repo.insert({
+        id: artifactId,
+        threadId: op.thread_id,
+        turnId: op.turn_id,
+        path: op.output_path,
+        artifactType: 'video',
+        outputFormat: 'mp4',
+        title: op.shot_id ? `AI 视频 · ${op.shot_id}` : 'AI 视频',
+        operationKind: 'create',
+        sizeBytes: bytes.length,
+        contentHash: op.output_hash,
+        version: 1,
+        sourceSignal: 'SKILL_REPORT',
+        fileState: 'PRESENT',
+        createdAt: op.created_at,
+      });
+      options.indexed?.(op.thread_id);
+    }
+    return (
+      update(op.id, {
+        status: 'completed',
+        artifact_id: artifactId,
+        completed_at: now(),
+        error_code: null,
+      }) ?? op
+    );
+  }
+
+  async function pollUntilDone(opId: string, signal: AbortSignal): Promise<VideoOperation> {
+    let op = get(opId);
+    if (!op || !op.provider_task_id) throw new VideoApiError('VIDEO_OPERATION_NOT_FOUND');
+
+    for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
+      op = get(opId);
+      if (!op || isThreadDeleted(op.thread_id) || op.cancelled === 1 || signal.aborted) {
+        return update(opId, { status: 'cancelled', error_code: 'VIDEO_CANCELLED' }) ?? op!;
+      }
+      if (attempt > 0) {
+        await sleep(pollIntervalMs, signal);
+      }
+      const polled = await options.poll(op.provider_task_id!, signal);
+      update(opId, { last_polled_at: now() });
+
+      if (polled.status === 'queued' || polled.status === 'running') {
+        if (op.status !== polled.status) update(opId, { status: polled.status });
+        continue;
+      }
+      if (polled.status === 'cancelled') {
+        return update(opId, { status: 'cancelled', error_code: 'VIDEO_CANCELLED' })!;
+      }
+      if (polled.status === 'expired') {
+        return update(opId, { status: 'expired', error_code: 'VIDEO_RESULT_EXPIRED' })!;
+      }
+      if (polled.status === 'failed') {
+        return update(opId, {
+          status: 'failed',
+          error_code: polled.errorCode ?? 'VIDEO_UPSTREAM_FAILED',
+        })!;
+      }
+      if (polled.status === 'succeeded') {
+        if (!polled.hasDownload) {
+          return update(opId, { status: 'failed', error_code: 'VIDEO_RESULT_MISSING' })!;
+        }
+        update(opId, { status: 'downloading' });
+        try {
+          const bytes = await options.download(op.provider_task_id!, signal);
+          return commitFileAndIndex(get(opId)!, bytes);
+        } catch (err) {
+          const code = err instanceof VideoApiError ? err.code : 'VIDEO_DOWNLOAD_FAILED';
+          const nextStatus: VideoState = code === 'VIDEO_RESULT_EXPIRED' ? 'expired' : 'failed';
+          return update(opId, { status: nextStatus, error_code: code })!;
+        }
+      }
+    }
+    return update(opId, { status: 'outcomeUnknown', error_code: 'VIDEO_POLL_TIMEOUT' })!;
+  }
+
+  /** 提交并跟踪一次视频生成操作（遵循费用授权、去重、并发上限与断线不重放铁律）。 */
+  async function generate(
+    context: VideoContext,
+    input: VideoClipToolInput,
+  ): Promise<VideoOperation> {
+    if (context.isSubagent || context.isAutomation) {
+      throw new VideoApiError('VIDEO_INTERACTIVE_ROOT_ONLY');
+    }
+    if (!options.valid(context) || isThreadDeleted(context.threadId)) {
+      throw new VideoApiError('VIDEO_CONTEXT_DENIED');
+    }
+    const prompt = input.prompt.trim();
+    if (!prompt || prompt.length > 8000) throw new VideoApiError('VIDEO_REQUEST_INVALID');
+
+    const resolution = input.resolution ?? '720p';
+    const aspectRatio = input.aspectRatio ?? '16:9';
+    const durationSec = input.durationSec ?? 5;
+    const generateAudio = input.generateAudio ?? true;
+    const refs = resolveReferenceImages(context, input.referenceImageRefs);
+    const kind: 't2v' | 'i2v' = refs.length > 0 ? 'i2v' : 't2v';
+
+    const requestHash = sha256(
+      JSON.stringify({
+        model: context.model,
+        prompt,
+        resolution,
+        aspectRatio,
+        durationSec,
+        generateAudio,
+        refHashes: refs.map((r) => r.hash),
+      }),
+    );
+
+    // 同 call 去重；同 call 变更请求内容直接拒绝
+    const existing = db
+      .prepare('SELECT * FROM video_operation WHERE thread_id = ? AND turn_id = ? AND call_id = ?')
+      .get(context.threadId, context.turnId, context.callId) as VideoOperation | undefined;
+    if (existing) {
+      if (existing.request_hash !== requestHash) {
+        throw new VideoApiError('VIDEO_CALL_CONFLICT');
+      }
+      const inFlight = running.get(existing.id);
+      if (inFlight) return inFlight.promise;
+      return existing;
+    }
+
+    if (hasUnacknowledgedUnknown(context.threadId)) {
+      throw new VideoApiError('VIDEO_UNKNOWN_PENDING');
+    }
+
+    const threadOps = list(context.threadId);
+    const usedQuota = threadOps.filter(
+      (o) => o.operation_kind !== 'compose_local' && QUOTA_STATES.has(o.status),
+    ).length;
+    if (usedQuota >= quotaLimit(context.threadId)) {
+      throw new VideoApiError('VIDEO_QUOTA_EXCEEDED');
+    }
+
+    const globalActive = db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM video_operation WHERE operation_kind != 'compose_local' AND status IN ('submitting','queued','running','downloading','saving')`,
+      )
+      .get() as { c: number };
+    if (globalActive.c >= maxInFlight) {
+      throw new VideoApiError('VIDEO_CONCURRENCY_LIMIT');
+    }
+
+    const id = `vid_${randomUUID()}`;
+    const createdAt = now();
+    db.prepare(
+      `INSERT INTO video_operation (
+        id, cwd, thread_id, turn_id, call_id, model, provider_endpoint, operation_kind,
+        request_hash, status, shot_id, resolution, aspect_ratio, duration_sec, generate_audio,
+        created_at, cancelled
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+    ).run(
+      id,
+      realpathSync(context.cwd),
+      context.threadId,
+      context.turnId,
+      context.callId,
+      context.model,
+      context.baseUrl,
+      kind,
+      requestHash,
+      'awaitingApproval',
+      input.shotId ?? null,
+      resolution,
+      aspectRatio,
+      durationSec,
+      generateAudio ? 1 : 0,
+      createdAt,
+    );
+    options.changed?.(context.threadId);
+
+    const abort = new AbortController();
+    const runPromise = (async (): Promise<VideoOperation> => {
+      try {
+        const refDesc =
+          refs.length > 0 ? `参考图 ${refs.length} 张（仅所选文件出网）` : '无参考图（纯文生）';
+        const approvalText =
+          `确认调用云端视频模型 ${context.model}（${resolution} · ${aspectRatio} · ${durationSec}s · ${generateAudio ? '含原生音效' : '无声'} · ${refDesc}）？` +
+          ` 服务商将按实际规格计费，提交后若状态未知不会自动重发。`;
+        const approved = await options.ask(context, approvalText, abort.signal);
+        if (!approved || abort.signal.aborted || isThreadDeleted(context.threadId)) {
+          return update(id, { status: 'cancelled', error_code: 'VIDEO_APPROVAL_DENIED' })!;
+        }
+
+        // 审批后再次校验上下文，防止并发挤占
+        const currentActive = db
+          .prepare(
+            `SELECT COUNT(*) AS c FROM video_operation WHERE operation_kind != 'compose_local' AND status IN ('submitting','queued','running','downloading','saving')`,
+          )
+          .get() as { c: number };
+        if (currentActive.c >= maxInFlight) {
+          return update(id, { status: 'failed', error_code: 'VIDEO_CONCURRENCY_LIMIT' })!;
+        }
+
+        update(id, { status: 'submitting', submitted_at: now() });
+        let submitted: VideoSubmitResponse;
+        try {
+          submitted = await options.submit(
+            {
+              model: context.model,
+              prompt,
+              resolution,
+              aspectRatio,
+              durationSec,
+              generateAudio,
+              ...(refs.length > 0 ? { referenceImages: refs.map((r) => r.dataUri) } : {}),
+            },
+            abort.signal,
+          );
+        } catch (err) {
+          const unknown = err instanceof VideoApiError ? err.outcomeUnknown : true;
+          const code = err instanceof VideoApiError ? err.code : 'VIDEO_OUTCOME_UNKNOWN';
+          return update(id, {
+            status: unknown ? 'outcomeUnknown' : 'failed',
+            error_code: code,
+          })!;
+        }
+
+        update(id, {
+          provider_task_id: submitted.providerTaskId,
+          status:
+            submitted.status === 'running' || submitted.status === 'queued'
+              ? submitted.status
+              : 'queued',
+          last_polled_at: now(),
+        });
+
+        return await pollUntilDone(id, abort.signal);
+      } catch (err) {
+        const op = get(id);
+        if (!op) throw err;
+        if (abort.signal.aborted || op.cancelled === 1) {
+          return update(id, { status: 'cancelled', error_code: 'VIDEO_CANCELLED' })!;
+        }
+        const code = err instanceof VideoApiError ? err.code : 'VIDEO_POLL_FAILED';
+        return update(id, { status: 'outcomeUnknown', error_code: code })!;
+      } finally {
+        running.delete(id);
+      }
+    })();
+
+    running.set(id, { threadId: context.threadId, abort, promise: runPromise });
+    return runPromise;
+  }
+
+  /** 只读状态查询，不触发新计费。 */
+  function status(threadId: string, operationId: string): VideoOperation {
+    const op = get(operationId);
+    if (!op || op.thread_id !== threadId) throw new VideoApiError('VIDEO_OPERATION_NOT_FOUND');
+    return op;
+  }
+
+  /** 取消在途任务：终止本机轮询并尽力通知远端取消（不承诺退款）。 */
+  async function cancel(threadId: string, operationId: string): Promise<VideoOperation> {
+    const op = get(operationId);
+    if (!op || op.thread_id !== threadId) throw new VideoApiError('VIDEO_OPERATION_NOT_FOUND');
+    if (!ACTIVE_STATES.has(op.status) && op.status !== 'awaitingApproval') return op;
+
+    update(operationId, { cancelled: 1, status: 'cancelled', error_code: 'VIDEO_CANCELLED' });
+    const entry = running.get(operationId);
+    if (entry) entry.abort.abort();
+
+    if (op.provider_task_id && options.cancelRemote) {
+      await options
+        .cancelRemote(op.provider_task_id, AbortSignal.timeout(10_000))
+        .catch(() => undefined);
+    }
+    return get(operationId)!;
+  }
+
+  /**
+   * 启动恢复（断线/崩溃重开）：
+   * - `awaitingApproval` → 取消（未出网）
+   * - `submitting`（无 provider_task_id）→ 标 `outcomeUnknown`，**绝不重发付费 POST**
+   * - `queued` / `running` / `downloading`（已有 provider_task_id）→ 恢复只读轮询与下载
+   * - `saving` → 仅完成本机文件校验与产物入索引
+   */
+  async function recover(): Promise<{
+    resumed: string[];
+    markedUnknown: string[];
+    indexed: string[];
+  }> {
+    const rows = db
+      .prepare(
+        `SELECT * FROM video_operation WHERE status IN ('awaitingApproval','submitting','queued','running','downloading','composing','saving')`,
+      )
+      .all() as VideoOperation[];
+    const resumed: string[] = [];
+    const markedUnknown: string[] = [];
+    const indexed: string[] = [];
+
+    for (const op of rows) {
+      if (isThreadDeleted(op.thread_id) || op.cancelled === 1) {
+        update(op.id, { status: 'cancelled', error_code: 'VIDEO_CANCELLED' });
+        continue;
+      }
+      if (op.status === 'composing') {
+        update(op.id, { status: 'failed', error_code: 'VIDEO_COMPOSE_INTERRUPTED' });
+        continue;
+      }
+      if (op.status === 'awaitingApproval') {
+        update(op.id, { status: 'cancelled', error_code: 'VIDEO_APPROVAL_INTERRUPTED' });
+        continue;
+      }
+      if (op.status === 'saving') {
+        try {
+          indexDeliveredFile(op);
+          indexed.push(op.id);
+        } catch (err) {
+          const code = err instanceof VideoApiError ? err.code : 'VIDEO_SAVE_RECOVERY_FAILED';
+          update(op.id, { status: 'failed', error_code: code });
+        }
+        continue;
+      }
+      if (!op.provider_task_id) {
+        update(op.id, { status: 'outcomeUnknown', error_code: 'VIDEO_SUBMIT_INTERRUPTED' });
+        markedUnknown.push(op.id);
+        continue;
+      }
+      if (!running.has(op.id)) {
+        resumed.push(op.id);
+        const abort = new AbortController();
+        const p = pollUntilDone(op.id, abort.signal).finally(() => running.delete(op.id));
+        running.set(op.id, { threadId: op.thread_id, abort, promise: p });
+        await p;
+      }
+    }
+    return { resumed, markedUnknown, indexed };
+  }
+
+  /** 删除任务时隔离迟到结果并清理孤立 .partial 暂存，保留用户已交付文件。 */
+  function deleteThread(threadId: string): void {
+    deletedThreads.add(threadId);
+    writeMeta(db, `video.deleted.${threadId}`, '1');
+    for (const op of list(threadId)) {
+      const entry = running.get(op.id);
+      if (entry) entry.abort.abort();
+      if (ACTIVE_STATES.has(op.status) || op.status === 'awaitingApproval') {
+        update(op.id, { cancelled: 1, status: 'cancelled', error_code: 'VIDEO_THREAD_DELETED' });
+      }
+      const partial = join(op.cwd, 'artifacts', 'videos', op.id, 'render_v1.mp4.partial');
+      if (existsSync(partial)) rmSync(partial, { force: true });
+    }
+  }
+
+  /** 探测本机 FFmpeg 可用性（供设置页与 composeLocal 校验）。 */
+  function ffmpegStatus(): FfmpegDetection {
+    return detectFfmpeg({
+      explicitPath: options.ffmpegPath,
+      bundledCandidates: options.bundledFfmpegCandidates,
+    });
+  }
+
+  /** 登记本机受控视频片段，仅允许同工作区真实 MP4 文件参与本地合成。 */
+  function registerClip(cwd: string, path: string, threadId?: string): string {
+    const bytes = secureReadFile(cwd, path, VIDEO_MAX_BYTES);
+    inspectMp4(bytes);
+    const ref = `vclip_${randomUUID()}`;
+    writeMeta(
+      db,
+      `video.clip.${ref}`,
+      JSON.stringify({
+        cwd: realpathSync(cwd),
+        path: realpathSync(path),
+        hash: sha256(bytes),
+        threadId: threadId ?? null,
+      }),
+    );
+    return ref;
+  }
+
+  function resolveComposeClips(
+    context: VideoContext,
+    clipRefs: readonly string[],
+  ): Array<{ ref: string; path: string; hasAudio: boolean; durationSec: number }> {
+    if (!clipRefs.length || clipRefs.length > 16) {
+      throw new VideoApiError('VIDEO_COMPOSE_CLIPS_INVALID');
+    }
+    const threadOps = list(context.threadId);
+    const threadArtifacts = createArtifactRepo(db).listForThread(context.threadId);
+    const realRoot = realpathSync(context.cwd);
+    const resolved: Array<{ ref: string; path: string; hasAudio: boolean; durationSec: number }> =
+      [];
+
+    for (const ref of clipRefs) {
+      const saved = readMeta(db, `video.clip.${ref}`);
+      if (saved) {
+        const info = JSON.parse(saved) as {
+          cwd: string;
+          path: string;
+          hash: string;
+          threadId: string | null;
+        };
+        if (info.threadId && info.threadId !== context.threadId) {
+          throw new VideoApiError('VIDEO_REFERENCE_CROSS_THREAD');
+        }
+        if (info.cwd !== realRoot) throw new VideoApiError('VIDEO_PATH_DENIED');
+        const bytes = secureReadFile(context.cwd, info.path, VIDEO_MAX_BYTES);
+        inspectMp4(bytes);
+        resolved.push({ ref, path: info.path, hasAudio: true, durationSec: 5 });
+        continue;
+      }
+
+      const op = threadOps.find(
+        (o) => (o.id === ref || o.artifact_id === ref) && o.status === 'completed' && o.output_path,
+      );
+      if (op && op.output_path) {
+        const bytes = secureReadFile(context.cwd, op.output_path, VIDEO_MAX_BYTES);
+        inspectMp4(bytes);
+        resolved.push({
+          ref,
+          path: op.output_path,
+          hasAudio: op.generate_audio === 1,
+          durationSec: op.duration_sec > 0 ? op.duration_sec : 5,
+        });
+        continue;
+      }
+
+      const art = threadArtifacts.find((a) => a.id === ref && a.artifactType === 'video');
+      if (art) {
+        const bytes = secureReadFile(context.cwd, art.path, VIDEO_MAX_BYTES);
+        inspectMp4(bytes);
+        resolved.push({ ref, path: art.path, hasAudio: true, durationSec: 5 });
+        continue;
+      }
+
+      throw new VideoApiError('VIDEO_CLIP_NOT_FOUND');
+    }
+    return resolved;
+  }
+
+  /**
+   * 本机轻量 FFmpeg 多镜拼接 + 精准中文字幕 + 企业品牌尾板包装（V2，零云端费用、零出网）。
+   * 递增版本落盘（render_v1/v2/...），永不覆写旧版成片（VID-Q10）。
+   */
+  async function composeLocal(
+    context: VideoContext,
+    input: VideoComposeInput,
+  ): Promise<VideoOperation> {
+    if (!options.valid(context) || isThreadDeleted(context.threadId)) {
+      throw new VideoApiError('VIDEO_CONTEXT_DENIED');
+    }
+    const ffmpeg = ffmpegStatus();
+    if (!ffmpeg.available || !ffmpeg.path) {
+      throw new VideoApiError('VIDEO_FFMPEG_UNAVAILABLE');
+    }
+
+    const clips = resolveComposeClips(context, input.clipRefs);
+    const aspectRatio = input.aspectRatio ?? '16:9';
+    const resolution = input.resolution ?? '1080p';
+    const brandVi: BrandViConfig = loadBrandVi(context.cwd);
+
+    let outro: OutroSpec | undefined;
+    const outroEnabled =
+      input.outro?.enabled ??
+      Boolean(input.outro || brandVi.brandName || brandVi.slogan || brandVi.ctaText);
+    if (outroEnabled) {
+      const logoPath = input.outro?.logoPath
+        ? resolveWorkspaceMediaPath(context.cwd, input.outro.logoPath, 10 * 1024 * 1024)
+        : brandVi.logoPath;
+      const qrImagePath = input.outro?.qrImagePath
+        ? resolveWorkspaceMediaPath(context.cwd, input.outro.qrImagePath, 10 * 1024 * 1024)
+        : brandVi.qrImagePath;
+      const merged: OutroSpec = {
+        ...((input.outro?.brandName ?? brandVi.brandName)
+          ? { brandName: input.outro?.brandName ?? brandVi.brandName }
+          : {}),
+        ...((input.outro?.slogan ?? brandVi.slogan)
+          ? { slogan: input.outro?.slogan ?? brandVi.slogan }
+          : {}),
+        ...((input.outro?.ctaText ?? brandVi.ctaText)
+          ? { ctaText: input.outro?.ctaText ?? brandVi.ctaText }
+          : {}),
+        ...(input.outro?.durationSec !== undefined ? { durationSec: input.outro.durationSec } : {}),
+        ...(logoPath ? { logoPath } : {}),
+        ...(qrImagePath ? { qrImagePath } : {}),
+        ...((input.outro?.bgColor ?? brandVi.bgColor)
+          ? { bgColor: input.outro?.bgColor ?? brandVi.bgColor }
+          : {}),
+        ...((input.outro?.accentColor ?? brandVi.accentColor)
+          ? { accentColor: input.outro?.accentColor ?? brandVi.accentColor }
+          : {}),
+        ...((input.outro?.textColor ?? brandVi.textColor)
+          ? { textColor: input.outro?.textColor ?? brandVi.textColor }
+          : {}),
+      };
+      if (merged.brandName || merged.slogan || merged.ctaText || merged.logoPath) {
+        outro = merged;
+      }
+    }
+
+    const watermarkLogoPath = input.watermarkLogoPath
+      ? resolveWorkspaceMediaPath(context.cwd, input.watermarkLogoPath, 10 * 1024 * 1024)
+      : undefined;
+    const bgmPath = input.bgmPath
+      ? resolveWorkspaceMediaPath(context.cwd, input.bgmPath, 25 * 1024 * 1024)
+      : undefined;
+
+    const requestHash = sha256(
+      JSON.stringify({
+        kind: 'compose_local',
+        clips: clips.map((c) => c.path),
+        aspectRatio,
+        resolution,
+        subtitles: input.subtitles ?? [],
+        outro: outro ?? null,
+        watermarkLogoPath: watermarkLogoPath ?? null,
+        bgmPath: bgmPath ?? null,
+        bgmVolume: input.bgmVolume ?? null,
+      }),
+    );
+
+    const existing = db
+      .prepare('SELECT * FROM video_operation WHERE thread_id = ? AND turn_id = ? AND call_id = ?')
+      .get(context.threadId, context.turnId, context.callId) as VideoOperation | undefined;
+    if (existing) {
+      if (existing.request_hash !== requestHash) throw new VideoApiError('VIDEO_CALL_CONFLICT');
+      return existing;
+    }
+
+    const prevCompositions = list(context.threadId).filter(
+      (o) => o.operation_kind === 'compose_local' && o.status === 'completed',
+    );
+    const nextVersion = prevCompositions.length + 1;
+    const parentId = prevCompositions[0]?.id ?? null;
+
+    const id = `vidc_${randomUUID()}`;
+    const createdAt = now();
+    const realRoot = realpathSync(context.cwd);
+    const composeDir = join(realRoot, 'artifacts', 'videos', 'compositions', context.threadId);
+    const workDir = join(composeDir, `.work-${id}`);
+    mkdirSync(workDir, { recursive: true });
+
+    const finalPath = join(composeDir, `render_v${nextVersion}.mp4`);
+    const partialPath = join(composeDir, `render_v${nextVersion}.mp4.partial`);
+    if (!inside(realRoot, finalPath)) throw new VideoApiError('VIDEO_PATH_DENIED');
+
+    db.prepare(
+      `INSERT INTO video_operation (
+        id, cwd, thread_id, turn_id, call_id, model, provider_endpoint, operation_kind,
+        request_hash, status, shot_id, resolution, aspect_ratio, duration_sec, generate_audio,
+        parent_id, created_at, cancelled
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'compose_local', ?, 'composing', ?, ?, ?, ?, 1, ?, ?, 0)`,
+    ).run(
+      id,
+      realRoot,
+      context.threadId,
+      context.turnId,
+      context.callId,
+      'local-ffmpeg',
+      'local://ffmpeg',
+      requestHash,
+      `v${nextVersion}`,
+      resolution,
+      aspectRatio,
+      (outro?.durationSec ?? 0) + clips.length * 5,
+      parentId,
+      createdAt,
+    );
+    options.changed?.(context.threadId);
+
+    const abort = new AbortController();
+    try {
+      const fontPath = brandVi.fontPath ?? findCjkFont(options.bundledFontCandidates);
+      const plan = buildFfmpegComposePlan({
+        clips: clips.map((c) => ({
+          path: c.path,
+          hasAudio: c.hasAudio,
+          durationSec: c.durationSec,
+        })),
+        aspectRatio,
+        resolution,
+        outputPath: partialPath,
+        workDir,
+        ...(input.subtitles ? { subtitles: input.subtitles } : {}),
+        ...(outro ? { outro } : {}),
+        ...(watermarkLogoPath ? { watermarkLogoPath } : {}),
+        ...(bgmPath ? { bgmPath } : {}),
+        ...(input.bgmVolume !== undefined ? { bgmVolume: input.bgmVolume } : {}),
+        ...(fontPath ? { fontPath } : {}),
+      });
+
+      const runner = options.runFfmpeg ?? defaultFfmpegRunner;
+      await enqueueCompose(async () => {
+        if (isThreadDeleted(context.threadId) || get(id)?.cancelled === 1 || abort.signal.aborted) {
+          return;
+        }
+        await runner(
+          ffmpeg.path!,
+          plan.args,
+          AbortSignal.any([abort.signal, AbortSignal.timeout(300_000)]),
+        );
+      });
+
+      if (isThreadDeleted(context.threadId) || get(id)?.cancelled === 1) {
+        if (existsSync(partialPath)) rmSync(partialPath, { force: true });
+        return update(id, { status: 'cancelled', error_code: 'VIDEO_CANCELLED' })!;
+      }
+
+      const bytes = secureReadFile(context.cwd, partialPath, VIDEO_MAX_BYTES);
+      inspectMp4(bytes);
+      const fd = openSync(partialPath, 'r+');
+      try {
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(partialPath, finalPath);
+      await extractPosterBestEffort(finalPath, abort.signal);
+
+      if (plan.srtPath && existsSync(plan.srtPath)) {
+        renameSync(plan.srtPath, join(composeDir, `subtitles_v${nextVersion}.srt`));
+      }
+      writeFileSync(
+        join(composeDir, `storyboard_v${nextVersion}.json`),
+        JSON.stringify(
+          {
+            version: nextVersion,
+            aspectRatio,
+            resolution,
+            width: plan.width,
+            height: plan.height,
+            clipRefs: input.clipRefs,
+            subtitles: input.subtitles ?? [],
+            outro: outro ?? null,
+            createdAt,
+          },
+          null,
+          2,
+        ),
+        'utf8',
+      );
+
+      const outputHash = sha256(bytes);
+      const artifactId = id;
+      createArtifactRepo(db).insert({
+        id: artifactId,
+        threadId: context.threadId,
+        turnId: context.turnId,
+        path: finalPath,
+        artifactType: 'video',
+        outputFormat: 'mp4',
+        title: input.title?.trim() || `广告成片 v${nextVersion} (${aspectRatio})`,
+        operationKind: nextVersion > 1 ? 'edit' : 'create',
+        sizeBytes: bytes.length,
+        contentHash: outputHash,
+        version: nextVersion,
+        sourceSignal: 'SKILL_REPORT',
+        fileState: 'PRESENT',
+        createdAt,
+      });
+      options.indexed?.(context.threadId);
+
+      return update(id, {
+        status: 'completed',
+        output_path: finalPath,
+        output_hash: outputHash,
+        artifact_id: artifactId,
+        file_size_bytes: bytes.length,
+        completed_at: now(),
+        error_code: null,
+      })!;
+    } catch (err) {
+      if (existsSync(partialPath)) rmSync(partialPath, { force: true });
+      const code = err instanceof VideoApiError ? err.code : 'VIDEO_COMPOSE_FAILED';
+      return update(id, { status: 'failed', error_code: code })!;
+    } finally {
+      if (existsSync(workDir)) rmSync(workDir, { recursive: true, force: true });
+    }
+  }
+
+  return {
+    generate,
+    composeLocal,
+    ffmpegStatus,
+    get,
+    list,
+    status,
+    cancel,
+    recover,
+    registerReference,
+    registerClip,
+    allowMore,
+    acknowledgeUnknown,
+    deleteThread,
+  };
+}

@@ -1,6 +1,7 @@
 import { memoryPreparationLabel } from '../components/memory-preparation.js';
 import { MemoryImportOverview, type MemoryImportPorts } from '../components/memory-import.js';
 import { ImageSettings, type ImageUiPorts } from '../components/image-settings.js';
+import { VideoSettings, type VideoUiPorts } from '../components/video-settings.js';
 import { MobileCompanionSection } from '../components/mobile-companion.js';
 import type {
   ComputerUseStatusView,
@@ -89,6 +90,7 @@ export interface SettingsPageProps {
   readonly workingDirectoryBusy?: boolean | undefined;
   readonly onWorkingDirectory?: ((reset: boolean) => void | Promise<void>) | undefined;
   readonly imagePorts?: ImageUiPorts | undefined;
+  readonly videoPorts?: VideoUiPorts | undefined;
   readonly computerUse?: ComputerUseStatusView | null | undefined;
   readonly onComputerUseEnabled?: ((enabled: boolean) => void | Promise<void>) | undefined;
   readonly onComputerUseStop?: (() => void) | undefined;
@@ -182,6 +184,10 @@ export function SettingsPage(props: SettingsPageProps) {
     forms.current.image = state;
     setFormRevision((value) => value + 1);
   }, []);
+  const videoState = useCallback((state: SettingsFormState) => {
+    forms.current.video = state;
+    setFormRevision((value) => value + 1);
+  }, []);
   const budgetState = useCallback((state: SettingsFormState) => {
     forms.current.budget = state;
     setFormRevision((value) => value + 1);
@@ -273,13 +279,14 @@ export function SettingsPage(props: SettingsPageProps) {
           <>
             <header className="ew-settings-page-head">
               <h1>模型</h1>
-              <p className="ew-settings-note">管理对话与图片使用的模型服务。</p>
+              <p className="ew-settings-note">管理对话、图片与视频使用的模型服务。</p>
             </header>
             <TextTabs
               ariaLabel="模型类型"
               items={[
                 { id: 'chat', label: '对话模型' },
                 { id: 'image', label: '图片模型' },
+                { id: 'video', label: '视频模型' },
               ]}
               value={modelTab}
               onChange={(next) => {
@@ -297,6 +304,13 @@ export function SettingsPage(props: SettingsPageProps) {
                 ports={props.imagePorts}
                 resetRevision={resetRevision}
                 onFormState={imageState}
+              />
+            </div>
+            <div hidden={modelTab !== 'video'} role="tabpanel" aria-label="视频模型">
+              <VideoSettings
+                ports={props.videoPorts}
+                resetRevision={resetRevision}
+                onFormState={videoState}
               />
             </div>
           </>

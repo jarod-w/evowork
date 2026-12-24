@@ -3,6 +3,7 @@
   "files": [],
   "references": [
     { "path": "services/image-generation" },
+    { "path": "services/video-generation" },
     {
       "path": "packages/logging"
     },

@@ -19,6 +19,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { bundledFfmpegBinaryPath, verifyBundledFfmpeg } from './build-ffmpeg.mjs';
 import { verifyPrebuiltRuntime } from './build-office-runtime.mjs';
 import { kernelProvenanceProblem } from './kernel-provenance.mjs';
 import { artifactName, checkSizeBudget, checkTierPlacement, planSigning } from './package-plan.mjs';
@@ -91,6 +92,18 @@ try {
 } catch (error) {
   problems.push(
     `完整办公运行时不可用：${error.message} —— 先在目标架构运行 node scripts/build-office-runtime.mjs`,
+  );
+}
+
+// ── 前置检查 ④：随包静态 FFmpeg，确保用户免手动安装即可本地合成 ───────────
+const ffmpegBin = bundledFfmpegBinaryPath(ROOT, OS_KEY, arch);
+try {
+  const ffmpegInfo = verifyBundledFfmpeg(ffmpegBin, { canExecute: arch === process.arch });
+  const budget = checkSizeBudget('ffmpeg', ffmpegInfo.sizeBytes);
+  if (!budget.ok) problems.push(budget.message);
+} catch (error) {
+  problems.push(
+    `随包静态 FFmpeg 不可用：${error.message} —— 先运行 node scripts/build-ffmpeg.mjs --arch ${arch}`,
   );
 }
 

@@ -260,6 +260,8 @@ export interface BootstrapOptions {
   readonly pluginsDir?: string | undefined;
   /** 随基础包带的 Noto Sans SC。打包后在 Resources/office/ */
   readonly bundledFontPath?: string | undefined;
+  /** 随基础包带的精简静态 FFmpeg（打包后在 Resources/ffmpeg/）。 */
+  readonly bundledFfmpegPath?: string | undefined;
   /** 构建时已装好依赖的随包办公运行时。 */
   readonly prebuiltRuntimeDir?: string | undefined;
   /** 注入以便测试；默认用真的宿主 */
@@ -347,6 +349,9 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
         : {}),
       ...(options.bundledFontPath !== undefined
         ? { bundledFontPath: options.bundledFontPath }
+        : {}),
+      ...(options.bundledFfmpegPath !== undefined
+        ? { bundledFfmpegPath: options.bundledFfmpegPath }
         : {}),
       /*
        * 目录选择框。`showOpenDialog` 是可选注入，缺了就**没有这个能力**（返回 undefined），
