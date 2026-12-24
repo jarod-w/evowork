@@ -28,10 +28,27 @@ let paidCalls = 0;
 let pollCalls = 0;
 let directoryCalls = 0;
 let downloadCalls = 0;
+let ttsCalls = 0;
+const FAKE_MP3 = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10]);
 
 const gateway = createFakeGateway({
   turnMarker: 'unused first hold marker',
   videoRoute: async (req, res, pathname) => {
+    if (req.method === 'POST' && pathname === '/v1/evowork/tts-synthesize') {
+      let raw = '';
+      for await (const part of req) raw += part;
+      const body = JSON.parse(raw);
+      ttsCalls += 1;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          audioBase64: FAKE_MP3.toString('base64'),
+          format: 'mp3',
+          durationMs: 1800,
+          voice: body.voice ?? 'zh_female_shuangkuaisisi_moon_bigtts',
+        }),
+      );
+      return;
+    }
     if (req.method === 'GET' && pathname === '/v1/evowork/video-models') {
       directoryCalls += 1;
       res.writeHead(200, { 'content-type': 'application/json' }).end(
@@ -147,10 +164,11 @@ extends = ":workspace"
     );
 
     const saved = await evaluate(
-      `window.evowork.saveVideoSettings({enabled:true,model:'doubao-seedance-2-5-260628',baseUrl:'https://ark.cn-beijing.volces.com/api/v3/'})`,
+      `window.evowork.saveVideoSettings({enabled:true,model:'doubao-seedance-2-5-260628',baseUrl:'https://ark.cn-beijing.volces.com/api/v3/',ttsEnabled:true,ttsMode:'volcengine-v1',ttsAppId:'e2e-app'})`,
     );
     if (
       !saved.enabled ||
+      !saved.ttsEnabled ||
       saved.keySource !== 'shared-ark' ||
       !saved.ffmpegAvailable ||
       saved.ffmpegSource !== 'env'
@@ -275,6 +293,29 @@ extends = ":workspace"
     );
     if (preview.kind !== 'video' || !preview.content?.startsWith('http://127.0.0.1:')) {
       throw new Error(`VIDEO_PREVIEW_MISSING:${JSON.stringify(preview)}`);
+    }
+
+    // V2.5 受控商业旁白配音（审批确认后调用网关 TTS，输出 voiceover_v1.m4a + 对齐 subtitles_v1.srt）
+    await evaluate('window.__videoEvents=[]');
+    await run(
+      'VIDEO_VOICEOVER',
+      'video_voiceover_synthesize',
+      {
+        script: '新品首发，智能降噪升级。限时特惠 299 元。',
+        voice: 'zh_female_shuangkuaisisi_moon_bigtts',
+      },
+      true,
+    );
+    if (
+      ttsCalls !== 2 ||
+      !existsSync(
+        join(workspace, 'artifacts', 'videos', 'voiceovers', videoThread, 'voiceover_v1.m4a'),
+      ) ||
+      !existsSync(
+        join(workspace, 'artifacts', 'videos', 'voiceovers', videoThread, 'subtitles_v1.srt'),
+      )
+    ) {
+      throw new Error(`VIDEO_VOICEOVER_FAILED:${JSON.stringify({ ttsCalls })}`);
     }
 
     // V2 本机 FFmpeg 品牌合成 + 改稿零云端费重渲（版本递增 render_v1 / render_v2，不覆写）
@@ -404,6 +445,7 @@ extends = ":workspace"
       paidCalls,
       pollCalls,
       downloadCalls,
+      ttsCalls,
       preview: true,
       localComposeV1: true,
       localRecomposeV2: true,

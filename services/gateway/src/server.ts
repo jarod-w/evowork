@@ -35,6 +35,7 @@ import { AuditError, type ConversationAudit } from './conversation-audit.js';
 import type { CapabilityLookup } from './capabilities.js';
 import { handleImageHttp, type ImageProviderConfig } from './images.js';
 import { handleVideoHttp, type VideoProviderConfig } from './videos.js';
+import { handleTtsHttp, type TtsProviderConfig } from './tts.js';
 import {
   mergeCatalog,
   MODELS_ENDPOINT_PATH,
@@ -79,6 +80,7 @@ export interface ServerOptions extends PipelineDeps {
     | undefined;
   readonly imageProvider?: ImageProviderConfig | undefined;
   readonly videoProvider?: VideoProviderConfig | undefined;
+  readonly ttsProvider?: TtsProviderConfig | undefined;
   /**
    * **收窄成合并层的结果**（`layers.ts`）：目录端点必须透出 `credentialSource`
    * 与 `denied`，而基类型里没有它们。`PipelineDeps` 那一侧仍是基类型 ——
@@ -299,6 +301,18 @@ export function createGatewayServer(options: ServerOptions): Server {
         return;
       }
       await handleVideoHttp(req, res, url.pathname, options.videoProvider);
+      return;
+    }
+
+    if (
+      url.pathname === '/v1/evowork/tts-voices' ||
+      url.pathname === '/v1/evowork/tts-synthesize'
+    ) {
+      if (!(await authenticate(req.headers.authorization))) {
+        unauthorized(res);
+        return;
+      }
+      await handleTtsHttp(req, res, url.pathname, options.ttsProvider);
       return;
     }
 

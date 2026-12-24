@@ -59,6 +59,14 @@ export interface FfmpegComposeRequest {
   readonly watermarkLogoPath?: string | undefined;
   readonly bgmPath?: string | undefined;
   readonly bgmVolume?: number | undefined;
+  /** 可选：商业旁白配音轨路径（由 TTS 合成或用户指定工作区音频）。 */
+  readonly voiceoverPath?: string | undefined;
+  /** 旁白起始延迟（秒，默认 0.25s）。 */
+  readonly voiceoverOffsetSec?: number | undefined;
+  /** 有旁白时保留多少原片环境音效音量（0–1，默认 0.35）。 */
+  readonly clipAudioVolume?: number | undefined;
+  /** 同时有旁白与 BGM 时启用侧链压缩自动闪避（默认 true）。 */
+  readonly bgmDucking?: boolean | undefined;
   readonly fontPath?: string | undefined;
   /** 可选：显式指定编码线程数；未传时自动为系统与界面留出空闲核心。 */
   readonly threads?: number | undefined;
@@ -641,8 +649,51 @@ export function buildFfmpegComposePlan(req: FfmpegComposeRequest): ComposePlan {
     finalVideo = '[v_sub]';
   }
 
-  // 6. 可选背景音乐混音
-  if (req.bgmPath) {
+  // 6. 商业旁白配音 + BGM 自动闪避（sidechaincompress ducking）+ 原片环境音混音
+  if (req.voiceoverPath) {
+    const voIdx = nextInputIdx;
+    inputs.push('-i', req.voiceoverPath);
+    nextInputIdx += 1;
+    const offsetMs = Math.max(
+      0,
+      Math.min(30_000, Math.round((req.voiceoverOffsetSec ?? 0.25) * 1000)),
+    );
+    const clipVol = Math.max(0, Math.min(1, req.clipAudioVolume ?? 0.35));
+    const delayClause = offsetMs > 0 ? `,adelay=${offsetMs}|${offsetMs}` : '';
+    filters.push(`${finalAudio}volume=${clipVol.toFixed(2)}[a_bed]`);
+    filters.push(
+      `[${voIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo${delayClause}[vo_norm]`,
+    );
+
+    if (req.bgmPath) {
+      const bgmIdx = nextInputIdx;
+      inputs.push('-stream_loop', '-1', '-i', req.bgmPath);
+      nextInputIdx += 1;
+      const vol = Math.max(0.05, Math.min(0.6, req.bgmVolume ?? 0.24));
+      filters.push(
+        `[${bgmIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${vol.toFixed(2)}[bgm_base]`,
+      );
+      if (req.bgmDucking !== false) {
+        filters.push('[vo_norm]asplit=2[vo_mix][vo_sc]');
+        filters.push(
+          '[bgm_base][vo_sc]sidechaincompress=threshold=0.02:ratio=6:attack=80:release=450:makeup=1[bgm_ducked]',
+        );
+        filters.push(
+          '[a_bed][vo_mix][bgm_ducked]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.95[a_mix]',
+        );
+      } else {
+        filters.push(
+          '[a_bed][vo_norm][bgm_base]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.95[a_mix]',
+        );
+      }
+      finalAudio = '[a_mix]';
+    } else {
+      filters.push(
+        '[a_bed][vo_norm]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a_mix]',
+      );
+      finalAudio = '[a_mix]';
+    }
+  } else if (req.bgmPath) {
     const bgmIdx = nextInputIdx;
     inputs.push('-stream_loop', '-1', '-i', req.bgmPath);
     nextInputIdx += 1;

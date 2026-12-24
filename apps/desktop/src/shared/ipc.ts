@@ -1912,6 +1912,13 @@ export interface VideoSettingsView {
   keySource: 'dedicated' | 'shared-ark' | 'none';
   ffmpegAvailable?: boolean | undefined;
   ffmpegSource?: 'env' | 'bundled' | 'system' | 'none' | undefined;
+  ttsEnabled?: boolean | undefined;
+  ttsMode?: 'volcengine-v1' | 'volcengine-v3' | 'openai-compat' | undefined;
+  ttsBaseUrl?: string | undefined;
+  ttsVoice?: string | undefined;
+  ttsAppId?: string | undefined;
+  ttsHasKey?: boolean | undefined;
+  ttsVoices?: readonly { id: string; name: string; provider: string }[] | undefined;
   models: readonly { id: string; name: string }[];
   secretBackend: string;
 }
@@ -1921,6 +1928,13 @@ export interface SaveVideoSettingsInput {
   baseUrl: string;
   apiKey?: string;
   clearKey?: boolean;
+  ttsEnabled?: boolean;
+  ttsMode?: 'volcengine-v1' | 'volcengine-v3' | 'openai-compat';
+  ttsBaseUrl?: string;
+  ttsVoice?: string;
+  ttsAppId?: string;
+  ttsApiKey?: string;
+  clearTtsKey?: boolean;
 }
 export interface VideoOperationView {
   id: string;

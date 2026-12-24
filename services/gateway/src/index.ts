@@ -169,6 +169,26 @@ export {
   type VideoPollResponse,
 } from './videos.js';
 export {
+  TTS_MAX_AUDIO_BYTES,
+  TTS_MAX_SEGMENT_CHARS,
+  TTS_MAX_TEXT_CHARS,
+  TTS_VOICES,
+  TTS_VOLCENGINE_V1_URL,
+  TTS_VOLCENGINE_V3_URL,
+  TtsApiError,
+  detectAudioDurationMs,
+  handleTtsHttp,
+  synthesizeTtsUpstream,
+  ttsBaseUrl,
+  ttsProviderMode,
+  ttsVoiceId,
+  type TtsProviderConfig,
+  type TtsProviderMode,
+  type TtsSynthesizeRequest,
+  type TtsSynthesizeResponse,
+  type TtsVoiceSpec,
+} from './tts.js';
+export {
   ACCESS_JWT_ENV,
   AUTH_MODE_ENV,
   encodeTenantModels,

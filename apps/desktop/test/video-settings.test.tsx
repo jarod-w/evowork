@@ -109,6 +109,55 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
     expect(await screen.findByText(/brand-vi\.json/)).toBeTruthy();
   });
 
+  it('支持在设置页开启并保存商业旁白配音（TTS）配置', async () => {
+    const saveVideoSettings = vi.fn(async (input) => ({
+      ...baseView,
+      ttsEnabled: input.ttsEnabled,
+      ttsMode: input.ttsMode ?? 'volcengine-v1',
+      ttsAppId: input.ttsAppId ?? '',
+      ttsVoice: input.ttsVoice ?? 'zh_female_shuangkuaisisi_moon_bigtts',
+      ttsHasKey: true,
+    }));
+    render(
+      <VideoSettings
+        ports={{
+          getVideoSettings: async () => ({
+            ...baseView,
+            ttsEnabled: false,
+            ttsMode: 'volcengine-v1',
+            ttsBaseUrl: 'https://openspeech.bytedance.com/api/v1/tts',
+            ttsVoice: 'zh_female_shuangkuaisisi_moon_bigtts',
+            ttsAppId: '',
+            ttsHasKey: false,
+            ttsVoices: [
+              {
+                id: 'zh_female_shuangkuaisisi_moon_bigtts',
+                name: '爽快思思（活力电商女声）',
+                provider: 'volcengine',
+              },
+            ],
+          }),
+          saveVideoSettings,
+        }}
+      />,
+    );
+
+    fireEvent.click(await screen.findByText('配置商业配音'));
+    fireEvent.click(screen.getByLabelText('启用商业旁白配音'));
+    fireEvent.change(screen.getByLabelText('配音 App ID'), { target: { value: 'app-888' } });
+    fireEvent.click(screen.getByText('保存配音设置'));
+
+    await waitFor(() =>
+      expect(saveVideoSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ttsEnabled: true,
+          ttsAppId: 'app-888',
+        }),
+      ),
+    );
+    expect(await screen.findByText('商业旁白配音（TTS）配置已保存。')).toBeTruthy();
+  });
+
   it('在途任务支持取消、未知结果需显式确认后才放行、完成后展示受控视频预览', async () => {
     const cancelVideoOperation = vi.fn(async () => undefined);
     const acknowledgeVideoOutcome = vi.fn(async () => undefined);

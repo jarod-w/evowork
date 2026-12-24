@@ -48,8 +48,10 @@ export function VideoSettings({
   const [saved, setSaved] = useState<VideoSettingsView>();
   const [draft, setDraft] = useState<VideoSettingsView>();
   const [key, setKey] = useState('');
+  const [ttsKey, setTtsKey] = useState('');
   const [pendingEnabled, setPendingEnabled] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [ttsExpanded, setTtsExpanded] = useState(false);
   const [brandExpanded, setBrandExpanded] = useState(false);
   const [brandSaved, setBrandSaved] = useState<VideoBrandViView>();
   const [brandDraft, setBrandDraft] = useState<VideoBrandViView>();
@@ -72,8 +74,19 @@ export function VideoSettings({
       brandDraft.accentColor !== brandSaved.accentColor ||
       brandDraft.textColor !== brandSaved.textColor);
 
+  const ttsDirty =
+    !!saved &&
+    !!draft &&
+    (ttsKey !== '' ||
+      Boolean(draft.ttsEnabled) !== Boolean(saved.ttsEnabled) ||
+      (draft.ttsMode ?? 'volcengine-v1') !== (saved.ttsMode ?? 'volcengine-v1') ||
+      (draft.ttsBaseUrl ?? '') !== (saved.ttsBaseUrl ?? '') ||
+      (draft.ttsVoice ?? '') !== (saved.ttsVoice ?? '') ||
+      (draft.ttsAppId ?? '') !== (saved.ttsAppId ?? ''));
+
   const dirty =
     brandDirty ||
+    ttsDirty ||
     (!!saved &&
       !!draft &&
       (key !== '' || draft.model !== saved.model || draft.baseUrl !== saved.baseUrl));
@@ -123,9 +136,36 @@ export function VideoSettings({
     setDraft(saved);
     setBrandDraft(brandSaved);
     setKey('');
+    setTtsKey('');
     setExpanded(false);
+    setTtsExpanded(false);
     setBrandExpanded(false);
   }, [resetRevision, saved, brandSaved]);
+
+  async function saveTts(clearTtsKey = false) {
+    if (!draft || !ports?.saveVideoSettings) return;
+    const ok = await action.run(
+      async () => {
+        const next = await ports.saveVideoSettings!({
+          enabled: draft.enabled,
+          model: draft.model,
+          baseUrl: draft.baseUrl.trim(),
+          ttsEnabled: draft.ttsEnabled === true,
+          ...(draft.ttsMode ? { ttsMode: draft.ttsMode } : {}),
+          ...(draft.ttsBaseUrl ? { ttsBaseUrl: draft.ttsBaseUrl.trim() } : {}),
+          ...(draft.ttsVoice ? { ttsVoice: draft.ttsVoice.trim() } : {}),
+          ...(draft.ttsAppId !== undefined ? { ttsAppId: draft.ttsAppId.trim() } : {}),
+          ...(ttsKey.trim() ? { ttsApiKey: ttsKey.trim() } : {}),
+          ...(clearTtsKey ? { clearTtsKey: true } : {}),
+        });
+        setSaved(next);
+        setDraft(next);
+        setTtsKey('');
+      },
+      clearTtsKey ? '独立配音密钥已移除。' : '商业旁白配音（TTS）配置已保存。',
+    );
+    if (ok) setTtsExpanded(false);
+  }
 
   async function saveBrandVi() {
     if (!brandDraft || !ports?.saveVideoBrandVi) return;
@@ -337,6 +377,125 @@ export function VideoSettings({
           >
             移除独立视频密钥
           </PillButton>
+        </div>
+      ) : null}
+      <SettingsRow
+        label="商业旁白配音（TTS）"
+        description={
+          <>
+            <p>
+              {saved.ttsEnabled
+                ? `已启用（${saved.ttsMode ?? 'volcengine-v1'} · 音色 ${saved.ttsVoice ?? '默认'}）`
+                : '默认关闭；开启后可为广告视频生成播音级中文旁白、毫秒级精准字幕与 BGM 自动闪避'}
+            </p>
+            <p>调用前逐次确认字数与音色，仅播报台词出网，不上传本地文档或视频片段。</p>
+          </>
+        }
+      >
+        <PillButton
+          disabled={action.busy}
+          onClick={() => setTtsExpanded((value) => !value)}
+          expanded={ttsExpanded}
+        >
+          配置商业配音
+        </PillButton>
+      </SettingsRow>
+      {ttsExpanded ? (
+        <div className="ew-settings-form">
+          <SettingsRow label="启用商业旁白配音" htmlFor="settings-video-tts-enabled">
+            <input
+              id="settings-video-tts-enabled"
+              className="ew-settings-switch"
+              type="checkbox"
+              checked={draft.ttsEnabled === true}
+              disabled={action.busy}
+              onChange={(event) => setDraft({ ...draft, ttsEnabled: event.target.checked })}
+            />
+          </SettingsRow>
+          <div className="ew-field">
+            <span>配音接口协议</span>
+            <InlineSelect
+              ariaLabel="配音接口协议"
+              value={draft.ttsMode ?? 'volcengine-v1'}
+              placeholder="选择配音协议"
+              options={[
+                { id: 'volcengine-v1', label: '火山豆包语音 v1（HTTP）' },
+                { id: 'volcengine-v3', label: '火山豆包语音 v3（Seed-TTS 2.0）' },
+                { id: 'openai-compat', label: 'OpenAI 兼容（/audio/speech）' },
+              ]}
+              disabled={action.busy}
+              onChange={(mode) =>
+                setDraft({
+                  ...draft,
+                  ttsMode: mode as VideoSettingsView['ttsMode'],
+                })
+              }
+            />
+          </div>
+          <div className="ew-field">
+            <span>默认播音音色</span>
+            <InlineSelect
+              ariaLabel="默认播音音色"
+              value={draft.ttsVoice ?? ''}
+              placeholder="选择播音音色"
+              options={(saved.ttsVoices ?? []).map((v) => ({ id: v.id, label: v.name }))}
+              disabled={action.busy}
+              onChange={(voice) => setDraft({ ...draft, ttsVoice: voice })}
+            />
+          </div>
+          <label className="ew-field">
+            <span>配音接口地址</span>
+            <input
+              aria-label="配音接口地址"
+              value={draft.ttsBaseUrl ?? ''}
+              disabled={action.busy}
+              onChange={(event) => setDraft({ ...draft, ttsBaseUrl: event.target.value })}
+            />
+          </label>
+          <label className="ew-field">
+            <span>火山语音 App ID（豆包 v1 必填）</span>
+            <input
+              aria-label="配音 App ID"
+              value={draft.ttsAppId ?? ''}
+              disabled={action.busy}
+              placeholder="火山控制台语音合成应用的 App ID"
+              onChange={(event) => setDraft({ ...draft, ttsAppId: event.target.value })}
+            />
+          </label>
+          <label className="ew-field">
+            <span>配音 Access Token / API Key</span>
+            <input
+              aria-label="配音 API Key"
+              type="password"
+              autoComplete="off"
+              value={ttsKey}
+              disabled={action.busy}
+              onChange={(event) => setTtsKey(event.target.value)}
+              placeholder={saved.ttsHasKey ? '已保存或复用现有凭据；留空保持' : '粘贴语音服务密钥'}
+            />
+          </label>
+          <div className="ew-settings-form-actions">
+            <span className="ew-settings-note" role="status">
+              {ttsDirty ? '未保存' : null}
+            </span>
+            <PillButton
+              disabled={action.busy}
+              onClick={() => {
+                setDraft(saved);
+                setTtsKey('');
+                setTtsExpanded(false);
+              }}
+            >
+              取消
+            </PillButton>
+            <PillButton
+              variant="accent"
+              disabled={action.busy || !ttsDirty || !ports.saveVideoSettings}
+              onClick={() => void saveTts(false)}
+            >
+              {action.busy ? '正在保存…' : '保存配音设置'}
+            </PillButton>
+          </div>
         </div>
       ) : null}
       {ports.getVideoBrandVi && brandDraft ? (

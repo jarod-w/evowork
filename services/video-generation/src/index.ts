@@ -16,6 +16,8 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   VideoApiError,
   VIDEO_MAX_BYTES,
+  type TtsSynthesizeRequest,
+  type TtsSynthesizeResponse,
   type VideoPollResponse,
   type VideoSubmitRequest,
   type VideoSubmitResponse,
@@ -23,8 +25,16 @@ import {
 import { createArtifactRepo, readMeta, writeMeta, type SqliteLike } from '@evowork/store';
 import { inspectMp4 } from './mp4.js';
 import {
+  buildAlignedSubtitles,
+  buildVoiceoverConcatArgs,
+  estimateSpeechDurationMs,
+  probeAudioDurationMs,
+  splitVoiceoverScript,
+} from './voiceover.js';
+import {
   buildFfmpegComposePlan,
   buildPosterExtractArgs,
+  buildSrtContent,
   defaultFfmpegRunner,
   detectFfmpeg,
   findCjkFont,
@@ -40,6 +50,16 @@ import {
 } from './compose.js';
 
 export { inspectMp4, type Mp4Info } from './mp4.js';
+export {
+  VOICEOVER_MAX_SEGMENTS,
+  buildAlignedSubtitles,
+  buildVoiceoverConcatArgs,
+  estimateSpeechDurationMs,
+  probeAudioDurationMs,
+  splitVoiceoverScript,
+  type AlignedSubtitlesResult,
+  type VoiceoverSegmentTiming,
+} from './voiceover.js';
 export {
   buildAssContent,
   buildFfmpegComposePlan,
@@ -156,6 +176,31 @@ export interface VideoComposeInput {
   readonly watermarkLogoPath?: string | undefined;
   readonly bgmPath?: string | undefined;
   readonly bgmVolume?: number | undefined;
+  readonly voiceoverRef?: string | undefined;
+  readonly voiceoverPath?: string | undefined;
+  readonly voiceoverOffsetSec?: number | undefined;
+  readonly clipAudioVolume?: number | undefined;
+  readonly bgmDucking?: boolean | undefined;
+}
+
+export interface VideoVoiceoverInput {
+  readonly script?: string | undefined;
+  readonly segments?: readonly string[] | undefined;
+  readonly voice?: string | undefined;
+  readonly speed?: number | undefined;
+  readonly pauseMs?: number | undefined;
+  readonly offsetSec?: number | undefined;
+}
+
+export interface VideoVoiceoverResult {
+  readonly voiceoverRef: string;
+  readonly voiceoverPath: string;
+  readonly srtPath: string;
+  readonly subtitles: readonly SubtitleCue[];
+  readonly totalDurationSec: number;
+  readonly voice: string;
+  readonly segmentCount: number;
+  readonly version: number;
 }
 
 export interface VideoServiceOptions {
@@ -169,6 +214,11 @@ export interface VideoServiceOptions {
   readonly download: (providerTaskId: string, signal: AbortSignal) => Promise<Buffer>;
   readonly cancelRemote?:
     ((providerTaskId: string, signal: AbortSignal) => Promise<{ cancelled: boolean }>) | undefined;
+  readonly synthesizeTts?:
+    | ((request: TtsSynthesizeRequest, signal: AbortSignal) => Promise<TtsSynthesizeResponse>)
+    | undefined;
+  readonly probeAudioDuration?:
+    ((ffmpegBin: string, audioPath: string) => Promise<number | null>) | undefined;
   readonly valid: (context: VideoContext) => boolean;
   readonly changed?: ((threadId: string) => void) | undefined;
   readonly indexed?: ((threadId: string) => void) | undefined;
@@ -978,17 +1028,49 @@ export function createVideoService(options: VideoServiceOptions) {
       ? resolveWorkspaceMediaPath(context.cwd, input.bgmPath, 25 * 1024 * 1024)
       : undefined;
 
+    let voiceoverPath: string | undefined;
+    let voiceoverOffsetSec = input.voiceoverOffsetSec;
+    let resolvedSubtitles = input.subtitles;
+    if (input.voiceoverRef) {
+      const savedVo = readMeta(db, `video.voiceover.${input.voiceoverRef}`);
+      if (!savedVo) throw new VideoApiError('VIDEO_VOICEOVER_NOT_FOUND');
+      const info = JSON.parse(savedVo) as {
+        cwd: string;
+        path: string;
+        threadId: string;
+        offsetSec?: number;
+        subtitles?: SubtitleCue[];
+      };
+      if (info.threadId !== context.threadId) {
+        throw new VideoApiError('VIDEO_REFERENCE_CROSS_THREAD');
+      }
+      if (info.cwd !== realpathSync(context.cwd)) throw new VideoApiError('VIDEO_PATH_DENIED');
+      voiceoverPath = resolveWorkspaceMediaPath(context.cwd, info.path, 25 * 1024 * 1024);
+      if (voiceoverOffsetSec === undefined && typeof info.offsetSec === 'number') {
+        voiceoverOffsetSec = info.offsetSec;
+      }
+      if ((!resolvedSubtitles || resolvedSubtitles.length === 0) && info.subtitles?.length) {
+        resolvedSubtitles = info.subtitles;
+      }
+    } else if (input.voiceoverPath) {
+      voiceoverPath = resolveWorkspaceMediaPath(context.cwd, input.voiceoverPath, 25 * 1024 * 1024);
+    }
+
     const requestHash = sha256(
       JSON.stringify({
         kind: 'compose_local',
         clips: clips.map((c) => c.path),
         aspectRatio,
         resolution,
-        subtitles: input.subtitles ?? [],
+        subtitles: resolvedSubtitles ?? [],
         outro: outro ?? null,
         watermarkLogoPath: watermarkLogoPath ?? null,
         bgmPath: bgmPath ?? null,
         bgmVolume: input.bgmVolume ?? null,
+        voiceoverPath: voiceoverPath ?? null,
+        voiceoverOffsetSec: voiceoverOffsetSec ?? null,
+        clipAudioVolume: input.clipAudioVolume ?? null,
+        bgmDucking: input.bgmDucking ?? true,
       }),
     );
 
@@ -1054,11 +1136,15 @@ export function createVideoService(options: VideoServiceOptions) {
         resolution,
         outputPath: partialPath,
         workDir,
-        ...(input.subtitles ? { subtitles: input.subtitles } : {}),
+        ...(resolvedSubtitles ? { subtitles: resolvedSubtitles } : {}),
         ...(outro ? { outro } : {}),
         ...(watermarkLogoPath ? { watermarkLogoPath } : {}),
         ...(bgmPath ? { bgmPath } : {}),
         ...(input.bgmVolume !== undefined ? { bgmVolume: input.bgmVolume } : {}),
+        ...(voiceoverPath ? { voiceoverPath } : {}),
+        ...(voiceoverOffsetSec !== undefined ? { voiceoverOffsetSec } : {}),
+        ...(input.clipAudioVolume !== undefined ? { clipAudioVolume: input.clipAudioVolume } : {}),
+        ...(input.bgmDucking !== undefined ? { bgmDucking: input.bgmDucking } : {}),
         ...(fontPath ? { fontPath } : {}),
       });
 
@@ -1103,7 +1189,9 @@ export function createVideoService(options: VideoServiceOptions) {
             width: plan.width,
             height: plan.height,
             clipRefs: input.clipRefs,
-            subtitles: input.subtitles ?? [],
+            subtitles: resolvedSubtitles ?? [],
+            voiceoverRef: input.voiceoverRef ?? null,
+            bgmDucking: input.bgmDucking ?? true,
             outro: outro ?? null,
             createdAt,
           },
@@ -1151,9 +1239,168 @@ export function createVideoService(options: VideoServiceOptions) {
     }
   }
 
+  /**
+   * V2.5 受控中文商业旁白配音（TTS）+ 句级毫秒精准字幕对齐（VID-Q8）。
+   * 仅上传本次待播报旁白文案，调用前逐次确认；改旁白时仅重跑配音 + ¥0 本地重渲，不动昂贵视频镜头。
+   */
+  async function synthesizeVoiceover(
+    context: VideoContext,
+    input: VideoVoiceoverInput,
+  ): Promise<VideoVoiceoverResult> {
+    if (!options.valid(context) || isThreadDeleted(context.threadId)) {
+      throw new VideoApiError('VIDEO_CONTEXT_DENIED');
+    }
+    if (!options.synthesizeTts) {
+      throw new VideoApiError('TTS_DISABLED');
+    }
+    const rawSegments =
+      input.segments && input.segments.length > 0
+        ? input.segments.map((s) => s.trim()).filter(Boolean)
+        : input.script
+          ? splitVoiceoverScript(input.script)
+          : [];
+    if (rawSegments.length === 0 || rawSegments.length > 40) {
+      throw new VideoApiError('VIDEO_VOICEOVER_SCRIPT_INVALID');
+    }
+    const totalChars = rawSegments.reduce((sum, s) => sum + s.length, 0);
+    if (totalChars > 3000) {
+      throw new VideoApiError('VIDEO_VOICEOVER_SCRIPT_INVALID');
+    }
+
+    const abort = new AbortController();
+    const voiceLabel = input.voice?.trim() || '默认商业配音音色';
+    const approvalText =
+      `确认调用云端商业旁白配音 TTS（音色 ${voiceLabel} · 共 ${rawSegments.length} 句 / ${totalChars} 字）？` +
+      ` 服务商将按字数计费；仅本次旁白文案出网，不上传本地文档或视频片段。`;
+    const approved = await options.ask(context, approvalText, abort.signal);
+    if (!approved || abort.signal.aborted || isThreadDeleted(context.threadId)) {
+      throw new VideoApiError('VIDEO_APPROVAL_DENIED');
+    }
+
+    const realRoot = realpathSync(context.cwd);
+    const voDir = join(realRoot, 'artifacts', 'videos', 'voiceovers', context.threadId);
+    mkdirSync(voDir, { recursive: true });
+    const countKey = `video.voiceover.version.${context.threadId}`;
+    const nextVersion = Number(readMeta(db, countKey) ?? '0') + 1;
+    const workDir = join(voDir, `.work-v${nextVersion}-${randomUUID()}`);
+    mkdirSync(workDir, { recursive: true });
+
+    const ffmpeg = ffmpegStatus();
+    const runner = options.runFfmpeg ?? defaultFfmpegRunner;
+    const probe = options.probeAudioDuration ?? probeAudioDurationMs;
+    const pauseMs = Math.max(0, Math.min(2000, Math.round(input.pauseMs ?? 220)));
+    const offsetSec = Math.max(0, Math.min(30, input.offsetSec ?? 0.25));
+
+    try {
+      const segFiles: string[] = [];
+      const timings: { text: string; durationMs: number }[] = [];
+      let resolvedVoice = voiceLabel;
+
+      for (let i = 0; i < rawSegments.length; i += 1) {
+        if (isThreadDeleted(context.threadId) || abort.signal.aborted) {
+          throw new VideoApiError('VIDEO_CANCELLED');
+        }
+        const text = rawSegments[i]!;
+        const synth = await options.synthesizeTts(
+          {
+            text,
+            ...(input.voice ? { voice: input.voice } : {}),
+            ...(input.speed !== undefined ? { speed: input.speed } : {}),
+          },
+          AbortSignal.any([abort.signal, AbortSignal.timeout(45_000)]),
+        );
+        resolvedVoice = synth.voice || resolvedVoice;
+        const audioBytes = Buffer.from(synth.audioBase64, 'base64');
+        if (audioBytes.length === 0) throw new VideoApiError('TTS_AUDIO_INVALID');
+        const ext = synth.format === 'wav' ? 'wav' : 'mp3';
+        const segPath = join(workDir, `seg_${String(i).padStart(3, '0')}.${ext}`);
+        writeFileSync(segPath, audioBytes);
+        segFiles.push(segPath);
+
+        let durationMs = synth.durationMs;
+        if (!durationMs && ffmpeg.available && ffmpeg.path) {
+          durationMs = await probe(ffmpeg.path, segPath);
+        }
+        if (!durationMs) {
+          durationMs = estimateSpeechDurationMs(text, input.speed);
+        }
+        timings.push({ text, durationMs });
+      }
+
+      const aligned = buildAlignedSubtitles(timings, { offsetSec, pauseMs });
+      let finalVoiceoverPath: string;
+      if (ffmpeg.available && ffmpeg.path) {
+        finalVoiceoverPath = join(voDir, `voiceover_v${nextVersion}.m4a`);
+        const partialVo = `${finalVoiceoverPath}.partial.m4a`;
+        const concatArgs = buildVoiceoverConcatArgs(segFiles, partialVo, pauseMs);
+        await enqueueCompose(() =>
+          runner(
+            ffmpeg.path!,
+            concatArgs,
+            AbortSignal.any([abort.signal, AbortSignal.timeout(120_000)]),
+          ),
+        );
+        renameSync(partialVo, finalVoiceoverPath);
+      } else if (segFiles.length === 1) {
+        finalVoiceoverPath = join(voDir, `voiceover_v${nextVersion}.mp3`);
+        renameSync(segFiles[0]!, finalVoiceoverPath);
+      } else {
+        throw new VideoApiError('VIDEO_FFMPEG_UNAVAILABLE');
+      }
+
+      const srtPath = join(voDir, `subtitles_v${nextVersion}.srt`);
+      writeFileSync(srtPath, buildSrtContent(aligned.cues), 'utf8');
+      writeFileSync(
+        join(voDir, `voiceover_v${nextVersion}.json`),
+        JSON.stringify(
+          {
+            version: nextVersion,
+            voice: resolvedVoice,
+            offsetSec,
+            pauseMs,
+            totalDurationSec: aligned.totalDurationSec,
+            subtitles: aligned.cues,
+            createdAt: now(),
+          },
+          null,
+          2,
+        ),
+        'utf8',
+      );
+      writeMeta(db, countKey, String(nextVersion));
+
+      const voiceoverRef = `vvo_${randomUUID()}`;
+      writeMeta(
+        db,
+        `video.voiceover.${voiceoverRef}`,
+        JSON.stringify({
+          cwd: realRoot,
+          path: finalVoiceoverPath,
+          threadId: context.threadId,
+          offsetSec,
+          subtitles: aligned.cues,
+        }),
+      );
+
+      return {
+        voiceoverRef,
+        voiceoverPath: finalVoiceoverPath,
+        srtPath,
+        subtitles: aligned.cues,
+        totalDurationSec: aligned.totalDurationSec,
+        voice: resolvedVoice,
+        segmentCount: rawSegments.length,
+        version: nextVersion,
+      };
+    } finally {
+      if (existsSync(workDir)) rmSync(workDir, { recursive: true, force: true });
+    }
+  }
+
   return {
     generate,
     composeLocal,
+    synthesizeVoiceover,
     ffmpegStatus,
     get,
     list,

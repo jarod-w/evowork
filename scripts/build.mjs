@@ -315,9 +315,13 @@ copyFileSync(
       .map((line) => JSON.parse(line))
       .find((frame) => frame.id === 2)?.result?.tools;
     if (
-      !['video_clip_submit', 'video_clip_status', 'video_clip_cancel', 'video_compose_local'].every(
-        (name) => tools?.some((tool) => tool.name === name),
-      )
+      ![
+        'video_clip_submit',
+        'video_clip_status',
+        'video_clip_cancel',
+        'video_compose_local',
+        'video_voiceover_synthesize',
+      ].every((name) => tools?.some((tool) => tool.name === name))
     )
       throw new Error('视频 MCP 发布包缺少工具');
     console.log('   video MCP 可脱离 workspace 独立启动');

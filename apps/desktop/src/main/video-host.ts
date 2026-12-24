@@ -11,13 +11,19 @@ import {
   type VideoClipToolInput,
   type VideoComposeInput,
   type VideoContext,
+  type VideoVoiceoverInput,
 } from '@evowork/video-generation';
 import {
+  TTS_VOICES,
   VIDEO_API_BASE,
   VIDEO_MODELS,
   VideoApiError,
+  ttsBaseUrl,
+  ttsProviderMode,
+  ttsVoiceId,
   videoBaseUrl,
   videoModelId,
+  type TtsSynthesizeResponse,
   type VideoPollResponse,
   type VideoSubmitResponse,
 } from '@evowork/gateway';
@@ -61,13 +67,37 @@ export function createVideoHost(options: VideoHostOptions) {
     const raw = readMeta(options.store.db, 'video.settings');
     try {
       const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      const ttsMode = ttsProviderMode(
+        typeof saved.ttsMode === 'string' ? saved.ttsMode : undefined,
+      );
       return {
         enabled: saved.enabled === true,
         model: videoModelId(typeof saved.model === 'string' ? saved.model : VIDEO_MODELS[0]!.id),
         baseUrl: videoBaseUrl(typeof saved.baseUrl === 'string' ? saved.baseUrl : VIDEO_API_BASE),
+        ttsEnabled: saved.ttsEnabled === true,
+        ttsMode,
+        ttsBaseUrl: ttsBaseUrl(
+          typeof saved.ttsBaseUrl === 'string' ? saved.ttsBaseUrl : undefined,
+          ttsMode,
+        ),
+        ttsVoice: ttsVoiceId(
+          typeof saved.ttsVoice === 'string' ? saved.ttsVoice : undefined,
+          ttsMode,
+        ),
+        ttsAppId: typeof saved.ttsAppId === 'string' ? saved.ttsAppId.trim() : '',
       };
     } catch {
-      return { enabled: false, model: VIDEO_MODELS[0]!.id, baseUrl: VIDEO_API_BASE };
+      const ttsMode = ttsProviderMode(undefined);
+      return {
+        enabled: false,
+        model: VIDEO_MODELS[0]!.id,
+        baseUrl: VIDEO_API_BASE,
+        ttsEnabled: false,
+        ttsMode,
+        ttsBaseUrl: ttsBaseUrl(undefined, ttsMode),
+        ttsVoice: ttsVoiceId(undefined, ttsMode),
+        ttsAppId: '',
+      };
     }
   };
 
@@ -87,13 +117,22 @@ export function createVideoHost(options: VideoHostOptions) {
     const cfg = readConfig();
     const keySource = resolveKeySource();
     const ffmpeg = service.ffmpegStatus();
+    const ttsDedicatedKey = Boolean(options.vault.get('VIDEO_TTS_API_KEY'));
     return {
-      ...cfg,
       enabled: cfg.enabled && !options.denied(),
+      model: cfg.model,
+      baseUrl: cfg.baseUrl,
       hasKey: keySource !== 'none',
       keySource,
       ffmpegAvailable: ffmpeg.available,
       ffmpegSource: ffmpeg.source,
+      ttsEnabled: cfg.ttsEnabled && !options.denied(),
+      ttsMode: cfg.ttsMode,
+      ttsBaseUrl: cfg.ttsBaseUrl,
+      ttsVoice: cfg.ttsVoice,
+      ttsAppId: cfg.ttsAppId,
+      ttsHasKey: ttsDedicatedKey || keySource !== 'none',
+      ttsVoices: TTS_VOICES.map((v) => ({ id: v.id, name: v.name, provider: v.provider })),
       models: VIDEO_MODELS.map((m) => ({ id: m.id, name: m.name })),
       secretBackend: options.secretBackend,
     };
@@ -103,8 +142,10 @@ export function createVideoHost(options: VideoHostOptions) {
     const cfg = readConfig();
     const row = options.store.threads.get(context.threadId);
     const localCompose = context.model === 'local-ffmpeg';
+    const voiceoverTts = context.model === 'video-tts' && cfg.ttsEnabled && !options.denied();
     return (
       (localCompose ||
+        voiceoverTts ||
         (cfg.enabled &&
           !options.denied() &&
           cfg.model === context.model &&
@@ -245,6 +286,18 @@ export function createVideoHost(options: VideoHostOptions) {
         20_000,
         false,
       ),
+    synthesizeTts: (request, signal) =>
+      gatewayJson<TtsSynthesizeResponse>(
+        'evowork/tts-synthesize',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(request),
+        },
+        signal,
+        50_000,
+        false,
+      ),
   });
 
   function stopApprovals(): void {
@@ -303,6 +356,7 @@ export function createVideoHost(options: VideoHostOptions) {
               'video_clip_status',
               'video_clip_cancel',
               'video_compose_local',
+              'video_voiceover_synthesize',
             ].includes(call.name)
           ) {
             throw new VideoApiError('VIDEO_TOOL_UNKNOWN');
@@ -376,6 +430,17 @@ export function createVideoHost(options: VideoHostOptions) {
                 : {}),
               ...(typeof args.bgmPath === 'string' ? { bgmPath: args.bgmPath } : {}),
               ...(typeof args.bgmVolume === 'number' ? { bgmVolume: args.bgmVolume } : {}),
+              ...(typeof args.voiceoverRef === 'string' ? { voiceoverRef: args.voiceoverRef } : {}),
+              ...(typeof args.voiceoverPath === 'string'
+                ? { voiceoverPath: args.voiceoverPath }
+                : {}),
+              ...(typeof args.voiceoverOffsetSec === 'number'
+                ? { voiceoverOffsetSec: args.voiceoverOffsetSec }
+                : {}),
+              ...(typeof args.clipAudioVolume === 'number'
+                ? { clipAudioVolume: args.clipAudioVolume }
+                : {}),
+              ...(typeof args.bgmDucking === 'boolean' ? { bgmDucking: args.bgmDucking } : {}),
             };
             bindings.set(bound.callId, () => {
               const current = options
@@ -406,6 +471,51 @@ export function createVideoHost(options: VideoHostOptions) {
                   errorCode: op.error_code,
                 }),
               );
+            } finally {
+              bindings.delete(bound.callId);
+            }
+            return;
+          }
+
+          if (call.name === 'video_voiceover_synthesize') {
+            const cfg = readConfig();
+            if (!cfg.ttsEnabled || options.denied()) {
+              throw new VideoApiError('TTS_DISABLED');
+            }
+            const args = call.arguments as Record<string, unknown> | undefined;
+            if (!args) throw new VideoApiError('VIDEO_REQUEST_INVALID');
+            const voiceoverInput: VideoVoiceoverInput = {
+              ...(typeof args.script === 'string' ? { script: args.script } : {}),
+              ...(Array.isArray(args.segments) && args.segments.every((x) => typeof x === 'string')
+                ? { segments: args.segments as string[] }
+                : {}),
+              voice:
+                typeof args.voice === 'string' && args.voice.trim() ? args.voice : cfg.ttsVoice,
+              ...(typeof args.speed === 'number' ? { speed: args.speed } : {}),
+              ...(typeof args.pauseMs === 'number' ? { pauseMs: args.pauseMs } : {}),
+              ...(typeof args.offsetSec === 'number' ? { offsetSec: args.offsetSec } : {}),
+            };
+            bindings.set(bound.callId, () => {
+              const current = options
+                .adapter()
+                .resolveVideoToolCall(call.threadId as string, call.name as string, call.arguments);
+              return current?.callId === bound.callId && current.generation === bound.generation;
+            });
+            try {
+              const result = await service.synthesizeVoiceover(
+                {
+                  threadId: call.threadId,
+                  turnId: bound.turnId,
+                  callId: bound.callId,
+                  cwd: row.cwd,
+                  model: 'video-tts',
+                  baseUrl: cfg.ttsBaseUrl,
+                },
+                voiceoverInput,
+              );
+              res
+                .writeHead(200, { 'Content-Type': 'application/json' })
+                .end(JSON.stringify(result));
             } finally {
               bindings.delete(bound.callId);
             }
@@ -504,9 +614,16 @@ export function createVideoHost(options: VideoHostOptions) {
       return { EVOWORK_VIDEO_ENDPOINT: endpoint(), EVOWORK_VIDEO_TOKEN: token };
     },
     env() {
+      const cfg = readConfig();
+      const ttsKey = options.vault.get('VIDEO_TTS_API_KEY');
       return {
-        VIDEO_BASE_URL: readConfig().baseUrl,
+        VIDEO_BASE_URL: cfg.baseUrl,
         EVOWORK_DISABLE_VIDEO_GENERATION: view().enabled ? '0' : '1',
+        EVOWORK_ENABLE_VIDEO_TTS: cfg.ttsEnabled && !options.denied() ? '1' : '0',
+        VIDEO_TTS_MODE: cfg.ttsMode,
+        VIDEO_TTS_BASE_URL: cfg.ttsBaseUrl,
+        ...(cfg.ttsAppId ? { VIDEO_TTS_APP_ID: cfg.ttsAppId } : {}),
+        ...(ttsKey ? { VIDEO_TTS_API_KEY: ttsKey } : {}),
       };
     },
     view,
@@ -521,16 +638,44 @@ export function createVideoHost(options: VideoHostOptions) {
       return '密钥和视频型号目录验证通过；本次未生成视频，实际生成仍需逐次费用确认。';
     },
     async save(input: SaveVideoSettingsInput) {
+      const prev = readConfig();
       const model = videoModelId(input.model);
       const baseUrl = videoBaseUrl(input.baseUrl);
+      const ttsMode = ttsProviderMode(input.ttsMode ?? prev.ttsMode);
+      const resolvedTtsUrl = ttsBaseUrl(
+        input.ttsBaseUrl !== undefined ? input.ttsBaseUrl : prev.ttsBaseUrl,
+        ttsMode,
+      );
+      const resolvedTtsVoice = ttsVoiceId(
+        input.ttsVoice !== undefined ? input.ttsVoice : prev.ttsVoice,
+        ttsMode,
+      );
+      const resolvedTtsAppId = input.ttsAppId !== undefined ? input.ttsAppId.trim() : prev.ttsAppId;
+      const resolvedTtsEnabled =
+        input.ttsEnabled !== undefined ? input.ttsEnabled === true : prev.ttsEnabled;
+
       if (input.apiKey && !options.vault.set('ARK_VIDEO_API_KEY', input.apiKey.trim())) {
         throw new Error('系统密钥库不可用，密钥未保存。');
       }
       if (input.clearKey) options.vault.remove('ARK_VIDEO_API_KEY');
+      if (input.ttsApiKey && !options.vault.set('VIDEO_TTS_API_KEY', input.ttsApiKey.trim())) {
+        throw new Error('系统密钥库不可用，配音密钥未保存。');
+      }
+      if (input.clearTtsKey) options.vault.remove('VIDEO_TTS_API_KEY');
+
       writeMeta(
         options.store.db,
         'video.settings',
-        JSON.stringify({ enabled: input.enabled === true, model, baseUrl }),
+        JSON.stringify({
+          enabled: input.enabled === true,
+          model,
+          baseUrl,
+          ttsEnabled: resolvedTtsEnabled,
+          ttsMode,
+          ttsBaseUrl: resolvedTtsUrl,
+          ttsVoice: resolvedTtsVoice,
+          ttsAppId: resolvedTtsAppId,
+        }),
       );
       options.configure(view().enabled && view().hasKey);
       await options.restartGateway();

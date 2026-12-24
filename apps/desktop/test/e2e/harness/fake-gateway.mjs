@@ -307,7 +307,11 @@ export function createFakeGateway({
       void imageOperation(request, response);
       return;
     }
-    if (url.pathname.startsWith('/v1/evowork/video-') && videoRoute) {
+    if (
+      (url.pathname.startsWith('/v1/evowork/video-') ||
+        url.pathname.startsWith('/v1/evowork/tts-')) &&
+      videoRoute
+    ) {
       void videoRoute(request, response, url.pathname);
       return;
     }

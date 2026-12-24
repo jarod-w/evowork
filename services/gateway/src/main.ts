@@ -35,6 +35,7 @@ import { createGatewayServer } from './server.js';
 import { configuredAudit } from './audit-kafka.js';
 import { IMAGE_API_BASE } from './images.js';
 import { createEphemeralVideoAssetStore, VIDEO_API_BASE } from './videos.js';
+import { ttsBaseUrl, ttsProviderMode } from './tts.js';
 import { configuredGatewaySensitiveStage } from './sensitive-stage.js';
 import {
   ACCESS_JWT_ENV,
@@ -248,6 +249,12 @@ export function main(): void {
     }
   });
   const sensitive = configuredGatewaySensitiveStage(process.env, logger);
+  const ttsMode = ttsProviderMode(env('VIDEO_TTS_MODE'));
+  const ttsApiKey =
+    env('VIDEO_TTS_API_KEY') ??
+    (ttsMode === 'openai-compat' ? env('OPENAI_API_KEY') : undefined) ??
+    env('ARK_VIDEO_API_KEY') ??
+    env('ARK_API_KEY');
   const server = createGatewayServer({
     audit: configuredAudit(process.env),
     ...(sensitive
@@ -285,6 +292,19 @@ export function main(): void {
               ? { publicAssetBaseUrl: env('EVOWORK_VIDEO_ASSET_PUBLIC_BASE') }
               : {}),
             disableAssetRelay: env('EVOWORK_DISABLE_VIDEO_ASSET_RELAY') === '1',
+          },
+        }
+      : {}),
+    ...(ttsApiKey && env('EVOWORK_ENABLE_VIDEO_TTS') === '1'
+      ? {
+          ttsProvider: {
+            mode: ttsMode,
+            apiKey: ttsApiKey,
+            baseUrl: ttsBaseUrl(env('VIDEO_TTS_BASE_URL'), ttsMode),
+            ...(env('VIDEO_TTS_APP_ID') ? { appId: env('VIDEO_TTS_APP_ID') } : {}),
+            ...(env('VIDEO_TTS_CLUSTER') ? { cluster: env('VIDEO_TTS_CLUSTER') } : {}),
+            ...(env('VIDEO_TTS_RESOURCE_ID') ? { resourceId: env('VIDEO_TTS_RESOURCE_ID') } : {}),
+            denied: env('EVOWORK_DISABLE_VIDEO_GENERATION') === '1' || policy.malformed,
           },
         }
       : {}),

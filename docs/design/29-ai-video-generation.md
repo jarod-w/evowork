@@ -1,6 +1,6 @@
 # 29 · 广告与产品推广视频生成设计
 
-> 状态：**v0.6（2026-12-24，VID-Q1–VID-Q10 已全部确认并回写总纲 v0.18；V0 真实火山方舟 Seedance 2.5 探针、V1 异步生成、V2 本机随包静态 FFmpeg 真实 16:9/9:16 压片视觉验收、低配办公机防卡顿优化、品牌 VI 可视化表单与自动封面抽帧均已落地并通过单测/构建/打包前置校验/桌面真内核 E2E，详见 §13）**
+> 状态：**v0.7（2026-12-24，VID-Q1–VID-Q10 已全部确认并回写总纲 v0.18；V0 Seedance 2.5 实测探针、V1 异步生成、V2 随包静态 FFmpeg 真实 16:9/9:16 压片、低配机防卡顿优化、品牌 VI 表单、自动封面抽帧与 V2.5 受控商业中文旁白 TTS + 句级毫秒对齐字幕 + BGM 自动闪避均已落地并通过单测/真机 FFmpeg 实测/全仓构建/真 Electron+内核 E2E，详见 §13）**
 > 更新日期：2026-12-24
 > 交互原型：[video-generation-prototype.html](video-generation-prototype.html)
 > 关联文档：[01 UI 设计系统](01-ui-design-system.md) · [03 首页与输入区](03-home-and-composer.md) · [04 任务工作台](04-task-workspace.md) · [08 产物与文档解析](08-artifacts-and-ingest.md) · [09 服务层](09-service-layer.md) · [10 安全与权限 UX](10-security-permissions-ux.md) · [11 账号与模型](11-account-and-models.md) · [15 AI 生图与编辑](15-ai-image-generation.md) · [19 文件生命周期](19-file-lifecycle.md) · [总纲](../evowork-on-codex-design.md)
@@ -460,4 +460,23 @@ prepared → awaitingApproval → submitting → queued ⇄ running → download
   - 设置页新增「企业品牌包装（VI）」可视化表单（`getVideoBrandVi` / `saveVideoBrandVi` IPC，读写工作区 `.evowork/brand-vi.json`，无需手写 JSON，永不上传云端）；
   - 云端下载与本机合成后自动尽力抽取 `poster_v<n>.jpg` 封面图并经受控 `mediaHost` 签发不透明 `posterUrl`，直接挂载到 `VideoOperationCard` 的 `<video poster=...>`；
   - 全套 8 组 103 条单测、`pnpm run build`、K1/K2 护栏与真 Electron + 真内核 E2E（含品牌 VI IPC 与 `posterUrl` 校验）全部通过。
+
+### 13.5 V2.5 受控商业中文旁白配音（TTS）+ 句级字幕对齐 + BGM 自动闪避（2026-12-24）
+
+- **已落地模块**：
+  - **网关受控 TTS 适配**（`services/gateway/src/tts.ts` + `server.ts` / `main.ts`）：新增 `GET /v1/evowork/tts-voices` 与 `POST /v1/evowork/tts-synthesize`，同时支持**火山豆包语音 v1（HTTP `openspeech.bytedance.com/api/v1/tts`）**、**火山豆包 v3（Seed-TTS 2.0 `unidirectional`）**及 **OpenAI 兼容 `/audio/speech`** 三种协议；严格 HTTPS 与私网 SSRF 校验，密钥与路由封装在网关内（K4），仅发送待播报台词（K6）。
+  - **分句合成、无 `ffprobe` 真实时长探测与毫秒对齐字幕**（`services/video-generation/src/voiceover.ts` + `index.ts`）：
+    - `splitVoiceoverScript` 按中英文标点及字幕行宽切分广告脚本；
+    - `synthesizeVoiceover` 每次调用前逐次弹窗确认音色与字数（拒绝零出网），逐句合成并通过上游 `addition.duration` 或随包 FFmpeg 自身 `Duration:` 探测真实时长，经 `buildVoiceoverConcatArgs` 拼接为 48kHz 立体声 `voiceover_v<n>.m4a`（带可配句间气口 `pauseMs`），同步落盘毫秒对齐的 `subtitles_v<n>.srt`、`voiceover_v<n>.json` 与同任务隔离的 `voiceoverRef`；
+    - 改旁白文案时只需重跑低成本 TTS + ¥0 本机 `composeLocal`，不动昂贵云端视频镜头。
+  - **FFmpeg 三轨混音与 BGM 自动闪避（ducking）**（`services/video-generation/src/compose.ts`）：
+    - 当同时传入旁白与 BGM 且启用 `bgmDucking`（默认开启）时，使用 `asplit` + `sidechaincompress=threshold=0.02:ratio=6:attack=80:release=450` 在旁白发声时自动压低 BGM、停顿与品牌尾板自动回升，原片环境音自动压低至 `clipAudioVolume=0.35`，末端经 `amix` + `alimiter=limit=0.95` 防爆音；
+    - `composeLocal` 传入 `voiceoverRef` 且未手工指定 `subtitles` 时自动继承对齐字幕。
+  - **MCP、技能与桌面设置页接线**：
+    - `plugins/connectors/video-generation/server.mjs` 新增第 5 个受控工具 `video_voiceover_synthesize`，扩展 `video_compose_local` 参数（`voiceoverRef` / `voiceoverPath` / `voiceoverOffsetSec` / `clipAudioVolume` / `bgmDucking`），`scripts/build.mjs` 独立启动校验同步验证全部 5 个工具；
+    - `apps/desktop/src/main/video-host.ts` 与 `apps/desktop/src/renderer/components/video-settings.tsx` 新增「商业旁白配音（TTS）」配置表单与加密密钥库存储（`VIDEO_TTS_API_KEY`）。
+- **已通过验收**：
+  - 10 组 / 111 条单元测试（含 `services/gateway/test/tts.test.ts`、`services/video-generation/test/voiceover.test.ts`、`apps/desktop/test/video-settings.test.tsx`）全绿；
+  - **真机静态 FFmpeg 9.1 三轨混音与 BGM 自动闪避实测**：双句音频拼接实测 `1800ms + 250ms + 2100ms = 4150ms` 精确对齐，叠加 `sidechaincompress` BGM 自动闪避 + 9:16 1080p 双镜拼接 + 对齐中文字幕 + 品牌尾板全流程耗时 **799 ms**（成片 `927 KB`，总长 `11.13s`）；
+  - `pnpm run build`（含 5 工具独立 MCP 校验）、K1/K2 护栏与真 Electron + 真内核 E2E（`ttsCalls=2`、`voiceover_v1.m4a`、`subtitles_v1.srt` 及全链路恢复）全部通过。
 - **尚未验收（后续迭代）**：多镜头 FFmpeg 拼接与品牌尾板包装（V2）、公有云/私有化对象存储持久化临时图床联调（当后续接入强制要求公网 URL 的厂商时启用）、以及 Windows/Linux 真机与正式签名包验收。

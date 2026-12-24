@@ -98,8 +98,35 @@ const tools = [
         watermarkLogoPath: { type: 'string', maxLength: 512 },
         bgmPath: { type: 'string', maxLength: 512 },
         bgmVolume: { type: 'number', minimum: 0.05, maximum: 0.6 },
+        voiceoverRef: { type: 'string', maxLength: 128 },
+        voiceoverPath: { type: 'string', maxLength: 512 },
+        voiceoverOffsetSec: { type: 'number', minimum: 0, maximum: 30 },
+        clipAudioVolume: { type: 'number', minimum: 0, maximum: 1 },
+        bgmDucking: { type: 'boolean' },
       },
       required: ['clipRefs'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'video_voiceover_synthesize',
+    description:
+      '受控商业中文旁白配音（TTS）与句级精准字幕时间轴生成。调用前由本机弹窗确认字数与音色；返回 voiceoverRef 与毫秒对齐 subtitles，可直接传入 video_compose_local 实现自动 BGM 闪避混音。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        script: { type: 'string', minLength: 1, maxLength: 3000 },
+        segments: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 40,
+          items: { type: 'string', minLength: 1, maxLength: 500 },
+        },
+        voice: { type: 'string', maxLength: 80 },
+        speed: { type: 'number', minimum: 0.5, maximum: 2.0 },
+        pauseMs: { type: 'integer', minimum: 0, maximum: 2000 },
+        offsetSec: { type: 'number', minimum: 0, maximum: 30 },
+      },
       additionalProperties: false,
     },
   },
@@ -157,7 +184,7 @@ async function dispatch(message) {
     const okStatus =
       params.name === 'video_clip_submit' || params.name === 'video_compose_local'
         ? result.status === 'completed'
-        : response.ok && !result.error;
+        : response.ok && !result.error && !result.errorCode;
     send(message.id, {
       content: [{ type: 'text', text: JSON.stringify(result) }],
       structuredContent: result,
