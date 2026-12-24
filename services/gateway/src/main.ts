@@ -33,8 +33,19 @@ import { DEFAULT_BASE_URL, PROVIDERS } from './providers/registry.js';
 import type { ProviderConfig } from './providers/types.js';
 import { createGatewayServer } from './server.js';
 import { configuredAudit } from './audit-kafka.js';
-import { IMAGE_API_BASE } from './images.js';
-import { createEphemeralVideoAssetStore, VIDEO_API_BASE } from './videos.js';
+import {
+  IMAGE_API_BASE,
+  IMAGE_CONFIGS_ENV,
+  parseImageModelProfiles,
+  type ResolvedImageModelProfile,
+} from './images.js';
+import {
+  createEphemeralVideoAssetStore,
+  parseVideoModelProfiles,
+  VIDEO_API_BASE,
+  VIDEO_CONFIGS_ENV,
+  type ResolvedVideoModelProfile,
+} from './videos.js';
 import { ttsBaseUrl, ttsProviderMode } from './tts.js';
 import { configuredGatewaySensitiveStage } from './sensitive-stage.js';
 import {
@@ -207,9 +218,38 @@ export function main(): void {
   const accessJwt = env(ACCESS_JWT_ENV) ?? '';
   const upstreamBaseUrl = env(UPSTREAM_BASE_URL_ENV) ?? '';
   const canForward = accessJwt !== '' && upstreamBaseUrl !== '';
+  const imageProfilesParsed = parseImageModelProfiles(env(IMAGE_CONFIGS_ENV));
+  if (imageProfilesParsed.dropped > 0) {
+    logger.warn('gateway.boot.custom_models_dropped', {
+      itemCount: imageProfilesParsed.dropped,
+    });
+  }
+  const resolvedImageProfiles: ResolvedImageModelProfile[] = imageProfilesParsed.specs.map(
+    (spec) => ({
+      ...spec,
+      apiKey: env(spec.keyEnv) ?? '',
+    }),
+  );
+  const videoProfilesParsed = parseVideoModelProfiles(env(VIDEO_CONFIGS_ENV));
+  if (videoProfilesParsed.dropped > 0) {
+    logger.warn('gateway.boot.custom_models_dropped', {
+      itemCount: videoProfilesParsed.dropped,
+    });
+  }
+  const resolvedVideoProfiles: ResolvedVideoModelProfile[] = videoProfilesParsed.specs.map(
+    (spec) => ({
+      ...spec,
+      apiKey: env(spec.keyEnv) ?? '',
+    }),
+  );
   const models = availableModelRegistry().list();
-  const videoApiKey = env('ARK_VIDEO_API_KEY') ?? env('ARK_API_KEY');
-  if (models.length === 0 && !canForward && !env('ARK_API_KEY') && !videoApiKey) {
+  const imageApiKey = env('ARK_API_KEY') ?? '';
+  const videoApiKey = env('ARK_VIDEO_API_KEY') ?? env('ARK_API_KEY') ?? '';
+  const hasImageProvider =
+    imageApiKey.length > 0 || resolvedImageProfiles.some((p) => p.apiKey.length > 0);
+  const hasVideoProvider =
+    videoApiKey.length > 0 || resolvedVideoProfiles.some((p) => p.apiKey.length > 0);
+  if (models.length === 0 && !canForward && !hasImageProvider && !hasVideoProvider) {
     // 没有任何厂商密钥就别假装能服务：起一个"看起来正常但每次请求都失败"的网关，
     // 会让排查从"网关没配密钥"变成"模型为什么总是报错"
     logger.error('gateway.boot.no_models', { reason: 'NO_PROVIDER_KEYS' });
@@ -270,23 +310,25 @@ export function main(): void {
       }
     },
     requireHostedRoute: Boolean(env('EVOWORK_AUDIT_DESKTOP_TENANT')),
-    ...(env('ARK_API_KEY')
+    ...(hasImageProvider
       ? {
           imageProvider: {
-            apiKey: env('ARK_API_KEY') as string,
+            apiKey: imageApiKey,
             baseUrl: env('ARK_BASE_URL') ?? IMAGE_API_BASE,
             denied: env('EVOWORK_DISABLE_IMAGE_GENERATION') === '1' || policy.malformed,
             disabledModelIds: policy.disabledModelIds,
+            ...(resolvedImageProfiles.length > 0 ? { profiles: resolvedImageProfiles } : {}),
           },
         }
       : {}),
-    ...(videoApiKey
+    ...(hasVideoProvider
       ? {
           videoProvider: {
             apiKey: videoApiKey,
             baseUrl: env('VIDEO_BASE_URL') ?? env('ARK_BASE_URL') ?? VIDEO_API_BASE,
             denied: env('EVOWORK_DISABLE_VIDEO_GENERATION') === '1' || policy.malformed,
             disabledModelIds: policy.disabledModelIds,
+            ...(resolvedVideoProfiles.length > 0 ? { profiles: resolvedVideoProfiles } : {}),
             assetStore: createEphemeralVideoAssetStore(),
             ...(env('EVOWORK_VIDEO_ASSET_PUBLIC_BASE')
               ? { publicAssetBaseUrl: env('EVOWORK_VIDEO_ASSET_PUBLIC_BASE') }

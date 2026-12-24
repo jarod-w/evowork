@@ -1676,6 +1676,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     vault: modelAccess.accountVault,
     secretBackend: modelAccess.secretBackend,
     keyPresent: () => !!modelAccess.env().ARK_API_KEY,
+    envValue: (name) => modelAccess.env()[name],
+    sharedKeyChanged: () => videoHost.sharedKeyChanged(),
     gateway: () => ({ baseUrl: gatewayBaseUrl, ...(gatewayToken ? { token: gatewayToken } : {}) }),
     denied: () => {
       if (policyView.status === 'expired' || baseEnv.EVOWORK_DISABLE_IMAGE_GENERATION === '1')
@@ -1725,6 +1727,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     adapter: () => adapter,
     vault: modelAccess.accountVault,
     secretBackend: modelAccess.secretBackend,
+    envValue: (name) => modelAccess.env()[name],
     keySources: () => {
       const current = modelAccess.env();
       return {
@@ -2024,7 +2027,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       if (event.type === 'turn-completed') {
         computerUse.endTurn(event.threadId);
         imageHost.stop(event.threadId);
-        videoHost.stopApprovals();
+        videoHost.stopApprovals(event.threadId);
         // `mark_artifact` 在命令结束前已同步追加完整 JSON 行。先入库再通知 UI，
         // 否则 UI 立刻重读时会撞上“文件已生成，产物表还是空的”窗口。
         services.flushArtifactReports();

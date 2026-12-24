@@ -1,7 +1,7 @@
 import { mkdtempSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VideoApiError } from '@evowork/gateway';
 import { createArtifactRepo, openStore } from '@evowork/store';
 import { createVideoService, inspectMp4, type VideoContext } from '../src/index.js';
@@ -146,13 +146,103 @@ describe('本机 AI 视频交付服务（设计 29）', () => {
     ).rejects.toThrow('VIDEO_INTERACTIVE_ROOT_ONLY');
   });
 
+  it('同任务并行请求仅确认一次，第 11 次才需续期，拒绝不扣费，撤销后重新确认', async () => {
+    const store = openStore({ path: ':memory:' });
+    const cwd = makeCwd();
+    const ask = vi.fn(async (): Promise<boolean | 'batch'> => 'batch');
+    let calls = 0;
+    const service = createVideoService({
+      db: store.db,
+      ask,
+      valid: () => true,
+      submit: async (r) => ({ providerTaskId: 't' + ++calls, model: r.model, status: 'queued' }),
+      poll: async (providerTaskId) => ({ providerTaskId, status: 'succeeded', hasDownload: true }),
+      download: async () => VALID_MP4,
+    });
+    const run = (id: number) =>
+      service.generate({ ...ctx(cwd, String(id)), turnId: 'turn' + id }, { prompt: 'shot ' + id });
+    await Promise.all([run(1), run(2), run(1)]);
+    expect(calls).toBe(2);
+    expect(ask).toHaveBeenCalledTimes(1);
+    for (let n = 3; n <= 9; n++) await run(n);
+    expect(service.remaining('t1')).toBe(1);
+    ask.mockResolvedValueOnce(false);
+    const last = await Promise.all([run(10), run(11)]);
+    expect(last.map((o) => o.status)).toEqual(['completed', 'cancelled']);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.stringContaining('已用完'),
+      expect.anything(),
+      10,
+    );
+    expect(service.remaining('t1')).toBe(0);
+    expect(calls).toBe(10);
+    await run(12);
+    expect(service.remaining('t1')).toBe(9);
+    service.revoke('t1');
+    await run(13);
+    expect(ask).toHaveBeenCalledTimes(4);
+    expect(calls).toBe(12);
+    service.deleteThread('t1');
+    expect(service.remaining('t1')).toBeUndefined();
+  });
+
+  it('授权隔离任务、项目、型号、地址、参考图与计费规格，降低规格可复用', async () => {
+    const store = openStore({ path: ':memory:' });
+    const cwd = makeCwd();
+    const ask = vi.fn(async (): Promise<boolean | 'batch'> => false).mockResolvedValueOnce('batch');
+    let calls = 0;
+    const service = createVideoService({
+      db: store.db,
+      ask,
+      valid: () => true,
+      submit: async (r) => ({ providerTaskId: 't' + ++calls, model: r.model, status: 'queued' }),
+      poll: async (providerTaskId) => ({ providerTaskId, status: 'succeeded', hasDownload: true }),
+      download: async () => VALID_MP4,
+    });
+    const file = join(cwd, 'photo.png');
+    writeFileSync(file, VALID_PNG_HEAD);
+    const ref = service.registerReference(cwd, file, 't1');
+    const input = { prompt: 'sky', generateAudio: false };
+    await service.generate(ctx(cwd), input);
+    for (const [id, change] of Object.entries({
+      music: { generateAudio: true },
+      duration: { durationSec: 8 },
+      resolution: { resolution: '1080p' as const },
+      upload: { referenceImageRefs: [ref] },
+    })) {
+      expect((await service.generate(ctx(cwd, id), { ...input, ...change })).status).toBe(
+        'cancelled',
+      );
+    }
+    for (const change of [
+      { threadId: 't2' },
+      { model: 'other' },
+      { baseUrl: 'https://other.example/' },
+    ]) {
+      expect(
+        (await service.generate({ ...ctx(cwd, JSON.stringify(change)), ...change }, input)).status,
+      ).toBe('cancelled');
+    }
+    await expect(service.generate(ctx(cwd, 'studio'), input, 'reuse')).rejects.toThrow(
+      'VIDEO_CONFIRMATION_REQUIRED',
+    );
+    await service.generate(ctx(cwd, 'smaller'), { ...input, resolution: '480p', durationSec: 4 });
+    expect(calls).toBe(2);
+    expect(service.remaining('t1')).toBe(8);
+    service.revokeAll();
+    expect((await service.generate(ctx(cwd, 'reset'), input)).status).toBe('cancelled');
+    expect(calls).toBe(2);
+  });
+
   it('提交失联留 outcomeUnknown 并阻断后续付费，确认风险后才允许新操作', async () => {
     const store = openStore({ path: ':memory:' });
     const cwd = makeCwd();
     let calls = 0;
     const service = createVideoService({
       db: store.db,
-      ask: async () => true,
+      ask: async () => 'batch',
       submit: async () => {
         calls += 1;
         if (calls === 1) throw new VideoApiError('VIDEO_OUTCOME_UNKNOWN', true);
@@ -166,6 +256,7 @@ describe('本机 AI 视频交付服务（设计 29）', () => {
 
     const first = await service.generate(ctx(cwd, 'c1'), { prompt: '镜头 1' });
     expect(first.status).toBe('outcomeUnknown');
+    expect(service.remaining('t1')).toBe(9);
 
     // 未经用户明确确认重复费用风险前，后续生成被阻断
     await expect(service.generate(ctx(cwd, 'c2'), { prompt: '镜头 2' })).rejects.toThrow(
@@ -222,5 +313,60 @@ describe('本机 AI 视频交付服务（设计 29）', () => {
     expect(recovered.markedUnknown).toEqual(['vid_lost']);
     expect(service.get('vid_running')?.status).toBe('completed');
     expect(service.get('vid_lost')?.status).toBe('outcomeUnknown');
+  });
+
+  it('在途任务透传原模型与端点路由，且 busy(modelId) 精准保护在途模型', async () => {
+    const store = openStore({ path: ':memory:' });
+    const cwd = makeCwd();
+    const routes: Array<{ stage: string; model?: string; baseUrl?: string }> = [];
+    let releasePoll!: () => void;
+    const pollGate = new Promise<void>((resolve) => {
+      releasePoll = resolve;
+    });
+
+    const service = createVideoService({
+      db: store.db,
+      ask: async () => true,
+      submit: async (req) => ({
+        providerTaskId: 'task_route_1',
+        status: 'queued',
+        model: req.model,
+      }),
+      poll: async (taskId, _sig, route) => {
+        routes.push({ stage: 'poll', ...(route ?? {}) });
+        await pollGate;
+        return { providerTaskId: taskId, status: 'succeeded', hasDownload: true };
+      },
+      download: async (_taskId, _sig, route) => {
+        routes.push({ stage: 'download', ...(route ?? {}) });
+        return VALID_MP4;
+      },
+      valid: () => true,
+      pollIntervalMs: 0,
+    });
+
+    const pending = service.generate(
+      {
+        ...ctx(cwd, 'c_route'),
+        model: 'vid-profile-a',
+        baseUrl: 'https://endpoint-a.example/api/v3/',
+      },
+      { prompt: '路由测试镜头' },
+    );
+
+    // 等待进入轮询态
+    await new Promise((r) => setTimeout(r, 20));
+    expect(service.busy()).toBe(true);
+    expect(service.busy('vid-profile-a')).toBe(true);
+    expect(service.busy('vid-profile-b')).toBe(false);
+
+    releasePoll();
+    const done = await pending;
+    expect(done.status).toBe('completed');
+    expect(service.busy()).toBe(false);
+    expect(routes).toEqual([
+      { stage: 'poll', model: 'vid-profile-a', baseUrl: 'https://endpoint-a.example/api/v3/' },
+      { stage: 'download', model: 'vid-profile-a', baseUrl: 'https://endpoint-a.example/api/v3/' },
+    ]);
   });
 });

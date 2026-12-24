@@ -3147,6 +3147,30 @@ describe('电脑操控可信桌面来源', () => {
   });
 });
 
+describe('视频任务授权', () => {
+  it('结束其他任务不会撤销当前任务的视频确认', async () => {
+    adapter = createAdapter({
+      store,
+      sessionOptions: {
+        launcher: server.launcher(),
+        clientInfo: { name: 'evowork-desktop', version: '0.0.0' },
+      },
+      askApproval: () => new Promise(() => {}),
+    });
+    const pending = adapter.approvals.handle('mcpServer/elicitation/request', {
+      threadId: 'video-thread',
+      turnId: 'turn',
+      serverName: 'video_generation',
+    });
+    adapter.cancelVideoApprovals('other-thread');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(adapter.approvals.pendingList()).toHaveLength(1);
+    adapter.cancelVideoApprovals('video-thread');
+    await pending;
+    expect(adapter.approvals.pendingList()).toHaveLength(0);
+  });
+});
+
 describe('图片工具可信绑定', () => {
   it('结束其他任务不会撤销当前任务的图片确认', async () => {
     adapter = createAdapter({

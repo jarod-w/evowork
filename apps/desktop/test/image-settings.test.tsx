@@ -253,3 +253,111 @@ it('启用图片保存失败时仍为关闭状态，不伪报成功', async () =
   expect((checkbox as HTMLInputElement).checked).toBe(false);
   expect(screen.queryByText('已保存。')).toBeNull();
 });
+
+it('支持多图片模型列表：添加、切换默认、定向测试与删除', async () => {
+  const multiView: ImageSettingsView = {
+    ...view,
+    enabled: true,
+    hasKey: true,
+    model: 'ark-flash',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+    configuredModels: [
+      {
+        id: 'ark-flash',
+        name: 'Seedream 5.0 Flash',
+        provider: 'ark-seedream',
+        upstreamModel: 'doubao-seedream-5-0-flash-260915',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+        hasKey: true,
+        keySource: 'shared-ark',
+        keyLast4: '1111',
+      },
+      {
+        id: 'openai-img',
+        name: 'OpenAI GPT Image 1',
+        provider: 'openai-images',
+        upstreamModel: 'gpt-image-1',
+        baseUrl: 'https://api.openai.com/v1/',
+        hasKey: true,
+        keySource: 'dedicated',
+        keyLast4: '2222',
+      },
+    ],
+  };
+  const saveImageSettings = vi.fn(async (input) => ({
+    ...multiView,
+    model: input.model,
+    baseUrl: input.baseUrl,
+  }));
+  const upsertImageModel = vi.fn(async (input) => ({
+    ...multiView,
+    configuredModels: [
+      ...(multiView.configuredModels ?? []),
+      {
+        id: 'ark-pro',
+        name: input.name ?? input.upstreamModel,
+        provider: input.provider,
+        upstreamModel: input.upstreamModel,
+        baseUrl: input.baseUrl,
+        hasKey: Boolean(input.apiKey || input.reuseSharedArkKey),
+        keySource: input.reuseSharedArkKey ? ('shared-ark' as const) : ('dedicated' as const),
+      },
+    ],
+  }));
+  const deleteImageModel = vi.fn(async ({ id }: { id: string }) => ({
+    ...multiView,
+    configuredModels: multiView.configuredModels?.filter((m) => m.id !== id),
+  }));
+  const verifyImageConnection = vi.fn(async () => 'OpenAI 目录验证通过');
+
+  render(
+    <ImageSettings
+      ports={{
+        getImageSettings: async () => multiView,
+        saveImageSettings,
+        upsertImageModel,
+        deleteImageModel,
+        verifyImageConnection,
+      }}
+    />,
+  );
+
+  await screen.findByText('已配置的图片模型');
+  fireEvent.click(screen.getByRole('button', { name: '设为默认' }));
+  await waitFor(() =>
+    expect(saveImageSettings).toHaveBeenCalledWith({
+      enabled: true,
+      model: 'openai-img',
+      baseUrl: 'https://api.openai.com/v1/',
+    }),
+  );
+
+  const testButtons = screen.getAllByRole('button', { name: '测试' });
+  fireEvent.click(testButtons[1]!);
+  await waitFor(() =>
+    expect(verifyImageConnection).toHaveBeenCalledWith({ modelId: 'openai-img' }),
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '添加图片模型' }));
+  fireEvent.change(screen.getByLabelText('图片上游模型 ID'), {
+    target: { value: 'doubao-seedream-5-0-pro-260628' },
+  });
+  fireEvent.change(screen.getByLabelText('新增图片模型 API Key'), {
+    target: { value: 'key-pro-secret' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '保存图片模型' }));
+  await waitFor(() =>
+    expect(upsertImageModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'ark-seedream',
+        upstreamModel: 'doubao-seedream-5-0-pro-260628',
+        apiKey: 'key-pro-secret',
+      }),
+    ),
+  );
+
+  const deleteButtons = screen.getAllByRole('button', { name: '删除' });
+  fireEvent.click(deleteButtons[0]!);
+  fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+  await waitFor(() => expect(deleteImageModel).toHaveBeenCalledWith({ id: 'ark-flash' }));
+});

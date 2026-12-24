@@ -135,3 +135,99 @@ it('HTTP image routes authenticate locally, verify only directory and never leak
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+it('多图片模型配置按 modelId 路由到各自协议、地址与密钥（Seedream + OpenAI Images）', async () => {
+  const { parseImageModelProfiles, encodeImageModelProfiles } = await import('../src/images.js');
+  const encoded = encodeImageModelProfiles([
+    {
+      id: 'ark-pro',
+      name: 'Seedream 5.0 Pro',
+      provider: 'ark-seedream',
+      upstreamModel: 'doubao-seedream-5-0-pro-260628',
+      baseUrl: 'https://ark.example.com/api/v3/',
+      keyEnv: 'ARK_API_KEY',
+    },
+    {
+      id: 'openai-img',
+      name: 'GPT Image 1',
+      provider: 'openai-images',
+      upstreamModel: 'gpt-image-1',
+      baseUrl: 'https://openai.example.com/v1/',
+      keyEnv: 'EVOWORK_IMAGE_KEY_1',
+    },
+  ]);
+  const parsed = parseImageModelProfiles(encoded);
+  expect(parsed.dropped).toBe(0);
+  expect(parsed.specs).toHaveLength(2);
+
+  const calls: { url: string; auth: string | null; isFormData: boolean; bodyText?: string }[] = [];
+  const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    const isFormData = init?.body instanceof FormData;
+    calls.push({
+      url: String(url),
+      auth: headers.get('authorization'),
+      isFormData,
+      ...(typeof init?.body === 'string' ? { bodyText: init.body } : {}),
+    });
+    return new Response(JSON.stringify({ data: [{ b64_json: 'aGVsbG8=' }] }), { status: 200 });
+  });
+
+  const multiConfig = {
+    baseUrl: IMAGE_API_BASE,
+    apiKey: '',
+    profiles: [
+      { ...parsed.specs[0]!, apiKey: 'ark-secret-1' },
+      { ...parsed.specs[1]!, apiKey: 'openai-secret-2' },
+    ],
+    fetchImpl,
+  };
+
+  // 1. 路由到 Ark Seedream
+  const r1 = await generateImage(
+    multiConfig,
+    { model: 'ark-pro', prompt: 'a mountain' },
+    new AbortController().signal,
+  );
+  expect(r1.model).toBe('ark-pro');
+  expect(calls[0]).toMatchObject({
+    url: 'https://ark.example.com/api/v3/images/generations',
+    auth: 'Bearer ark-secret-1',
+    isFormData: false,
+  });
+  expect(JSON.parse(calls[0]!.bodyText!)).toMatchObject({
+    model: 'doubao-seedream-5-0-pro-260628',
+    size: '2K',
+  });
+
+  // 2. 路由到 OpenAI Images 文生图
+  const r2 = await generateImage(
+    multiConfig,
+    { model: 'openai-img', prompt: 'a river' },
+    new AbortController().signal,
+  );
+  expect(r2.model).toBe('openai-img');
+  expect(calls[1]).toMatchObject({
+    url: 'https://openai.example.com/v1/images/generations',
+    auth: 'Bearer openai-secret-2',
+    isFormData: false,
+  });
+  expect(JSON.parse(calls[1]!.bodyText!)).toMatchObject({
+    model: 'gpt-image-1',
+    n: 1,
+    response_format: 'b64_json',
+  });
+
+  // 3. 路由到 OpenAI Images 单图编辑（走 /images/edits multipart）
+  const r3 = await generateImage(
+    multiConfig,
+    { model: 'openai-img', prompt: 'make it blue', image: 'data:image/png;base64,aGVsbG8=' },
+    new AbortController().signal,
+  );
+  expect(r3.model).toBe('openai-img');
+  expect(calls[2]).toMatchObject({
+    url: 'https://openai.example.com/v1/images/edits',
+    auth: 'Bearer openai-secret-2',
+    isFormData: true,
+  });
+});

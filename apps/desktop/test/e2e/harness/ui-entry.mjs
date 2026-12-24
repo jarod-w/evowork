@@ -129,11 +129,34 @@ const UI_MODELS = [
   },
 ];
 const IMAGE_GENERATION = process.env.EVOWORK_UI_IMAGE_GENERATION;
+const videoFixture = process.env.EVOWORK_UI_VIDEO_FIXTURE === '1';
+let videoPosts = 0;
+function videoRoute(req, res, path) {
+  const json = (value) =>
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+  if (req.method === 'POST' && path === '/v1/evowork/video-operations') {
+    req.resume();
+    return json({ providerTaskId: 'fixture_' + ++videoPosts, status: 'queued' });
+  }
+  if (req.method === 'GET' && path.endsWith('/download')) {
+    // Minimal MP4 container header for delivery/accounting tests, not a playback fixture.
+    return res
+      .writeHead(200, { 'content-type': 'video/mp4' })
+      .end(Buffer.from('000000186674797069736f6d0000020069736f6d6d703431', 'hex'));
+  }
+  if (req.method === 'GET' && path.startsWith('/v1/evowork/video-operations/'))
+    return json({ providerTaskId: path.split('/').pop(), status: 'succeeded', hasDownload: true });
+  res.writeHead(404).end();
+}
 let gateway = IMAGE_GENERATION
   ? null
   : REAL_MODEL
     ? null
-    : createFakeGateway({ turnMarker: TURN_MARKER, models: UI_MODELS });
+    : createFakeGateway({
+        turnMarker: TURN_MARKER,
+        models: UI_MODELS,
+        ...(videoFixture ? { videoRoute } : {}),
+      });
 const computerUse = FAKE_COMPUTER_USE ? createFakeComputerUse() : null;
 
 /*
@@ -145,6 +168,7 @@ const computerUse = FAKE_COMPUTER_USE ? createFakeComputerUse() : null;
  */
 publishControls({
   gateway,
+  ...(videoFixture ? { videoPosts: () => videoPosts } : {}),
   workspace,
   turnMarker: TURN_MARKER,
   freshStart: FRESH_START,
@@ -316,6 +340,7 @@ ${process.env.EVOWORK_UI_MEMORY_IMPORT === 'disabled' ? '[features]\nexternal_ag
     home,
     hostEnv: {
       EVOWORK_GATEWAY_TOKEN: gatewayToken,
+      ...(videoFixture ? { ARK_VIDEO_API_KEY: 'fixture-only' } : {}),
       ...(IMAGE_GENERATION ? { ARK_API_KEY: 'image-e2e-host-placeholder' } : {}),
       /*
        * 宿主网关模式下**不设** `EVOWORK_GATEWAY_URL`：设了它，宿主就当网关在别处，

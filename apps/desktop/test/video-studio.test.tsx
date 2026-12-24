@@ -145,6 +145,11 @@ describe('桌面端「视频工作室」（方案 B：侧栏独立一级视图�
       referenceRef: 'vref_1',
     }));
 
+    const readResultPreview = vi.fn(async () => ({
+      name: 'render_v1.mp4',
+      kind: 'video' as const,
+      content: 'http://127.0.0.1:19999/media/v1',
+    }));
     let ops: VideoOperationView[] = [];
     render(
       <VideoStudioView
@@ -177,7 +182,8 @@ describe('桌面端「视频工作室」（方案 B：侧栏独立一级视图�
             watermarkEnabled: input.watermarkEnabled ?? project.watermarkEnabled,
             updatedAt: Date.now(),
           }),
-          getVideoOperations: async () => ops,
+          getVideoOperations: async () => ops.map((op) => ({ ...op })),
+          readResultPreview,
           importVideoStudioAsset,
           studioGenerateShot: async (input) => {
             ops = [completedOp];
@@ -217,6 +223,10 @@ describe('桌面端「视频工作室」（方案 B：侧栏独立一级视图�
       ),
     );
 
+    await waitFor(() =>
+      expect(document.querySelector('video')?.poster).toBe(completedOp.posterUrl),
+    );
+    const player = document.querySelector('video');
     // 一键本地合成（¥0）
     fireEvent.click(screen.getByText(/一键本地合成 16:9/));
     await waitFor(() =>
@@ -225,6 +235,115 @@ describe('桌面端「视频工作室」（方案 B：侧栏独立一级视图�
           studioId: 'studio_1',
           clipRefs: ['vid_s1'],
           aspectRatio: '16:9',
+        }),
+      ),
+    );
+    // 合成后会重新读取操作列表。同一产物应继续播放，不能重新挂载播放器。
+    expect(document.querySelector('video')).toBe(player);
+    expect(readResultPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('配置多个视频模型时，工作室可按项目切换模型并在确认与提交时透传对应 model 与 baseUrl', async () => {
+    const project = sampleProject();
+    const saveVideoStudioProject = vi.fn(async (input): Promise<VideoStudioProjectView> => ({
+      ...project,
+      ...input,
+      id: project.id,
+      workspacePath: input.workspacePath ?? project.workspacePath,
+      voiceoverRef: input.voiceoverRef ?? project.voiceoverRef,
+      ttsVoice: input.ttsVoice ?? project.ttsVoice,
+      ttsSpeed: input.ttsSpeed ?? project.ttsSpeed,
+      bgmPath: input.bgmPath ?? project.bgmPath,
+      bgmName: input.bgmName ?? project.bgmName,
+      bgmDucking: input.bgmDucking ?? project.bgmDucking,
+      watermarkEnabled: input.watermarkEnabled ?? project.watermarkEnabled,
+      updatedAt: Date.now(),
+    }));
+    const studioGenerateShot = vi.fn(async (_input: StudioGenerateShotInput) => ({
+      id: 'vid_s2',
+      callId: 'c2',
+      operationKind: 't2v' as const,
+      status: 'completed',
+      model: 'vid-pro',
+      providerTaskId: 'task_pro',
+      shotId: 'S1',
+      resolution: '1080p',
+      aspectRatio: '16:9',
+      durationSec: 5,
+      generateAudio: true,
+      artifactId: null,
+      fileSizeBytes: 1024,
+      errorCode: null,
+      submitted: true,
+    }));
+
+    render(
+      <VideoStudioView
+        workspacePath="/workspace/demo"
+        ports={{
+          getVideoSettings: async () => ({
+            enabled: true,
+            model: 'vid-flash',
+            baseUrl: 'https://flash.example/api/v3/',
+            hasKey: true,
+            keySource: 'shared-ark',
+            ffmpegAvailable: true,
+            ffmpegSource: 'bundled',
+            models: [
+              { id: 'vid-flash', name: 'Seedance 2.6 Flash' },
+              { id: 'vid-pro', name: 'Seedance 2.6 Pro' },
+            ],
+            configuredModels: [
+              {
+                id: 'vid-flash',
+                name: 'Seedance 2.6 Flash',
+                provider: 'ark-seedance',
+                upstreamModel: 'doubao-seedance-2-6-flash-261215',
+                baseUrl: 'https://flash.example/api/v3/',
+                hasKey: true,
+                keySource: 'shared-ark',
+              },
+              {
+                id: 'vid-pro',
+                name: 'Seedance 2.6 Pro',
+                provider: 'ark-seedance',
+                upstreamModel: 'doubao-seedance-2-6-261215',
+                baseUrl: 'https://pro.example/api/v3/',
+                hasKey: true,
+                keySource: 'dedicated',
+              },
+            ],
+            secretBackend: 'keychain',
+          }),
+          listVideoStudioProjects: async () => [project],
+          saveVideoStudioProject,
+          studioGenerateShot,
+          getVideoOperations: async () => [],
+        }}
+      />,
+    );
+
+    const modelTrigger = await screen.findByRole('button', { name: '视频生成模型' });
+    fireEvent.click(modelTrigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Seedance 2.6 Pro' }));
+    await waitFor(() =>
+      expect(saveVideoStudioProject).toHaveBeenCalledWith(
+        expect.objectContaining({ modelId: 'vid-pro' }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: '2. 镜头' }));
+    fireEvent.click(screen.getByText('调用 Seedance 生成 / 重做本镜'));
+    expect(await screen.findByText(/模型：Seedance 2\.6 Pro/)).toBeTruthy();
+    expect(screen.getByText(/https:\/\/pro\.example\/api\/v3\//)).toBeTruthy();
+
+    fireEvent.click(screen.getByText('确认本次上传与费用'));
+    await waitFor(() =>
+      expect(studioGenerateShot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model: 'vid-pro',
+          baseUrl: 'https://pro.example/api/v3/',
+          confirmed: true,
         }),
       ),
     );

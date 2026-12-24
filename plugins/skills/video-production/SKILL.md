@@ -1,6 +1,6 @@
 ---
 name: video-production
-description: 用户需要制作企业广告视频、新品推广视频或社媒短视频时使用。先在本机零费规划分镜，必要时用 Seedream 锁定首帧外观，再经火山方舟 Seedance 异步生成 MP4，费用与上传由本机逐次确认。
+description: 用户需要制作企业广告视频、新品推广视频或社媒短视频时使用。先在本机零费规划分镜，必要时用 Seedream 锁定首帧外观，再经火山方舟 Seedance 异步生成 MP4，费用与上传由本机按任务检查授权。
 ---
 
 # 广告与产品推广视频制片
@@ -10,7 +10,7 @@ description: 用户需要制作企业广告视频、新品推广视频或社媒�
 1. **先分镜、零费用确认**：先读取本机产品资料（PRD、卖点、参考图），输出简洁的结构化广告分镜方案（镜头号、时长 4–15s、画幅 16:9 或 9:16、画面运镜描述、是否开启原生音效 `generateAudio`）。用户确认分镜前不发起任何付费视频调用。
 2. **外观一致性优先锁首帧**：若镜头需要展示真实产品外观且用户未提供满意的场景首帧，优先使用 `image_generation`（Seedream）先生成并确认静态首帧，再把该 `imageRef` 传入 `video_generation.video_clip_submit` 做图生视频（I2V），避免产品变形。
 3. **受控提交**：调用 `video_generation.video_clip_submit` 时只传最终 `prompt`、规格参数（`resolution` / `aspectRatio` / `durationSec` / `generateAudio` / `shotId`）与用户已选或本任务生成的 `referenceImageRefs`。不传任意本地路径、外部 URL 或密钥。
-4. **费用与出网确认**：等待本机界面展示最终提示词、参考图范围（含是否经受控临时图床中转）、模型与费用估算上限。不要替用户口头确认，不把「完全访问」当作收费或上传授权。
+4. **费用与出网确认**：本机负责单次确认或本任务连续授权，额度用完或超出上传及计费范围时会重新询问。用户拒绝后停止，不要重复询问。不要替用户口头确认，不把「完全访问」当作收费或上传授权。
 5. **只读查单与取消**：需要核对在途进度时调用 `video_generation.video_clip_status`（只读、不计费）；用户要求停止时调用 `video_generation.video_clip_cancel`（明确说明不保证服务商免除已产生费用）。
 6. **禁止自动重试付费请求**：遇到 `outcomeUnknown`、超时、断连或服务商错误时，严禁自动重试或切换型号重发。先用 `video_clip_status` 查账本，需重新生成时必须由用户在视频记录中确认重复费用风险。
 7. **商业中文旁白配音与精准字幕对齐（V2.5 受控 TTS）**：若广告片需要播音级中文旁白（而非仅依赖画面原生环境音），先调用 `video_generation.video_voiceover_synthesize`（传入 `script` 或分句 `segments`、`voice`、`speed`）。工具会逐次弹窗确认字数与音色，合成并拼接 `voiceover_v<n>.m4a`，返回 `voiceoverRef` 与毫秒级精准对齐的 `subtitles`。

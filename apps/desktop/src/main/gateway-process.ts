@@ -30,7 +30,15 @@ import { existsSync } from 'node:fs';
 
 import { errorFields, type Logger } from '@evowork/logging';
 
-import { CUSTOM_MODELS_ENV, TENANT_MODELS_ENV, UPSTREAM_BASE_URL_ENV } from '@evowork/gateway';
+import {
+  CUSTOM_MODELS_ENV,
+  IMAGE_CONFIGS_ENV,
+  parseImageModelProfiles,
+  parseVideoModelProfiles,
+  TENANT_MODELS_ENV,
+  UPSTREAM_BASE_URL_ENV,
+  VIDEO_CONFIGS_ENV,
+} from '@evowork/gateway';
 
 import { envHasProviderKey, PROVIDER_KEY_ENV } from './gateway-env.js';
 
@@ -187,13 +195,21 @@ export function planLocalGateway(options: GatewayProcessOptions): GatewayPlan {
   const hasCustomModels = (env[CUSTOM_MODELS_ENV] ?? '').trim().length > 2;
   const hasTenantModels = (env[TENANT_MODELS_ENV] ?? '').trim().length > 2;
   const hasPrivateUpstream = (env[UPSTREAM_BASE_URL_ENV] ?? '').trim().length > 0;
+  const hasImageProfileKey = parseImageModelProfiles(env[IMAGE_CONFIGS_ENV]).specs.some(
+    (p) => (env[p.keyEnv] ?? '').trim().length > 0,
+  );
+  const hasVideoProfileKey = parseVideoModelProfiles(env[VIDEO_CONFIGS_ENV]).specs.some(
+    (p) => (env[p.keyEnv] ?? '').trim().length > 0,
+  );
   if (
     !envHasProviderKey(env) &&
     !hasCustomModels &&
     !hasTenantModels &&
     !hasPrivateUpstream &&
     !(env.ARK_API_KEY ?? '').trim() &&
-    !(env.ARK_VIDEO_API_KEY ?? '').trim()
+    !(env.ARK_VIDEO_API_KEY ?? '').trim() &&
+    !hasImageProfileKey &&
+    !hasVideoProfileKey
   ) {
     options.logger?.warn('gateway.child.skipped', { reason: 'NO_KEYS' });
     return {

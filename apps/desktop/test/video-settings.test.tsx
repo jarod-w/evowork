@@ -251,4 +251,113 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
     fireEvent.click(screen.getByText('打开视频'));
     expect(onOpen).toHaveBeenCalledWith('art_vid_1');
   });
+
+  it('支持多视频模型列表：添加、切换默认、定向测试与删除', async () => {
+    const multiView: VideoSettingsView = {
+      ...baseView,
+      enabled: true,
+      configuredModels: [
+        {
+          id: 'doubao-seedance-2-5-260628',
+          name: 'Seedance 2.5',
+          provider: 'ark-seedance',
+          upstreamModel: 'doubao-seedance-2-5-260628',
+          baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+          hasKey: true,
+          keySource: 'shared-ark',
+          keyLast4: '8888',
+        },
+        {
+          id: 'doubao-seedance-2-6-flash-261215',
+          name: 'Seedance 2.6 Flash',
+          provider: 'ark-seedance',
+          upstreamModel: 'doubao-seedance-2-6-flash-261215',
+          baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+          hasKey: true,
+          keySource: 'dedicated',
+          keyLast4: '9999',
+        },
+      ],
+    };
+    const saveVideoSettings = vi.fn(async (input) => ({
+      ...multiView,
+      model: input.model,
+      baseUrl: input.baseUrl,
+    }));
+    const upsertVideoModel = vi.fn(async (input) => ({
+      ...multiView,
+      configuredModels: [
+        ...(multiView.configuredModels ?? []),
+        {
+          id: 'vid-custom',
+          name: input.name ?? input.upstreamModel,
+          provider: input.provider,
+          upstreamModel: input.upstreamModel,
+          baseUrl: input.baseUrl,
+          hasKey: true,
+          keySource: 'dedicated' as const,
+        },
+      ],
+    }));
+    const deleteVideoModel = vi.fn(async ({ id }: { id: string }) => ({
+      ...multiView,
+      configuredModels: multiView.configuredModels?.filter((m) => m.id !== id),
+    }));
+    const verifyVideoConnection = vi.fn(async () => 'Seedance 2.6 Flash 目录验证通过');
+
+    render(
+      <VideoSettings
+        ports={{
+          getVideoSettings: async () => multiView,
+          saveVideoSettings,
+          upsertVideoModel,
+          deleteVideoModel,
+          verifyVideoConnection,
+        }}
+      />,
+    );
+
+    await screen.findByText('已配置的视频模型');
+    fireEvent.click(screen.getByRole('button', { name: '设为默认' }));
+    await waitFor(() =>
+      expect(saveVideoSettings).toHaveBeenCalledWith({
+        enabled: true,
+        model: 'doubao-seedance-2-6-flash-261215',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+      }),
+    );
+
+    const testButtons = screen.getAllByRole('button', { name: '测试' });
+    fireEvent.click(testButtons[1]!);
+    await waitFor(() =>
+      expect(verifyVideoConnection).toHaveBeenCalledWith({
+        modelId: 'doubao-seedance-2-6-flash-261215',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '添加视频模型' }));
+    fireEvent.change(screen.getByLabelText('视频上游模型 ID'), {
+      target: { value: 'doubao-seedance-2-6-261215' },
+    });
+    fireEvent.change(screen.getByLabelText('新增视频模型 API Key'), {
+      target: { value: 'vid-26-key' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存视频模型' }));
+    await waitFor(() =>
+      expect(upsertVideoModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'ark-seedance',
+          upstreamModel: 'doubao-seedance-2-6-261215',
+          apiKey: 'vid-26-key',
+        }),
+      ),
+    );
+
+    const deleteButtons = screen.getAllByRole('button', { name: '删除' });
+    fireEvent.click(deleteButtons[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() =>
+      expect(deleteVideoModel).toHaveBeenCalledWith({ id: 'doubao-seedance-2-5-260628' }),
+    );
+  });
 });

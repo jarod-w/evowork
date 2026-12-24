@@ -247,4 +247,163 @@ describe('网关异步视频与受控临时素材图床（设计 29）', () => {
     expect(body.error.outcomeUnknown).toBe(true);
     expect(calls).toBe(1);
   });
+
+  it('多视频模型配置支持独立端点与密钥，且轮询/下载/取消按原任务 modelId 严格回路由', async () => {
+    const { parseVideoModelProfiles, encodeVideoModelProfiles } = await import('../src/videos.js');
+    const mp4Bytes = Buffer.from([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02,
+      0x00, 0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x31,
+    ]);
+    let upstreamAUrl = '';
+    const hitsA: string[] = [];
+    const hitsB: string[] = [];
+
+    const upstreamA = await listen((req, res) => {
+      hitsA.push(`${req.method} ${req.url} ${req.headers.authorization ?? ''}`);
+      if (req.method === 'GET' && req.url === '/models') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ data: [{ id: 'doubao-seedance-2-5-260628' }] }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/contents/generations/tasks') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ id: 'task_from_A', status: 'queued' }));
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/contents/generations/tasks/task_from_A') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            id: 'task_from_A',
+            status: 'succeeded',
+            content: { video_url: `${upstreamAUrl}/file.mp4` },
+          }),
+        );
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/file.mp4') {
+        res.writeHead(200, { 'content-type': 'video/mp4' });
+        res.end(mp4Bytes);
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    upstreamAUrl = upstreamA;
+
+    const upstreamB = await listen((req, res) => {
+      hitsB.push(`${req.method} ${req.url} ${req.headers.authorization ?? ''}`);
+      if (req.method === 'GET' && req.url === '/models') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ data: [{ id: 'doubao-seedance-2-6-flash-261215' }] }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/contents/generations/tasks') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ id: 'task_from_B', status: 'queued' }));
+        return;
+      }
+      if (req.method === 'DELETE' && req.url === '/contents/generations/tasks/task_from_B') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    const parsed = parseVideoModelProfiles(
+      encodeVideoModelProfiles([
+        {
+          id: 'vid-a',
+          name: 'Seedance A',
+          provider: 'ark-seedance',
+          upstreamModel: 'doubao-seedance-2-5-260628',
+          baseUrl: upstreamA,
+          keyEnv: 'EVOWORK_VIDEO_KEY_1',
+        },
+        {
+          id: 'vid-b',
+          name: 'Seedance B',
+          provider: 'ark-seedance',
+          upstreamModel: 'doubao-seedance-2-6-flash-261215',
+          baseUrl: upstreamB,
+          keyEnv: 'EVOWORK_VIDEO_KEY_2',
+        },
+      ]),
+    );
+    expect(parsed.dropped).toBe(0);
+
+    const gw = createGatewayServer({
+      models: { find: () => undefined, list: () => [] },
+      providers: {},
+      configFor: () => ({ baseUrl: upstreamB, apiKey: 'key-B' }),
+      authenticate: (a) => a === 'Bearer gw-secret',
+      videoProvider: {
+        baseUrl: upstreamB,
+        apiKey: '',
+        allowLoopbackDownload: true,
+        profiles: [
+          { ...parsed.specs[0]!, apiKey: 'key-A' },
+          { ...parsed.specs[1]!, apiKey: 'key-B' },
+        ],
+      },
+    });
+    servers.push(gw);
+    await new Promise<void>((resolve) => gw.listen(0, '127.0.0.1', () => resolve()));
+    const addr = gw.address();
+    if (!addr || typeof addr === 'string') throw new Error('unexpected address');
+    const base = `http://127.0.0.1:${addr.port}/v1/evowork`;
+    const auth = { authorization: 'Bearer gw-secret', 'content-type': 'application/json' };
+
+    // 按 modelId 定向探测各自目录
+    const dirA = await fetch(`${base}/video-models?modelId=vid-a`, { headers: auth });
+    expect(dirA.status).toBe(200);
+    expect((await dirA.json()) as unknown).toMatchObject({
+      models: [expect.objectContaining({ id: 'vid-a', available: true })],
+    });
+
+    // 向 A 提交，再按 modelId=vid-a 轮询与下载（绝不误打到默认 B）
+    const subA = await fetch(`${base}/video-operations`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ model: 'vid-a', prompt: '镜头A' }),
+    });
+    expect(subA.status).toBe(200);
+    expect((await subA.json()) as unknown).toMatchObject({
+      providerTaskId: 'task_from_A',
+      model: 'vid-a',
+    });
+
+    const pollA = await fetch(`${base}/video-operations/task_from_A?modelId=vid-a`, {
+      headers: auth,
+    });
+    expect(pollA.status).toBe(200);
+    expect((await pollA.json()) as unknown).toMatchObject({ status: 'succeeded' });
+
+    const dlA = await fetch(`${base}/video-operations/task_from_A/download?modelId=vid-a`, {
+      headers: auth,
+    });
+    expect(dlA.status).toBe(200);
+    expect(Buffer.from(await dlA.arrayBuffer()).equals(mp4Bytes)).toBe(true);
+
+    // 向 B 提交并按 modelId=vid-b 取消
+    const subB = await fetch(`${base}/video-operations`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ model: 'vid-b', prompt: '镜头B' }),
+    });
+    expect(subB.status).toBe(200);
+    const delB = await fetch(`${base}/video-operations/task_from_B?modelId=vid-b`, {
+      method: 'DELETE',
+      headers: auth,
+    });
+    expect(delB.status).toBe(200);
+
+    expect(hitsA.some((h) => h.includes('Bearer key-A') && h.includes('task_from_A'))).toBe(true);
+    expect(hitsB.some((h) => h.includes('task_from_A'))).toBe(false);
+    expect(
+      hitsB.some((h) => h.includes('DELETE /contents/generations/tasks/task_from_B Bearer key-B')),
+    ).toBe(true);
+  });
 });

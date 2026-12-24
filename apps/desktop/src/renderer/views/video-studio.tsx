@@ -19,11 +19,14 @@ import type {
   VideoStudioSubtitleCue,
 } from '../../shared/ipc.js';
 import { Banner, Dialog, PillButton } from '../components/primitives.js';
+import { InlineSelect } from '../components/menu.js';
 
 export interface VideoStudioPorts {
   getVideoSettings?(): Promise<VideoSettingsView>;
   getVideoBrandVi?(input?: { workspacePath?: string }): Promise<VideoBrandViView>;
   saveVideoBrandVi?(input: SaveVideoBrandViInput): Promise<VideoBrandViView>;
+  revokeVideoAuthorization?(input: { threadId: string }): Promise<void>;
+  acknowledgeVideoOutcome?(input: { operationId: string }): Promise<void>;
   getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
   cancelVideoOperation?(input: { threadId: string; operationId: string }): Promise<void>;
   readResultPreview?(input: { artifactId: string }): Promise<FilePreviewView>;
@@ -31,7 +34,7 @@ export interface VideoStudioPorts {
   saveVideoStudioProject?(input: SaveVideoStudioProjectInput): Promise<VideoStudioProjectView>;
   deleteVideoStudioProject?(input: { id: string }): Promise<void>;
   importVideoStudioAsset?(input: ImportVideoStudioAssetInput): Promise<VideoStudioAssetView>;
-  studioGenerateShot?(input: StudioGenerateShotInput): Promise<VideoOperationView>;
+  studioGenerateShot?(input: StudioGenerateShotInput): Promise<VideoOperationView | null>;
   studioSynthesizeVoiceover?(
     input: StudioSynthesizeVoiceoverInput,
   ): Promise<StudioSynthesizeVoiceoverResult>;
@@ -181,13 +184,13 @@ export function VideoStudioView({
   const [settings, setSettings] = useState<VideoSettingsView | null>(null);
   const [projects, setProjects] = useState<VideoStudioProjectView[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [operations, setOperations] = useState<VideoOperationView[]>([]);
+  const [history, setHistory] = useState<{ id: string; rows: VideoOperationView[] }>();
+  const [authorizeBatch, setAuthorizeBatch] = useState(false);
   const [brandVi, setBrandVi] = useState<VideoBrandViView | null>(null);
   const [brandPreviewUrls, setBrandPreviewUrls] = useState<{ logo?: string; qr?: string }>({});
   const [activeTab, setActiveTab] = useState<StudioTab>('script');
   const [selectedItemId, setSelectedItemId] = useState<string>('S1');
   const [previewVideoUrl, setPreviewVideoUrl] = useState<string>('');
-  const [previewPosterUrl, setPreviewPosterUrl] = useState<string | null>(null);
   const [busyMessage, setBusyMessage] = useState<string>('');
   const [notice, setNotice] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
 
@@ -208,6 +211,46 @@ export function VideoStudioView({
     () => projects.find((p) => p.id === activeId) ?? projects[0] ?? null,
     [projects, activeId],
   );
+
+  const operations = useMemo(
+    () => (history && history.id === project?.id ? history.rows : []),
+    [history, project?.id],
+  );
+  const remaining = operations.find(
+    (o) => o.remainingAuthorized !== undefined,
+  )?.remainingAuthorized;
+  const unknown = operations.find((o) => o.needsRiskAcknowledgement);
+  const availableVideoModels = useMemo(() => {
+    if (settings?.configuredModels?.length) {
+      return settings.configuredModels.map((m) => ({
+        id: m.id,
+        name: m.name,
+        baseUrl: m.baseUrl,
+        hasKey: m.hasKey,
+      }));
+    }
+    if (!settings) return [];
+    const label = settings.models.find((m) => m.id === settings.model)?.name ?? settings.model;
+    return [
+      {
+        id: settings.model,
+        name: label,
+        baseUrl: settings.baseUrl,
+        hasKey: settings.hasKey,
+      },
+    ];
+  }, [settings]);
+
+  const activeVideoModel = useMemo(() => {
+    const requested = project?.modelId;
+    if (requested) {
+      const matched = availableVideoModels.find((m) => m.id === requested);
+      if (matched) return matched;
+    }
+    return (
+      availableVideoModels.find((m) => m.id === settings?.model) ?? availableVideoModels[0] ?? null
+    );
+  }, [availableVideoModels, project?.modelId, settings?.model]);
 
   const effectiveWorkspace = project?.workspacePath ?? workspacePath ?? null;
 
@@ -257,7 +300,7 @@ export function VideoStudioView({
     if (!project || !ports.getVideoOperations) return;
     try {
       const rows = await ports.getVideoOperations({ threadId: project.id });
-      setOperations(rows);
+      setHistory({ id: project.id, rows });
     } catch {
       // 忽略瞬时刷新错误
     }
@@ -278,6 +321,7 @@ export function VideoStudioView({
           id: next.id,
           title: next.title,
           workspacePath: next.workspacePath,
+          ...(next.modelId ? { modelId: next.modelId } : {}),
           aspectRatio: next.aspectRatio,
           resolution: next.resolution,
           scriptText: next.scriptText,
@@ -324,19 +368,14 @@ export function VideoStudioView({
     [operations],
   );
 
-  // 为当前选中镜头或最新合成加载真实受控视频预览
-  const activeArtifactId = useMemo(() => {
-    if (selectedItemId === 'OUTRO') return null;
-    const shotOp = selectedShot ? opByShot.get(selectedShot.id) : undefined;
-    if (shotOp?.status === 'completed' && shotOp.artifactId) return shotOp.artifactId;
-    return null;
-  }, [selectedItemId, selectedShot, opByShot]);
+  const previewOp =
+    selectedItemId !== 'OUTRO' && selectedShot ? opByShot.get(selectedShot.id) : undefined;
+  const activeArtifactId = previewOp?.status === 'completed' ? previewOp.artifactId : null;
 
+  // 每轮查询都会重建 opByShot。仅在产物切换时加载视频，避免中断正在播放的镜头。
   useEffect(() => {
     let alive = true;
     setPreviewVideoUrl('');
-    const shotOp = selectedShot ? opByShot.get(selectedShot.id) : undefined;
-    setPreviewPosterUrl(shotOp?.posterUrl ?? null);
     if (!activeArtifactId || !ports.readResultPreview) return;
     void ports
       .readResultPreview({ artifactId: activeArtifactId })
@@ -349,7 +388,7 @@ export function VideoStudioView({
     return () => {
       alive = false;
     };
-  }, [activeArtifactId, ports, selectedShot, opByShot]);
+  }, [activeArtifactId, ports]);
 
   async function handleCreateProject() {
     if (!ports.saveVideoStudioProject) return;
@@ -602,10 +641,31 @@ export function VideoStudioView({
     });
   }
 
-  async function executeGenerateShot(shot: VideoStudioShotView) {
+  function requestShot(shot: VideoStudioShotView) {
+    if (busyMessage || unknown) return;
+    setAuthorizeBatch(false);
+    if (remaining) void executeGenerateShot(shot, false);
+    else setConfirmShot(shot);
+  }
+
+  async function revoke() {
+    if (!project || !ports.revokeVideoAuthorization) return;
+    try {
+      await ports.revokeVideoAuthorization({ threadId: project.id });
+      await refreshOperations();
+      setNotice({ tone: 'info', text: '已撤销连续授权，下次生成镜头时将重新确认。' });
+    } catch {
+      setNotice({ tone: 'danger', text: '撤销失败，请重试。' });
+    }
+  }
+
+  async function executeGenerateShot(shot: VideoStudioShotView, confirmed: boolean) {
     if (!project || !ports.studioGenerateShot) return;
+    const shotModel =
+      (shot.modelId ? availableVideoModels.find((m) => m.id === shot.modelId) : undefined) ??
+      activeVideoModel;
     setConfirmShot(null);
-    setBusyMessage(`正在提交镜头 ${shot.id} 到云端 Seedance…`);
+    setBusyMessage(`正在提交镜头 ${shot.id} 到云端 ${shotModel?.name ?? 'Seedance'}…`);
     setNotice(null);
     try {
       const op = await ports.studioGenerateShot({
@@ -618,8 +678,16 @@ export function VideoStudioView({
         durationSec: shot.durationSec,
         generateAudio: shot.generateAudio,
         referenceImageRefs: shot.referenceImageRefs,
-        confirmed: true,
+        confirmed,
+        authorization: !confirmed ? 'reuse' : authorizeBatch ? 'batch' : undefined,
+        model: shotModel?.id ?? settings?.model,
+        baseUrl: shotModel?.baseUrl ?? settings?.baseUrl,
       });
+      if (!op) {
+        await refreshOperations();
+        setConfirmShot(shot);
+        return;
+      }
       updateShot(shot.id, { operationId: op.id });
       await refreshOperations();
       setNotice({
@@ -797,6 +865,7 @@ export function VideoStudioView({
               key={p.id}
               type="button"
               className="ew-vstudio-project-tab"
+              disabled={Boolean(busyMessage)}
               data-active={p.id === project.id ? 'true' : 'false'}
               onClick={() => {
                 setActiveId(p.id);
@@ -812,6 +881,19 @@ export function VideoStudioView({
           </PillButton>
         </div>
         <div className="ew-vstudio-top-actions">
+          {availableVideoModels.length > 1 ? (
+            <InlineSelect
+              ariaLabel="视频生成模型"
+              value={activeVideoModel?.id ?? ''}
+              placeholder="选择视频模型"
+              options={availableVideoModels.map((m) => ({
+                id: m.id,
+                label: m.hasKey ? m.name : `${m.name}（未配密钥）`,
+              }))}
+              disabled={Boolean(busyMessage)}
+              onChange={(modelId) => persistProject({ ...project, modelId }, true)}
+            />
+          ) : null}
           <div className="ew-vstudio-segmented" role="group" aria-label="输出画幅">
             {(['16:9', '9:16'] as const).map((r) => (
               <button
@@ -836,13 +918,40 @@ export function VideoStudioView({
         </div>
       </header>
 
+      {remaining ? (
+        <Banner
+          tone="info"
+          action={<PillButton onClick={() => void revoke()}>撤销连续授权</PillButton>}
+        >
+          本项目连续授权剩余 {remaining} 次
+        </Banner>
+      ) : null}
+      {unknown ? (
+        <Banner
+          tone="warning"
+          action={
+            <PillButton
+              onClick={() =>
+                void ports
+                  .acknowledgeVideoOutcome?.({ operationId: unknown.id })
+                  .then(refreshOperations)
+                  .catch(() => setNotice({ tone: 'danger', text: '确认失败，请重试。' }))
+              }
+            >
+              确认可能重复计费
+            </PillButton>
+          }
+        >
+          镜头 {unknown.shotId} 的结果未知，可能已计费。确认风险后才可生成新镜头。
+        </Banner>
+      ) : null}
       {/* 状态提示 */}
       {busyMessage ? (
         <Banner tone="info">{busyMessage}</Banner>
       ) : notice ? (
         <Banner tone={notice.tone === 'danger' ? 'danger' : 'info'}>{notice.text}</Banner>
       ) : null}
-      {settings && (!settings.enabled || !settings.hasKey) ? (
+      {settings && (!settings.enabled || !(activeVideoModel?.hasKey ?? settings.hasKey)) ? (
         <Banner
           tone="warning"
           action={
@@ -883,7 +992,7 @@ export function VideoStudioView({
                   <video
                     className="ew-vstudio-stage-video"
                     src={previewVideoUrl}
-                    poster={previewPosterUrl ?? undefined}
+                    poster={previewOp?.posterUrl ?? undefined}
                     controls
                     preload="metadata"
                     playsInline
@@ -1017,11 +1126,12 @@ export function VideoStudioView({
                       <button
                         type="button"
                         className="ew-vstudio-link-btn"
+                        disabled={Boolean(busyMessage || unknown)}
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedItemId(shot.id);
                           setActiveTab('shot');
-                          setConfirmShot(shot);
+                          requestShot(shot);
                         }}
                       >
                         {op?.status === 'completed' ? '单镜重做' : '生成本镜'}
@@ -1303,7 +1413,7 @@ export function VideoStudioView({
                   </label>
                 </div>
                 <p className="ew-settings-note">
-                  上传产品实拍图可锁定外观做图生视频（I2V）；仅在提交本镜经你确认后直传服务商。
+                  可用产品实拍图生成视频。仅在授权范围内上传，新增参考图需另行确认。
                 </p>
                 {selectedShot.referenceImageNames.length > 0 ? (
                   <div className="ew-vstudio-ref-list">
@@ -1382,8 +1492,8 @@ export function VideoStudioView({
 
               <PillButton
                 variant="accent"
-                disabled={Boolean(busyMessage) || !selectedShot.prompt.trim()}
-                onClick={() => setConfirmShot(selectedShot)}
+                disabled={Boolean(busyMessage || unknown) || !selectedShot.prompt.trim()}
+                onClick={() => requestShot(selectedShot)}
               >
                 调用 Seedance 生成 / 重做本镜
               </PillButton>
@@ -1634,29 +1744,59 @@ export function VideoStudioView({
         </aside>
       </div>
 
-      {/* K6 逐次费用与上传确认弹窗：Seedance 单镜 */}
-      {confirmShot ? (
-        <Dialog
-          title={`确认调用云端视频模型生成镜头 ${confirmShot.id}？`}
-          confirmLabel="确认本次上传与费用"
-          onCancel={() => setConfirmShot(null)}
-          onConfirm={() => void executeGenerateShot(confirmShot)}
-        >
-          <p>
-            模型：{settings?.model ?? 'doubao-seedance-2-5-260628'} · 规格：{confirmShot.resolution}{' '}
-            · {project.aspectRatio} · {confirmShot.durationSec}s ·{' '}
-            {confirmShot.generateAudio ? '含原生音效' : '无声'}
-          </p>
-          <p>
-            上传范围：仅本次镜头提示词
-            {confirmShot.referenceImageNames.length > 0
-              ? ` 与已选参考图（${confirmShot.referenceImageNames.join('、')}）`
-              : '（无参考图）'}
-            ；未选中的工作区文档、品牌 VI 与其他文件绝不上传。
-          </p>
-          <p>服务商按规格与时长计费；若提交后状态未知，系统绝不自动重发重复扣费。</p>
-        </Dialog>
-      ) : null}
+      {/* Seedance 镜头授权 */}
+      {confirmShot
+        ? (() => {
+            const confirmModel =
+              (confirmShot.modelId
+                ? availableVideoModels.find((m) => m.id === confirmShot.modelId)
+                : undefined) ?? activeVideoModel;
+            return (
+              <Dialog
+                title={`确认调用云端视频模型生成镜头 ${confirmShot.id}？`}
+                confirmLabel={authorizeBatch ? '确认连续授权并生成' : '确认本次上传与费用'}
+                onCancel={() => setConfirmShot(null)}
+                onConfirm={() => void executeGenerateShot(confirmShot, true)}
+              >
+                <p>
+                  {remaining === 0
+                    ? '本项目的连续授权次数已用完。'
+                    : remaining
+                      ? '本次镜头超出原授权范围。'
+                      : ''}
+                  模型：
+                  {confirmModel?.name ??
+                    confirmModel?.id ??
+                    settings?.model ??
+                    'doubao-seedance-2-5-260628'}{' '}
+                  · 规格：{confirmShot.resolution} · {project.aspectRatio} ·{' '}
+                  {confirmShot.durationSec}s · {confirmShot.generateAudio ? '含原生音效' : '无声'}
+                </p>
+                <p>
+                  本次上传镜头提示词
+                  {confirmShot.referenceImageNames.length > 0
+                    ? ` 与已选参考图（${confirmShot.referenceImageNames.join('、')}）`
+                    : '（无参考图）'}
+                  ；未选中的工作区文档、品牌 VI 与其他文件绝不上传。
+                </p>
+                <p>服务地址：{confirmModel?.baseUrl ?? settings?.baseUrl}</p>
+                <p>服务商按规格与时长计费，金额未知。每次提交均计次，结果未知不会自动重发。</p>
+                <label className="ew-vstudio-toggle-row">
+                  <span>本项目连续授权 10 次（含本次）</span>
+                  <input
+                    type="checkbox"
+                    checked={authorizeBatch}
+                    onChange={(e) => setAuthorizeBatch(e.target.checked)}
+                  />
+                </label>
+                <p>
+                  连续授权允许发送后续提示词并复用已选参考图。提高分辨率、延长时长、从无声改为有声或新增参考图需另行确认。可随时撤销，退出应用后失效。
+                  {remaining ? '单次确认占用一次，连续授权将替换原授权。' : ''}
+                </p>
+              </Dialog>
+            );
+          })()
+        : null}
 
       {/* K6 逐次费用确认弹窗：商业旁白 TTS */}
       {confirmTts ? (

@@ -5,7 +5,7 @@ const tools = [
   {
     name: 'video_clip_submit',
     description:
-      '提交一次云端 AI 视频镜头生成（文生或基于本任务参考图/Seedream 首帧的图生视频）。每次先由本机确认提示词、参考图与费用，返回真实 MP4 产物与 operationId。禁止自动重试付费请求。',
+      '提交一次云端 AI 视频镜头生成（文生或基于本任务参考图/Seedream 首帧的图生视频）。本机检查任务授权，未授权、超范围或次数用完时确认上传与费用，返回真实 MP4 产物与 operationId。禁止自动重试付费请求。',
     inputSchema: {
       type: 'object',
       properties: {

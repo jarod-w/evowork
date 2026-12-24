@@ -4,9 +4,13 @@ import type { LibraryActions, LibraryDocumentInput } from '../shared/ipc.js';
 import type {
   ImageSettingsView,
   SaveImageSettingsInput,
+  UpsertImageModelInput,
+  VerifyImageConnectionInput,
   ImageOperationView,
   VideoSettingsView,
   SaveVideoSettingsInput,
+  UpsertVideoModelInput,
+  VerifyVideoConnectionInput,
   VideoBrandViView,
   SaveVideoBrandViInput,
   VideoOperationView,
@@ -207,23 +211,27 @@ export interface EvoworkBridge
   referenceLibraryDocument?(
     input: LibraryDocumentInput & PickAttachmentsInput,
   ): Promise<readonly ComposerAttachmentView[]>;
-  verifyImageConnection?(): Promise<string>;
+  verifyImageConnection?(input?: VerifyImageConnectionInput): Promise<string>;
   getImageSettings?(): Promise<ImageSettingsView>;
   saveImageSettings?(input: SaveImageSettingsInput): Promise<ImageSettingsView>;
+  upsertImageModel?(input: UpsertImageModelInput): Promise<ImageSettingsView>;
+  deleteImageModel?(input: { id: string }): Promise<ImageSettingsView>;
   getImageOperations?(input: { threadId: string }): Promise<ImageOperationView[]>;
   recoverImageFiles?(): Promise<void>;
   acknowledgeImageOutcome?(input: { threadId: string; operationId: string }): Promise<void>;
   revokeImageAuthorization?(input: { threadId: string }): Promise<void>;
-  verifyVideoConnection?(): Promise<string>;
+  verifyVideoConnection?(input?: VerifyVideoConnectionInput): Promise<string>;
   getVideoSettings?(): Promise<VideoSettingsView>;
   saveVideoSettings?(input: SaveVideoSettingsInput): Promise<VideoSettingsView>;
+  upsertVideoModel?(input: UpsertVideoModelInput): Promise<VideoSettingsView>;
+  deleteVideoModel?(input: { id: string }): Promise<VideoSettingsView>;
   getVideoBrandVi?(input?: { workspacePath?: string }): Promise<VideoBrandViView>;
   saveVideoBrandVi?(input: SaveVideoBrandViInput): Promise<VideoBrandViView>;
   listVideoStudioProjects?(): Promise<VideoStudioProjectView[]>;
   saveVideoStudioProject?(input: SaveVideoStudioProjectInput): Promise<VideoStudioProjectView>;
   deleteVideoStudioProject?(input: { id: string }): Promise<void>;
   importVideoStudioAsset?(input: ImportVideoStudioAssetInput): Promise<VideoStudioAssetView>;
-  studioGenerateShot?(input: StudioGenerateShotInput): Promise<VideoOperationView>;
+  studioGenerateShot?(input: StudioGenerateShotInput): Promise<VideoOperationView | null>;
   studioSynthesizeVoiceover?(
     input: StudioSynthesizeVoiceoverInput,
   ): Promise<StudioSynthesizeVoiceoverResult>;
@@ -232,7 +240,7 @@ export interface EvoworkBridge
   getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
   recoverVideoOperations?(): Promise<void>;
   acknowledgeVideoOutcome?(input: { operationId: string }): Promise<void>;
-  extendVideoBudget?(input: { threadId: string }): Promise<void>;
+  revokeVideoAuthorization?(input: { threadId: string }): Promise<void>;
   cancelVideoOperation?(input: { threadId: string; operationId: string }): Promise<void>;
   getComputerUseStatus?(): Promise<ComputerUseStatusView>;
   setComputerUseEnabled?(input: { enabled: boolean }): Promise<ComputerUseStatusView>;

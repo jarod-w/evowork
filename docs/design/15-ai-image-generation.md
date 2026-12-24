@@ -465,3 +465,9 @@ P1 最小发布切片为 **G0–G3**。IMG-Q4/Q5 已确认区域编辑与多图�
 按用户要求，因上游问题暂时删除 `Doubao-Seedream-5.0-lite`。当前设置和网关目录仅提供 Flash / Pro；Lite 别名及 `doubao-seedream-5-0-260128` 均在请求发送前拒绝，返回 `IMAGE_MODEL_UNSUPPORTED`。真实 Playwright 套件只运行 Flash / Pro；404 处理用本机 Flash 夹具继续覆盖，不对 Lite 发起付费探测。
 
 旧设置仍选择 Lite 时，沿用无效配置处理关闭 AI 图片；用户需重新选择支持的型号、启用并保存。不会自动改用其它型号发起请求，不改写历史图片操作或删除已有产物。恢复 Lite 需另行确认上游可用性后重新加入目录。
+
+### 15.6 多图片模型配置与按模型路由（2026-12-24）
+
+- **配置结构升级**：`meta['image.settings']` 从单对象扩展为多条目 `profiles`（每条含 `id / name / provider / upstreamModel / baseUrl / keyEnv`）加 `defaultModelId`，旧单配置启动时自动迁移为首条 `ark-seedream` 配置，兼容原有 `ARK_API_KEY` 与单向提交语义。
+- **独立密钥槽位与网关路由**：新增配置使用独立密钥槽 `EVOWORK_IMAGE_KEY_<n>`（写入 `safeStorage`，只通过子进程环境传入网关），同属 `ark-seedream` 可显式复用 `ARK_API_KEY`。网关 `services/gateway/src/images.ts` 通过 `EVOWORK_IMAGE_MODELS` 解析多模型配置，支持 `ark-seedream` 与 `openai-images`（文生走 `/images/generations` JSON，单图编辑走 `/images/edits` multipart，仍严守单请求、无重定向、无自动重试、已下架 Lite 拒绝与响应体积上限），目录验证 `GET /v1/evowork/image-models?modelId=<id>` 定向探测对应模型。
+- **切换默认与授权边界**：在已有配置间切换默认图片模型无需重启网关，也不清掉其他任务的连续授权（连续授权仍按 `(threadId, model, baseUrl)` 校验，模型变更自动重新确认）；编辑/新增/删除模型配置走 `upsertImageModel` / `deleteImageModel` IPC 并在有在途图片操作时拒绝变更。

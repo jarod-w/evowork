@@ -20,6 +20,10 @@ import type {
   StudioGenerateShotInput,
   StudioOptimizeScriptInput,
   StudioSynthesizeVoiceoverInput,
+  UpsertImageModelInput,
+  UpsertVideoModelInput,
+  VerifyImageConnectionInput,
+  VerifyVideoConnectionInput,
   VideoBrandViView,
 } from '../shared/ipc.js';
 import type { ComputerUseHost } from './computer-use-host.js';
@@ -1913,9 +1917,9 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async acknowledgeSend(input: { readonly submissionId: string }): Promise<void> {
       followUp.acknowledge(input.submissionId);
     },
-    async verifyImageConnection() {
+    async verifyImageConnection(input?: VerifyImageConnectionInput) {
       if (!options.imageGeneration) throw new Error('图片服务不可用。');
-      return options.imageGeneration.verify();
+      return options.imageGeneration.verify(input?.modelId);
     },
     async getImageSettings() {
       if (!options.imageGeneration) throw new Error('图片服务不可用。');
@@ -1924,6 +1928,14 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async saveImageSettings(input: SaveImageSettingsInput) {
       if (!options.imageGeneration) throw new Error('图片服务不可用。');
       return options.imageGeneration.save(input);
+    },
+    async upsertImageModel(input: UpsertImageModelInput) {
+      if (!options.imageGeneration) throw new Error('图片服务不可用。');
+      return options.imageGeneration.upsertModel(input);
+    },
+    async deleteImageModel(input: { id: string }) {
+      if (!options.imageGeneration) throw new Error('图片服务不可用。');
+      return options.imageGeneration.deleteModel(input.id);
     },
     async getImageOperations(input: { threadId: string }) {
       return options.imageGeneration?.list(input.threadId) ?? [];
@@ -1938,9 +1950,9 @@ export function createRendererActions(options: RendererBridgeOptions) {
       if (!options.imageGeneration) throw new Error('图片服务不可用。');
       options.imageGeneration.revoke(input.threadId);
     },
-    async verifyVideoConnection() {
+    async verifyVideoConnection(input?: VerifyVideoConnectionInput) {
       if (!options.videoGeneration) throw new Error('视频服务不可用。');
-      return options.videoGeneration.verify();
+      return options.videoGeneration.verify(input?.modelId);
     },
     async getVideoSettings() {
       if (!options.videoGeneration) throw new Error('视频服务不可用。');
@@ -1949,6 +1961,14 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async saveVideoSettings(input: SaveVideoSettingsInput) {
       if (!options.videoGeneration) throw new Error('视频服务不可用。');
       return options.videoGeneration.save(input);
+    },
+    async upsertVideoModel(input: UpsertVideoModelInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      return options.videoGeneration.upsertModel(input);
+    },
+    async deleteVideoModel(input: { id: string }) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      return options.videoGeneration.deleteModel(input.id);
     },
     async getVideoBrandVi(input?: { workspacePath?: string }): Promise<VideoBrandViView> {
       if (!options.videoGeneration) throw new Error('视频服务不可用。');
@@ -2016,8 +2036,9 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async acknowledgeVideoOutcome(input: { operationId: string }) {
       options.videoGeneration?.acknowledge(input.operationId);
     },
-    async extendVideoBudget(input: { threadId: string }) {
-      options.videoGeneration?.extendBudget(input.threadId);
+    async revokeVideoAuthorization(input: { threadId: string }) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      options.videoGeneration.revoke(input.threadId);
     },
     async cancelVideoOperation(input: { threadId: string; operationId: string }) {
       if (!options.videoGeneration) throw new Error('视频服务不可用。');

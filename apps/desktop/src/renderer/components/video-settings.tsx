@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
+  ConfiguredVideoModelView,
   FilePreviewView,
   SaveVideoBrandViInput,
   SaveVideoSettingsInput,
+  UpsertVideoModelInput,
+  VerifyVideoConnectionInput,
   VideoBrandViView,
   VideoOperationView,
+  VideoProviderId,
   VideoSettingsView,
 } from '../../shared/ipc.js';
 import { Banner, Dialog, PillButton } from './primitives.js';
@@ -17,17 +21,34 @@ import {
 } from './settings-controls.js';
 
 export interface VideoUiPorts {
-  verifyVideoConnection?(): Promise<string>;
+  verifyVideoConnection?(input?: VerifyVideoConnectionInput): Promise<string>;
   getVideoSettings?(): Promise<VideoSettingsView>;
   saveVideoSettings?(input: SaveVideoSettingsInput): Promise<VideoSettingsView>;
+  upsertVideoModel?(input: UpsertVideoModelInput): Promise<VideoSettingsView>;
+  deleteVideoModel?(input: { id: string }): Promise<VideoSettingsView>;
   getVideoBrandVi?(input?: { workspacePath?: string }): Promise<VideoBrandViView>;
   saveVideoBrandVi?(input: SaveVideoBrandViInput): Promise<VideoBrandViView>;
   getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
   recoverVideoOperations?(): Promise<void>;
   acknowledgeVideoOutcome?(input: { operationId: string }): Promise<void>;
-  extendVideoBudget?(input: { threadId: string }): Promise<void>;
+  revokeVideoAuthorization?(input: { threadId: string }): Promise<void>;
   cancelVideoOperation?(input: { threadId: string; operationId: string }): Promise<void>;
   readResultPreview?(input: { artifactId: string }): Promise<FilePreviewView>;
+}
+
+const VIDEO_PROVIDER_LABEL: Record<VideoProviderId, string> = {
+  'ark-seedance': '火山方舟 Seedance',
+};
+
+interface VideoProfileDraft {
+  id?: string | undefined;
+  name: string;
+  provider: VideoProviderId;
+  upstreamModel: string;
+  baseUrl: string;
+  apiKey: string;
+  reuseSharedArkKey: boolean;
+  setAsDefault: boolean;
 }
 
 const KEY_SOURCE_LABEL: Record<VideoSettingsView['keySource'], string> = {
@@ -56,6 +77,8 @@ export function VideoSettings({
   const [brandSaved, setBrandSaved] = useState<VideoBrandViView>();
   const [brandDraft, setBrandDraft] = useState<VideoBrandViView>();
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [profileEditor, setProfileEditor] = useState<VideoProfileDraft | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const action = useSettingsAction();
@@ -85,6 +108,7 @@ export function VideoSettings({
       (draft.ttsAppId ?? '') !== (saved.ttsAppId ?? ''));
 
   const dirty =
+    profileEditor !== null ||
     brandDirty ||
     ttsDirty ||
     (!!saved &&
@@ -140,7 +164,82 @@ export function VideoSettings({
     setExpanded(false);
     setTtsExpanded(false);
     setBrandExpanded(false);
+    setProfileEditor(null);
+    setConfirmDeleteId(null);
   }, [resetRevision, saved, brandSaved]);
+
+  function openNewProfile() {
+    const preset = saved?.presetModels?.[0];
+    setProfileEditor({
+      name: '',
+      provider: preset?.provider ?? 'ark-seedance',
+      upstreamModel: '',
+      baseUrl: preset?.baseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3/',
+      apiKey: '',
+      reuseSharedArkKey: false,
+      setAsDefault: false,
+    });
+  }
+
+  function openEditProfile(item: ConfiguredVideoModelView) {
+    setProfileEditor({
+      id: item.id,
+      name: item.name,
+      provider: item.provider,
+      upstreamModel: item.upstreamModel,
+      baseUrl: item.baseUrl,
+      apiKey: '',
+      reuseSharedArkKey: item.keySource === 'shared-ark',
+      setAsDefault: item.id === saved?.model,
+    });
+  }
+
+  async function submitProfileEditor() {
+    if (!profileEditor || !ports?.upsertVideoModel) return;
+    const input: UpsertVideoModelInput = {
+      ...(profileEditor.id ? { id: profileEditor.id } : {}),
+      ...(profileEditor.name.trim() ? { name: profileEditor.name.trim() } : {}),
+      provider: profileEditor.provider,
+      upstreamModel: profileEditor.upstreamModel.trim(),
+      baseUrl: profileEditor.baseUrl.trim(),
+      ...(profileEditor.apiKey.trim() ? { apiKey: profileEditor.apiKey.trim() } : {}),
+      ...(profileEditor.reuseSharedArkKey ? { reuseSharedArkKey: true } : {}),
+      ...(profileEditor.setAsDefault ? { setAsDefault: true } : {}),
+    };
+    const ok = await action.run(
+      async () => {
+        const next = await ports.upsertVideoModel!(input);
+        setSaved(next);
+        setDraft(next);
+      },
+      profileEditor.id ? '视频模型配置已更新。' : '视频模型已添加。',
+    );
+    if (ok) setProfileEditor(null);
+  }
+
+  async function switchDefaultModel(item: ConfiguredVideoModelView) {
+    if (!saved || !ports?.saveVideoSettings) return;
+    await action.run(async () => {
+      const next = await ports.saveVideoSettings!({
+        enabled: saved.enabled,
+        model: item.id,
+        baseUrl: item.baseUrl,
+      });
+      setSaved(next);
+      setDraft(next);
+    }, `已将默认视频模型切换为 ${item.name}。`);
+  }
+
+  async function confirmDeleteModel() {
+    if (!confirmDeleteId || !ports?.deleteVideoModel) return;
+    const targetId = confirmDeleteId;
+    const ok = await action.run(async () => {
+      const next = await ports.deleteVideoModel!({ id: targetId });
+      setSaved(next);
+      setDraft(next);
+    }, '视频模型已删除。');
+    if (ok) setConfirmDeleteId(null);
+  }
 
   async function saveTts(clearTtsKey = false) {
     if (!draft || !ports?.saveVideoSettings) return;
@@ -377,6 +476,210 @@ export function VideoSettings({
           >
             移除独立视频密钥
           </PillButton>
+        </div>
+      ) : null}
+      {saved.configuredModels || ports.upsertVideoModel ? (
+        <div className="ew-settings-model-directory">
+          <div className="ew-settings-model-card-head">
+            <div>
+              <h3 className="ew-settings-model-card-title">已配置的视频模型</h3>
+            </div>
+            {ports.upsertVideoModel ? (
+              <PillButton
+                variant="accent"
+                disabled={action.busy || profileEditor !== null}
+                onClick={openNewProfile}
+              >
+                添加视频模型
+              </PillButton>
+            ) : null}
+          </div>
+          {profileEditor ? (
+            <div className="ew-settings-form">
+              {saved.presetModels?.length ? (
+                <div className="ew-field">
+                  <span>快速填充预设（可选）</span>
+                  <InlineSelect
+                    ariaLabel="快速填充视频预设"
+                    value=""
+                    placeholder="选择常用 Seedance 型号自动填充"
+                    options={saved.presetModels.map((p) => ({
+                      id: p.id,
+                      label: `${p.name}（${p.upstreamModel}）`,
+                    }))}
+                    disabled={action.busy}
+                    onChange={(presetId) => {
+                      const preset = saved.presetModels?.find((p) => p.id === presetId);
+                      if (!preset) return;
+                      setProfileEditor({
+                        ...profileEditor,
+                        name: preset.name,
+                        upstreamModel: preset.upstreamModel,
+                        baseUrl: preset.baseUrl,
+                      });
+                    }}
+                  />
+                </div>
+              ) : null}
+              <label className="ew-field">
+                <span>显示名称</span>
+                <input
+                  aria-label="视频模型显示名称"
+                  value={profileEditor.name}
+                  disabled={action.busy}
+                  placeholder="例如：Seedance 2.6 Flash（快速试跑）"
+                  onChange={(e) => setProfileEditor({ ...profileEditor, name: e.target.value })}
+                />
+              </label>
+              <label className="ew-field">
+                <span>上游模型 ID</span>
+                <input
+                  aria-label="视频上游模型 ID"
+                  value={profileEditor.upstreamModel}
+                  disabled={action.busy}
+                  placeholder="例如：doubao-seedance-2-6-flash-261215"
+                  onChange={(e) =>
+                    setProfileEditor({ ...profileEditor, upstreamModel: e.target.value })
+                  }
+                />
+              </label>
+              <label className="ew-field">
+                <span>接口地址</span>
+                <input
+                  aria-label="新增视频模型接口地址"
+                  value={profileEditor.baseUrl}
+                  disabled={action.busy}
+                  onChange={(e) => setProfileEditor({ ...profileEditor, baseUrl: e.target.value })}
+                />
+              </label>
+              <SettingsRow label="复用已保存的火山方舟 Ark 密钥" htmlFor="settings-video-reuse-ark">
+                <input
+                  id="settings-video-reuse-ark"
+                  className="ew-settings-switch"
+                  type="checkbox"
+                  checked={profileEditor.reuseSharedArkKey}
+                  disabled={action.busy}
+                  onChange={(e) =>
+                    setProfileEditor({ ...profileEditor, reuseSharedArkKey: e.target.checked })
+                  }
+                />
+              </SettingsRow>
+              {!profileEditor.reuseSharedArkKey ? (
+                <label className="ew-field">
+                  <span>API Key（留空自动复用 Ark 密钥）</span>
+                  <input
+                    aria-label="新增视频模型 API Key"
+                    type="password"
+                    autoComplete="off"
+                    value={profileEditor.apiKey}
+                    disabled={action.busy}
+                    placeholder={profileEditor.id ? '留空保持原有密钥' : '粘贴火山方舟密钥'}
+                    onChange={(e) => setProfileEditor({ ...profileEditor, apiKey: e.target.value })}
+                  />
+                </label>
+              ) : null}
+              <SettingsRow label="设为默认视频模型" htmlFor="settings-video-set-default">
+                <input
+                  id="settings-video-set-default"
+                  className="ew-settings-switch"
+                  type="checkbox"
+                  checked={profileEditor.setAsDefault}
+                  disabled={action.busy}
+                  onChange={(e) =>
+                    setProfileEditor({ ...profileEditor, setAsDefault: e.target.checked })
+                  }
+                />
+              </SettingsRow>
+              <div className="ew-settings-form-actions">
+                <PillButton disabled={action.busy} onClick={() => setProfileEditor(null)}>
+                  取消
+                </PillButton>
+                <PillButton
+                  variant="accent"
+                  disabled={
+                    action.busy ||
+                    !profileEditor.upstreamModel.trim() ||
+                    !profileEditor.baseUrl.trim()
+                  }
+                  onClick={() => void submitProfileEditor()}
+                >
+                  {action.busy ? '正在保存…' : profileEditor.id ? '保存修改' : '保存视频模型'}
+                </PillButton>
+              </div>
+            </div>
+          ) : null}
+          {saved.configuredModels?.length ? (
+            <ul className="ew-settings-model-list">
+              {saved.configuredModels.map((item) => {
+                const isDefault = item.id === saved.model;
+                return (
+                  <li key={item.id} className="ew-settings-model-row">
+                    <div className="ew-settings-model-copy">
+                      <div className="ew-settings-model-name">
+                        <span className="ew-settings-model-id" title={item.id}>
+                          {item.name}
+                        </span>
+                        {isDefault ? <span className="ew-settings-model-kind">默认</span> : null}
+                      </div>
+                      <span className="ew-settings-model-meta">
+                        {VIDEO_PROVIDER_LABEL[item.provider]} · {item.upstreamModel}
+                      </span>
+                      {item.hasKey ? (
+                        <span className="ew-settings-model-meta">
+                          {KEY_SOURCE_LABEL[item.keySource]}
+                          {item.keyLast4 ? `（****${item.keyLast4}）` : ''}
+                        </span>
+                      ) : (
+                        <span className="ew-settings-model-warn">尚未配置密钥</span>
+                      )}
+                    </div>
+                    <div className="ew-settings-model-actions">
+                      {!isDefault && ports.saveVideoSettings ? (
+                        <PillButton
+                          disabled={action.busy}
+                          onClick={() => void switchDefaultModel(item)}
+                        >
+                          设为默认
+                        </PillButton>
+                      ) : null}
+                      {ports.verifyVideoConnection ? (
+                        <PillButton
+                          disabled={action.busy || !saved.enabled || !item.hasKey}
+                          onClick={() =>
+                            void action.run(
+                              async () => {
+                                verification.current = await ports.verifyVideoConnection!({
+                                  modelId: item.id,
+                                });
+                              },
+                              () => verification.current,
+                              '正在测试视频模型配置…',
+                            )
+                          }
+                        >
+                          测试
+                        </PillButton>
+                      ) : null}
+                      {ports.upsertVideoModel ? (
+                        <PillButton disabled={action.busy} onClick={() => openEditProfile(item)}>
+                          编辑
+                        </PillButton>
+                      ) : null}
+                      {ports.deleteVideoModel && saved.configuredModels!.length > 1 ? (
+                        <PillButton
+                          variant="danger"
+                          disabled={action.busy}
+                          onClick={() => setConfirmDeleteId(item.id)}
+                        >
+                          删除
+                        </PillButton>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
         </div>
       ) : null}
       <SettingsRow
@@ -651,8 +954,8 @@ export function VideoSettings({
         </Banner>
       ) : null}
       <p className="ew-settings-note">
-        使用自备凭据，费用由服务商按规格与时长收取。每次上传参考图与发起生成前均需确认。默认每个任务最多
-        4 个云端镜头，全局最多 2 个同时在途；重启后只恢复查询不重发扣费。
+        服务商按规格与时长计费。可单次确认，或在本任务内连续授权 10
+        个镜头。用完后再次询问，可随时撤销。退出应用后授权失效，恢复进度不重复提交。
       </p>
       {confirmRemove ? (
         <Dialog
@@ -666,6 +969,20 @@ export function VideoSettings({
           onConfirm={() => void save(true)}
         >
           <p>移除后若仍保存了图片 Ark 密钥将自动回落复用；已有视频产物和任务历史不会被删除。</p>
+        </Dialog>
+      ) : null}
+      {confirmDeleteId ? (
+        <Dialog
+          title="删除视频模型配置？"
+          confirmLabel="确认删除"
+          variant="danger"
+          confirmDisabled={action.busy}
+          onCancel={() => {
+            if (!action.busy) setConfirmDeleteId(null);
+          }}
+          onConfirm={() => void confirmDeleteModel()}
+        >
+          <p>删除后将同时移除该模型对应的独立密钥。已有视频产物和任务历史不会被删除。</p>
         </Dialog>
       ) : null}
     </div>
@@ -709,7 +1026,7 @@ export function VideoOperationCard({
   const [operations, setOperations] = useState<VideoOperationView[]>([]);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
-  const [confirm, setConfirm] = useState<'retry' | 'budget' | undefined>(undefined);
+  const [confirmRetry, setConfirmRetry] = useState(false);
 
   useEffect(() => {
     if (!threadId || !ports?.getVideoOperations) return;
@@ -754,15 +1071,23 @@ export function VideoOperationCard({
   async function resolveConfirm() {
     if (!threadId || !operation) return;
     try {
-      if (confirm === 'retry') {
-        await ports?.acknowledgeVideoOutcome?.({ operationId: operation.id });
-      } else {
-        await ports?.extendVideoBudget?.({ threadId });
-      }
-      setConfirm(undefined);
+      if (!ports?.acknowledgeVideoOutcome) return;
+      await ports.acknowledgeVideoOutcome({ operationId: operation.id });
+      setConfirmRetry(false);
       setError('已确认。再次发送视频需求后会发起新操作。');
     } catch {
       setError('操作未完成。');
+    }
+  }
+
+  async function revoke() {
+    if (!threadId || !ports?.revokeVideoAuthorization) return;
+    try {
+      await ports.revokeVideoAuthorization({ threadId });
+      setOperations((rows) => rows.map((row) => ({ ...row, remainingAuthorized: undefined })));
+      setError('已撤销连续授权，下次生成镜头时将重新确认。');
+    } catch {
+      setError('撤销失败，请重试。');
     }
   }
 
@@ -812,8 +1137,8 @@ export function VideoOperationCard({
             取消生成
           </PillButton>
         ) : null}
-        {operation?.status === 'outcomeUnknown' ? (
-          <PillButton onClick={() => setConfirm('retry')}>确认可能重复计费后再生成</PillButton>
+        {operation?.status === 'outcomeUnknown' && operation.needsRiskAcknowledgement !== false ? (
+          <PillButton onClick={() => setConfirmRetry(true)}>确认可能重复计费后再生成</PillButton>
         ) : null}
         {operation &&
         ['queued', 'running', 'downloading', 'saving'].includes(operation.status) &&
@@ -826,19 +1151,18 @@ export function VideoOperationCard({
             检查并恢复状态
           </PillButton>
         ) : null}
-        {operation && operation.operationKind !== 'compose_local' ? (
-          <PillButton onClick={() => setConfirm('budget')}>增加本任务 4 个镜头额度</PillButton>
-        ) : null}
       </div>
-      {confirm ? (
+      {operation?.remainingAuthorized ? (
+        <div>
+          本任务连续授权剩余 {operation.remainingAuthorized} 次{' '}
+          <PillButton onClick={() => void revoke()}>撤销连续授权</PillButton>
+        </div>
+      ) : null}
+      {confirmRetry ? (
         <div role="alert">
-          <p>
-            {confirm === 'retry'
-              ? '原请求可能已经计费。确认允许随后发起新的付费视频生成？'
-              : '增加本任务 4 个云端视频镜头额度？每次仍需费用确认。'}
-          </p>
+          <p>原请求可能已经计费。确认允许随后发起新的付费视频生成？</p>
           <PillButton onClick={() => void resolveConfirm()}>确认</PillButton>
-          <PillButton onClick={() => setConfirm(undefined)}>取消</PillButton>
+          <PillButton onClick={() => setConfirmRetry(false)}>取消</PillButton>
         </div>
       ) : null}
       {operation?.errorCode ? (

@@ -249,7 +249,9 @@ extends = ":workspace"
           `window.evowork.decideApproval(${JSON.stringify({
             id: card.id,
             decision: accept ? 'accept' : 'decline',
-            ...(accept ? { optionId: '确认本次上传与费用' } : {}),
+            ...(accept
+              ? { optionId: accept === 'batch' ? '本任务连续授权 10 次' : '确认本次上传与费用' }
+              : {}),
           })})`,
         );
       }
@@ -278,7 +280,7 @@ extends = ":workspace"
         generateAudio: true,
         shotId: 'S1',
       },
-      true,
+      'batch',
     );
     const first = rows.find((o) => o.status === 'completed');
     if (!first || paidCalls !== 1 || pollCalls < 2 || downloadCalls !== 1) {
@@ -403,10 +405,18 @@ extends = ":workspace"
       );
     }
 
+    // 配音独立确认，本机合成不占视频额度，同任务下一回合免确认。
+    await evaluate('window.__videoEvents=[]');
+    const reused = await run('VIDEO_REUSE', 'video_clip_submit', { prompt: '第二个镜头' }, null);
+    if (paidCalls !== 2 || reused[0]?.remainingAuthorized !== 8)
+      throw new Error('VIDEO_BATCH_NOT_REUSED');
+    await evaluate(
+      `window.evowork.revokeVideoAuthorization({threadId:${JSON.stringify(videoThread)}})`,
+    );
     // 审批拒绝后必须零调用
     await evaluate('window.__videoEvents=[]');
     await run('VIDEO_DECLINE', 'video_clip_submit', { prompt: '被拒绝的镜头' }, false);
-    if (paidCalls !== 1) throw new Error('DECLINE_SUBMITTED');
+    if (paidCalls !== 2) throw new Error('DECLINE_SUBMITTED');
 
     // 渲染层 reload + 内核强杀重启：恢复历史与预览，绝不重放付费请求
     stage('reload-and-restart');
@@ -436,11 +446,11 @@ extends = ":workspace"
       `window.evowork.readResultPreview({artifactId:${JSON.stringify(first.artifactId)}})`,
     );
     if (
-      restored.filter((o) => o.status === 'completed').length !== 3 ||
+      restored.filter((o) => o.status === 'completed').length !== 4 ||
       restored.filter((o) => o.operationKind === 'compose_local' && o.status === 'completed')
         .length !== 2 ||
       restoredPreview.kind !== 'video' ||
-      paidCalls !== 1
+      paidCalls !== 2
     ) {
       throw new Error('RESTART_REPLAY_OR_VIDEO_LOST');
     }
@@ -513,7 +523,7 @@ extends = ":workspace"
         confirmed: false,
       })}).then(() => ({ ok: true })).catch((e) => ({ ok: false, msg: String(e) }))`,
     );
-    if (unconfirmedResult.ok || paidCalls !== 1) {
+    if (unconfirmedResult.ok || paidCalls !== 2) {
       throw new Error(
         `VIDEO_STUDIO_UNCONFIRMED_NOT_BLOCKED:${JSON.stringify({ unconfirmedResult, paidCalls })}`,
       );
@@ -537,7 +547,7 @@ extends = ":workspace"
       studioShotOp?.status !== 'completed' ||
       studioShotOp?.operationKind !== 'i2v' ||
       !studioShotOp?.artifactId ||
-      paidCalls !== 2 ||
+      paidCalls !== 3 ||
       lastVideoRefImageCount !== 1
     ) {
       throw new Error(
@@ -569,7 +579,7 @@ extends = ":workspace"
     if (
       studioComposeOp?.operationKind !== 'compose_local' ||
       studioComposeOp?.status !== 'completed' ||
-      paidCalls !== 2 ||
+      paidCalls !== 3 ||
       !studioComposeOp?.posterUrl?.startsWith('http://127.0.0.1:')
     ) {
       throw new Error(

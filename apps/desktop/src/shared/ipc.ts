@@ -1875,12 +1875,35 @@ export interface ComputerUseStatusView {
 }
 
 /** 图片配置与操作视图只带元数据，密钥只允许单向提交。 */
+export type ImageProviderId = 'ark-seedream' | 'openai-images';
+
+export interface ConfiguredImageModelView {
+  id: string;
+  name: string;
+  provider: ImageProviderId;
+  upstreamModel: string;
+  baseUrl: string;
+  hasKey: boolean;
+  keySource: 'dedicated' | 'shared-ark' | 'none';
+  keyLast4?: string | undefined;
+}
+
+export interface ImageModelPresetView {
+  id: string;
+  name: string;
+  provider: ImageProviderId;
+  upstreamModel: string;
+  baseUrl: string;
+}
+
 export interface ImageSettingsView {
   enabled: boolean;
   model: string;
   baseUrl: string;
   hasKey: boolean;
   models: readonly { id: string; name: string }[];
+  configuredModels?: readonly ConfiguredImageModelView[] | undefined;
+  presetModels?: readonly ImageModelPresetView[] | undefined;
   secretBackend: string;
 }
 export interface SaveImageSettingsInput {
@@ -1889,6 +1912,20 @@ export interface SaveImageSettingsInput {
   baseUrl: string;
   apiKey?: string;
   clearKey?: boolean;
+}
+export interface UpsertImageModelInput {
+  id?: string | undefined;
+  name?: string | undefined;
+  provider: ImageProviderId;
+  upstreamModel: string;
+  baseUrl: string;
+  apiKey?: string | undefined;
+  clearKey?: boolean | undefined;
+  reuseSharedArkKey?: boolean | undefined;
+  setAsDefault?: boolean | undefined;
+}
+export interface VerifyImageConnectionInput {
+  modelId?: string | undefined;
 }
 export interface ImageOperationView {
   acknowledged?: boolean | undefined;
@@ -1907,6 +1944,27 @@ export interface ImageOperationView {
 }
 
 /** 视频配置与异步操作视图只带元数据，密钥只允许单向提交（设计 29）。 */
+export type VideoProviderId = 'ark-seedance';
+
+export interface ConfiguredVideoModelView {
+  id: string;
+  name: string;
+  provider: VideoProviderId;
+  upstreamModel: string;
+  baseUrl: string;
+  hasKey: boolean;
+  keySource: 'dedicated' | 'shared-ark' | 'none';
+  keyLast4?: string | undefined;
+}
+
+export interface VideoModelPresetView {
+  id: string;
+  name: string;
+  provider: VideoProviderId;
+  upstreamModel: string;
+  baseUrl: string;
+}
+
 export interface VideoSettingsView {
   enabled: boolean;
   model: string;
@@ -1923,6 +1981,8 @@ export interface VideoSettingsView {
   ttsHasKey?: boolean | undefined;
   ttsVoices?: readonly { id: string; name: string; provider: string }[] | undefined;
   models: readonly { id: string; name: string }[];
+  configuredModels?: readonly ConfiguredVideoModelView[] | undefined;
+  presetModels?: readonly VideoModelPresetView[] | undefined;
   secretBackend: string;
 }
 export interface SaveVideoSettingsInput {
@@ -1939,7 +1999,23 @@ export interface SaveVideoSettingsInput {
   ttsApiKey?: string;
   clearTtsKey?: boolean;
 }
+export interface UpsertVideoModelInput {
+  id?: string | undefined;
+  name?: string | undefined;
+  provider: VideoProviderId;
+  upstreamModel: string;
+  baseUrl: string;
+  apiKey?: string | undefined;
+  clearKey?: boolean | undefined;
+  reuseSharedArkKey?: boolean | undefined;
+  setAsDefault?: boolean | undefined;
+}
+export interface VerifyVideoConnectionInput {
+  modelId?: string | undefined;
+}
 export interface VideoOperationView {
+  remainingAuthorized?: number | undefined;
+  needsRiskAcknowledgement?: boolean | undefined;
   id: string;
   callId: string;
   operationKind?: 't2v' | 'i2v' | 'compose_local' | undefined;
@@ -1985,6 +2061,7 @@ export interface VideoStudioShotView {
   id: string;
   title: string;
   prompt: string;
+  modelId?: string | undefined;
   resolution: '480p' | '720p' | '1080p';
   durationSec: number;
   generateAudio: boolean;
@@ -2003,6 +2080,7 @@ export interface VideoStudioProjectView {
   id: string;
   title: string;
   workspacePath: string | null;
+  modelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
   resolution: '720p' | '1080p';
   scriptText: string;
@@ -2023,6 +2101,7 @@ export interface SaveVideoStudioProjectInput {
   id?: string | undefined;
   title: string;
   workspacePath?: string | null | undefined;
+  modelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
   resolution: '720p' | '1080p';
   scriptText: string;
@@ -2052,6 +2131,10 @@ export interface VideoStudioAssetView {
   referenceRef: string | null;
 }
 export interface StudioGenerateShotInput {
+  /** reuse 只请求使用现有授权，范围不符时返回 null 并且不提交。 */
+  authorization?: 'batch' | 'reuse' | undefined;
+  model?: string | undefined;
+  baseUrl?: string | undefined;
   studioId: string;
   workspacePath?: string | undefined;
   shotId: string;

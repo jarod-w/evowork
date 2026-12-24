@@ -7,9 +7,26 @@ export const VIDEO_MAX_BYTES = 256 * 1024 * 1024;
 export const VIDEO_ASSET_MAX_BYTES = 10 * 1024 * 1024;
 export const VIDEO_ASSET_DEFAULT_TTL_MS = 20 * 60 * 1000;
 export const VIDEO_ASSET_MAX_TTL_MS = 60 * 60 * 1000;
+export const VIDEO_CONFIGS_ENV = 'EVOWORK_VIDEO_MODELS';
+export const VIDEO_KEY_ENV_PREFIX = 'EVOWORK_VIDEO_KEY_';
+export const VIDEO_PROVIDERS = ['ark-seedance'] as const;
+export type VideoProviderKind = (typeof VIDEO_PROVIDERS)[number];
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_PROMPT_CHARS = 8000;
 const MAX_REF_IMAGES = 4;
+
+export interface VideoModelProfileSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: VideoProviderKind;
+  readonly upstreamModel: string;
+  readonly baseUrl: string;
+  readonly keyEnv: string;
+}
+
+export interface ResolvedVideoModelProfile extends VideoModelProfileSpec {
+  readonly apiKey: string;
+}
 
 export interface VideoCapabilities {
   readonly textToVideo: boolean;
@@ -182,6 +199,7 @@ export interface VideoProviderConfig {
   readonly denied?: boolean | undefined;
   readonly disabledModelIds?: readonly string[] | undefined;
   readonly allowedModelIds?: readonly string[] | undefined;
+  readonly profiles?: readonly ResolvedVideoModelProfile[] | undefined;
   readonly allowLoopbackDownload?: boolean | undefined;
   readonly assetStore?: VideoAssetStore | undefined;
   readonly publicAssetBaseUrl?: string | undefined;
@@ -225,7 +243,7 @@ export class VideoApiError extends Error {
   }
 }
 
-export function videoModelId(value: string, allowedModelIds?: readonly string[]): string {
+export function normalizeArkVideoModelAlias(value: string): string {
   const aliases: Record<string, string> = {
     'Doubao-Seedance-2.6-flash': 'doubao-seedance-2-6-flash-261215',
     'Doubao-Seedance-2.6': 'doubao-seedance-2-6-261215',
@@ -235,11 +253,95 @@ export function videoModelId(value: string, allowedModelIds?: readonly string[])
     'Doubao-Seedance-2.0': 'doubao-seedance-2-0-260128',
     'Doubao-Seedance-2.0-mini': 'doubao-seedance-2-0-mini-260615',
   };
-  const id = aliases[value] ?? value;
+  return aliases[value] ?? value;
+}
+
+export function videoModelId(value: string, allowedModelIds?: readonly string[]): string {
+  const id = normalizeArkVideoModelAlias(value);
   const known = VIDEO_MODELS.some((m) => m.id === id);
   const explicitlyAllowed = allowedModelIds?.includes(id) ?? false;
   if (!known && !explicitlyAllowed) throw new VideoApiError('VIDEO_MODEL_UNSUPPORTED');
   return id;
+}
+
+export function validateVideoModelProfile(input: {
+  readonly id?: unknown;
+  readonly name?: unknown;
+  readonly provider?: unknown;
+  readonly upstreamModel?: unknown;
+  readonly baseUrl?: unknown;
+  readonly keyEnv?: unknown;
+}): VideoModelProfileSpec {
+  const id = typeof input.id === 'string' ? input.id.trim() : '';
+  if (!id || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(id)) {
+    throw new VideoApiError('VIDEO_MODEL_INVALID');
+  }
+  const provider = input.provider;
+  if (typeof provider !== 'string' || !VIDEO_PROVIDERS.includes(provider as VideoProviderKind)) {
+    throw new VideoApiError('VIDEO_PROVIDER_UNSUPPORTED');
+  }
+  const rawUpstream = typeof input.upstreamModel === 'string' ? input.upstreamModel.trim() : '';
+  if (!rawUpstream || rawUpstream.length > 128) {
+    throw new VideoApiError('VIDEO_MODEL_INVALID');
+  }
+  const upstreamModel = normalizeArkVideoModelAlias(rawUpstream);
+  const baseUrl = typeof input.baseUrl === 'string' ? videoBaseUrl(input.baseUrl.trim()) : '';
+  if (!baseUrl) throw new VideoApiError('VIDEO_ENDPOINT_INVALID');
+  const keyEnv = typeof input.keyEnv === 'string' ? input.keyEnv.trim() : '';
+  if (!keyEnv || !/^[A-Z][A-Z0-9_]{1,63}$/.test(keyEnv)) {
+    throw new VideoApiError('VIDEO_KEY_ENV_INVALID');
+  }
+  const name =
+    typeof input.name === 'string' && input.name.trim()
+      ? input.name.trim().slice(0, 80)
+      : upstreamModel;
+  return {
+    id,
+    name,
+    provider: provider as VideoProviderKind,
+    upstreamModel,
+    baseUrl,
+    keyEnv,
+  };
+}
+
+export function encodeVideoModelProfiles(specs: readonly VideoModelProfileSpec[]): string {
+  return JSON.stringify(specs);
+}
+
+export function parseVideoModelProfiles(raw: string | undefined): {
+  readonly specs: readonly VideoModelProfileSpec[];
+  readonly dropped: number;
+} {
+  if (!raw || !raw.trim()) return { specs: [], dropped: 0 };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { specs: [], dropped: 1 };
+  }
+  if (!Array.isArray(parsed)) return { specs: [], dropped: 1 };
+  const specs: VideoModelProfileSpec[] = [];
+  const seen = new Set<string>();
+  let dropped = 0;
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      dropped += 1;
+      continue;
+    }
+    try {
+      const valid = validateVideoModelProfile(item as Record<string, unknown>);
+      if (seen.has(valid.id)) {
+        dropped += 1;
+        continue;
+      }
+      seen.add(valid.id);
+      specs.push(valid);
+    } catch {
+      dropped += 1;
+    }
+  }
+  return { specs, dropped };
 }
 
 export function videoBaseUrl(value: string): string {
@@ -423,6 +525,71 @@ function validTaskId(taskId: string): string {
   return taskId;
 }
 
+function findVideoProfile(
+  config: VideoProviderConfig,
+  requestedModel?: string | null,
+  requestedBaseUrl?: string | null,
+): ResolvedVideoModelProfile | undefined {
+  const profiles = config.profiles;
+  if (!profiles?.length) return undefined;
+  const normBase = requestedBaseUrl?.trim()
+    ? requestedBaseUrl.trim().replace(/\/+$/, '') + '/'
+    : '';
+  if (requestedModel?.trim()) {
+    const raw = requestedModel.trim();
+    const alias = normalizeArkVideoModelAlias(raw);
+    if (normBase) {
+      const exact = profiles.find(
+        (p) =>
+          p.baseUrl === normBase &&
+          (p.id === raw || p.id === alias || p.upstreamModel === raw || p.upstreamModel === alias),
+      );
+      if (exact) return exact;
+    }
+    const byId = profiles.find((p) => p.id === raw || p.id === alias);
+    if (byId) return byId;
+    const byUpstream = profiles.find((p) => p.upstreamModel === raw || p.upstreamModel === alias);
+    if (byUpstream) return byUpstream;
+  }
+  if (normBase) {
+    const byBase = profiles.find((p) => p.baseUrl === normBase && p.apiKey.length > 0);
+    if (byBase) return byBase;
+  }
+  return undefined;
+}
+
+function hasConfiguredVideoProvider(config?: VideoProviderConfig): boolean {
+  if (!config) return false;
+  if (config.apiKey) return true;
+  return Boolean(config.profiles?.some((p) => p.apiKey.length > 0));
+}
+
+function effectiveVideoConfigForRoute(
+  config: VideoProviderConfig,
+  modelId?: string | null,
+  baseUrl?: string | null,
+): VideoProviderConfig {
+  const profile = findVideoProfile(config, modelId, baseUrl);
+  if (profile) {
+    return {
+      ...config,
+      baseUrl: profile.baseUrl,
+      apiKey: profile.apiKey,
+    };
+  }
+  if (!config.apiKey) {
+    const fallback = config.profiles?.find((p) => p.apiKey.length > 0);
+    if (fallback) {
+      return {
+        ...config,
+        baseUrl: fallback.baseUrl,
+        apiKey: fallback.apiKey,
+      };
+    }
+  }
+  return config;
+}
+
 /** 付费异步创建：永不自动重试、永不重定向、永不静默换模型。 */
 export async function submitVideoOperation(
   config: VideoProviderConfig,
@@ -430,9 +597,25 @@ export async function submitVideoOperation(
   signal: AbortSignal,
 ): Promise<VideoSubmitResponse> {
   if (config.denied) throw new VideoApiError('VIDEO_POLICY_DENIED');
-  if (!config.apiKey) throw new VideoApiError('VIDEO_NOT_CONFIGURED');
-  const input = validateVideoSubmitRequest(raw, config.allowedModelIds);
-  if (config.disabledModelIds?.includes(input.model)) {
+  const rawModel =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>).model
+      : undefined;
+  const profile = typeof rawModel === 'string' ? findVideoProfile(config, rawModel) : undefined;
+  const allowedIds = [
+    ...(config.allowedModelIds ?? []),
+    ...(profile ? [profile.id, profile.upstreamModel] : []),
+  ];
+  const input = validateVideoSubmitRequest(raw, allowedIds);
+  const targetBaseUrl = profile ? profile.baseUrl : config.baseUrl;
+  const targetApiKey = profile ? profile.apiKey : config.apiKey;
+  const targetUpstreamModel = profile ? profile.upstreamModel : input.model;
+  const logicalModel = profile ? profile.id : input.model;
+  if (!targetApiKey) throw new VideoApiError('VIDEO_NOT_CONFIGURED');
+  if (
+    config.disabledModelIds?.includes(logicalModel) ||
+    config.disabledModelIds?.includes(targetUpstreamModel)
+  ) {
     throw new VideoApiError('VIDEO_POLICY_DENIED');
   }
 
@@ -441,18 +624,18 @@ export async function submitVideoOperation(
     content.push({ type: 'image_url', image_url: { url: imageUrl } });
   }
 
-  const url = new URL('contents/generations/tasks', videoBaseUrl(config.baseUrl));
+  const url = new URL('contents/generations/tasks', videoBaseUrl(targetBaseUrl));
   let response: Response;
   try {
     response = await (config.fetchImpl ?? fetch)(url, {
       method: 'POST',
       redirect: 'error',
       headers: {
-        authorization: `Bearer ${config.apiKey}`,
+        authorization: `Bearer ${targetApiKey}`,
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        model: input.model,
+        model: targetUpstreamModel,
         content,
         resolution: input.resolution,
         // 火山方舟首帧/首尾帧图生视频的画幅跟随首帧图片，传入 ratio 会返回 TaskTypeConstraint 400
@@ -514,7 +697,7 @@ export async function submitVideoOperation(
   return {
     providerTaskId: taskIdRaw,
     status: normalizeVideoRemoteStatus(statusRaw),
-    model: input.model,
+    model: logicalModel,
     ...(requestId && /^[A-Za-z0-9_-]{1,200}$/.test(requestId) ? { requestId } : {}),
   };
 }
@@ -712,7 +895,7 @@ export async function handleVideoHttp(
     return;
   }
 
-  if (!config?.apiKey || config.denied) {
+  if (!hasConfiguredVideoProvider(config) || config?.denied) {
     json(403, {
       error: {
         code: config?.denied ? 'VIDEO_POLICY_DENIED' : 'VIDEO_NOT_CONFIGURED',
@@ -721,6 +904,7 @@ export async function handleVideoHttp(
     });
     return;
   }
+  const activeConfig = config as VideoProviderConfig;
 
   const controller = new AbortController();
   req.on('aborted', () => controller.abort());
@@ -728,35 +912,111 @@ export async function handleVideoHttp(
     if (!res.writableEnded) controller.abort();
   });
 
+  const searchParams = new URL(req.url ?? pathname, 'http://localhost').searchParams;
+  const queryModelId = searchParams.get('modelId')?.trim() || undefined;
+  const queryBaseUrl = searchParams.get('baseUrl')?.trim() || undefined;
+
+  async function fetchVideoDirectoryIds(baseUrl: string, apiKey: string): Promise<Set<unknown>> {
+    const response = await (activeConfig.fetchImpl ?? fetch)(
+      new URL('models', videoBaseUrl(baseUrl)),
+      {
+        headers: { authorization: 'Bearer ' + apiKey },
+        redirect: 'error',
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+      },
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new VideoApiError(
+        response.status === 401
+          ? 'VIDEO_AUTH_FAILED'
+          : response.status === 403
+            ? 'VIDEO_ACCESS_DENIED'
+            : 'VIDEO_DIRECTORY_UNAVAILABLE',
+      );
+    }
+    const directory = (await boundedVideoJson(response)) as { data?: { id?: unknown }[] };
+    if (!Array.isArray(directory?.data)) throw new VideoApiError('VIDEO_DIRECTORY_INVALID');
+    return new Set(directory.data.map((m) => m.id));
+  }
+
   try {
     // 1. 只读模型目录（不收费）
     if (req.method === 'GET' && pathname === '/v1/evowork/video-models') {
-      const response = await (config.fetchImpl ?? fetch)(
-        new URL('models', videoBaseUrl(config.baseUrl)),
-        {
-          headers: { authorization: 'Bearer ' + config.apiKey },
-          redirect: 'error',
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
-        },
-      );
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new VideoApiError(
-          response.status === 401
-            ? 'VIDEO_AUTH_FAILED'
-            : response.status === 403
-              ? 'VIDEO_ACCESS_DENIED'
-              : 'VIDEO_DIRECTORY_UNAVAILABLE',
-        );
+      if (queryModelId && activeConfig.profiles?.length) {
+        const profile = findVideoProfile(activeConfig, queryModelId, queryBaseUrl);
+        if (!profile) throw new VideoApiError('VIDEO_MODEL_UNSUPPORTED');
+        if (!profile.apiKey) throw new VideoApiError('VIDEO_NOT_CONFIGURED');
+        const ids = await fetchVideoDirectoryIds(profile.baseUrl, profile.apiKey);
+        const disabled =
+          Boolean(activeConfig.disabledModelIds?.includes(profile.id)) ||
+          Boolean(activeConfig.disabledModelIds?.includes(profile.upstreamModel));
+        const spec = VIDEO_MODELS.find((m) => m.id === profile.upstreamModel);
+        json(200, {
+          models: [
+            {
+              id: profile.id,
+              name: profile.name,
+              provider: profile.provider,
+              upstreamModel: profile.upstreamModel,
+              available: ids.has(profile.upstreamModel) && !disabled,
+              evidence: 'directory',
+              credentialSource: 'byok',
+              capabilities: spec?.capabilities ?? SEEDANCE_25_CAPABILITIES,
+            },
+          ],
+        });
+        return;
       }
-      const directory = (await boundedVideoJson(response)) as { data?: { id?: unknown }[] };
-      if (!Array.isArray(directory?.data)) throw new VideoApiError('VIDEO_DIRECTORY_INVALID');
-      const ids = new Set(directory.data.map((m) => m.id));
+
+      if (activeConfig.profiles?.length && !activeConfig.apiKey) {
+        const cache = new Map<string, Set<unknown>>();
+        const models = [];
+        for (const profile of activeConfig.profiles) {
+          const spec = VIDEO_MODELS.find((m) => m.id === profile.upstreamModel);
+          if (!profile.apiKey) {
+            models.push({
+              id: profile.id,
+              name: profile.name,
+              provider: profile.provider,
+              upstreamModel: profile.upstreamModel,
+              available: false,
+              evidence: 'directory',
+              credentialSource: 'byok',
+              capabilities: spec?.capabilities ?? SEEDANCE_25_CAPABILITIES,
+            });
+            continue;
+          }
+          const cacheKey = `${profile.baseUrl}\u0000${profile.apiKey}`;
+          let ids = cache.get(cacheKey);
+          if (!ids) {
+            ids = await fetchVideoDirectoryIds(profile.baseUrl, profile.apiKey);
+            cache.set(cacheKey, ids);
+          }
+          const disabled =
+            Boolean(activeConfig.disabledModelIds?.includes(profile.id)) ||
+            Boolean(activeConfig.disabledModelIds?.includes(profile.upstreamModel));
+          models.push({
+            id: profile.id,
+            name: profile.name,
+            provider: profile.provider,
+            upstreamModel: profile.upstreamModel,
+            available: ids.has(profile.upstreamModel) && !disabled,
+            evidence: 'directory',
+            credentialSource: 'byok',
+            capabilities: spec?.capabilities ?? SEEDANCE_25_CAPABILITIES,
+          });
+        }
+        json(200, { models });
+        return;
+      }
+
+      const ids = await fetchVideoDirectoryIds(activeConfig.baseUrl, activeConfig.apiKey);
       json(200, {
         models: VIDEO_MODELS.map((m) => ({
           id: m.id,
           name: m.name,
-          available: ids.has(m.id) && !config.disabledModelIds?.includes(m.id),
+          available: ids.has(m.id) && !activeConfig.disabledModelIds?.includes(m.id),
           evidence: 'directory',
           credentialSource: 'byok',
           capabilities: m.capabilities,
@@ -767,7 +1027,7 @@ export async function handleVideoHttp(
 
     // 2. 受控临时素材图床上传 / 主动删除（VID-Q9）
     if (req.method === 'POST' && pathname === '/v1/evowork/video-assets') {
-      if (config.disableAssetRelay || !config.assetStore) {
+      if (activeConfig.disableAssetRelay || !activeConfig.assetStore) {
         throw new VideoApiError('VIDEO_ASSET_RELAY_DISABLED');
       }
       const body = (await readJsonBody(req, 15 * 1024 * 1024)) as {
@@ -781,8 +1041,10 @@ export async function handleVideoHttp(
       if (!match) throw new VideoApiError('VIDEO_ASSET_MIME_UNSUPPORTED');
       const bytes = Buffer.from(match[2]!, 'base64');
       const ttl = typeof body.ttlMs === 'number' ? body.ttlMs : VIDEO_ASSET_DEFAULT_TTL_MS;
-      const saved = config.assetStore.put(bytes, match[1]!, ttl);
-      const base = config.publicAssetBaseUrl ? config.publicAssetBaseUrl.replace(/\/+$/, '') : '';
+      const saved = activeConfig.assetStore.put(bytes, match[1]!, ttl);
+      const base = activeConfig.publicAssetBaseUrl
+        ? activeConfig.publicAssetBaseUrl.replace(/\/+$/, '')
+        : '';
       json(201, {
         assetId: saved.id,
         expiresAt: saved.expiresAt,
@@ -791,7 +1053,7 @@ export async function handleVideoHttp(
       return;
     }
     if (req.method === 'DELETE' && assetMatch) {
-      const deleted = config.assetStore?.delete(assetMatch[1]!) ?? false;
+      const deleted = activeConfig.assetStore?.delete(assetMatch[1]!) ?? false;
       json(200, { assetId: assetMatch[1], deleted });
       return;
     }
@@ -799,20 +1061,21 @@ export async function handleVideoHttp(
     // 3. 创建异步视频任务
     if (req.method === 'POST' && pathname === '/v1/evowork/video-operations') {
       const body = await readJsonBody(req, 16 * 1024 * 1024);
-      json(200, await submitVideoOperation(config, body, controller.signal));
+      json(200, await submitVideoOperation(activeConfig, body, controller.signal));
       return;
     }
 
-    // 4. 查询 / 取消 / 流式下载异步视频任务
+    // 4. 查询 / 取消 / 流式下载异步视频任务（按原任务 modelId / baseUrl 路由，避免改配置后打错上游）
+    const routedConfig = effectiveVideoConfigForRoute(activeConfig, queryModelId, queryBaseUrl);
     const opDownload = pathname.match(
       /^\/v1\/evowork\/video-operations\/([A-Za-z0-9._-]{4,160})\/download$/,
     );
     if (req.method === 'GET' && opDownload) {
-      const poll = await pollVideoOperation(config, opDownload[1]!, controller.signal);
+      const poll = await pollVideoOperation(routedConfig, opDownload[1]!, controller.signal);
       if (poll.status !== 'succeeded' || !poll.downloadUrl) {
         throw new VideoApiError('VIDEO_RESULT_NOT_READY');
       }
-      const bytes = await downloadVideoBytes(config, poll.downloadUrl, controller.signal);
+      const bytes = await downloadVideoBytes(routedConfig, poll.downloadUrl, controller.signal);
       res.writeHead(200, {
         'content-type': 'video/mp4',
         'content-length': String(bytes.length),
@@ -824,7 +1087,7 @@ export async function handleVideoHttp(
 
     const opMatch = pathname.match(/^\/v1\/evowork\/video-operations\/([A-Za-z0-9._-]{4,160})$/);
     if (req.method === 'GET' && opMatch) {
-      const poll = await pollVideoOperation(config, opMatch[1]!, controller.signal);
+      const poll = await pollVideoOperation(routedConfig, opMatch[1]!, controller.signal);
       // 不向客户端渲染层直接泄露厂商签名 URL，客户端统一走受控 /download 端点
       json(200, {
         providerTaskId: poll.providerTaskId,
@@ -837,7 +1100,7 @@ export async function handleVideoHttp(
     }
 
     if (req.method === 'DELETE' && opMatch) {
-      json(200, await cancelVideoOperation(config, opMatch[1]!, controller.signal));
+      json(200, await cancelVideoOperation(routedConfig, opMatch[1]!, controller.signal));
       return;
     }
 

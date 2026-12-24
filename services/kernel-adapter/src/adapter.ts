@@ -1569,8 +1569,13 @@ export function createAdapter(options: AdapterOptions) {
       const [callId, entry] = matches[0]!;
       return { callId, turnId: entry.turnId!, generation: session.generation };
     },
-    cancelVideoApprovals(): void {
-      approvals.cancel((a) => a.kind === 'mcp' && a.params.serverName === 'video_generation');
+    cancelVideoApprovals(threadId?: string): void {
+      approvals.cancel(
+        (a) =>
+          a.kind === 'mcp' &&
+          a.params.serverName === 'video_generation' &&
+          (threadId === undefined || a.threadId === threadId),
+      );
     },
     async readComputerUseRequirements(): Promise<unknown> {
       const response = await session.peer.request<{ requirements: unknown }>(

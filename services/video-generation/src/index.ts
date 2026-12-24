@@ -12,7 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   VideoApiError,
   VIDEO_MAX_BYTES,
@@ -203,17 +203,40 @@ export interface VideoVoiceoverResult {
   readonly version: number;
 }
 
+export interface VideoOperationRoute {
+  readonly model: string;
+  readonly baseUrl: string;
+}
+
 export interface VideoServiceOptions {
   readonly db: SqliteLike;
-  readonly ask: (context: VideoContext, message: string, signal: AbortSignal) => Promise<boolean>;
+  readonly ask: (
+    context: VideoContext,
+    message: string,
+    signal: AbortSignal,
+    batchSize?: number,
+  ) => Promise<boolean | 'batch'>;
   readonly submit: (
     request: VideoSubmitRequest,
     signal: AbortSignal,
   ) => Promise<VideoSubmitResponse>;
-  readonly poll: (providerTaskId: string, signal: AbortSignal) => Promise<VideoPollResponse>;
-  readonly download: (providerTaskId: string, signal: AbortSignal) => Promise<Buffer>;
+  readonly poll: (
+    providerTaskId: string,
+    signal: AbortSignal,
+    route?: VideoOperationRoute,
+  ) => Promise<VideoPollResponse>;
+  readonly download: (
+    providerTaskId: string,
+    signal: AbortSignal,
+    route?: VideoOperationRoute,
+  ) => Promise<Buffer>;
   readonly cancelRemote?:
-    ((providerTaskId: string, signal: AbortSignal) => Promise<{ cancelled: boolean }>) | undefined;
+    | ((
+        providerTaskId: string,
+        signal: AbortSignal,
+        route?: VideoOperationRoute,
+      ) => Promise<{ cancelled: boolean }>)
+    | undefined;
   readonly synthesizeTts?:
     | ((request: TtsSynthesizeRequest, signal: AbortSignal) => Promise<TtsSynthesizeResponse>)
     | undefined;
@@ -224,7 +247,6 @@ export interface VideoServiceOptions {
   readonly indexed?: ((threadId: string) => void) | undefined;
   readonly pollIntervalMs?: number | undefined;
   readonly maxPollAttempts?: number | undefined;
-  readonly defaultMaxPerThread?: number | undefined;
   readonly maxInFlight?: number | undefined;
   readonly ffmpegPath?: string | undefined;
   readonly bundledFfmpegCandidates?: readonly string[] | undefined;
@@ -241,16 +263,18 @@ const ACTIVE_STATES: ReadonlySet<VideoState> = new Set([
   'composing',
   'saving',
 ]);
-const QUOTA_STATES: ReadonlySet<VideoState> = new Set([
-  'submitting',
-  'queued',
-  'running',
-  'downloading',
-  'saving',
-  'completed',
-  'outcomeUnknown',
-  'expired',
-]);
+const BATCH_SIZE = 10;
+interface VideoGrant {
+  studio: boolean;
+  cwd: string;
+  model: string;
+  baseUrl: string;
+  durationSec: number;
+  resolution: number;
+  generateAudio: boolean;
+  referenceHashes: Set<string>;
+  remaining: number;
+}
 
 const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 
@@ -320,7 +344,10 @@ export function createVideoService(options: VideoServiceOptions) {
   const now = options.now ?? (() => Date.now());
   const pollIntervalMs = options.pollIntervalMs ?? 10_000;
   const maxPollAttempts = options.maxPollAttempts ?? 120;
-  const defaultMaxPerThread = options.defaultMaxPerThread ?? 4;
+  // A stored quota or a recovered operation is never consent to spend again.
+  const grants = new Map<string, VideoGrant>();
+  const approvals = new Map<string, Promise<void>>();
+  let settingsVersion = 0;
   const maxInFlight = options.maxInFlight ?? 2;
 
   const running = new Map<
@@ -390,15 +417,14 @@ export function createVideoService(options: VideoServiceOptions) {
     return updated;
   }
 
-  function quotaLimit(threadId: string): number {
-    const extra = Number(readMeta(db, `video.quota.extra.${threadId}`) ?? '0');
-    return defaultMaxPerThread + (Number.isFinite(extra) && extra > 0 ? Math.floor(extra) : 0);
+  function revoke(threadId: string) {
+    grants.delete(threadId);
+    options.changed?.(threadId);
   }
 
-  function allowMore(threadId: string, extra = 2): number {
-    const next = quotaLimit(threadId) - defaultMaxPerThread + Math.max(1, Math.floor(extra));
-    writeMeta(db, `video.quota.extra.${threadId}`, String(next));
-    return defaultMaxPerThread + next;
+  function revokeAll() {
+    settingsVersion++;
+    grants.clear();
   }
 
   function acknowledgeUnknown(id: string): VideoOperation {
@@ -410,10 +436,12 @@ export function createVideoService(options: VideoServiceOptions) {
     return op;
   }
 
+  function needsRiskAcknowledgement(op: VideoOperation): boolean {
+    return op.status === 'outcomeUnknown' && readMeta(db, `video.unknown.ack.${op.id}`) !== '1';
+  }
+
   function hasUnacknowledgedUnknown(threadId: string): boolean {
-    return list(threadId).some(
-      (op) => op.status === 'outcomeUnknown' && readMeta(db, `video.unknown.ack.${op.id}`) !== '1',
-    );
+    return list(threadId).some(needsRiskAcknowledgement);
   }
 
   /** 登记本机受控参考图，仅允许同工作区真实文件成为视频生成参考输入。 */
@@ -569,7 +597,11 @@ export function createVideoService(options: VideoServiceOptions) {
       if (attempt > 0) {
         await sleep(pollIntervalMs, signal);
       }
-      const polled = await options.poll(op.provider_task_id!, signal);
+      const route: VideoOperationRoute = {
+        model: op.model,
+        baseUrl: op.provider_endpoint,
+      };
+      const polled = await options.poll(op.provider_task_id!, signal, route);
       update(opId, { last_polled_at: now() });
 
       if (polled.status === 'queued' || polled.status === 'running') {
@@ -594,7 +626,7 @@ export function createVideoService(options: VideoServiceOptions) {
         }
         update(opId, { status: 'downloading' });
         try {
-          const bytes = await options.download(op.provider_task_id!, signal);
+          const bytes = await options.download(op.provider_task_id!, signal, route);
           return commitFileAndIndex(get(opId)!, bytes);
         } catch (err) {
           const code = err instanceof VideoApiError ? err.code : 'VIDEO_DOWNLOAD_FAILED';
@@ -610,6 +642,7 @@ export function createVideoService(options: VideoServiceOptions) {
   async function generate(
     context: VideoContext,
     input: VideoClipToolInput,
+    studioApproval?: 'once' | 'batch' | 'reuse',
   ): Promise<VideoOperation> {
     if (context.isSubagent || context.isAutomation) {
       throw new VideoApiError('VIDEO_INTERACTIVE_ROOT_ONLY');
@@ -624,12 +657,21 @@ export function createVideoService(options: VideoServiceOptions) {
     const aspectRatio = input.aspectRatio ?? '16:9';
     const durationSec = input.durationSec ?? 5;
     const generateAudio = input.generateAudio ?? true;
+    if (
+      !Number.isInteger(durationSec) ||
+      durationSec < 4 ||
+      durationSec > 15 ||
+      !['480p', '720p', '1080p'].includes(resolution) ||
+      typeof generateAudio !== 'boolean'
+    )
+      throw new VideoApiError('VIDEO_REQUEST_INVALID');
     const refs = resolveReferenceImages(context, input.referenceImageRefs);
     const kind: 't2v' | 'i2v' = refs.length > 0 ? 'i2v' : 't2v';
 
     const requestHash = sha256(
       JSON.stringify({
         model: context.model,
+        baseUrl: context.baseUrl,
         prompt,
         resolution,
         aspectRatio,
@@ -656,13 +698,25 @@ export function createVideoService(options: VideoServiceOptions) {
       throw new VideoApiError('VIDEO_UNKNOWN_PENDING');
     }
 
-    const threadOps = list(context.threadId);
-    const usedQuota = threadOps.filter(
-      (o) => o.operation_kind !== 'compose_local' && QUOTA_STATES.has(o.status),
-    ).length;
-    if (usedQuota >= quotaLimit(context.threadId)) {
-      throw new VideoApiError('VIDEO_QUOTA_EXCEEDED');
-    }
+    const { threadId, model, baseUrl } = context;
+    const cwd = realpathSync(context.cwd);
+    const version = settingsVersion;
+    const studio = studioApproval !== undefined;
+    const height = Number.parseInt(resolution, 10);
+    const covered = (grant: VideoGrant | undefined) =>
+      grant &&
+      grant.remaining > 0 &&
+      grant.studio === studio &&
+      grant.cwd === cwd &&
+      grant.model === model &&
+      grant.baseUrl === baseUrl &&
+      height <= grant.resolution &&
+      durationSec <= grant.durationSec &&
+      (!generateAudio || grant.generateAudio) &&
+      refs.every((ref) => grant.referenceHashes.has(ref.hash));
+    // Studio clicks without a fresh confirmation must match an existing grant on the host.
+    if (studioApproval === 'reuse' && !covered(grants.get(threadId)))
+      throw new VideoApiError('VIDEO_CONFIRMATION_REQUIRED');
 
     const globalActive = db
       .prepare(
@@ -702,17 +756,64 @@ export function createVideoService(options: VideoServiceOptions) {
     options.changed?.(context.threadId);
 
     const abort = new AbortController();
+    // Serialize the authorization decision per task, not the provider polling.
+    const previous = approvals.get(threadId);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    approvals.set(threadId, gate);
+    const finishApproval = () => {
+      if (approvals.get(threadId) === gate) approvals.delete(threadId);
+      release();
+    };
     const runPromise = (async (): Promise<VideoOperation> => {
       try {
-        const refDesc =
-          refs.length > 0 ? `参考图 ${refs.length} 张（仅所选文件出网）` : '无参考图（纯文生）';
-        const approvalText =
-          `确认调用云端视频模型 ${context.model}（${resolution} · ${aspectRatio} · ${durationSec}s · ${generateAudio ? '含原生音效' : '无声'} · ${refDesc}）？` +
-          ` 服务商将按实际规格计费，提交后若状态未知不会自动重发。`;
-        const approved = await options.ask(context, approvalText, abort.signal);
-        if (!approved || abort.signal.aborted || isThreadDeleted(context.threadId)) {
+        await previous;
+        if (
+          abort.signal.aborted ||
+          version !== settingsVersion ||
+          !options.valid(context) ||
+          isThreadDeleted(threadId)
+        )
+          return update(id, { status: 'cancelled', error_code: 'VIDEO_CONTEXT_DENIED' })!;
+        const grant = grants.get(threadId);
+        const reuse = covered(grant);
+        if (studioApproval === 'reuse' && !reuse)
+          return update(id, { status: 'cancelled', error_code: 'VIDEO_CONFIRMATION_REQUIRED' })!;
+        let decision: boolean | 'batch' = true;
+        if (!reuse && !studio) {
+          const approvalText = [
+            grant?.remaining === 0
+              ? '本任务的连续授权次数已用完。'
+              : grant
+                ? '本次镜头超出原授权范围。单次确认占用一次，连续授权将替换原授权。'
+                : '',
+            `生成视频 · ${resolution} · ${aspectRatio} · ${durationSec} 秒 · ${generateAudio ? '含原生音效' : '无声'}`,
+            '模型：' + model,
+            '服务地址：' + baseUrl,
+            refs.length
+              ? '将上传参考图：' + refs.map((r) => basename(r.path)).join('、')
+              : '本次不上传参考图。',
+            '服务商按规格及时长计费，金额未知。每次提交均计次，结果未知不会自动重发。',
+            '连续授权含本次，允许发送后续提示词并复用所选参考图。提高分辨率、延长时长、从无声改为有声或新增参考图需另行确认。可随时撤销，退出应用后失效。',
+            '最终提示词：' + prompt,
+          ]
+            .filter(Boolean)
+            .join('\n');
+          decision = await options.ask(context, approvalText, abort.signal, BATCH_SIZE);
+        } else if (studioApproval === 'batch') decision = 'batch';
+        if (
+          (decision !== true && decision !== 'batch') ||
+          abort.signal.aborted ||
+          version !== settingsVersion ||
+          !options.valid(context) ||
+          isThreadDeleted(threadId)
+        ) {
           return update(id, { status: 'cancelled', error_code: 'VIDEO_APPROVAL_DENIED' })!;
         }
+        if (hasUnacknowledgedUnknown(threadId))
+          return update(id, { status: 'cancelled', error_code: 'VIDEO_UNKNOWN_PENDING' })!;
 
         // 审批后再次校验上下文，防止并发挤占
         const currentActive = db
@@ -724,7 +825,22 @@ export function createVideoService(options: VideoServiceOptions) {
           return update(id, { status: 'failed', error_code: 'VIDEO_CONCURRENCY_LIMIT' })!;
         }
 
+        if (decision === 'batch') {
+          grants.set(threadId, {
+            studio,
+            model,
+            baseUrl,
+            cwd,
+            durationSec,
+            generateAudio,
+            resolution: height,
+            referenceHashes: new Set(refs.map((r) => r.hash)),
+            remaining: BATCH_SIZE - 1,
+          });
+        } else if (grant && grant.remaining > 0) grant.remaining--;
+        else if (grant?.remaining === 0) grants.delete(threadId);
         update(id, { status: 'submitting', submitted_at: now() });
+        finishApproval();
         let submitted: VideoSubmitResponse;
         try {
           submitted = await options.submit(
@@ -764,9 +880,12 @@ export function createVideoService(options: VideoServiceOptions) {
         if (abort.signal.aborted || op.cancelled === 1) {
           return update(id, { status: 'cancelled', error_code: 'VIDEO_CANCELLED' })!;
         }
+        if (op.submitted_at === null)
+          return update(id, { status: 'failed', error_code: 'VIDEO_APPROVAL_FAILED' })!;
         const code = err instanceof VideoApiError ? err.code : 'VIDEO_POLL_FAILED';
         return update(id, { status: 'outcomeUnknown', error_code: code })!;
       } finally {
+        finishApproval();
         running.delete(id);
       }
     })();
@@ -794,7 +913,10 @@ export function createVideoService(options: VideoServiceOptions) {
 
     if (op.provider_task_id && options.cancelRemote) {
       await options
-        .cancelRemote(op.provider_task_id, AbortSignal.timeout(10_000))
+        .cancelRemote(op.provider_task_id, AbortSignal.timeout(10_000), {
+          model: op.model,
+          baseUrl: op.provider_endpoint,
+        })
         .catch(() => undefined);
     }
     return get(operationId)!;
@@ -862,6 +984,7 @@ export function createVideoService(options: VideoServiceOptions) {
 
   /** 删除任务时隔离迟到结果并清理孤立 .partial 暂存，保留用户已交付文件。 */
   function deleteThread(threadId: string): void {
+    grants.delete(threadId);
     deletedThreads.add(threadId);
     writeMeta(db, `video.deleted.${threadId}`, '1');
     for (const op of list(threadId)) {
@@ -1273,7 +1396,7 @@ export function createVideoService(options: VideoServiceOptions) {
       `确认调用云端商业旁白配音 TTS（音色 ${voiceLabel} · 共 ${rawSegments.length} 句 / ${totalChars} 字）？` +
       ` 服务商将按字数计费；仅本次旁白文案出网，不上传本地文档或视频片段。`;
     const approved = await options.ask(context, approvalText, abort.signal);
-    if (!approved || abort.signal.aborted || isThreadDeleted(context.threadId)) {
+    if (approved !== true || abort.signal.aborted || isThreadDeleted(context.threadId)) {
       throw new VideoApiError('VIDEO_APPROVAL_DENIED');
     }
 
@@ -1397,11 +1520,22 @@ export function createVideoService(options: VideoServiceOptions) {
     }
   }
 
+  function busy(modelId?: string): boolean {
+    if (running.size === 0) return false;
+    if (!modelId) return true;
+    for (const opId of running.keys()) {
+      const op = get(opId);
+      if (op && op.model === modelId) return true;
+    }
+    return false;
+  }
+
   return {
     generate,
     composeLocal,
     synthesizeVoiceover,
     ffmpegStatus,
+    busy,
     get,
     list,
     status,
@@ -1409,7 +1543,10 @@ export function createVideoService(options: VideoServiceOptions) {
     recover,
     registerReference,
     registerClip,
-    allowMore,
+    remaining: (threadId: string) => grants.get(threadId)?.remaining,
+    revoke,
+    revokeAll,
+    needsRiskAcknowledgement,
     acknowledgeUnknown,
     deleteThread,
   };
