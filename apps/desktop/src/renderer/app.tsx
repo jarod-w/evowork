@@ -10,7 +10,18 @@ import type {
   VideoBrandViView,
   SaveVideoBrandViInput,
   VideoOperationView,
+  VideoStudioProjectView,
+  SaveVideoStudioProjectInput,
+  ImportVideoStudioAssetInput,
+  VideoStudioAssetView,
+  StudioGenerateShotInput,
+  StudioSynthesizeVoiceoverInput,
+  StudioSynthesizeVoiceoverResult,
+  StudioComposeLocalInput,
+  StudioOptimizeScriptInput,
+  StudioOptimizeScriptResult,
 } from '../shared/ipc.js';
+import { VideoStudioView } from './views/video-studio.js';
 import { ComputerUsePip } from './components/computer-use-pip.js';
 import type { ComputerUseStatusView } from '../shared/ipc.js';
 /**
@@ -208,6 +219,16 @@ export interface EvoworkBridge
   saveVideoSettings?(input: SaveVideoSettingsInput): Promise<VideoSettingsView>;
   getVideoBrandVi?(input?: { workspacePath?: string }): Promise<VideoBrandViView>;
   saveVideoBrandVi?(input: SaveVideoBrandViInput): Promise<VideoBrandViView>;
+  listVideoStudioProjects?(): Promise<VideoStudioProjectView[]>;
+  saveVideoStudioProject?(input: SaveVideoStudioProjectInput): Promise<VideoStudioProjectView>;
+  deleteVideoStudioProject?(input: { id: string }): Promise<void>;
+  importVideoStudioAsset?(input: ImportVideoStudioAssetInput): Promise<VideoStudioAssetView>;
+  studioGenerateShot?(input: StudioGenerateShotInput): Promise<VideoOperationView>;
+  studioSynthesizeVoiceover?(
+    input: StudioSynthesizeVoiceoverInput,
+  ): Promise<StudioSynthesizeVoiceoverResult>;
+  studioComposeLocal?(input: StudioComposeLocalInput): Promise<VideoOperationView>;
+  studioOptimizeScript?(input: StudioOptimizeScriptInput): Promise<StudioOptimizeScriptResult>;
   getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
   recoverVideoOperations?(): Promise<void>;
   acknowledgeVideoOutcome?(input: { operationId: string }): Promise<void>;
@@ -523,6 +544,7 @@ export interface EvoworkBridge
  */
 type MainView =
   | 'task'
+  | 'video-studio'
   | 'library'
   | 'automations'
   | 'audit'
@@ -536,6 +558,7 @@ type MainView =
 /** 侧边栏 id → 主内容区。**没有页面的入口也必须在这里出现**，见 `UnbuiltPage`。 */
 const NAV_TO_VIEW: Readonly<Record<string, MainView>> = {
   'new-task': 'task',
+  'video-studio': 'video-studio',
   projects: 'projects',
   catalog: 'catalog',
   agents: 'agents',
@@ -552,6 +575,7 @@ const NAV_TO_VIEW: Readonly<Record<string, MainView>> = {
  */
 const VIEW_TO_NAV: Readonly<Partial<Record<MainView, string>>> = {
   task: 'new-task',
+  'video-studio': 'video-studio',
   projects: 'projects',
   catalog: 'catalog',
   agents: 'agents',
@@ -4437,6 +4461,10 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
           }}
           imagePorts={bridge}
           videoPorts={bridge}
+          onOpenVideoSettings={() => {
+            setSettingsSection('models');
+            setView('settings');
+          }}
           workingDirectory={workingDirectory}
           workingDirectoryBusy={workingDirectoryBusy}
           onWorkingDirectory={async (reset) => {
@@ -5375,6 +5403,7 @@ function MainPage(props: {
   readonly onOpenAudit: () => void;
   readonly imagePorts?: EvoworkBridge | undefined;
   readonly videoPorts?: EvoworkBridge | undefined;
+  readonly onOpenVideoSettings?: (() => void) | undefined;
   readonly computerUse?: ComputerUseStatusView | null | undefined;
   readonly onComputerUseEnabled?: ((enabled: boolean) => void | Promise<void>) | undefined;
   readonly onComputerUseStop?: (() => void) | undefined;
@@ -5514,6 +5543,19 @@ function MainPage(props: {
      * 而两个页面对**认不出来的取值**都有兜底：资料库的类型筛选不匹配它，
      * 审计页显示原值而不是空白。
      */
+    case 'video-studio':
+      return (
+        <VideoStudioView
+          ports={props.videoPorts ?? {}}
+          workspacePath={props.workingDirectory?.path ?? null}
+          defaultChatModelId={props.agentWorkspaceModelId}
+          onOpenSettings={props.onOpenVideoSettings}
+          onOpenArtifact={(artifactId) => {
+            props.onOpenLibraryRow(artifactId);
+          }}
+        />
+      );
+
     case 'library':
       return (
         <Library

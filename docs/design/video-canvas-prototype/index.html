@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EvoWork 轻量视频分镜画布 · Storyboard Studio 原型</title>
+  <style>
+    :root {
+      --bg-app: #f6f7f8;
+      --bg-card: #ffffff;
+      --bg-content: #f3f4f6;
+      --bg-sidebar: #111827;
+      --bg-sidebar-soft: #1e293b;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --text-inverse: #ffffff;
+      --border: rgba(15, 23, 42, 0.12);
+      --border-subtle: rgba(15, 23, 42, 0.08);
+      --primary: #2fa37a;
+      --primary-hover: #248865;
+      --primary-weak: #e8f5ee;
+      --link: #0169cc;
+      --info-weak: #e8f1fa;
+      --success: #008635;
+      --warning: #b45309;
+      --warning-weak: #fef3c7;
+      --chart-1: #2fa37a;
+      --chart-2: #0284c7;
+      --chart-3: #7c3aed;
+      --chart-4: #d97706;
+      --chart-5: #e11d48;
+      --chart-6: #0d9488;
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 12px;
+      --r-xl: 14px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-xl: 0 20px 50px rgba(15, 23, 42, 0.25);
+      --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font: 400 14px/1.5 var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--r-xl);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .topbar {
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .logo-mark {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--primary); color: var(--text-inverse);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px; flex-shrink: 0;
+    }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .title-row h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .pill-tag {
+      font-size: 12px; padding: 2px 8px; border-radius: 999px;
+      background: var(--primary-weak); color: #166534;
+      border: 1px solid rgba(47, 163, 122, 0.28); font-weight: 500;
+    }
+    .subtitle-meta { margin: 2px 0 0; font-size: 12px; color: var(--text-muted); }
+    .mono { font-family: var(--font-mono); }
+    .text-success { color: var(--success); font-weight: 600; }
+    .text-warning { color: var(--warning); font-weight: 600; }
+    .text-muted { color: var(--text-muted); }
+
+    .actions-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .segmented {
+      display: inline-flex; padding: 3px; border-radius: var(--r-md);
+      background: var(--bg-content); border: 1px solid var(--border);
+    }
+    .seg-btn {
+      border: 0; background: transparent; padding: 5px 10px; border-radius: var(--r-sm);
+      font-size: 12px; font-weight: 500; color: var(--text-secondary);
+      transition: background 0.15s, color 0.15s;
+    }
+    .seg-btn.active { background: var(--primary); color: var(--text-inverse); }
+
+    .btn {
+      border: 1px solid var(--border); background: var(--bg-content); color: var(--text-primary);
+      padding: 7px 12px; border-radius: var(--r-md); font-size: 12px; font-weight: 500;
+      transition: background 0.15s, opacity 0.15s, border-color 0.15s;
+    }
+    .btn:hover:not(:disabled) { background: #e5e7eb; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--text-inverse); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-ai {
+      background: var(--info-weak); border-color: rgba(1, 105, 204, 0.3); color: #014a8f; font-weight: 600;
+    }
+    .btn-ai:hover:not(:disabled) { background: #d6e7f8; }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
+    .btn-block { width: 100%; padding: 9px 12px; }
+
+    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary);
+      padding: 4px 9px; border-radius: 999px; font-size: 12px; transition: all 0.15s;
+    }
+    .chip:hover { border-color: var(--link); color: var(--link); }
+    .chip.active {
+      background: var(--info-weak); border-color: var(--link); color: #014a8f; font-weight: 600;
+    }
+
+    .toast {
+      display: none; padding: 10px 14px; border-radius: var(--r-lg);
+      background: var(--bg-card); border: 1px solid rgba(47, 163, 122, 0.35);
+      font-size: 13px; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .toast.show { display: flex; }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 410px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .workspace-grid { grid-template-columns: 1fr; }
+    }
+
+    .left-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .panel-pad { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .section-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .section-title { margin: 0; font-size: 14px; font-weight: 600; }
+    .section-desc { margin: 2px 0 0; font-size: 12px; color: var(--text-muted); }
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 8px; border-radius: var(--r-sm);
+      background: var(--bg-content); border: 1px solid var(--border); font-size: 12px; color: var(--text-secondary);
+    }
+
+    /* 舞台预览 */
+    .stage-well {
+      border-radius: var(--r-lg); border: 1px solid var(--border); background: #e9ecef;
+      padding: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .stage-frame {
+      position: relative; border-radius: 10px; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14); background: var(--bg-sidebar);
+      color: var(--text-inverse); display: flex; align-items: center; justify-content: center;
+      user-select: none; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
+    }
+    .stage-16x9 { aspect-ratio: 16 / 9; width: 100%; max-width: 740px; }
+    .stage-9x16 { aspect-ratio: 9 / 16; height: 420px; max-width: 100%; }
+
+    .stage-visual {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 20px; text-align: center; gap: 8px;
+    }
+    .stage-watermark {
+      position: absolute; top: 12px; right: 12px; padding: 4px 8px; border-radius: 6px;
+      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .safe-zone-hint {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 16%;
+      border-top: 1px dashed rgba(251, 191, 36, 0.85); background: rgba(15, 23, 42, 0.42);
+      display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
+      pointer-events: none; font-size: 12px; color: rgba(255, 255, 255, 0.78);
+    }
+    .stage-subtitle-wrap {
+      position: absolute; left: 16px; right: 16px; display: flex; justify-content: center;
+      pointer-events: none; transition: bottom 0.2s ease;
+    }
+    .stage-subtitle {
+      padding: 5px 12px; border-radius: 6px; background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.16); color: #ffffff;
+      font-size: 13px; font-weight: 500; max-width: 92%; text-align: center;
+    }
+    .hidden { display: none !important; }
+
+    .outro-logo {
+      width: 52px; height: 52px; border-radius: 999px; border: 4px solid var(--primary);
+      background: var(--bg-sidebar-soft); display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px; color: #ffffff;
+    }
+    .outro-title { font-size: 20px; font-weight: 700; letter-spacing: 0.02em; }
+    .outro-slogan { font-size: 13px; color: rgba(255, 255, 255, 0.82); max-width: 300px; }
+    .outro-cta {
+      margin-top: 4px; padding: 6px 14px; border-radius: 6px;
+      background: var(--primary); color: #ffffff; font-size: 12px; font-weight: 600;
+    }
+    .outro-qr {
+      margin-top: 6px; width: 58px; height: 58px; border-radius: 6px;
+      background: #ffffff; padding: 6px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+    }
+    .outro-qr span { border-radius: 1px; }
+
+    .progress-meta {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+      font-size: 12px; color: var(--text-muted);
+    }
+    .progress-track {
+      width: 100%; height: 8px; border-radius: 999px; background: var(--bg-content);
+      border: 1px solid var(--border); overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: var(--primary); transition: width 0.15s linear; }
+
+    /* 分镜卡片网格 */
+    .storyboard-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+    }
+    @media (max-width: 900px) { .storyboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .storyboard-grid { grid-template-columns: 1fr; } }
+
+    .shot-card {
+      border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-card);
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+    }
+    .shot-card[draggable="true"] { cursor: grab; }
+    .shot-card:hover { background: #fafafa; }
+    .shot-card.selected { border-color: var(--primary); background: var(--primary-weak); }
+    .shot-card.dragging { opacity: 0.45; }
+    .shot-card.drag-over { outline: 2px dashed var(--primary); outline-offset: 2px; }
+
+    .shot-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+    .shot-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+    .move-group { display: inline-flex; gap: 4px; }
+    .move-btn {
+      padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border);
+      background: var(--bg-card); font-size: 12px;
+    }
+    .move-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .shot-thumb {
+      height: 66px; border-radius: var(--r-md); background: var(--bg-sidebar);
+      color: var(--text-inverse); padding: 8px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+    }
+    .shot-thumb-title {
+      font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;
+    }
+    .shot-thumb-meta { font-size: 12px; color: rgba(255, 255, 255, 0.72); margin-top: 2px; }
+    .shot-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+    .link-btn {
+      border: 0; background: transparent; padding: 0; color: var(--link); font-weight: 500; font-size: 12px;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    /* 版本历史 */
+    .history-list { display: flex; flex-direction: column; gap: 8px; }
+    .history-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 9px 12px; border-radius: var(--r-md);
+      background: var(--bg-content); border: 1px solid var(--border); font-size: 12px;
+    }
+    .history-left, .history-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    /* 右侧 4 步检视面板 */
+    .inspector { overflow: hidden; }
+    .tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border); background: var(--bg-content);
+    }
+    .tab-btn {
+      border: 0; border-bottom: 2px solid transparent; background: transparent;
+      padding: 11px 4px; font-size: 12px; font-weight: 600; color: var(--text-muted);
+      transition: color 0.15s, border-color 0.15s; white-space: nowrap;
+    }
+    .tab-btn.active {
+      color: var(--text-primary); border-bottom-color: var(--primary); background: var(--bg-card);
+    }
+    .inspector-body {
+      padding: 16px; display: flex; flex-direction: column; gap: 12px; font-size: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { color: var(--text-secondary); font-weight: 500; }
+    .input, .textarea, .select {
+      width: 100%; padding: 7px 10px; border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--bg-content); font-size: 13px;
+    }
+    .textarea { resize: vertical; min-height: 76px; line-height: 1.55; }
+    .script-textarea { min-height: 136px; background: #ffffff; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .sub-box {
+      border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg-content);
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .ai-diff-box {
+      border-radius: var(--r-md); border: 1px solid rgba(1, 105, 204, 0.32);
+      background: #f5f9ff; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .ai-diff-preview {
+      border-radius: var(--r-sm); border: 1px solid rgba(1, 105, 204, 0.18);
+      background: #ffffff; padding: 9px 10px; white-space: pre-line; font-size: 13px; line-height: 1.6;
+      color: var(--text-primary);
+    }
+    .ai-diff-notes {
+      margin: 0; padding-left: 16px; color: #014a8f; display: flex; flex-direction: column; gap: 3px;
+    }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--border);
+      background: var(--bg-content); cursor: pointer;
+    }
+    .cue-item {
+      border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg-content);
+      padding: 8px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .cue-head {
+      display: flex; justify-content: space-between; color: var(--text-muted);
+      font-family: var(--font-mono); font-size: 12px;
+    }
+
+    /* 审批弹窗 */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-xl);
+      max-width: 440px; width: 100%; padding: 20px; box-shadow: var(--shadow-xl);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal-tag {
+      display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 6px;
+      background: var(--warning-weak); color: var(--warning); font-weight: 600;
+    }
+    .modal-title { margin: 6px 0 0; font-size: 16px; font-weight: 600; }
+    .modal-kv {
+      display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text-secondary);
+    }
+    .modal-kv strong { color: var(--text-primary); text-align: right; font-weight: 600; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部工作室导航栏 -->
+    <header class="card topbar">
+      <div class="brand-group">
+        <div class="logo-mark">EW</div>
+        <div>
+          <div class="title-row">
+            <h1>EvoPod Air 新品推广 · 视频分镜画布</h1>
+            <span class="pill-tag">写脚本 → AI 优化 → 拆镜直调 Seedance</span>
+          </div>
+          <p class="subtitle-meta">
+            随包静态 FFmpeg 就绪 · 云端配额 <span id="quotaText" class="mono" style="color:var(--text-primary);font-weight:600;">3 / 4</span> 镜 · 改脚本/优化文案零视频费 · 改字幕/尾板/画幅本机 <span class="text-success">¥0 重渲</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="actions-bar">
+        <div class="segmented" role="group" aria-label="输出画幅">
+          <button id="ratio169Btn" type="button" class="seg-btn active">16:9 横版</button>
+          <button id="ratio916Btn" type="button" class="seg-btn">9:16 竖版</button>
+        </div>
+        <button id="sendToChatBtn" type="button" class="btn">带回对话深度策划</button>
+        <button id="exportBtn" type="button" class="btn btn-primary">一键本地合成 16:9（¥0）</button>
+      </div>
+    </header>
+
+    <!-- 全局提示条 -->
+    <div id="toastBar" class="toast" role="status">
+      <span id="toastText"></span>
+      <button id="toastClose" type="button" class="btn btn-sm">关闭</button>
+    </div>
+
+    <!-- 主工作区 -->
+    <div class="workspace-grid">
+      <!-- 左侧：舞台预览 + 分镜条 + 版本历史 -->
+      <div class="left-col">
+        <section class="card panel-pad">
+          <div class="section-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 class="section-title">实时预览舞台</h2>
+              <span id="stageBadge" class="badge mono">S1 · 1080p · 16:9</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="duckBadge" class="badge">BGM 自动闪避：待命</span>
+              <button id="playAllBtn" type="button" class="btn btn-sm">▶ 播放整片预览</button>
+            </div>
+          </div>
+
+          <div class="stage-well">
+            <div id="stageFrame" class="stage-frame stage-16x9">
+              <div id="stageVisual" class="stage-visual"></div>
+              <div id="stageWatermark" class="stage-watermark hidden">EW</div>
+              <div id="safeZoneHint" class="safe-zone-hint hidden">抖音/视频号底部按钮避让安全区</div>
+              <div id="stageSubtitleWrap" class="stage-subtitle-wrap" style="bottom: 7%;">
+                <div id="stageSubtitle" class="stage-subtitle">EvoPod Air 新品首发 · 99.2% 智能会议降噪</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div class="progress-meta mono">
+              <span id="timeReadout">00:00.0 / 00:18.0</span>
+              <span id="audioMixReadout" style="font-family:var(--font-sans);">3 轨混音：原片音效 35% + 商业旁白 100% + BGM 自动闪避</span>
+            </div>
+            <div class="progress-track">
+              <div id="playProgress" class="progress-fill" style="width: 12%;"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card panel-pad">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">分镜画布（拖拽调整顺序 · 勾选参与合成）</h2>
+              <p class="section-desc">在右侧「1. 脚本」写完并拆解后，镜号自动同步到这里，支持单镜微调与直调 Seedance</p>
+            </div>
+            <button id="addShotBtn" type="button" class="btn">+ 新建镜头</button>
+          </div>
+          <div id="storyboardStrip" class="storyboard-grid"></div>
+        </section>
+
+        <section class="card panel-pad">
+          <div class="section-head">
+            <h2 class="section-title">本地成片版本（递增保存 · 永不覆写旧版）</h2>
+            <span class="text-muted mono" style="font-size:12px;">artifacts/videos/compositions/</span>
+          </div>
+          <div id="renderHistory" class="history-list"></div>
+        </section>
+      </div>
+
+      <!-- 右侧：四步制片面板（1.脚本 → 2.镜头 → 3.旁白字幕 → 4.品牌尾板） -->
+      <aside class="card inspector">
+        <div class="tabs">
+          <button data-tab="script" type="button" class="tab-btn active">1. 脚本</button>
+          <button data-tab="shot" type="button" class="tab-btn">2. 镜头</button>
+          <button data-tab="voice" type="button" class="tab-btn">3. 旁白字幕</button>
+          <button data-tab="brand" type="button" class="tab-btn">4. 品牌尾板</button>
+        </div>
+
+        <!-- Tab 1: 完整广告脚本 + AI 优化脚本 + 一键拆解到分镜画布 -->
+        <div id="panel-script" class="inspector-body">
+          <div class="sub-box">
+            <div class="section-head">
+              <strong>产品素材与创意简报</strong>
+              <button id="loadPresetBtn" type="button" class="link-btn">切换示例文案 ↻</button>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="scriptStyleSelect">广告风格</label>
+                <select id="scriptStyleSelect" class="select" style="background:#ffffff;font-size:12px;">
+                  <option value="hook">电商爆款 · 黄金3秒强钩子</option>
+                  <option value="tech">新品发布会 · 科技高级感</option>
+                  <option value="b2b">B2B 解决方案 · 痛点反转</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="scriptTargetDur">目标时长</label>
+                <select id="scriptTargetDur" class="select" style="background:#ffffff;font-size:12px;">
+                  <option value="15">15 秒（3 镜 + 尾板）</option>
+                  <option value="20">20 秒（4 镜 + 尾板）</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="section-head">
+              <label for="fullScriptInput">广告完整脚本（每行对应一个核心镜头 / 旁白句）</label>
+              <span id="scriptStats" class="mono text-muted">62 字 · 约 13s</span>
+            </div>
+            <textarea id="fullScriptInput" class="textarea script-textarea" placeholder="直接粘贴你的产品卖点或广告口播脚本，每行一句…"></textarea>
+          </div>
+
+          <!-- AI 优化脚本区块 -->
+          <div class="sub-box">
+            <div class="section-head">
+              <strong>✨ AI 优化脚本（仅调对话模型，零视频费）</strong>
+              <button id="undoScriptBtn" type="button" class="link-btn hidden">撤回上一版</button>
+            </div>
+            <div class="chip-group" id="optGoalChips">
+              <button type="button" class="chip active" data-goal="hook">强化前3秒钩子</button>
+              <button type="button" class="chip" data-goal="concise">精简控时至15秒</button>
+              <button type="button" class="chip" data-goal="spoken">更口语化适合配音</button>
+              <button type="button" class="chip" data-goal="cta">强化转化与价格锚点</button>
+            </div>
+            <input id="optCustomNote" type="text" class="input" style="background:#ffffff;font-size:12px;" placeholder="可选补充要求，如：面向企业采购负责人、突出免费试用…" />
+            <button id="aiOptimizeBtn" type="button" class="btn btn-ai btn-block">✨ AI 优化当前脚本（生成对照预览）</button>
+          </div>
+
+          <!-- AI 优化结果对照卡 -->
+          <div id="aiDiffBox" class="ai-diff-box hidden">
+            <div class="section-head">
+              <strong style="color:#014a8f;">AI 优化建议预览</strong>
+              <span id="aiDiffBadge" class="badge" style="background:#ffffff;color:#014a8f;">黄金3秒强化版</span>
+            </div>
+            <div id="aiDiffPreview" class="ai-diff-preview"></div>
+            <ul id="aiDiffNotes" class="ai-diff-notes"></ul>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="applyOptBtn" type="button" class="btn btn-primary btn-sm" style="flex:1;">采纳此优化版</button>
+              <button id="retryOptBtn" type="button" class="btn btn-sm">换一版</button>
+              <button id="discardOptBtn" type="button" class="btn btn-sm">放弃</button>
+            </div>
+          </div>
+
+          <button id="breakdownBtn" type="button" class="btn btn-primary btn-block">
+            一键拆解到分镜画布 & 同步旁白字幕 →
+          </button>
+          <p class="section-desc">拆解后自动更新左侧分镜卡片的 Seedance 画面提示词与「3. 旁白字幕」，仍不会自动产生云端视频费用。</p>
+        </div>
+
+        <!-- Tab 2: 镜头参数与直调 Seedance -->
+        <div id="panel-shot" class="inspector-body hidden">
+          <div class="section-head">
+            <strong id="inspShotLabel" style="font-size:14px;">镜头 S1</strong>
+            <span id="inspShotStatus" class="badge">已完成</span>
+          </div>
+
+          <div class="field">
+            <label for="shotTitleInput">镜头标题</label>
+            <input id="shotTitleInput" type="text" class="input" />
+          </div>
+
+          <div class="field">
+            <label for="shotPromptInput">画面运镜提示词（直传 Seedance 2.5）</label>
+            <textarea id="shotPromptInput" class="textarea"></textarea>
+          </div>
+
+          <div class="sub-box">
+            <div class="section-head">
+              <strong>参考首帧图（I2V 外观锁定）</strong>
+              <span id="refStatusTag" class="text-success">已锁首帧</span>
+            </div>
+            <div class="text-muted">防产品变形：可拖入实拍白底图，或直接调用 Seedream 锁定首帧后再做图生视频。</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button id="lockRefBtn" type="button" class="btn btn-sm">用 Seedream 锁首帧</button>
+              <button id="toggleRefBtn" type="button" class="btn btn-sm">切换有无参考图</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="shotResSelect">分辨率</label>
+              <select id="shotResSelect" class="select">
+                <option value="720p">720p（快速草稿）</option>
+                <option value="1080p">1080p（商用高清）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="shotDurSelect">镜头时长</label>
+              <select id="shotDurSelect" class="select">
+                <option value="4">4 秒</option>
+                <option value="5">5 秒</option>
+                <option value="8">8 秒</option>
+                <option value="10">10 秒</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <span>开启 Seedance 原生环境音效</span>
+            <input id="shotAudioToggle" type="checkbox" style="accent-color:var(--primary);" />
+          </label>
+
+          <button id="generateShotBtn" type="button" class="btn btn-primary btn-block">调用 Seedance 生成 / 重做本镜</button>
+          <p class="section-desc">只重做当前选中的单镜（不重复扣其他镜头费用）；提交前仍弹窗逐次确认。</p>
+        </div>
+
+        <!-- Tab 3: 商业旁白与字幕对齐 -->
+        <div id="panel-voice" class="inspector-body hidden">
+          <div class="sub-box">
+            <strong>改口播 / 改价格无需重拍视频镜头</strong>
+            <div class="text-muted">仅重跑低成本 TTS 旁白并自动重新对齐字幕时间轴，再 ¥0 本机重渲。</div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="ttsVoiceSelect">商业播音音色</label>
+              <select id="ttsVoiceSelect" class="select">
+                <option value="zh_female_shuangkuaisisi_moon_bigtts">爽快思思（活力女声）</option>
+                <option value="zh_male_wennuanahu_moon_bigtts">温暖阿虎（科技男声）</option>
+                <option value="zh_female_cancan_mars_bigtts">灿灿（清亮广告女声）</option>
+                <option value="zh_male_shaonianzixin_moon_bigtts">少年梓辛（年轻男声）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ttsSpeedRange">语速：<span id="ttsSpeedVal" class="mono">1.05x</span></label>
+              <input id="ttsSpeedRange" type="range" min="0.8" max="1.3" step="0.05" value="1.05" style="accent-color:var(--primary);margin-top:8px;" />
+            </div>
+          </div>
+
+          <div class="section-head">
+            <strong>分句旁白与精准对齐字幕</strong>
+            <span class="text-muted mono">毫秒级对齐</span>
+          </div>
+          <div id="subtitleList" style="display:flex;flex-direction:column;gap:8px;"></div>
+
+          <label class="toggle-row">
+            <div>
+              <div style="font-weight:600;">BGM 侧链自动闪避（Ducking）</div>
+              <div class="text-muted">旁白响起自动压低 BGM，尾板平滑回升</div>
+            </div>
+            <input id="bgmDuckToggle" type="checkbox" checked style="accent-color:var(--primary);" />
+          </label>
+
+          <button id="synthTtsBtn" type="button" class="btn btn-primary btn-block">生成商业旁白并自动对齐字幕（TTS）</button>
+        </div>
+
+        <!-- Tab 4: 企业品牌尾板 VI -->
+        <div id="panel-brand" class="inspector-body hidden">
+          <div class="sub-box">
+            <strong>项目级品牌 VI（.evowork/brand-vi.json）</strong>
+            <div class="text-muted">实时修改即时生效于左侧预览舞台，仅本机 FFmpeg 合成使用，永不上传云端。</div>
+          </div>
+
+          <div class="field">
+            <label for="brandNameInput">公司 / 品牌名称</label>
+            <input id="brandNameInput" type="text" class="input" />
+          </div>
+          <div class="field">
+            <label for="brandSloganInput">核心宣传语（Slogan）</label>
+            <input id="brandSloganInput" type="text" class="input" />
+          </div>
+          <div class="field">
+            <label for="brandCtaInput">片尾价格 / 行动引导（CTA）</label>
+            <input id="brandCtaInput" type="text" class="input" />
+          </div>
+
+          <div class="grid-2">
+            <label class="toggle-row">
+              <span>正片角落水印</span>
+              <input id="brandWatermarkToggle" type="checkbox" checked style="accent-color:var(--primary);" />
+            </label>
+            <label class="toggle-row">
+              <span>片尾二维码</span>
+              <input id="brandQrToggle" type="checkbox" checked style="accent-color:var(--primary);" />
+            </label>
+          </div>
+
+          <button id="brandReRenderBtn" type="button" class="btn btn-primary btn-block">保存品牌 VI 并 ¥0 本地重渲成片</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- K6 逐次费用与出网确认弹窗 -->
+  <div id="approvalModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div>
+        <span class="modal-tag">出网与费用逐次确认（K6）</span>
+        <h3 id="modalTitle" class="modal-title">确认调用云端 Seedance 生成镜头？</h3>
+      </div>
+      <div id="modalDetails" class="sub-box"></div>
+      <p class="section-desc" style="margin:0;">
+        明确不上传：未选中的工作区文件、PRD 文档、品牌 VI 源文件、聊天历史与密钥。断线状态未知时绝不自动重发扣费。
+      </p>
+      <div class="modal-actions">
+        <button id="modalDeclineBtn" type="button" class="btn">取消（零出网）</button>
+        <button id="modalAcceptBtn" type="button" class="btn btn-primary">确认本次上传与费用</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SCRIPT_PRESETS = [
+      [
+        'EvoPod Air 新品首发，99.2% 智能会议降噪，让嘈杂办公室瞬间安静。',
+        '开放工位随时开会，背景人声键盘声一键过滤，每句重点清晰直达客户。',
+        '轻巧机身充一次用一周，企业新品限时首发价 ¥299，扫码立即预约演示。',
+      ].join('\n'),
+      [
+        '还在为跨国视频会议背景太吵、客户听不清方案而丢单？',
+        'EvoPod Air 搭载双核 AI 声纹聚焦，只留你的清晰人声，把喧闹隔绝在外。',
+        '48 克随身装进口袋，今日企业团购直降，¥299 立享 7 天免费试用。',
+      ].join('\n'),
+      [
+        '每一场关键汇报，声音的质感就是团队的专业度。',
+        'EvoPod Air 重新定义商务会议拾音，极简金属机身与影棚级智能降噪融为一体。',
+        '即插即用兼容主流会议软件，企业版首发 ¥299，立即预约专属体验。',
+      ].join('\n'),
+    ];
+
+    const state = {
+      ratio: '16:9',
+      selectedId: 'S1',
+      activeTab: 'script',
+      presetIndex: 0,
+      scriptText: SCRIPT_PRESETS[0],
+      previousScript: null,
+      optGoal: 'hook',
+      optVariant: 0,
+      pendingOptimizedScript: null,
+      quotaUsed: 3,
+      quotaLimit: 4,
+      playing: false,
+      playTimer: null,
+      playSec: 0,
+      dragId: null,
+      pendingAction: null,
+      shots: [
+        {
+          id: 'S1',
+          title: '产品微距开场',
+          prompt: 'EvoPod Air 哑光深绿降噪麦克风极简桌面微距，柔和侧逆光，镜头缓慢环绕推近，突出金属质感',
+          resolution: '1080p',
+          durationSec: 5,
+          generateAudio: true,
+          hasRef: true,
+          status: 'completed',
+          included: true,
+          accentToken: '--chart-1',
+        },
+        {
+          id: 'S2',
+          title: '嘈杂办公降噪对比',
+          prompt: '开放式办公室会议场景，主讲人轻松发言，背景人声柔和虚化，科技感蓝绿光影波动表现智能降噪',
+          resolution: '1080p',
+          durationSec: 5,
+          generateAudio: true,
+          hasRef: true,
+          status: 'completed',
+          included: true,
+          accentToken: '--chart-2',
+        },
+        {
+          id: 'S3',
+          title: '轻巧随行续航特写',
+          prompt: '商务人士将轻薄充电盒放入西装口袋，柔和自然日光，电影级浅景深与流畅跟拍运镜',
+          resolution: '1080p',
+          durationSec: 5,
+          generateAudio: true,
+          hasRef: false,
+          status: 'completed',
+          included: true,
+          accentToken: '--chart-3',
+        },
+      ],
+      subtitles: [
+        { startSec: 0.25, endSec: 3.1, text: 'EvoPod Air 新品首发 · 99.2% 智能会议降噪' },
+        { startSec: 3.32, endSec: 6.8, text: '嘈杂环境一键滤除杂音，让每句发言清晰传达' },
+        { startSec: 7.02, endSec: 10.6, text: '充一次用一周，限时企业首发价 ¥299' },
+      ],
+      ttsVoice: 'zh_female_shuangkuaisisi_moon_bigtts',
+      ttsSpeed: 1.05,
+      bgmDucking: true,
+      brand: {
+        brandName: 'EvoWork 智造科技',
+        slogan: 'AI 驱动的企业级办公生产力',
+        ctaText: '扫码预约演示 · 限时首发 ¥299',
+        durationSec: 3,
+        watermark: true,
+        qr: true,
+      },
+      renders: [
+        { version: 1, ratio: '16:9', durationSec: 18, elapsedMs: 851, cost: '¥0 本机合成', note: '含 3 镜 + 对齐字幕 + 品牌尾板' },
+      ],
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      $('toastText').textContent = msg;
+      $('toastBar').classList.add('show');
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = (sec % 60).toFixed(1).padStart(4, '0');
+      return `${String(m).padStart(2, '0')}:${s}`;
+    }
+
+    function totalIncludedDuration() {
+      const clipsDur = state.shots.filter((s) => s.included).reduce((sum, s) => sum + s.durationSec, 0);
+      return clipsDur + state.brand.durationSec;
+    }
+
+    function updateScriptStats() {
+      const clean = state.scriptText.replace(/\s+/g, '');
+      const chars = clean.length;
+      const estSec = Math.max(1, Math.round((chars * 0.21) / state.ttsSpeed));
+      const target = Number($('scriptTargetDur').value || 15);
+      const warn = estSec > target ? '（偏长，建议点 AI 精简）' : '（节奏合适）';
+      $('scriptStats').textContent = `${chars} 字 · 约 ${estSec}s ${warn}`;
+      $('undoScriptBtn').classList.toggle('hidden', !state.previousScript);
+    }
+
+    function buildAiOptimizedScript(rawText, goal, style, customNote, variant) {
+      const lines = rawText
+        .split(/\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const coreText = lines.join(' ');
+      const priceMatch = coreText.match(/[¥￥]\s*\d+(?:[.,]\d+)?|\d+\s*元/);
+      const priceTag = priceMatch ? priceMatch[0].replace(/\s+/g, '') : '¥299';
+      const productMatch = coreText.match(/[A-Za-z][A-Za-z0-9\s-]{2,18}/);
+      const productName = productMatch ? productMatch[0].trim() : '新品';
+      const noteSuffix = customNote.trim() ? `（已融入：${customNote.trim()}）` : '';
+
+      const templates = {
+        hook: [
+          {
+            badge: '黄金 3 秒痛点钩子版',
+            text: [
+              `开会背景太吵、客户听不清？3 秒切换 ${productName} 静音结界！`,
+              '99.2% AI 会议降噪实时过滤人声杂音，开放工位也能聊出大单。',
+              `充一次用一周，企业首发直降 ${priceTag}，扫码立刻预约免费体验！`,
+            ].join('\n'),
+            notes: [
+              '首句由平铺介绍改为「场景痛点反问 + 3 秒结果承诺」，大幅提升信息流完播率',
+              '中段保留具体数字（99.2%）并用客户成交场景替代抽象技术术语',
+              `尾句强化价格锚点（${priceTag}）与低门槛行动指令${noteSuffix}`,
+            ],
+          },
+          {
+            badge: '强对比悬念钩子版',
+            text: [
+              `同样在咖啡馆开会，为什么他的声音像在专业录音棚？答案是 ${productName}。`,
+              '一键开启智能声纹聚焦，键盘声、空调声瞬间清零，只保留你的清亮原声。',
+              `限时企业首发价 ${priceTag}，现在扫码预约，免费送专属试用名额！`,
+            ].join('\n'),
+            notes: [
+              '用“咖啡馆 vs 录音棚”强反差制造前 3 秒视觉与听觉钩子',
+              '拆解为天然 3 镜节奏（悬念开场 → 功能演示 → 限时行动），每句 ≤ 26 字',
+              `适合抖音/视频号 9:16 竖屏信息流投放${noteSuffix}`,
+            ],
+          },
+        ],
+        concise: [
+          {
+            badge: '15 秒极速节奏控时版',
+            text: [
+              `${productName} 上市！99.2% 智能降噪，吵闹瞬间安静。`,
+              '开放工位高清拾音，重点字字清晰。',
+              `一周超长续航，首发 ${priceTag}，扫码立即体验！`,
+            ].join('\n'),
+            notes: [
+              '总字数压缩至约 46 字，配合 1.05x 语速刚好 10 秒口播 + 3 秒尾板，绝不超 15 秒',
+              '去掉所有书面修饰长句，确保单条屏幕字幕不折行、不遮挡主体',
+              `保留核心卖点、续航和价格三要素${noteSuffix}`,
+            ],
+          },
+        ],
+        spoken: [
+          {
+            badge: '播音级自然口语版',
+            text: [
+              `开会最怕什么？身边一吵，客户根本听不清你在讲什么。`,
+              `试试 ${productName}，打开降噪那一秒，周围杂音直接消失，声音干净得像面对面聊天。`,
+              `充一次电能用整整一周，现在首发只要 ${priceTag}，扫码预约体验一下吧！`,
+            ].join('\n'),
+            notes: [
+              '把书面长句改写为播音员自然气口短句，TTS 合成断句更自然、不机械',
+              '加入“那一秒”“整整一周”等听觉画面词，配合 BGM 自动闪避更有感染力',
+              `适配“爽快思思 / 温暖阿虎”等商业配音音色${noteSuffix}`,
+            ],
+          },
+        ],
+        cta: [
+          {
+            badge: '高转化价格锚点版',
+            text: [
+              `企业远程沟通效率翻倍的秘密：${productName} 智能降噪麦克风。`,
+              '实测消除 99.2% 环境杂音，全员开会零回音、零卡顿，兼容所有主流会议软件。',
+              `限时企业首发特惠仅 ${priceTag}，前 50 家扫码预约立享免费寄样实测！`,
+            ].join('\n'),
+            notes: [
+              '加入“实测”“兼容所有主流软件”降低 B2B 采购决策顾虑',
+              `片尾叠加“${priceTag} + 限量名额 + 免费寄样”三重转化钩子`,
+              `可直接与品牌尾板二维码联动承接线索${noteSuffix}`,
+            ],
+          },
+        ],
+      };
+
+      const styleLabel = style === 'tech' ? '（已融合科技发布会克制调性）' : style === 'b2b' ? '（已融合 B2B 商业汇报语境）' : '';
+      const list = templates[goal] || templates.hook;
+      const chosen = list[variant % list.length];
+      return {
+        badge: chosen.badge,
+        text: chosen.text,
+        notes: styleLabel ? [...chosen.notes, `风格校准：${styleLabel}`] : chosen.notes,
+      };
+    }
+
+    function renderHeader() {
+      $('quotaText').textContent = `${state.quotaUsed} / ${state.quotaLimit}`;
+      $('ratio169Btn').classList.toggle('active', state.ratio === '16:9');
+      $('ratio916Btn').classList.toggle('active', state.ratio === '9:16');
+      $('exportBtn').textContent = `一键本地合成 ${state.ratio}（¥0）`;
+    }
+
+    function renderStage() {
+      const frame = $('stageFrame');
+      frame.classList.toggle('stage-16x9', state.ratio === '16:9');
+      frame.classList.toggle('stage-9x16', state.ratio === '9:16');
+
+      const isOutro = state.selectedId === 'OUTRO';
+      const shot = state.shots.find((s) => s.id === state.selectedId) || state.shots[0];
+
+      $('stageBadge').textContent = isOutro
+        ? `品牌尾板 · ${state.brand.durationSec}s · ${state.ratio}`
+        : `${shot.id} ${shot.title} · ${shot.resolution} · ${state.ratio}`;
+
+      $('stageWatermark').classList.toggle('hidden', isOutro || !state.brand.watermark);
+      $('safeZoneHint').classList.toggle('hidden', state.ratio !== '9:16' || isOutro);
+      $('stageSubtitleWrap').style.bottom = state.ratio === '9:16' ? '18%' : '7%';
+
+      const vis = $('stageVisual');
+      if (isOutro) {
+        $('stageSubtitleWrap').classList.add('hidden');
+        vis.innerHTML = `
+          <div class="outro-logo">EW</div>
+          <div class="outro-title">${escapeHtml(state.brand.brandName || '企业品牌名')}</div>
+          <div class="outro-slogan">${escapeHtml(state.brand.slogan || '')}</div>
+          <div class="outro-cta">${escapeHtml(state.brand.ctaText || '立即体验')}</div>
+          ${state.brand.qr ? `
+            <div class="outro-qr" aria-label="二维码预览">
+              ${Array.from({ length: 16 }, (_, i) => `<span style="background:${(i % 3 === 0 || i === 5 || i === 10) ? '#0f172a' : 'transparent'}"></span>`).join('')}
+            </div>` : ''}
+        `;
+      } else {
+        $('stageSubtitleWrap').classList.remove('hidden');
+        const idx = state.shots.findIndex((s) => s.id === shot.id);
+        const subText = (state.subtitles[idx] && state.subtitles[idx].text) || state.subtitles[0]?.text || '';
+        $('stageSubtitle').textContent = subText;
+        const statusPill = shot.status === 'running'
+          ? `<div style="margin-top:4px;font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(254,243,199,0.92);color:#92400e;">Seedance 2.5 云端异步渲染中…</div>`
+          : shot.status === 'draft'
+            ? `<div style="margin-top:4px;font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.14);color:rgba(255,255,255,0.85);">草稿 · 点击右侧「2. 镜头 → 调用 Seedance 生成本镜」</div>`
+            : '';
+        vis.innerHTML = `
+          <svg viewBox="0 0 220 120" style="width:200px;max-width:75%;height:auto;">
+            <defs>
+              <radialGradient id="g-${shot.id}" cx="40%" cy="35%" r="60%">
+                <stop offset="0%" style="stop-color:var(${shot.accentToken});stop-opacity:1;" />
+                <stop offset="100%" style="stop-color:#1e293b;stop-opacity:0.75;" />
+              </radialGradient>
+            </defs>
+            <rect x="6" y="6" width="208" height="108" rx="14" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" />
+            <circle cx="110" cy="58" r="32" fill="url(#g-${shot.id})" />
+            <text x="110" y="63" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="600">${escapeHtml(shot.id)}</text>
+          </svg>
+          <div style="font-size:12px;color:rgba(255,255,255,0.78);max-width:420px;line-height:1.45;">${escapeHtml(shot.prompt)}</div>
+          ${statusPill}
+        `;
+      }
+
+      const total = totalIncludedDuration();
+      $('timeReadout').textContent = `${formatTime(state.playSec)} / ${formatTime(total)}`;
+      $('playProgress').style.width = `${Math.min(100, (state.playSec / Math.max(1, total)) * 100)}%`;
+      $('audioMixReadout').textContent = state.bgmDucking
+        ? '3 轨混音：原片音效 35% + 商业旁白 100% + BGM 自动闪避'
+        : '3 轨混音：原片音效 35% + 商业旁白 100% + BGM 恒定音量';
+    }
+
+    function renderStoryboard() {
+      const strip = $('storyboardStrip');
+      strip.innerHTML = '';
+
+      state.shots.forEach((shot, index) => {
+        const card = document.createElement('div');
+        card.className = `shot-card${state.selectedId === shot.id ? ' selected' : ''}`;
+        card.draggable = true;
+        card.dataset.id = shot.id;
+
+        const statusHtml =
+          shot.status === 'completed'
+            ? `<span class="text-success">已完成</span>`
+            : shot.status === 'running'
+              ? `<span class="text-warning">渲染中…</span>`
+              : `<span class="text-muted">草稿</span>`;
+
+        card.innerHTML = `
+          <div class="shot-top">
+            <label class="shot-check">
+              <input type="checkbox" data-check="${shot.id}" ${shot.included ? 'checked' : ''} style="accent-color:var(--primary);" />
+              <span>${escapeHtml(shot.id)}</span>
+            </label>
+            <div class="move-group">
+              <button type="button" class="move-btn" data-move="${shot.id}:-1" ${index === 0 ? 'disabled' : ''} title="左移">←</button>
+              <button type="button" class="move-btn" data-move="${shot.id}:1" ${index === state.shots.length - 1 ? 'disabled' : ''} title="右移">→</button>
+            </div>
+          </div>
+          <div class="shot-thumb">
+            <div class="shot-thumb-title">${escapeHtml(shot.title)}</div>
+            <div class="shot-thumb-meta">${shot.durationSec}s · ${shot.resolution} · ${shot.hasRef ? 'I2V 锁图' : '文生'}</div>
+          </div>
+          <div class="shot-foot">
+            ${statusHtml}
+            <button type="button" class="link-btn" data-regen="${shot.id}">${shot.status === 'draft' ? '生成本镜' : '单镜重做'}</button>
+          </div>
+        `;
+
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('button, input')) return;
+          state.selectedId = shot.id;
+          setTab('shot');
+          renderAll();
+        });
+        card.addEventListener('dragstart', () => { state.dragId = shot.id; card.classList.add('dragging'); });
+        card.addEventListener('dragend', () => {
+          state.dragId = null;
+          card.classList.remove('dragging');
+          strip.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+        });
+        card.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (state.dragId && state.dragId !== shot.id) card.classList.add('drag-over');
+        });
+        card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          card.classList.remove('drag-over');
+          if (!state.dragId || state.dragId === shot.id) return;
+          const from = state.shots.findIndex((s) => s.id === state.dragId);
+          const to = state.shots.findIndex((s) => s.id === shot.id);
+          if (from < 0 || to < 0) return;
+          const [moved] = state.shots.splice(from, 1);
+          state.shots.splice(to, 0, moved);
+          showToast(`已调整顺序：${moved.id} 移动到第 ${to + 1} 位（本地重渲 ¥0）`);
+          renderAll();
+        });
+        strip.appendChild(card);
+      });
+
+      const outroCard = document.createElement('div');
+      outroCard.className = `shot-card${state.selectedId === 'OUTRO' ? ' selected' : ''}`;
+      outroCard.style.cursor = 'pointer';
+      outroCard.innerHTML = `
+        <div class="shot-top">
+          <strong>品牌尾板</strong>
+          <span class="text-success mono">¥0</span>
+        </div>
+        <div class="shot-thumb">
+          <div class="shot-thumb-title">${escapeHtml(state.brand.brandName)}</div>
+          <div class="shot-thumb-meta">${escapeHtml(state.brand.ctaText)}</div>
+        </div>
+        <div class="shot-foot">
+          <span class="text-muted">${state.brand.durationSec}s · 本机渲染</span>
+          <span class="link-btn">编辑 VI</span>
+        </div>
+      `;
+      outroCard.addEventListener('click', () => {
+        state.selectedId = 'OUTRO';
+        setTab('brand');
+        renderAll();
+      });
+      strip.appendChild(outroCard);
+
+      strip.querySelectorAll('[data-check]').forEach((input) => {
+        input.addEventListener('change', () => {
+          const s = state.shots.find((x) => x.id === input.dataset.check);
+          if (s) s.included = input.checked;
+          renderStage();
+        });
+      });
+      strip.querySelectorAll('[data-move]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [id, deltaStr] = btn.dataset.move.split(':');
+          const idx = state.shots.findIndex((x) => x.id === id);
+          const next = idx + Number(deltaStr);
+          if (idx < 0 || next < 0 || next >= state.shots.length) return;
+          const [moved] = state.shots.splice(idx, 1);
+          state.shots.splice(next, 0, moved);
+          renderAll();
+        });
+      });
+      strip.querySelectorAll('[data-regen]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedId = btn.dataset.regen;
+          renderAll();
+          openShotApproval(btn.dataset.regen);
+        });
+      });
+    }
+
+    function renderInspector() {
+      $('fullScriptInput').value = state.scriptText;
+      updateScriptStats();
+
+      const shot = state.shots.find((s) => s.id === state.selectedId) || state.shots[0];
+      $('inspShotLabel').textContent = `镜头 ${shot.id}`;
+      $('inspShotStatus').textContent = shot.status === 'completed' ? '已完成' : shot.status === 'running' ? '渲染中…' : '草稿未生成';
+      $('shotTitleInput').value = shot.title;
+      $('shotPromptInput').value = shot.prompt;
+      $('shotResSelect').value = shot.resolution;
+      $('shotDurSelect').value = String(shot.durationSec);
+      $('shotAudioToggle').checked = shot.generateAudio;
+      $('refStatusTag').textContent = shot.hasRef ? '已锁首帧（I2V）' : '无参考图（纯文生）';
+
+      const subList = $('subtitleList');
+      subList.innerHTML = '';
+      state.subtitles.forEach((cue, i) => {
+        const row = document.createElement('div');
+        row.className = 'cue-item';
+        row.innerHTML = `
+          <div class="cue-head">
+            <span>第 ${i + 1} 句</span>
+            <span>${cue.startSec.toFixed(2)}s → ${cue.endSec.toFixed(2)}s</span>
+          </div>
+          <input type="text" class="input" style="background:#ffffff;font-size:12px;padding:5px 8px;" data-sub="${i}" value="${escapeHtml(cue.text)}" />
+        `;
+        subList.appendChild(row);
+      });
+      subList.querySelectorAll('[data-sub]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          state.subtitles[Number(inp.dataset.sub)].text = inp.value;
+          renderStage();
+        });
+      });
+
+      $('brandNameInput').value = state.brand.brandName;
+      $('brandSloganInput').value = state.brand.slogan;
+      $('brandCtaInput').value = state.brand.ctaText;
+      $('brandWatermarkToggle').checked = state.brand.watermark;
+      $('brandQrToggle').checked = state.brand.qr;
+      $('bgmDuckToggle').checked = state.bgmDucking;
+    }
+
+    function renderHistory() {
+      $('renderHistory').innerHTML = state.renders
+        .slice()
+        .reverse()
+        .map(
+          (r) => `
+          <div class="history-row">
+            <div class="history-left">
+              <strong class="mono">render_v${r.version}.mp4</strong>
+              <span class="badge">${r.ratio}</span>
+              <span class="text-muted">${escapeHtml(r.note)}</span>
+            </div>
+            <div class="history-right">
+              <span class="mono text-muted">${r.durationSec}s · ${r.elapsedMs}ms</span>
+              <span class="text-success">${r.cost}</span>
+            </div>
+          </div>
+        `,
+        )
+        .join('');
+    }
+
+    function setTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      ['script', 'shot', 'voice', 'brand'].forEach((id) => {
+        $(`panel-${id}`).classList.toggle('hidden', id !== tab);
+      });
+    }
+
+    function openModal(title, rows, onAccept) {
+      $('modalTitle').textContent = title;
+      $('modalDetails').innerHTML = rows
+        .map(([k, v]) => `<div class="modal-kv"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`)
+        .join('');
+      state.pendingAction = onAccept;
+      $('approvalModal').classList.remove('hidden');
+    }
+
+    function openShotApproval(shotId) {
+      const shot = state.shots.find((s) => s.id === shotId);
+      if (!shot) return;
+      openModal(
+        `确认调用 Seedance 生成镜头 ${shot.id}？`,
+        [
+          ['视频模型', 'doubao-seedance-2-5-260628（火山方舟）'],
+          ['生成规格', `${shot.resolution} · ${state.ratio} · ${shot.durationSec}s · ${shot.generateAudio ? '含原生音效' : '无声'}`],
+          ['上传参考图', shot.hasRef ? '仅当前锁定的 1 张首帧图（data: URI 直传）' : '无参考图（仅上传本次镜头提示词）'],
+          ['任务云端额度', `${state.quotaUsed + 1} / ${state.quotaLimit}（单镜计费，其余镜头不受影响）`],
+        ],
+        () => {
+          shot.status = 'running';
+          state.quotaUsed += 1;
+          renderAll();
+          showToast(`已提交 ${shot.id} 到火山方舟 Seedance 异步队列（仅本镜计费）…`);
+          setTimeout(() => {
+            shot.status = 'completed';
+            renderAll();
+            showToast(`镜头 ${shot.id} 已完成下载、校验 ftyp 并抽取封面图，可直接本地合成！`);
+          }, 1200);
+        },
+      );
+    }
+
+    function runLocalCompose(reason) {
+      const included = state.shots.filter((s) => s.included && s.status === 'completed');
+      if (included.length === 0) {
+        showToast('请至少勾选 1 个已完成的镜头再执行本机合成。');
+        return;
+      }
+      const nextVer = state.renders.length + 1;
+      const elapsedMs = 760 + Math.round(Math.random() * 180);
+      state.renders.push({
+        version: nextVer,
+        ratio: state.ratio,
+        durationSec: totalIncludedDuration(),
+        elapsedMs,
+        cost: '¥0 本机合成',
+        note: `${included.map((s) => s.id).join('+')} + ${reason}`,
+      });
+      renderHistory();
+      showToast(`已通过随包 FFmpeg 输出 render_v${nextVer}.mp4（${state.ratio} · 耗时 ${elapsedMs}ms · 云端费用 ¥0，未覆写旧版）`);
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderStage();
+      renderStoryboard();
+      renderInspector();
+      renderHistory();
+    }
+
+    // 顶部 & Tab 事件
+    $('ratio169Btn').addEventListener('click', () => { state.ratio = '16:9'; renderAll(); });
+    $('ratio916Btn').addEventListener('click', () => { state.ratio = '9:16'; renderAll(); });
+    $('toastClose').addEventListener('click', () => $('toastBar').classList.remove('show'));
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setTab(btn.dataset.tab));
+    });
+
+    // Tab 1: 脚本 + AI 优化 + 一键拆镜
+    $('fullScriptInput').addEventListener('input', (e) => {
+      state.scriptText = e.target.value;
+      updateScriptStats();
+    });
+    $('scriptTargetDur').addEventListener('change', updateScriptStats);
+    $('loadPresetBtn').addEventListener('click', () => {
+      state.presetIndex = (state.presetIndex + 1) % SCRIPT_PRESETS.length;
+      state.previousScript = state.scriptText;
+      state.scriptText = SCRIPT_PRESETS[state.presetIndex];
+      $('fullScriptInput').value = state.scriptText;
+      $('aiDiffBox').classList.add('hidden');
+      updateScriptStats();
+      showToast('已切换示例广告脚本，可直接修改或点「AI 优化当前脚本」。');
+    });
+
+    $('optGoalChips').querySelectorAll('.chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        state.optGoal = chip.dataset.goal;
+        $('optGoalChips').querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === chip));
+      });
+    });
+
+    function triggerAiOptimize() {
+      if (!state.scriptText.trim()) {
+        showToast('请先在脚本框输入几句产品卖点或原始文案。');
+        return;
+      }
+      const btn = $('aiOptimizeBtn');
+      btn.disabled = true;
+      btn.textContent = '✨ 对话模型正在优化脚本…';
+      setTimeout(() => {
+        const res = buildAiOptimizedScript(
+          state.scriptText,
+          state.optGoal,
+          $('scriptStyleSelect').value,
+          $('optCustomNote').value,
+          state.optVariant,
+        );
+        state.pendingOptimizedScript = res.text;
+        $('aiDiffBadge').textContent = res.badge;
+        $('aiDiffPreview').textContent = res.text;
+        $('aiDiffNotes').innerHTML = res.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('');
+        $('aiDiffBox').classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = '✨ AI 优化当前脚本（生成对照预览）';
+        showToast(`已生成「${res.badge}」（仅调用普通对话模型，未消耗任何视频额度）。`);
+      }, 450);
+    }
+
+    $('aiOptimizeBtn').addEventListener('click', () => { state.optVariant = 0; triggerAiOptimize(); });
+    $('retryOptBtn').addEventListener('click', () => { state.optVariant += 1; triggerAiOptimize(); });
+    $('discardOptBtn').addEventListener('click', () => {
+      state.pendingOptimizedScript = null;
+      $('aiDiffBox').classList.add('hidden');
+    });
+    $('applyOptBtn').addEventListener('click', () => {
+      if (!state.pendingOptimizedScript) return;
+      state.previousScript = state.scriptText;
+      state.scriptText = state.pendingOptimizedScript;
+      state.pendingOptimizedScript = null;
+      $('fullScriptInput').value = state.scriptText;
+      $('aiDiffBox').classList.add('hidden');
+      updateScriptStats();
+      showToast('已采纳 AI 优化版脚本！下一步可点「一键拆解到分镜画布 →」。');
+    });
+    $('undoScriptBtn').addEventListener('click', () => {
+      if (!state.previousScript) return;
+      state.scriptText = state.previousScript;
+      state.previousScript = null;
+      $('fullScriptInput').value = state.scriptText;
+      updateScriptStats();
+      showToast('已撤回至上一版脚本。');
+    });
+
+    $('breakdownBtn').addEventListener('click', () => {
+      const rawLines = state.scriptText
+        .split(/\n+/)
+        .flatMap((line) => line.split(/(?<=[。！？!?])/))
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (rawLines.length === 0) {
+        showToast('脚本为空，请先填写广告脚本。');
+        return;
+      }
+      const targetShots = Number($('scriptTargetDur').value) === 20 ? 4 : 3;
+      const grouped = [];
+      const perShot = Math.max(1, Math.ceil(rawLines.length / targetShots));
+      for (let i = 0; i < rawLines.length && grouped.length < targetShots; i += perShot) {
+        grouped.push(rawLines.slice(i, i + perShot).join(''));
+      }
+      const roleLabels = ['痛点/开场钩子', '核心卖点演示', '使用场景特写', '限时行动收尾'];
+      const camHints = [
+        '商业级微距缓慢推近，柔和侧逆光，电影级浅景深，突出产品主体质感',
+        '明亮现代办公场景中景跟拍，自然人物互动与细腻光影层次，稳定电影运镜',
+        '手部近景特写展示轻巧便携与做工细节，自然日光暖色调，顺滑运镜',
+        '精致桌面全景缓缓拉远，留出画面视觉焦点迎接品牌片尾',
+      ];
+
+      state.shots = grouped.map((text, idx) => ({
+        id: `S${idx + 1}`,
+        title: roleLabels[idx] || `分镜 ${idx + 1}`,
+        prompt: `【对应脚本：${text}】${camHints[idx % camHints.length]}`,
+        resolution: '1080p',
+        durationSec: 5,
+        generateAudio: true,
+        hasRef: idx < 2,
+        status: 'draft',
+        included: true,
+        accentToken: `--chart-${(idx % 6) + 1}`,
+      }));
+
+      let cursor = 0.25;
+      state.subtitles = grouped.map((text) => {
+        const dur = Math.max(1.8, Number(((text.length * 0.21) / state.ttsSpeed).toFixed(2)));
+        const cue = { startSec: Number(cursor.toFixed(2)), endSec: Number((cursor + dur).toFixed(2)), text };
+        cursor += dur + 0.22;
+        return cue;
+      });
+
+      const priceMatch = state.scriptText.match(/[¥￥]\s*\d+(?:[.,]\d+)?|\d+\s*元/);
+      if (priceMatch) {
+        state.brand.ctaText = `扫码预约演示 · 限时特惠 ${priceMatch[0].replace(/\s+/g, '')}`;
+      }
+
+      state.selectedId = 'S1';
+      setTab('shot');
+      renderAll();
+      showToast(`已将脚本拆解为 ${state.shots.length} 张分镜卡片并同步「3. 旁白字幕」！现在可逐镜确认后调 Seedance。`);
+    });
+
+    // Tab 2: 镜头事件
+    $('addShotBtn').addEventListener('click', () => {
+      const nextNum = state.shots.length + 1;
+      const newShot = {
+        id: `S${nextNum}`,
+        title: `新增镜头 ${nextNum}`,
+        prompt: '产品特写缓慢推进，干净明亮商业棚拍光影',
+        resolution: '1080p',
+        durationSec: 5,
+        generateAudio: true,
+        hasRef: false,
+        status: 'draft',
+        included: true,
+        accentToken: `--chart-${((nextNum - 1) % 6) + 1}`,
+      };
+      state.shots.push(newShot);
+      state.selectedId = newShot.id;
+      setTab('shot');
+      renderAll();
+      showToast(`已新增镜头卡片 ${newShot.id}，可在右侧直接配置并调用 Seedance。`);
+    });
+
+    $('shotTitleInput').addEventListener('input', (e) => {
+      const s = state.shots.find((x) => x.id === state.selectedId);
+      if (s) { s.title = e.target.value; renderStoryboard(); renderStage(); }
+    });
+    $('shotPromptInput').addEventListener('input', (e) => {
+      const s = state.shots.find((x) => x.id === state.selectedId);
+      if (s) { s.prompt = e.target.value; renderStage(); }
+    });
+    $('shotResSelect').addEventListener('change', (e) => {
+      const s = state.shots.find((x) => x.id === state.selectedId);
+      if (s) { s.resolution = e.target.value; renderStoryboard(); renderStage(); }
+    });
+    $('shotDurSelect').addEventListener('change', (e) => {
+      const s = state.shots.find((x) => x.id === state.selectedId);
+      if (s) { s.durationSec = Number(e.target.value); renderStoryboard(); renderStage(); }
+    });
+    $('shotAudioToggle').addEventListener('change', (e) => {
+      const s = state.shots.find((x) => x.id === state.selectedId);
+      if (s) s.generateAudio = e.target.checked;
+    });
+    $('lockRefBtn').addEventListener('click', () => {
+      const s = state.shots.find((x) => x.id === state.selectedId);
+      if (s) { s.hasRef = true; renderAll(); showToast(`已为 ${s.id} 绑定 Seedream 锁定首帧图（I2V 模式自动省略冲突画幅参数）。`); }
+    });
+    $('toggleRefBtn').addEventListener('click', () => {
+      const s = state.shots.find((x) => x.id === state.selectedId);
+      if (s) { s.hasRef = !s.hasRef; renderAll(); }
+    });
+    $('generateShotBtn').addEventListener('click', () => {
+      if (state.selectedId === 'OUTRO') state.selectedId = state.shots[0].id;
+      openShotApproval(state.selectedId);
+    });
+
+    // Tab 3: 旁白 & 字幕
+    $('ttsSpeedRange').addEventListener('input', (e) => {
+      state.ttsSpeed = Number(e.target.value);
+      $('ttsSpeedVal').textContent = `${state.ttsSpeed.toFixed(2)}x`;
+      updateScriptStats();
+    });
+    $('bgmDuckToggle').addEventListener('change', (e) => { state.bgmDucking = e.target.checked; renderStage(); });
+    $('synthTtsBtn').addEventListener('click', () => {
+      const totalChars = state.subtitles.reduce((sum, c) => sum + c.text.length, 0);
+      openModal(
+        '确认调用商业旁白配音（TTS）？',
+        [
+          ['配音协议', '火山豆包语音（受控网关）'],
+          ['播音音色', $('ttsVoiceSelect').selectedOptions[0].textContent],
+          ['播报规模', `共 ${state.subtitles.length} 句 · ${totalChars} 字 · 语速 ${state.ttsSpeed.toFixed(2)}x`],
+          ['影响范围', '仅重跑旁白并自动毫秒对齐字幕，不动已有视频镜头'],
+        ],
+        () => {
+          let cursor = 0.25;
+          state.subtitles.forEach((c) => {
+            const dur = Math.max(1.2, Number(((c.text.length * 0.21) / state.ttsSpeed).toFixed(2)));
+            c.startSec = Number(cursor.toFixed(2));
+            c.endSec = Number((cursor + dur).toFixed(2));
+            cursor += dur + 0.22;
+          });
+          renderInspector();
+          renderStage();
+          showToast('商业旁白 voiceover_v2.m4a 已合成并重新完成毫秒级字幕对齐！点上方即可 ¥0 重渲。');
+        },
+      );
+    });
+
+    // Tab 4: 品牌尾板 VI
+    $('brandNameInput').addEventListener('input', (e) => { state.brand.brandName = e.target.value; state.selectedId = 'OUTRO'; renderStoryboard(); renderStage(); });
+    $('brandSloganInput').addEventListener('input', (e) => { state.brand.slogan = e.target.value; state.selectedId = 'OUTRO'; renderStoryboard(); renderStage(); });
+    $('brandCtaInput').addEventListener('input', (e) => { state.brand.ctaText = e.target.value; state.selectedId = 'OUTRO'; renderStoryboard(); renderStage(); });
+    $('brandWatermarkToggle').addEventListener('change', (e) => { state.brand.watermark = e.target.checked; renderStage(); });
+    $('brandQrToggle').addEventListener('change', (e) => { state.brand.qr = e.target.checked; state.selectedId = 'OUTRO'; renderStage(); });
+    $('brandReRenderBtn').addEventListener('click', () => runLocalCompose('更新品牌尾板 VI'));
+    $('exportBtn').addEventListener('click', () => runLocalCompose(state.bgmDucking ? 'BGM 闪避 + 字幕 + 尾板' : '字幕 + 尾板'));
+    $('sendToChatBtn').addEventListener('click', () => {
+      showToast('已将当前脚本与分镜 JSON 带回 EvoWork 对话框草稿，可继续与 Agent 协作迭代。');
+    });
+
+    $('modalDeclineBtn').addEventListener('click', () => {
+      $('approvalModal').classList.add('hidden');
+      state.pendingAction = null;
+      showToast('已取消，本次零出网、未产生任何费用。');
+    });
+    $('modalAcceptBtn').addEventListener('click', () => {
+      const fn = state.pendingAction;
+      $('approvalModal').classList.add('hidden');
+      state.pendingAction = null;
+      if (fn) fn();
+    });
+
+    $('playAllBtn').addEventListener('click', () => {
+      if (state.playing) {
+        clearInterval(state.playTimer);
+        state.playing = false;
+        $('playAllBtn').textContent = '▶ 播放整片预览';
+        $('duckBadge').textContent = 'BGM 自动闪避：待命';
+        return;
+      }
+      state.playing = true;
+      state.playSec = 0;
+      $('playAllBtn').textContent = '⏸ 停止预览';
+      const included = state.shots.filter((s) => s.included);
+      const total = totalIncludedDuration();
+      state.playTimer = setInterval(() => {
+        state.playSec = Number((state.playSec + 0.25).toFixed(2));
+        if (state.playSec >= total) {
+          clearInterval(state.playTimer);
+          state.playing = false;
+          state.playSec = 0;
+          $('playAllBtn').textContent = '▶ 播放整片预览';
+          $('duckBadge').textContent = 'BGM 自动闪避：待命';
+          renderStage();
+          return;
+        }
+        let acc = 0;
+        let currentId = 'OUTRO';
+        for (const s of included) {
+          if (state.playSec < acc + s.durationSec) { currentId = s.id; break; }
+          acc += s.durationSec;
+        }
+        state.selectedId = currentId;
+        const activeCue = state.subtitles.find((c) => state.playSec >= c.startSec && state.playSec <= c.endSec);
+        $('duckBadge').textContent = activeCue && state.bgmDucking
+          ? 'BGM 自动闪避：压低中（-12dB）'
+          : 'BGM 自动闪避：自然回升';
+        renderStoryboard();
+        renderStage();
+        if (activeCue && currentId !== 'OUTRO') $('stageSubtitle').textContent = activeCue.text;
+      }, 250);
+    });
+
+    setTab('script');
+    renderAll();
+  </script>
+</body>
+</html>

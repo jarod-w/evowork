@@ -1,6 +1,6 @@
 # 29 · 广告与产品推广视频生成设计
 
-> 状态：**v0.7（2026-12-24，VID-Q1–VID-Q10 已全部确认并回写总纲 v0.18；V0 Seedance 2.5 实测探针、V1 异步生成、V2 随包静态 FFmpeg 真实 16:9/9:16 压片、低配机防卡顿优化、品牌 VI 表单、自动封面抽帧与 V2.5 受控商业中文旁白 TTS + 句级毫秒对齐字幕 + BGM 自动闪避均已落地并通过单测/真机 FFmpeg 实测/全仓构建/真 Electron+内核 E2E，详见 §13）**
+> 状态：**v0.8（2026-12-24，VID-Q1–VID-Q10 已全部确认并回写总纲 v0.18；V0 Seedance 2.5 实测探针、V1 异步生成、V2 随包静态 FFmpeg 真实 16:9/9:16 压片、低配机防卡顿优化、品牌 VI 表单、自动封面抽帧、V2.5 受控商业中文旁白 TTS + 句级毫秒对齐字幕 + BGM 自动闪避，以及方案 B 桌面端侧栏独立一级视图「视频工作室」均已落地并通过单测/真机 FFmpeg 实测/全仓构建/真 Electron+内核 E2E，详见 §13）**
 > 更新日期：2026-12-24
 > 交互原型：[video-generation-prototype.html](video-generation-prototype.html)
 > 关联文档：[01 UI 设计系统](01-ui-design-system.md) · [03 首页与输入区](03-home-and-composer.md) · [04 任务工作台](04-task-workspace.md) · [08 产物与文档解析](08-artifacts-and-ingest.md) · [09 服务层](09-service-layer.md) · [10 安全与权限 UX](10-security-permissions-ux.md) · [11 账号与模型](11-account-and-models.md) · [15 AI 生图与编辑](15-ai-image-generation.md) · [19 文件生命周期](19-file-lifecycle.md) · [总纲](../evowork-on-codex-design.md)
@@ -479,4 +479,24 @@ prepared → awaitingApproval → submitting → queued ⇄ running → download
   - 10 组 / 111 条单元测试（含 `services/gateway/test/tts.test.ts`、`services/video-generation/test/voiceover.test.ts`、`apps/desktop/test/video-settings.test.tsx`）全绿；
   - **真机静态 FFmpeg 9.1 三轨混音与 BGM 自动闪避实测**：双句音频拼接实测 `1800ms + 250ms + 2100ms = 4150ms` 精确对齐，叠加 `sidechaincompress` BGM 自动闪避 + 9:16 1080p 双镜拼接 + 对齐中文字幕 + 品牌尾板全流程耗时 **799 ms**（成片 `927 KB`，总长 `11.13s`）；
   - `pnpm run build`（含 5 工具独立 MCP 校验）、K1/K2 护栏与真 Electron + 真内核 E2E（`ttsCalls=2`、`voiceover_v1.m4a`、`subtitles_v1.srt` 及全链路恢复）全部通过。
-- **尚未验收（后续迭代）**：多镜头 FFmpeg 拼接与品牌尾板包装（V2）、公有云/私有化对象存储持久化临时图床联调（当后续接入强制要求公网 URL 的厂商时启用）、以及 Windows/Linux 真机与正式签名包验收。
+
+### 13.6 桌面端「视频工作室」（方案 B：侧栏独立一级视图，2026-12-24）
+
+- **产品入口与定位**：采用方案 B，在桌面端左侧主导航（`apps/desktop/src/renderer/views/sidebar.tsx`）新增与「资料库 / 自动化 / 插件」并列的一级入口 **「视频工作室」**（`id: 'video-studio'`、`icon: 'video'`），与对话区解耦，方便市场/品牌/运营人员在可视化分镜画布中管理多条广告片项目；原有对话流内的自然语言视频生成与审批闭环保持完全兼容。
+- **已落地模块**：
+  - **受控 IPC 与主进程工作室服务**（`apps/desktop/src/shared/ipc.ts`、`apps/desktop/src/preload/index.ts`、`apps/desktop/src/main/{video-host.ts,service-host.ts,renderer-bridge.ts}`）：
+    - 新增 8 个预加载白名单动作：`listVideoStudioProjects` / `saveVideoStudioProject` / `deleteVideoStudioProject`（持久化于本机 SQLite `app_meta` 的 `video.studio.projects`，单项目以 `studio_<uuid>` 作为 `thread_id` 无缝复用 `video_operation` 账本、并发闸门与崩溃恢复）；
+    - `importVideoStudioAsset`：校验 PNG/JPG/WebP（≤10 MB）与 MP3/M4A/WAV/AAC（≤25 MB），落盘至 `<workspace>/artifacts/videos/studio-assets/`，经受控 `mediaHost` 签发回环预览地址，并为图片登记受控 `referenceRef`（`vimg_*`）；
+    - `studioGenerateShot` & `studioSynthesizeVoiceover`：主进程强校验 `confirmed === true`（未确认硬拦截且零付费调用），复用 `services/video-generation` 既有状态机、额度、并发上限与 SQLite 账本；
+    - `studioComposeLocal`：¥0 调用随包本机 FFmpeg 合成 `16:9` / `9:16` 成片，输出递增版本 `render_v<n>.mp4` + `poster_v<n>.jpg`；
+    - `studioOptimizeScript`：通过本机网关 `/responses` SSE 调用用户已配置的对话模型，返回结构化 `{ badge, optimizedScript, notes }`，支持原稿/优化稿对照预览、采纳、一键撤销与按目标镜头数均匀拆解到分镜卡片。
+  - **可视化 4 步制片工作台**（`apps/desktop/src/renderer/views/video-studio.tsx` + `apps/desktop/src/renderer/styles/app.css`）：
+    - 顶部多项目切换条 + `16:9 / 9:16` 一键切换 + `一键本地合成（¥0）`；
+    - 左侧大画幅预览舞台（支持 `<video>` 真实成片播放、参考图预览、字幕条实时叠加与品牌尾板实时预览）+ 可拖拽/箭头排序的分镜胶片轨（支持勾选参与合成）；
+    - 右侧 4 步检查器：**`1. 脚本`**（写作、AI 优化脚本与 1 键拆解分镜）→ **`2. 镜头`**（提示词、时长、原生音效开关、**本地产品图上传最多 4 张**与 K6 弹窗确认直调 Seedance）→ **`3. 旁白字幕`**（商业 TTS 音色/语速配置、K6 弹窗确认合成、逐句字幕编辑、本地 BGM 上传与自动闪避开关）→ **`4. 品牌尾板`**（本地 Logo/二维码上传、品牌名/Slogan/CTA 写入 `.evowork/brand-vi.json` 并支持 ¥0 重渲，品牌素材永不上传云端）；
+    - 全部样式采用设计系统语义 token，通过 `@evowork/no-style-literals` 与 `styles.test.ts` 33/33 校验。
+- **已通过验收**：
+  - `apps/desktop/test/video-studio.test.tsx`（AI 优化脚本采纳与 3 镜拆解、本地 PNG 上传、K6 取消零调用与确认直调 Seedance、¥0 本地合成）+ 10 组单测全绿；
+  - `pnpm run check:kernel-budget`（K1：4/5 文件、208/500 行，无新增内核补丁）与 `pnpm run check:kernel-contract`（K2）全绿；
+  - `pnpm run build` 全仓构建与 `node scripts/video-generation-e2e.mjs` 真 Electron + 真发货 `codex-app-server` E2E 全绿（覆盖 `studioProject`、`studioUpload`、`studioRefImageCount=1`、`studioUnconfirmedBlocked`、`studioDirectGenerate`、`studioLocalCompose`、`studioSidebarView` 真实点击渲染）。
+- **尚未验收（后续迭代）**：纯本地软件/图文程序化推广片模板（V3）、公有云/私有化对象存储持久化临时图床联调（当后续接入强制要求公网 URL 的厂商时启用）、以及 Windows/Linux 真机与正式签名包验收。

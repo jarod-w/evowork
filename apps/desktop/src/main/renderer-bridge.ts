@@ -11,9 +11,15 @@ import type { VideoHost } from './video-host.js';
 import type { createFileHost } from './file-host.js';
 import type { RevertTaskFileInput } from '../shared/ipc.js';
 import type {
+  ImportVideoStudioAssetInput,
   SaveImageSettingsInput,
   SaveVideoBrandViInput,
   SaveVideoSettingsInput,
+  SaveVideoStudioProjectInput,
+  StudioComposeLocalInput,
+  StudioGenerateShotInput,
+  StudioOptimizeScriptInput,
+  StudioSynthesizeVoiceoverInput,
   VideoBrandViView,
 } from '../shared/ipc.js';
 import type { ComputerUseHost } from './computer-use-host.js';
@@ -1955,6 +1961,50 @@ export function createRendererActions(options: RendererBridgeOptions) {
       const cwd = input.workspacePath?.trim() || fallback;
       if (!cwd) throw new Error('请先选择项目工作目录，再保存企业品牌 VI 配置。');
       return options.videoGeneration.saveBrandVi(cwd, input);
+    },
+    async listVideoStudioProjects() {
+      if (!options.videoGeneration) return [];
+      return options.videoGeneration.listStudioProjects();
+    },
+    async saveVideoStudioProject(input: SaveVideoStudioProjectInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      return options.videoGeneration.saveStudioProject(input, fallback);
+    },
+    async deleteVideoStudioProject(input: { id: string }) {
+      options.videoGeneration?.deleteStudioProject(input.id);
+    },
+    async importVideoStudioAsset(input: ImportVideoStudioAssetInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      const cwd = input.workspacePath?.trim() || fallback;
+      if (!cwd) throw new Error('请先选择项目工作目录，再导入图片或音频素材。');
+      return options.videoGeneration.importStudioAsset(cwd, input);
+    },
+    async studioGenerateShot(input: StudioGenerateShotInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      const cwd = input.workspacePath?.trim() || fallback;
+      if (!cwd) throw new Error('请先选择项目工作目录，再生成视频镜头。');
+      return options.videoGeneration.studioGenerateShot(cwd, input);
+    },
+    async studioSynthesizeVoiceover(input: StudioSynthesizeVoiceoverInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      const cwd = input.workspacePath?.trim() || fallback;
+      if (!cwd) throw new Error('请先选择项目工作目录，再生成商业旁白。');
+      return options.videoGeneration.studioSynthesizeVoiceover(cwd, input);
+    },
+    async studioComposeLocal(input: StudioComposeLocalInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      const cwd = input.workspacePath?.trim() || fallback;
+      if (!cwd) throw new Error('请先选择项目工作目录，再执行本机合成。');
+      return options.videoGeneration.studioComposeLocal(cwd, input);
+    },
+    async studioOptimizeScript(input: StudioOptimizeScriptInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      return options.videoGeneration.studioOptimizeScript(input);
     },
     async getVideoOperations(input: { threadId: string }) {
       return options.videoGeneration?.list(input.threadId) ?? [];

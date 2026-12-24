@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方案 A · 任务工作台右侧「视频画布」Tab · EvoWork 原型</title>
+  <style>
+    :root {
+      --bg-app: #f7f7f8;
+      --bg-sidebar: #f3f3f4;
+      --bg-surface: #ffffff;
+      --bg-sunken: #f3f4f6;
+      --bg-hover: #eaecef;
+      --bg-dark: #111827;
+      --text-primary: #0d0d0d;
+      --text-secondary: #475569;
+      --text-muted: #6b7280;
+      --text-inverse: #ffffff;
+      --border: rgba(13, 13, 13, 0.10);
+      --border-strong: rgba(13, 13, 13, 0.16);
+      --primary: #2fa37a;
+      --primary-hover: #248865;
+      --primary-weak: #e8f5ee;
+      --link: #0169cc;
+      --info-weak: #e8f1fa;
+      --warning: #b45309;
+      --warning-weak: #fef3c7;
+      --r-sm: 6px;
+      --r-md: 8px;
+      --r-lg: 12px;
+      --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--bg-app); color: var(--text-primary);
+      font: 400 13.5px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased;
+    }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+
+    /* 顶部方案切换比较条 */
+    .compare-bar {
+      height: 40px; background: #0f172a; color: #ffffff;
+      padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      font-size: 12px;
+    }
+    .compare-links { display: flex; align-items: center; gap: 6px; }
+    .compare-pill {
+      text-decoration: none; color: rgba(255,255,255,0.75); padding: 4px 10px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.2); font-size: 12px;
+    }
+    .compare-pill:hover { color: #ffffff; border-color: rgba(255,255,255,0.5); }
+    .compare-pill.active { background: var(--primary); color: #ffffff; border-color: var(--primary); font-weight: 600; }
+
+    /* EvoWork 桌面端三栏工作台骨架 */
+    .desktop-shell {
+      height: calc(100vh - 40px);
+      display: grid;
+      grid-template-columns: 224px minmax(340px, 1fr) minmax(480px, 1.35fr);
+      min-height: 0;
+    }
+    .desktop-shell.canvas-wide {
+      grid-template-columns: 224px 0px minmax(0, 1fr);
+    }
+    .desktop-shell.canvas-wide .chat-pane { display: none; }
+    @media (max-width: 1120px) {
+      .desktop-shell { grid-template-columns: 180px minmax(280px, 1fr) minmax(380px, 1.2fr); }
+    }
+    @media (max-width: 860px) {
+      html, body { overflow: auto; height: auto; }
+      .desktop-shell { height: auto; grid-template-columns: 1fr; }
+    }
+
+    /* 左栏：EvoWork 原生侧边栏（不新增一级菜单） */
+    .sidebar {
+      background: var(--bg-sidebar); border-right: 1px solid var(--border);
+      padding: 12px 10px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+    }
+    .app-brand {
+      display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-weight: 700; font-size: 14px;
+    }
+    .brand-dot {
+      width: 24px; height: 24px; border-radius: 7px; background: #0d0d0d; color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 11px;
+    }
+    .nav-btn {
+      width: 100%; text-align: left; border: 0; background: transparent;
+      padding: 7px 10px; border-radius: var(--r-md); font-size: 13px; color: var(--text-secondary);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .nav-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .nav-btn.primary-action {
+      background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-primary); font-weight: 500;
+    }
+    .nav-group-label {
+      font-size: 11px; color: var(--text-muted); padding: 6px 10px 2px; font-weight: 600;
+    }
+    .task-item {
+      width: 100%; text-align: left; border: 0; background: transparent;
+      padding: 7px 10px; border-radius: var(--r-md); font-size: 12.5px; color: var(--text-secondary);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .task-item:hover { background: var(--bg-hover); }
+    .task-item.active { background: #e5e7eb; color: var(--text-primary); font-weight: 600; }
+    .task-item small { font-size: 11px; color: var(--text-muted); font-weight: 400; }
+    .sidebar-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); }
+
+    /* 中栏：任务对话区 */
+    .chat-pane {
+      background: var(--bg-surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0; min-width: 0;
+    }
+    .pane-header {
+      height: 48px; padding: 0 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
+    }
+    .pane-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-stream {
+      flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .msg-user {
+      align-self: flex-end; max-width: 88%; background: var(--bg-sunken);
+      border: 1px solid var(--border); border-radius: 14px; padding: 9px 13px; font-size: 13px;
+    }
+    .msg-agent {
+      align-self: flex-start; max-width: 95%; display: flex; flex-direction: column; gap: 8px; font-size: 13px;
+    }
+    .attach-chip {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+      padding: 3px 8px; border-radius: 6px; background: var(--bg-surface); border: 1px solid var(--border);
+      margin-bottom: 6px; color: var(--text-secondary);
+    }
+    .op-mini-card {
+      border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px;
+      background: #fafafa; display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+    }
+    .composer-wrap {
+      padding: 12px 14px; border-top: 1px solid var(--border); background: var(--bg-surface);
+    }
+    .composer-box {
+      border: 1px solid var(--border-strong); border-radius: 14px; padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 8px; background: var(--bg-surface);
+    }
+    .composer-box textarea {
+      border: 0; outline: none; resize: none; background: transparent; width: 100%; font-size: 13px; min-height: 40px;
+    }
+    .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+    /* 右栏：按需结果工作区（含「视频画布」Tab） */
+    .result-pane {
+      background: var(--bg-app); display: flex; flex-direction: column; min-height: 0; min-width: 0;
+    }
+    .result-tabs {
+      display: flex; align-items: center; gap: 4px;
+    }
+    .rtab {
+      border: 0; background: transparent; padding: 6px 11px; border-radius: var(--r-md);
+      font-size: 12.5px; font-weight: 500; color: var(--text-muted);
+    }
+    .rtab:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .rtab.active {
+      background: var(--bg-surface); color: var(--text-primary); font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06); border: 1px solid var(--border);
+    }
+    .rtab-badge {
+      display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 999px;
+      background: var(--primary-weak); color: #166534; font-size: 11px;
+    }
+    .result-body {
+      flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    }
+
+    /* 通用组件 */
+    .card {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-primary);
+      padding: 5px 10px; border-radius: var(--r-md); font-size: 12px; font-weight: 500;
+    }
+    .btn:hover { background: #e5e7eb; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-ai { background: var(--info-weak); border-color: rgba(1,105,204,0.3); color: #014a8f; font-weight: 600; }
+    .btn-ai:hover { background: #d6e7f8; }
+    .btn-dark { background: #0d0d0d; border-color: #0d0d0d; color: #fff; }
+    .pill {
+      font-size: 11.5px; padding: 2px 7px; border-radius: 999px;
+      background: var(--bg-sunken); border: 1px solid var(--border); color: var(--text-secondary);
+    }
+    .pill-green { background: var(--primary-weak); border-color: rgba(47,163,122,0.3); color: #166534; }
+    .mono { font-family: var(--font-mono); }
+
+    /* 画布内部紧凑布局 */
+    .stage-box {
+      border-radius: var(--r-md); background: #e5e7eb; padding: 10px;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .stage-screen {
+      position: relative; background: var(--bg-dark); color: #fff; border-radius: 8px;
+      overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 14px;
+    }
+    .stage-16x9 { width: 100%; max-width: 480px; aspect-ratio: 16 / 9; }
+    .stage-9x16 { height: 270px; aspect-ratio: 9 / 16; }
+    .stage-sub {
+      position: absolute; left: 10px; right: 10px; bottom: 8%;
+      background: rgba(15,23,42,0.84); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 5px; padding: 4px 8px; font-size: 12px;
+    }
+    .stage-9x16 .stage-sub { bottom: 18%; }
+    .stage-wm {
+      position: absolute; top: 8px; right: 8px; padding: 2px 6px; border-radius: 4px;
+      background: rgba(15,23,42,0.75); border: 1px solid rgba(255,255,255,0.22); font-size: 11px; font-weight: 700;
+    }
+
+    .shots-row {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+    }
+    @media (max-width: 1280px) { .shots-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .shot-tile {
+      border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px;
+      background: var(--bg-surface); display: flex; flex-direction: column; gap: 5px;
+      cursor: pointer; font-size: 12px;
+    }
+    .shot-tile.active { border-color: var(--primary); background: var(--primary-weak); }
+    .shot-tile-thumb {
+      height: 44px; border-radius: 5px; background: var(--bg-dark); color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 600; padding: 0 6px; text-align: center;
+    }
+
+    .sub-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      background: var(--bg-sunken); padding: 3px; border-radius: var(--r-md);
+    }
+    .sub-tab {
+      border: 0; background: transparent; padding: 5px 4px; border-radius: 6px;
+      font-size: 12px; color: var(--text-muted); font-weight: 500;
+    }
+    .sub-tab.active { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+
+    .input, .textarea {
+      width: 100%; border: 1px solid var(--border); border-radius: var(--r-md);
+      background: var(--bg-sunken); padding: 7px 9px; font-size: 12.5px;
+    }
+    .textarea { min-height: 82px; resize: vertical; background: #fff; }
+    .hidden { display: none !important; }
+    .ai-box {
+      border: 1px solid rgba(1,105,204,0.3); background: #f4f9ff; border-radius: var(--r-md);
+      padding: 9px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .toast-inline {
+      font-size: 12px; padding: 7px 10px; border-radius: var(--r-md);
+      background: var(--primary-weak); color: #166534; border: 1px solid rgba(47,163,122,0.3);
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部对比切换栏 -->
+  <div class="compare-bar">
+    <div>
+      <strong>方案 A：任务工作台右侧「视频画布」Tab</strong>
+      <span style="opacity:0.75;margin-left:8px;">特点：不增加侧栏一级入口，与左侧对话天然联动（边聊 PRD 边改画布），支持一键放大画布</span>
+    </div>
+    <div class="compare-links">
+      <a class="compare-pill active" href="option-a.html">方案 A · 右侧结果 Tab</a>
+      <a class="compare-pill" href="option-b.html">方案 B · 侧栏独立工作室</a>
+    </div>
+  </div>
+
+  <!-- EvoWork 桌面端三栏工作台 -->
+  <div id="desktopShell" class="desktop-shell">
+    <!-- 左栏：原版侧边栏 -->
+    <aside class="sidebar">
+      <div class="app-brand"><span class="brand-dot">E</span> EvoWork</div>
+      <button class="nav-btn primary-action" type="button" id="newVideoTaskBtn">＋ 新建任务（或视频）</button>
+      <button class="nav-btn" type="button">搜索任务</button>
+      <button class="nav-btn" type="button">资料库</button>
+      <button class="nav-btn" type="button">自动化</button>
+      <button class="nav-btn" type="button">插件（技能 · 连接器）</button>
+
+      <div class="nav-group-label">最近任务</div>
+      <button class="task-item active" type="button">
+        <span>EvoPod Air 新品推广片</span>
+        <small>含视频画布 · 3 镜已完成</small>
+      </button>
+      <button class="task-item" type="button">
+        <span>Q4 季度经营复盘 PPT</span>
+        <small>今天 14:20</small>
+      </button>
+      <button class="task-item" type="button">
+        <span>客户合同条款合规审阅</span>
+        <small>昨天</small>
+      </button>
+
+      <div class="sidebar-foot">
+        <button class="nav-btn" type="button">设置（模型 · 视频 · VI）</button>
+      </div>
+    </aside>
+
+    <!-- 中栏：对话流（天然和右侧视频画布联动） -->
+    <main class="chat-pane">
+      <header class="pane-header">
+        <span class="pane-title">EvoPod Air 新品推广片</span>
+        <span class="pill">项目：市场部新品</span>
+      </header>
+
+      <div id="chatStream" class="chat-stream">
+        <div class="msg-user">
+          <div class="attach-chip">📄 EvoPod_Air_产品卖点PRD.docx</div>
+          <div>根据这份 PRD 帮我做一条 15 秒抖音竖版新品广告视频，突出 99.2% 智能降噪和 ¥299 首发价。</div>
+        </div>
+
+        <div class="msg-agent">
+          <div>已读取 PRD 核心卖点，并在右侧<strong>「视频画布」</strong>为你整理好了 15 秒广告脚本与 3 镜分镜方案（未产生任何视频费用）。</div>
+          <div class="op-mini-card">
+            <div class="row-between">
+              <strong>🎬 视频画布已就绪（3 镜 + 品牌尾板）</strong>
+              <span class="pill pill-green">可直接在右侧改脚本/点生成</span>
+            </div>
+            <div style="color:var(--text-secondary);">你可以直接在右侧画布点「AI 优化脚本」「单镜生成 Seedance」或「一键 ¥0 合成」，也可以在下方继续给我提修改意见。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer-box">
+          <textarea id="chatInput" placeholder="继续和 Agent 对话（例如：把价格改成 ¥199 并同步更新右侧脚本和尾板）…"></textarea>
+          <div class="composer-foot">
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn" id="quickChatPriceBtn">试一试：“把价格改成 ¥199”</button>
+            </div>
+            <button type="button" class="btn btn-dark" id="chatSendBtn">发送</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 右栏：按需结果区，新增「视频画布」Tab -->
+    <section class="result-pane">
+      <header class="pane-header" style="background:var(--bg-surface);">
+        <div class="result-tabs">
+          <button type="button" class="rtab" data-rtab="artifacts">产物 (3)</button>
+          <button type="button" class="rtab" data-rtab="preview">视频预览</button>
+          <button type="button" class="rtab active" data-rtab="canvas">视频画布 <span class="rtab-badge">3镜</span></button>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="btn" id="toggleWideBtn">⤢ 展开全宽画布</button>
+          <button type="button" class="btn btn-primary" id="exportBtn">合成 9:16（¥0）</button>
+        </div>
+      </header>
+
+      <!-- 结果 Tab：视频画布 -->
+      <div id="rtab-canvas" class="result-body">
+        <div id="canvasNotice" class="toast-inline hidden"></div>
+
+        <!-- 预览舞台 -->
+        <div class="card">
+          <div class="row-between">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <strong style="font-size:13px;">实时舞台</strong>
+              <span id="stageLabel" class="pill mono">S1 · 9:16 · 1080p</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn" id="ratioToggleBtn">切换 16:9 / 9:16</button>
+              <button type="button" class="btn" id="playPreviewBtn">▶ 试看</button>
+            </div>
+          </div>
+          <div class="stage-box">
+            <div id="stageScreen" class="stage-screen stage-9x16">
+              <div id="stageWm" class="stage-wm">EW</div>
+              <div id="stageBody" style="font-size:12px;opacity:0.9;"></div>
+              <div id="stageSub" class="stage-sub">EvoPod Air 新品首发 · 99.2% 智能会议降噪</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 分镜卡片条 -->
+        <div class="card">
+          <div class="row-between">
+            <strong style="font-size:13px;">分镜卡片（点选编辑 · 单镜直调 Seedance）</strong>
+            <button type="button" class="btn" id="addShotBtn">＋ 新建镜头</button>
+          </div>
+          <div id="shotsRow" class="shots-row"></div>
+        </div>
+
+        <!-- 四步检视区（脚本 / 镜头 / 旁白 / 尾板） -->
+        <div class="card">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-stab="script">1. 脚本</button>
+            <button type="button" class="sub-tab" data-stab="shot">2. 镜头</button>
+            <button type="button" class="sub-tab" data-stab="voice">3. 旁白字幕</button>
+            <button type="button" class="sub-tab" data-stab="brand">4. 品牌尾板</button>
+          </div>
+
+          <div id="stab-script" style="display:flex;flex-direction:column;gap:8px;">
+            <textarea id="scriptBox" class="textarea"></textarea>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-ai" id="aiOptBtn">✨ AI 优化脚本（零视频费）</button>
+              <button type="button" class="btn btn-primary" id="splitBtn">一键拆解到分镜 →</button>
+            </div>
+            <div id="aiDiff" class="ai-box hidden">
+              <strong style="color:#014a8f;">AI 黄金3秒优化建议：</strong>
+              <div id="aiDiffText" style="white-space:pre-line;background:#fff;padding:7px;border-radius:6px;border:1px solid rgba(1,105,204,0.18);"></div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-primary" id="adoptOptBtn">采纳并同步</button>
+                <button type="button" class="btn" id="cancelOptBtn">放弃</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="stab-shot" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+            <div class="row-between">
+              <strong id="curShotTitle">镜头 S1</strong>
+              <span class="pill pill-green">已锁 Seedream 首帧（I2V）</span>
+            </div>
+            <textarea id="shotPromptBox" class="textarea" style="min-height:64px;"></textarea>
+            <button type="button" class="btn btn-primary" id="genOneShotBtn">确认费用并调用 Seedance 生成本镜</button>
+          </div>
+
+          <div id="stab-voice" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+            <div class="row-between">
+              <span>商业配音：爽快思思（火山豆包 TTS）</span>
+              <span class="pill pill-green">BGM 自动闪避已开</span>
+            </div>
+            <div id="voiceCueList" style="display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
+            <button type="button" class="btn btn-primary" id="ttsBtn">生成旁白并毫秒对齐字幕</button>
+          </div>
+
+          <div id="stab-brand" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+            <input id="brandName" class="input" value="EvoWork 智造科技" />
+            <input id="brandCta" class="input" value="扫码预约演示 · 限时首发 ¥299" />
+            <button type="button" class="btn btn-primary" id="brandSaveBtn">保存 .evowork/brand-vi.json 并 ¥0 重渲</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 结果 Tab：产物列表 -->
+      <div id="rtab-artifacts" class="result-body hidden">
+        <div class="card">
+          <strong>当前任务视频产物</strong>
+          <div class="row-between"><span>🎬 render_v1.mp4（9:16 · 1080p）</span><span class="pill pill-green">¥0 本机合成</span></div>
+          <div class="row-between"><span>📝 subtitles_v1.srt（毫秒级对齐）</span><span class="pill">UTF-8</span></div>
+          <div class="row-between"><span>🎙️ voiceover_v1.m4a（商业旁白）</span><span class="pill">48kHz</span></div>
+        </div>
+      </div>
+
+      <!-- 结果 Tab：独立播放器预览 -->
+      <div id="rtab-preview" class="result-body hidden">
+        <div class="card">
+          <strong>受控本地 MP4 播放器（Range 拖拽 + 时间戳批注）</strong>
+          <div class="stage-box"><div class="stage-screen stage-9x16"><div style="font-size:13px;">render_v1.mp4 预览中</div><div class="stage-sub">点击进度条可按时间戳添加修改批注</div></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const st = {
+      ratio: '9:16',
+      wide: false,
+      selected: 'S1',
+      script: 'EvoPod Air 新品首发，99.2% 智能会议降噪，让嘈杂办公室瞬间安静。\n开放工位随时开会，背景人声一键过滤，重点字字清晰。\n充一次用一周，企业新品限时首发价 ¥299，扫码预约演示。',
+      brandName: 'EvoWork 智造科技',
+      brandCta: '扫码预约演示 · 限时首发 ¥299',
+      shots: [
+        { id: 'S1', title: '产品微距开场', prompt: 'EvoPod Air 哑光深绿麦克风微距缓推，柔和侧逆光', status: '已完成' },
+        { id: 'S2', title: '办公降噪场景', prompt: '开放工位会议场景，主讲人轻松发言，背景虚化', status: '已完成' },
+        { id: 'S3', title: '便携续航特写', prompt: '商务人士将充电盒放入口袋，自然光电影感', status: '已完成' },
+      ],
+      version: 1,
+    };
+    const $ = (id) => document.getElementById(id);
+
+    function notify(msg) {
+      const el = $('canvasNotice');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function render() {
+      $('exportBtn').textContent = `合成 ${st.ratio}（¥0）`;
+      $('scriptBox').value = st.script;
+      $('brandName').value = st.brandName;
+      $('brandCta').value = st.brandCta;
+
+      const scr = $('stageScreen');
+      scr.classList.toggle('stage-16x9', st.ratio === '16:9');
+      scr.classList.toggle('stage-9x16', st.ratio === '9:16');
+      const isOutro = st.selected === 'OUTRO';
+      const shot = st.shots.find((s) => s.id === st.selected) || st.shots[0];
+      $('stageLabel').textContent = isOutro ? `品牌尾板 · ${st.ratio}` : `${shot.id} ${shot.title} · ${st.ratio}`;
+      $('stageWm').classList.toggle('hidden', isOutro);
+      $('stageSub').classList.toggle('hidden', isOutro);
+      if (isOutro) {
+        $('stageBody').innerHTML = `<div style="font-weight:700;font-size:16px;margin-bottom:6px;">${st.brandName}</div><div style="background:var(--primary);padding:4px 10px;border-radius:6px;display:inline-block;font-size:12px;">${st.brandCta}</div>`;
+      } else {
+        const lines = st.script.split('\n').filter(Boolean);
+        const idx = st.shots.findIndex((s) => s.id === shot.id);
+        $('stageBody').innerHTML = `<div style="font-size:15px;font-weight:700;margin-bottom:4px;">${shot.id} · ${shot.title}</div><div style="opacity:0.78;">${shot.prompt}</div>`;
+        $('stageSub').textContent = lines[idx] || lines[0] || '';
+      }
+
+      const row = $('shotsRow');
+      row.innerHTML = '';
+      st.shots.forEach((s) => {
+        const d = document.createElement('div');
+        d.className = `shot-tile${st.selected === s.id ? ' active' : ''}`;
+        d.innerHTML = `<div class="row-between"><strong>${s.id}</strong><span style="color:var(--primary);">${s.status}</span></div><div class="shot-tile-thumb">${s.title}</div>`;
+        d.onclick = () => { st.selected = s.id; setSubTab('shot'); render(); };
+        row.appendChild(d);
+      });
+      const o = document.createElement('div');
+      o.className = `shot-tile${st.selected === 'OUTRO' ? ' active' : ''}`;
+      o.innerHTML = `<div class="row-between"><strong>尾板</strong><span style="color:var(--primary);">¥0</span></div><div class="shot-tile-thumb">${st.brandName}</div>`;
+      o.onclick = () => { st.selected = 'OUTRO'; setSubTab('brand'); render(); };
+      row.appendChild(o);
+
+      $('curShotTitle').textContent = `镜头 ${shot.id} · ${shot.title}`;
+      $('shotPromptBox').value = shot.prompt;
+      $('voiceCueList').innerHTML = st.script.split('\n').filter(Boolean).map((t, i) => `<div style="padding:6px 8px;background:var(--bg-sunken);border-radius:6px;"><strong>句 ${i+1}：</strong>${t}</div>`).join('');
+    }
+
+    function setSubTab(tab) {
+      document.querySelectorAll('.sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.stab === tab));
+      ['script', 'shot', 'voice', 'brand'].forEach((t) => $(`stab-${t}`).classList.toggle('hidden', t !== tab));
+    }
+    document.querySelectorAll('.sub-tab').forEach((b) => b.onclick = () => setSubTab(b.dataset.stab));
+    document.querySelectorAll('.rtab').forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll('.rtab').forEach((x) => x.classList.toggle('active', x === b));
+        ['artifacts', 'preview', 'canvas'].forEach((t) => $(`rtab-${t}`).classList.toggle('hidden', t !== b.dataset.rtab));
+      };
+    });
+
+    $('toggleWideBtn').onclick = () => {
+      st.wide = !st.wide;
+      $('desktopShell').classList.toggle('canvas-wide', st.wide);
+      $('toggleWideBtn').textContent = st.wide ? '⤡ 恢复对话联动' : '⤢ 展开全宽画布';
+    };
+    $('ratioToggleBtn').onclick = () => { st.ratio = st.ratio === '9:16' ? '16:9' : '9:16'; render(); };
+    $('scriptBox').oninput = (e) => { st.script = e.target.value; };
+    $('shotPromptBox').oninput = (e) => {
+      const s = st.shots.find((x) => x.id === st.selected);
+      if (s) { s.prompt = e.target.value; render(); }
+    };
+    $('brandName').oninput = (e) => { st.brandName = e.target.value; st.selected = 'OUTRO'; render(); };
+    $('brandCta').oninput = (e) => { st.brandCta = e.target.value; st.selected = 'OUTRO'; render(); };
+
+    $('aiOptBtn').onclick = () => {
+      $('aiDiffText').textContent = '开会太吵客户听不清？3 秒切换 EvoPod Air 静音结界！\n99.2% AI 会议降噪实时滤除人声杂音，开放工位也能拿下大单。\n充一次用一周，企业首发直降 ¥299，扫码立刻预约免费体验！';
+      $('aiDiff').classList.remove('hidden');
+    };
+    $('adoptOptBtn').onclick = () => {
+      st.script = $('aiDiffText').textContent;
+      $('aiDiff').classList.add('hidden');
+      render();
+      notify('已采纳 AI 优化版脚本（仅调对话模型，零视频费）。');
+    };
+    $('cancelOptBtn').onclick = () => $('aiDiff').classList.add('hidden');
+    $('splitBtn').onclick = () => {
+      const lines = st.script.split('\n').filter(Boolean);
+      lines.forEach((l, i) => { if (st.shots[i]) st.shots[i].prompt = `【${l}】电影感商业微距与柔和光影运镜`; });
+      setSubTab('shot');
+      render();
+      notify('已将脚本拆解同步至右侧分镜卡片与旁白字幕。');
+    };
+    $('addShotBtn').onclick = () => {
+      const id = `S${st.shots.length + 1}`;
+      st.shots.push({ id, title: `新增镜头 ${st.shots.length + 1}`, prompt: '产品细节缓慢推进', status: '草稿' });
+      st.selected = id;
+      setSubTab('shot');
+      render();
+    };
+    $('genOneShotBtn').onclick = () => notify(`已弹出 K6 确认卡 → 确认后仅重做 ${st.selected}（不重复扣其他镜头费）。`);
+    $('ttsBtn').onclick = () => notify('商业旁白已合成并重新毫秒对齐字幕，点右上角即可 ¥0 本地重渲。');
+    $('brandSaveBtn').onclick = () => { st.version += 1; notify(`已保存品牌 VI 并本地 ¥0 导出 render_v${st.version}.mp4！`); };
+    $('exportBtn').onclick = () => { st.version += 1; notify(`随包 FFmpeg 已导出 render_v${st.version}.mp4（${st.ratio} · 耗时 810ms · ¥0）。`); };
+    $('playPreviewBtn').onclick = () => notify('正在预览整片（S1 → S2 → S3 → 品牌尾板，含 BGM 自动闪避）。');
+
+    function sendChatMsg(text) {
+      if (!text.trim()) return;
+      const stream = $('chatStream');
+      const u = document.createElement('div');
+      u.className = 'msg-user';
+      u.textContent = text;
+      stream.appendChild(u);
+
+      const price = text.match(/[¥￥]\s*\d+/);
+      if (price) {
+        st.script = st.script.replace(/[¥￥]\s*\d+/g, price[0]);
+        st.brandCta = st.brandCta.replace(/[¥￥]\s*\d+/g, price[0]);
+        render();
+      }
+      const a = document.createElement('div');
+      a.className = 'msg-agent';
+      a.innerHTML = `<div class="op-mini-card"><strong>已同步更新右侧「视频画布」</strong><div>${price ? `已将脚本与品牌尾板 CTA 全部改为 ${price[0]}，点右上角「合成 ${st.ratio}（¥0）」即可零云端费用重渲新版！` : '已收到指令并同步到右侧视频画布。'}</div></div>`;
+      stream.appendChild(a);
+      stream.scrollTop = stream.scrollHeight;
+      $('chatInput').value = '';
+    }
+    $('chatSendBtn').onclick = () => sendChatMsg($('chatInput').value);
+    $('quickChatPriceBtn').onclick = () => sendChatMsg('把脚本和品牌尾板里的价格改成 ¥199，然后准备免费重渲');
+
+    render();
+  </script>
+</body>
+</html>

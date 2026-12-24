@@ -1783,6 +1783,11 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       ? { pollIntervalMs: Math.max(50, Number(baseEnv.EVOWORK_VIDEO_POLL_MS)) }
       : {}),
     registerPoster: (path) => mediaHost.register(path, 'image/jpeg'),
+    registerMedia: (path, mimeType) => mediaHost.register(path, mimeType),
+    defaultChatModel: async () => {
+      const catalog = await readModelCatalog();
+      return catalog.models.find((m) => !m.denied)?.id;
+    },
     changed: (threadId) =>
       options.emitToRenderer(IPC.uiEvent, {
         type: 'task-results-updated',

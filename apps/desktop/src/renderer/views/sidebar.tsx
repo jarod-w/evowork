@@ -227,6 +227,7 @@ export interface SidebarProps {
  */
 export const MAIN_NAV: NonNullable<SidebarProps['nav']> = [
   { id: 'new-task', label: '新建任务', icon: 'new-task' },
+  { id: 'video-studio', label: '视频工作室', icon: 'video' },
   { id: 'automations', label: '自动化', icon: 'automation' },
   { id: 'catalog', label: '插件', icon: 'catalog' },
   { id: 'agents', label: '智能体', icon: 'agent' },

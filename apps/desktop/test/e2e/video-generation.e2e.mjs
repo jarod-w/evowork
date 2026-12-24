@@ -29,7 +29,10 @@ let pollCalls = 0;
 let directoryCalls = 0;
 let downloadCalls = 0;
 let ttsCalls = 0;
+let lastVideoRefImageCount = 0;
 const FAKE_MP3 = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10]);
+const TINY_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 const gateway = createFakeGateway({
   turnMarker: 'unused first hold marker',
@@ -70,6 +73,9 @@ const gateway = createFakeGateway({
       for await (const part of req) raw += part;
       const body = JSON.parse(raw);
       paidCalls += 1;
+      lastVideoRefImageCount = Array.isArray(body.referenceImages)
+        ? body.referenceImages.length
+        : 0;
       res.writeHead(200, { 'content-type': 'application/json' }).end(
         JSON.stringify({
           providerTaskId: `task_seedance_${paidCalls}`,
@@ -439,6 +445,159 @@ extends = ":workspace"
       throw new Error('RESTART_REPLAY_OR_VIDEO_LOST');
     }
 
+    // 方案 B 桌面端「视频工作室」独立视图端到端闭环：项目保存 → 本地上传产品参考图 → 未确认拒绝 → 确认后直调 Seedance → ¥0 本地合成 → 侧栏视图渲染
+    stage('video-studio');
+    const studioSaved = await evaluate(
+      `window.evowork.saveVideoStudioProject(${JSON.stringify({
+        title: '新品桌面广告 E2E',
+        workspacePath: workspace,
+        aspectRatio: '16:9',
+        resolution: '1080p',
+        scriptText: '开会杂音太多？新品智能麦克风一键降噪，限时特惠 299 元。',
+        scriptStyle: 'hook',
+        targetDurationSec: 15,
+        shots: [
+          {
+            id: 'S1',
+            title: '产品光影特写',
+            prompt: '极简桌面智能会议麦克风特写镜头',
+            durationSec: 5,
+            generateAudio: true,
+            includeInCompose: true,
+            referenceImageRefs: [],
+            referenceImageNames: [],
+            referencePreviewUrls: [],
+          },
+        ],
+        subtitles: [{ startSec: 0.2, endSec: 2.5, text: '新品智能麦克风 一键降噪' }],
+      })})`,
+    );
+    const studioList = await evaluate(`window.evowork.listVideoStudioProjects()`);
+    if (
+      !studioSaved?.id ||
+      !studioList.some((p) => p.id === studioSaved.id && p.title === '新品桌面广告 E2E')
+    ) {
+      throw new Error(
+        `VIDEO_STUDIO_PROJECT_SAVE_FAILED:${JSON.stringify({ studioSaved, studioList })}`,
+      );
+    }
+
+    const uploadedAsset = await evaluate(
+      `window.evowork.importVideoStudioAsset(${JSON.stringify({
+        studioId: studioSaved.id,
+        workspacePath: workspace,
+        kind: 'image',
+        fileName: 'product-hero.png',
+        dataBase64: TINY_PNG_BASE64,
+      })})`,
+    );
+    if (
+      !uploadedAsset?.referenceRef?.startsWith('vimg_') ||
+      !uploadedAsset?.previewUrl?.startsWith('http://127.0.0.1:') ||
+      !existsSync(join(workspace, uploadedAsset.relativePath))
+    ) {
+      throw new Error(`VIDEO_STUDIO_UPLOAD_FAILED:${JSON.stringify(uploadedAsset)}`);
+    }
+
+    // K6 闸门：未传 confirmed:true 必须拦截且零付费调用
+    const unconfirmedResult = await evaluate(
+      `window.evowork.studioGenerateShot(${JSON.stringify({
+        studioId: studioSaved.id,
+        workspacePath: workspace,
+        shotId: 'S1',
+        prompt: '未确认不应发起调用',
+        aspectRatio: '16:9',
+        resolution: '1080p',
+        durationSec: 5,
+        generateAudio: true,
+        confirmed: false,
+      })}).then(() => ({ ok: true })).catch((e) => ({ ok: false, msg: String(e) }))`,
+    );
+    if (unconfirmedResult.ok || paidCalls !== 1) {
+      throw new Error(
+        `VIDEO_STUDIO_UNCONFIRMED_NOT_BLOCKED:${JSON.stringify({ unconfirmedResult, paidCalls })}`,
+      );
+    }
+
+    const studioShotOp = await evaluate(
+      `window.evowork.studioGenerateShot(${JSON.stringify({
+        studioId: studioSaved.id,
+        workspacePath: workspace,
+        shotId: 'S1',
+        prompt: '极简桌面智能会议麦克风特写镜头',
+        aspectRatio: '16:9',
+        resolution: '1080p',
+        durationSec: 5,
+        generateAudio: true,
+        referenceImageRefs: [uploadedAsset.referenceRef],
+        confirmed: true,
+      })})`,
+    );
+    if (
+      studioShotOp?.status !== 'completed' ||
+      studioShotOp?.operationKind !== 'i2v' ||
+      !studioShotOp?.artifactId ||
+      paidCalls !== 2 ||
+      lastVideoRefImageCount !== 1
+    ) {
+      throw new Error(
+        `VIDEO_STUDIO_GENERATE_FAILED:${JSON.stringify({ studioShotOp, paidCalls, lastVideoRefImageCount })}`,
+      );
+    }
+    const studioShotPreview = await evaluate(
+      `window.evowork.readResultPreview({artifactId:${JSON.stringify(studioShotOp.artifactId)}})`,
+    );
+    if (
+      studioShotPreview.kind !== 'video' ||
+      !studioShotPreview.content?.startsWith('http://127.0.0.1:')
+    ) {
+      throw new Error(`VIDEO_STUDIO_SHOT_PREVIEW_FAILED:${JSON.stringify(studioShotPreview)}`);
+    }
+
+    const studioComposeOp = await evaluate(
+      `window.evowork.studioComposeLocal(${JSON.stringify({
+        studioId: studioSaved.id,
+        workspacePath: workspace,
+        clipRefs: [studioShotOp.id],
+        aspectRatio: '16:9',
+        resolution: '1080p',
+        title: '新品桌面广告 E2E',
+        subtitles: [{ startSec: 0.2, endSec: 2.5, text: '新品智能麦克风 一键降噪' }],
+        outro: { slogan: '扫码预约演示' },
+      })})`,
+    );
+    if (
+      studioComposeOp?.operationKind !== 'compose_local' ||
+      studioComposeOp?.status !== 'completed' ||
+      paidCalls !== 2 ||
+      !studioComposeOp?.posterUrl?.startsWith('http://127.0.0.1:')
+    ) {
+      throw new Error(
+        `VIDEO_STUDIO_COMPOSE_FAILED:${JSON.stringify({ studioComposeOp, paidCalls })}`,
+      );
+    }
+
+    // 在真 Electron 渲染器中点击侧栏一级入口「视频工作室」并验证界面挂载与项目展示
+    const studioUiMounted = await evaluate(`(async () => {
+      const btn = Array.from(document.querySelectorAll('button')).find((b) =>
+        b.textContent && b.textContent.includes('视频工作室')
+      );
+      if (!btn) return { ok: false, reason: 'sidebar-button-missing' };
+      btn.click();
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const root = document.querySelector('[aria-label="视频工作室"]');
+        if (root && root.textContent && root.textContent.includes('新品桌面广告 E2E')) {
+          return { ok: true };
+        }
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      return { ok: false, reason: 'studio-view-not-rendered' };
+    })()`);
+    if (!studioUiMounted?.ok) {
+      throw new Error(`VIDEO_STUDIO_UI_FAILED:${JSON.stringify(studioUiMounted)}`);
+    }
+
     report({
       ok: true,
       directoryCalls,
@@ -452,6 +611,13 @@ extends = ":workspace"
       declineZeroCalls: true,
       rendererReload: true,
       kernelRestartZeroReplay: true,
+      studioProject: true,
+      studioUpload: true,
+      studioRefImageCount: lastVideoRefImageCount,
+      studioUnconfirmedBlocked: true,
+      studioDirectGenerate: true,
+      studioLocalCompose: true,
+      studioSidebarView: true,
     });
     await host.stop();
     gateway.close();

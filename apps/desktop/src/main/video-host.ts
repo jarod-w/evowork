@@ -1,7 +1,8 @@
 /** 视频工具只接收不透明引用；真实任务身份来自适配层正在执行的 MCP item（设计 29）。 */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { basename, extname, join, relative, sep } from 'node:path';
 import {
   createVideoService,
   posterPathForVideo,
@@ -31,11 +32,21 @@ import { readMeta, writeMeta, type Store } from '@evowork/store';
 import type { Adapter } from '@evowork/kernel-adapter';
 import type { AccountVault } from './account.js';
 import type {
+  ImportVideoStudioAssetInput,
   SaveVideoBrandViInput,
   SaveVideoSettingsInput,
+  SaveVideoStudioProjectInput,
+  StudioComposeLocalInput,
+  StudioGenerateShotInput,
+  StudioOptimizeScriptInput,
+  StudioOptimizeScriptResult,
+  StudioSynthesizeVoiceoverInput,
+  StudioSynthesizeVoiceoverResult,
   VideoBrandViView,
   VideoOperationView,
   VideoSettingsView,
+  VideoStudioAssetView,
+  VideoStudioProjectView,
 } from '../shared/ipc.js';
 
 export interface VideoHostOptions {
@@ -53,6 +64,8 @@ export interface VideoHostOptions {
   bundledFfmpegCandidates?: readonly string[] | undefined;
   bundledFontCandidates?: readonly string[] | undefined;
   registerPoster?: ((path: string) => string | undefined) | undefined;
+  registerMedia?: ((path: string, mimeType: string) => string | undefined) | undefined;
+  defaultChatModel?: (() => Promise<string | undefined> | string | undefined) | undefined;
   changed?: ((threadId: string) => void) | undefined;
 }
 
@@ -62,6 +75,11 @@ const VALID_RATIOS = new Set(['16:9', '9:16', '1:1', '4:3', '3:4']);
 export function createVideoHost(options: VideoHostOptions) {
   let token = randomBytes(32).toString('base64url');
   const bindings = new Map<string, () => boolean>();
+  /** 仅限桌面「视频工作室」显式用户点击并经 K6 弹窗确认的单次受控调用上下文。 */
+  const studioActiveCalls = new Map<
+    string,
+    { threadId: string; cwd: string; confirmed: boolean }
+  >();
 
   const readConfig = () => {
     const raw = readMeta(options.store.db, 'video.settings');
@@ -140,9 +158,25 @@ export function createVideoHost(options: VideoHostOptions) {
 
   const valid = (context: VideoContext) => {
     const cfg = readConfig();
-    const row = options.store.threads.get(context.threadId);
     const localCompose = context.model === 'local-ffmpeg';
     const voiceoverTts = context.model === 'video-tts' && cfg.ttsEnabled && !options.denied();
+
+    const studioCall = studioActiveCalls.get(context.callId);
+    if (studioCall) {
+      return (
+        studioCall.threadId === context.threadId &&
+        studioCall.cwd === context.cwd &&
+        existsSync(context.cwd) &&
+        (localCompose ||
+          voiceoverTts ||
+          (cfg.enabled &&
+            !options.denied() &&
+            cfg.model === context.model &&
+            cfg.baseUrl === context.baseUrl))
+      );
+    }
+
+    const row = options.store.threads.get(context.threadId);
     return (
       (localCompose ||
         voiceoverTts ||
@@ -208,6 +242,10 @@ export function createVideoHost(options: VideoHostOptions) {
     ...(options.changed ? { changed: options.changed } : {}),
     indexed: (threadId) => options.store.threads.incrementArtifactCount(threadId),
     ask: async (context, message, signal) => {
+      const studioCall = studioActiveCalls.get(context.callId);
+      if (studioCall) {
+        return studioCall.confirmed === true && !signal.aborted;
+      }
       const choice = '确认本次上传与费用';
       const reply = await Promise.race([
         options.adapter().requestComputerUseConsent({
@@ -747,6 +785,367 @@ export function createVideoHost(options: VideoHostOptions) {
         accentColor: saved.accentColor ?? '#2fa37a',
         textColor: saved.textColor ?? '#ffffff',
       };
+    },
+    listStudioProjects(): VideoStudioProjectView[] {
+      const raw = readMeta(options.store.db, 'video.studio.projects');
+      if (!raw) return [];
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        return Array.isArray(parsed) ? (parsed as VideoStudioProjectView[]) : [];
+      } catch {
+        return [];
+      }
+    },
+    saveStudioProject(
+      input: SaveVideoStudioProjectInput,
+      fallbackCwd: string | null,
+    ): VideoStudioProjectView {
+      const current = this.listStudioProjects();
+      const id = input.id?.trim() || `studio_${randomUUID()}`;
+      const existing = current.find((p) => p.id === id);
+      const next: VideoStudioProjectView = {
+        id,
+        title: input.title.trim() || '未命名广告视频',
+        workspacePath: input.workspacePath ?? existing?.workspacePath ?? fallbackCwd ?? null,
+        aspectRatio: input.aspectRatio,
+        resolution: input.resolution,
+        scriptText: input.scriptText,
+        scriptStyle: input.scriptStyle,
+        targetDurationSec: input.targetDurationSec,
+        shots: input.shots,
+        subtitles: input.subtitles,
+        voiceoverRef: input.voiceoverRef ?? null,
+        ttsVoice: input.ttsVoice ?? readConfig().ttsVoice,
+        ttsSpeed: input.ttsSpeed ?? 1.05,
+        bgmPath: input.bgmPath ?? '',
+        bgmName: input.bgmName ?? '',
+        bgmDucking: input.bgmDucking ?? true,
+        watermarkEnabled: input.watermarkEnabled ?? true,
+        updatedAt: Date.now(),
+      };
+      const merged = [next, ...current.filter((p) => p.id !== id)].slice(0, 50);
+      writeMeta(options.store.db, 'video.studio.projects', JSON.stringify(merged));
+      return next;
+    },
+    deleteStudioProject(id: string): void {
+      const current = this.listStudioProjects().filter((p) => p.id !== id);
+      writeMeta(options.store.db, 'video.studio.projects', JSON.stringify(current));
+    },
+    importStudioAsset(cwd: string, input: ImportVideoStudioAssetInput): VideoStudioAssetView {
+      const realRoot = realpathSync(cwd);
+      const rawBytes = Buffer.from(input.dataBase64, 'base64');
+      const maxBytes = input.kind === 'image' ? 10 * 1024 * 1024 : 25 * 1024 * 1024;
+      if (rawBytes.length === 0 || rawBytes.length > maxBytes) {
+        throw new Error(
+          input.kind === 'image' ? '图片为空或超过 10 MB 上限。' : '音频为空或超过 25 MB 上限。',
+        );
+      }
+      const ext = extname(input.fileName).toLowerCase();
+      let mimeType: string;
+      if (input.kind === 'image') {
+        const isPng =
+          rawBytes.length >= 4 &&
+          rawBytes[0] === 0x89 &&
+          rawBytes[1] === 0x50 &&
+          rawBytes[2] === 0x4e &&
+          rawBytes[3] === 0x47;
+        const isJpg =
+          rawBytes.length >= 3 &&
+          rawBytes[0] === 0xff &&
+          rawBytes[1] === 0xd8 &&
+          rawBytes[2] === 0xff;
+        const isWebp =
+          rawBytes.length >= 12 &&
+          rawBytes.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          rawBytes.subarray(8, 12).toString('ascii') === 'WEBP';
+        if (!isPng && !isJpg && !isWebp) {
+          throw new Error('仅支持 PNG、JPG 或 WebP 图片文件。');
+        }
+        mimeType = isPng ? 'image/png' : isJpg ? 'image/jpeg' : 'image/webp';
+      } else {
+        if (!['.mp3', '.m4a', '.wav', '.aac'].includes(ext)) {
+          throw new Error('仅支持 MP3、M4A、WAV 或 AAC 音频文件。');
+        }
+        mimeType = ext === '.wav' ? 'audio/wav' : ext === '.m4a' ? 'audio/mp4' : 'audio/mpeg';
+      }
+
+      const safeExt =
+        input.kind === 'image'
+          ? mimeType === 'image/png'
+            ? '.png'
+            : mimeType === 'image/jpeg'
+              ? '.jpg'
+              : '.webp'
+          : ext;
+      const baseClean =
+        basename(input.fileName, extname(input.fileName))
+          .replace(/[^A-Za-z0-9\u4e00-\u9fff._-]/g, '_')
+          .slice(0, 40) || 'asset';
+      const dir = join(realRoot, 'artifacts', 'videos', 'studio-assets');
+      mkdirSync(dir, { recursive: true });
+      const destPath = join(dir, `${baseClean}-${randomBytes(4).toString('hex')}${safeExt}`);
+      writeFileSync(destPath, rawBytes);
+
+      const relativePath = relative(realRoot, destPath).split(sep).join('/');
+      const previewUrl = options.registerMedia
+        ? (options.registerMedia(destPath, mimeType) ?? null)
+        : null;
+      const referenceRef =
+        input.kind === 'image'
+          ? service.registerReference(realRoot, destPath, input.studioId)
+          : null;
+      return {
+        fileName: basename(input.fileName),
+        relativePath,
+        previewUrl,
+        referenceRef,
+      };
+    },
+    async studioGenerateShot(
+      cwd: string,
+      input: StudioGenerateShotInput,
+    ): Promise<VideoOperationView> {
+      const cfg = readConfig();
+      if (!cfg.enabled || options.denied() || !view().hasKey) {
+        throw new Error('请先在「设置 → 模型 → AI 视频」中启用并配置火山方舟密钥。');
+      }
+      if (!input.confirmed) {
+        throw new Error('未通过费用与上传确认，已取消本次调用。');
+      }
+      const realRoot = realpathSync(cwd);
+      const callId = `studio_shot_${randomUUID()}`;
+      studioActiveCalls.set(callId, { threadId: input.studioId, cwd: realRoot, confirmed: true });
+      try {
+        const op = await service.generate(
+          {
+            threadId: input.studioId,
+            turnId: `studio_turn_${Date.now()}`,
+            callId,
+            cwd: realRoot,
+            model: cfg.model,
+            baseUrl: cfg.baseUrl,
+          },
+          {
+            prompt: input.prompt,
+            resolution: input.resolution,
+            aspectRatio: input.aspectRatio,
+            durationSec: input.durationSec,
+            generateAudio: input.generateAudio,
+            shotId: input.shotId,
+            ...(input.referenceImageRefs?.length
+              ? { referenceImageRefs: input.referenceImageRefs }
+              : {}),
+          },
+        );
+        const mapped = this.list(input.studioId).find((o) => o.id === op.id);
+        if (!mapped) throw new Error('未能读取生成的视频记录。');
+        return mapped;
+      } finally {
+        studioActiveCalls.delete(callId);
+      }
+    },
+    async studioSynthesizeVoiceover(
+      cwd: string,
+      input: StudioSynthesizeVoiceoverInput,
+    ): Promise<StudioSynthesizeVoiceoverResult> {
+      const cfg = readConfig();
+      if (!cfg.ttsEnabled || options.denied()) {
+        throw new Error('请先在「设置 → 模型 → AI 视频 → 商业旁白配音（TTS）」中启用配音服务。');
+      }
+      if (!input.confirmed) {
+        throw new Error('未通过商业配音费用确认，已取消本次调用。');
+      }
+      const realRoot = realpathSync(cwd);
+      const callId = `studio_vo_${randomUUID()}`;
+      studioActiveCalls.set(callId, { threadId: input.studioId, cwd: realRoot, confirmed: true });
+      try {
+        const res = await service.synthesizeVoiceover(
+          {
+            threadId: input.studioId,
+            turnId: `studio_turn_${Date.now()}`,
+            callId,
+            cwd: realRoot,
+            model: 'video-tts',
+            baseUrl: cfg.ttsBaseUrl,
+          },
+          {
+            ...(input.script ? { script: input.script } : {}),
+            ...(input.segments ? { segments: input.segments } : {}),
+            voice: input.voice?.trim() || cfg.ttsVoice,
+            ...(input.speed !== undefined ? { speed: input.speed } : {}),
+            ...(input.pauseMs !== undefined ? { pauseMs: input.pauseMs } : {}),
+            ...(input.offsetSec !== undefined ? { offsetSec: input.offsetSec } : {}),
+          },
+        );
+        return {
+          voiceoverRef: res.voiceoverRef,
+          subtitles: res.subtitles,
+          totalDurationSec: res.totalDurationSec,
+          voice: res.voice,
+          segmentCount: res.segmentCount,
+          version: res.version,
+        };
+      } finally {
+        studioActiveCalls.delete(callId);
+      }
+    },
+    async studioComposeLocal(
+      cwd: string,
+      input: StudioComposeLocalInput,
+    ): Promise<VideoOperationView> {
+      const realRoot = realpathSync(cwd);
+      const callId = `studio_comp_${randomUUID()}`;
+      studioActiveCalls.set(callId, { threadId: input.studioId, cwd: realRoot, confirmed: true });
+      try {
+        const op = await service.composeLocal(
+          {
+            threadId: input.studioId,
+            turnId: `studio_turn_${Date.now()}`,
+            callId,
+            cwd: realRoot,
+            model: 'local-ffmpeg',
+            baseUrl: 'local://ffmpeg',
+          },
+          {
+            clipRefs: input.clipRefs,
+            aspectRatio: input.aspectRatio,
+            resolution: input.resolution,
+            ...(input.title ? { title: input.title } : {}),
+            ...(input.subtitles ? { subtitles: input.subtitles } : {}),
+            ...(input.voiceoverRef ? { voiceoverRef: input.voiceoverRef } : {}),
+            ...(input.bgmPath ? { bgmPath: input.bgmPath } : {}),
+            ...(input.bgmVolume !== undefined ? { bgmVolume: input.bgmVolume } : {}),
+            ...(input.bgmDucking !== undefined ? { bgmDucking: input.bgmDucking } : {}),
+            ...(input.watermarkLogoPath ? { watermarkLogoPath: input.watermarkLogoPath } : {}),
+            ...(input.outro ? { outro: input.outro } : {}),
+          },
+        );
+        const mapped = this.list(input.studioId).find((o) => o.id === op.id);
+        if (!mapped) throw new Error('未能读取本地合成结果。');
+        return mapped;
+      } finally {
+        studioActiveCalls.delete(callId);
+      }
+    },
+    async studioOptimizeScript(
+      input: StudioOptimizeScriptInput,
+    ): Promise<StudioOptimizeScriptResult> {
+      const script = input.script.trim();
+      if (!script || script.length > 3000) {
+        throw new Error('脚本内容不能为空，且需控制在 3000 字以内。');
+      }
+      const modelId = input.modelId?.trim() || (await options.defaultChatModel?.());
+      if (!modelId) {
+        throw new Error('尚未配置可用对话模型，请先到「设置 → 模型」配置后再使用 AI 优化脚本。');
+      }
+      const goalLabel: Record<StudioOptimizeScriptInput['goal'], string> = {
+        hook: '强化前3秒痛点钩子与完播率',
+        concise: `精简字数以严格适配 ${input.targetDurationSec} 秒广告节奏`,
+        spoken: '改写为自然口语化的商业播音短句（适合 TTS 配音与单行字幕）',
+        cta: '强化价格锚点、信任背书与片尾扫码转化号召',
+      };
+      const styleLabel: Record<StudioOptimizeScriptInput['style'], string> = {
+        hook: '电商信息流爆款种草',
+        tech: '科技新品发布会克制高级感',
+        b2b: 'B2B 企业解决方案痛点反转',
+      };
+      const systemPrompt =
+        '你是资深企业广告与产品推广短视频编导。请优化用户的广告口播脚本，严格返回 JSON 对象：' +
+        '{"badge":"简短版本标签(8字内)","optimizedScript":"优化后的完整脚本，每行一句，适合直接拆分为3-4个分镜与中文字幕","notes":["优化点1","优化点2","优化点3"]}。' +
+        '不要输出 Markdown 代码块标记，不要虚构未提及的参数，只返回合法 JSON。';
+      const userPrompt =
+        `广告风格：${styleLabel[input.style]}\n` +
+        `优化目标：${goalLabel[input.goal]}\n` +
+        `目标时长：${input.targetDurationSec} 秒\n` +
+        (input.customNote?.trim() ? `补充要求：${input.customNote.trim()}\n` : '') +
+        `\n原脚本：\n${script}`;
+
+      const gateway = options.gateway();
+      const response = await fetch(new URL('responses', gateway.baseUrl.replace(/\/?$/, '/')), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(gateway.token ? { Authorization: 'Bearer ' + gateway.token } : {}),
+        },
+        body: JSON.stringify({
+          model: modelId,
+          instructions: systemPrompt,
+          input: [{ role: 'user', content: [{ type: 'input_text', text: userPrompt }] }],
+          stream: true,
+        }),
+        signal: AbortSignal.timeout(45_000),
+        redirect: 'error',
+      });
+      if (!response.ok) {
+        throw new Error(`对话模型优化脚本失败（HTTP ${response.status}），请检查模型配置。`);
+      }
+      const rawSse = await response.text();
+      let assembled = '';
+      for (const line of rawSse.split(/\r?\n/)) {
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const evt = JSON.parse(payload) as {
+            type?: string;
+            delta?: string;
+            text?: string;
+          };
+          if (evt.type === 'response.output_text.delta' && typeof evt.delta === 'string') {
+            assembled += evt.delta;
+          } else if (
+            evt.type === 'response.output_text.done' &&
+            typeof evt.text === 'string' &&
+            !assembled
+          ) {
+            assembled = evt.text;
+          }
+        } catch {
+          // 忽略非 JSON 事件行
+        }
+      }
+      const cleaned = assembled
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      let parsed: { badge?: unknown; optimizedScript?: unknown; notes?: unknown } | null = null;
+      try {
+        parsed = JSON.parse(cleaned) as {
+          badge?: unknown;
+          optimizedScript?: unknown;
+          notes?: unknown;
+        };
+      } catch {
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        if (match) {
+          try {
+            parsed = JSON.parse(match[0]) as {
+              badge?: unknown;
+              optimizedScript?: unknown;
+              notes?: unknown;
+            };
+          } catch {
+            parsed = null;
+          }
+        }
+      }
+      const optimizedScript =
+        typeof parsed?.optimizedScript === 'string' && parsed.optimizedScript.trim()
+          ? parsed.optimizedScript.trim()
+          : cleaned;
+      if (!optimizedScript) {
+        throw new Error('对话模型未返回有效脚本内容，请重试。');
+      }
+      const notes =
+        Array.isArray(parsed?.notes) && parsed.notes.every((n) => typeof n === 'string')
+          ? (parsed.notes as string[]).slice(0, 5)
+          : [`已按「${goalLabel[input.goal]}」重写脚本（使用模型 ${modelId}）`];
+      const badge =
+        typeof parsed?.badge === 'string' && parsed.badge.trim()
+          ? parsed.badge.trim().slice(0, 24)
+          : 'AI 优化版';
+      return { optimizedScript, badge, notes, modelUsed: modelId };
     },
     recover: () => service.recover(),
     acknowledge(operationId: string) {

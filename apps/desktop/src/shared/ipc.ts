@@ -1977,6 +1977,151 @@ export interface SaveVideoBrandViInput {
   textColor?: string | undefined;
 }
 
+/** 视频工作室（方案 B：侧栏独立一级视图）分镜画布数据结构。 */
+export interface VideoStudioShotView {
+  id: string;
+  title: string;
+  prompt: string;
+  resolution: '480p' | '720p' | '1080p';
+  durationSec: number;
+  generateAudio: boolean;
+  included: boolean;
+  referenceImageRefs: readonly string[];
+  referenceImageNames: readonly string[];
+  referencePreviewUrls: readonly string[];
+  operationId: string | null;
+}
+export interface VideoStudioSubtitleCue {
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+export interface VideoStudioProjectView {
+  id: string;
+  title: string;
+  workspacePath: string | null;
+  aspectRatio: '16:9' | '9:16' | '1:1';
+  resolution: '720p' | '1080p';
+  scriptText: string;
+  scriptStyle: 'hook' | 'tech' | 'b2b';
+  targetDurationSec: number;
+  shots: readonly VideoStudioShotView[];
+  subtitles: readonly VideoStudioSubtitleCue[];
+  voiceoverRef: string | null;
+  ttsVoice: string;
+  ttsSpeed: number;
+  bgmPath: string;
+  bgmName: string;
+  bgmDucking: boolean;
+  watermarkEnabled: boolean;
+  updatedAt: number;
+}
+export interface SaveVideoStudioProjectInput {
+  id?: string | undefined;
+  title: string;
+  workspacePath?: string | null | undefined;
+  aspectRatio: '16:9' | '9:16' | '1:1';
+  resolution: '720p' | '1080p';
+  scriptText: string;
+  scriptStyle: 'hook' | 'tech' | 'b2b';
+  targetDurationSec: number;
+  shots: readonly VideoStudioShotView[];
+  subtitles: readonly VideoStudioSubtitleCue[];
+  voiceoverRef?: string | null | undefined;
+  ttsVoice?: string | undefined;
+  ttsSpeed?: number | undefined;
+  bgmPath?: string | undefined;
+  bgmName?: string | undefined;
+  bgmDucking?: boolean | undefined;
+  watermarkEnabled?: boolean | undefined;
+}
+export interface ImportVideoStudioAssetInput {
+  studioId: string;
+  workspacePath?: string | undefined;
+  kind: 'image' | 'audio';
+  fileName: string;
+  dataBase64: string;
+}
+export interface VideoStudioAssetView {
+  fileName: string;
+  relativePath: string;
+  previewUrl: string | null;
+  referenceRef: string | null;
+}
+export interface StudioGenerateShotInput {
+  studioId: string;
+  workspacePath?: string | undefined;
+  shotId: string;
+  prompt: string;
+  resolution: '480p' | '720p' | '1080p';
+  aspectRatio: '16:9' | '9:16' | '1:1';
+  durationSec: number;
+  generateAudio: boolean;
+  referenceImageRefs?: readonly string[] | undefined;
+  confirmed: boolean;
+}
+export interface StudioSynthesizeVoiceoverInput {
+  studioId: string;
+  workspacePath?: string | undefined;
+  script?: string | undefined;
+  segments?: readonly string[] | undefined;
+  voice?: string | undefined;
+  speed?: number | undefined;
+  pauseMs?: number | undefined;
+  offsetSec?: number | undefined;
+  confirmed: boolean;
+}
+export interface StudioSynthesizeVoiceoverResult {
+  voiceoverRef: string;
+  subtitles: readonly VideoStudioSubtitleCue[];
+  totalDurationSec: number;
+  voice: string;
+  segmentCount: number;
+  version: number;
+}
+export interface StudioComposeLocalInput {
+  studioId: string;
+  workspacePath?: string | undefined;
+  clipRefs: readonly string[];
+  aspectRatio: '16:9' | '9:16' | '1:1';
+  resolution: '720p' | '1080p';
+  title?: string | undefined;
+  subtitles?: readonly VideoStudioSubtitleCue[] | undefined;
+  voiceoverRef?: string | undefined;
+  bgmPath?: string | undefined;
+  bgmVolume?: number | undefined;
+  bgmDucking?: boolean | undefined;
+  watermarkLogoPath?: string | undefined;
+  outro?:
+    | {
+        enabled?: boolean | undefined;
+        brandName?: string | undefined;
+        slogan?: string | undefined;
+        ctaText?: string | undefined;
+        durationSec?: number | undefined;
+        logoPath?: string | undefined;
+        qrImagePath?: string | undefined;
+        bgColor?: string | undefined;
+        accentColor?: string | undefined;
+        textColor?: string | undefined;
+      }
+    | undefined;
+}
+export interface StudioOptimizeScriptInput {
+  script: string;
+  goal: 'hook' | 'concise' | 'spoken' | 'cta';
+  style: 'hook' | 'tech' | 'b2b';
+  targetDurationSec: number;
+  customNote?: string | undefined;
+  modelId?: string | undefined;
+}
+export interface StudioOptimizeScriptResult {
+  optimizedScript: string;
+  badge: string;
+  notes: readonly string[];
+  modelUsed: string;
+}
+
 export interface CommunicationSendInput {
   sourceThreadId: string;
   targetThreadId: string;
