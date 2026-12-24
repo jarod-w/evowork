@@ -1545,8 +1545,13 @@ export function createAdapter(options: AdapterOptions) {
       const [callId, entry] = matches[0]!;
       return { callId, turnId: entry.turnId!, generation: session.generation };
     },
-    cancelImageApprovals(): void {
-      approvals.cancel((a) => a.kind === 'mcp' && a.params.serverName === 'image_generation');
+    cancelImageApprovals(threadId?: string): void {
+      approvals.cancel(
+        (a) =>
+          a.kind === 'mcp' &&
+          a.params.serverName === 'image_generation' &&
+          (threadId === undefined || a.threadId === threadId),
+      );
     },
     resolveVideoToolCall(threadId: string, tool: string, args: unknown) {
       const canonical = (value: unknown): string =>

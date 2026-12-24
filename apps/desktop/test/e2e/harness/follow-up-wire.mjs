@@ -129,9 +129,12 @@ export function createFollowUpObservedGatewayEntry(home, repoRoot) {
   const entry = join(home, 'follow-up-observed-gateway.mjs');
   writeFileSync(
     entry,
-    (process.env.EVOWORK_TOOL_DIAGNOSTICS
-      ? `process.env.EVOWORK_TOOL_DIAGNOSTICS = ${JSON.stringify(process.env.EVOWORK_TOOL_DIAGNOSTICS)};\nawait import(${JSON.stringify(new URL('./tool-call-wire.mjs', import.meta.url).href)});\n`
+    (process.env.EVOWORK_UI_REAL_IMAGE_DIALOG === '1'
+      ? `import { installImageDialogWire } from ${JSON.stringify(new URL('./image-dialog-wire.mjs', import.meta.url).href)};\ninstallImageDialogWire(${JSON.stringify(home)});\n`
       : '') +
+      (process.env.EVOWORK_TOOL_DIAGNOSTICS
+        ? `process.env.EVOWORK_TOOL_DIAGNOSTICS = ${JSON.stringify(process.env.EVOWORK_TOOL_DIAGNOSTICS)};\nawait import(${JSON.stringify(new URL('./tool-call-wire.mjs', import.meta.url).href)});\n`
+        : '') +
       `import { installFollowUpWire } from ${JSON.stringify(import.meta.url)};\n` +
       `installFollowUpWire(${JSON.stringify(join(home, 'follow-up-wire.jsonl'))}, ${process.env.EVOWORK_UI_INJECT_413 === '1'});\n` +
       `const { main } = await import(${JSON.stringify(pathToFileURL(join(repoRoot, 'dist/gateway/main.js')).href)});\nmain();\n`,

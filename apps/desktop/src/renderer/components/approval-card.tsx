@@ -176,7 +176,10 @@ export function ApprovalCard({
   const isQuestion =
     approval.kind === 'userInput' || (approval.kind === 'mcp' && !approval.toolCall);
   const confirmationForm =
-    approval.kind === 'mcp' && approval.options?.some((option) => option.id === 'confirm');
+    approval.kind === 'mcp' &&
+    approval.options?.some(
+      (option) => option.id === 'confirm' || option.id === '确认本次上传与费用',
+    );
   const dangerous =
     (approval.changes ?? []).some((c) => c.kind === 'delete') ||
     (approval.impact?.includes('删除') ?? false);

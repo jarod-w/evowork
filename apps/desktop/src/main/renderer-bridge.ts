@@ -96,7 +96,7 @@ import {
   type ArtifactLite,
   type ThreadLite,
 } from '@evowork/projects';
-import type { Logger } from '@evowork/logging';
+import { errorFields, type Logger } from '@evowork/logging';
 import type { ThreadItem, TokenUsageBreakdown, Turn, UserInput } from '@evowork/protocol';
 import { nextFire } from '@evowork/scheduler/cron.js';
 import {
@@ -1934,8 +1934,9 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async acknowledgeImageOutcome(input: { threadId: string; operationId: string }) {
       options.imageGeneration?.acknowledge(input.threadId, input.operationId);
     },
-    async extendImageBudget(input: { threadId: string }) {
-      options.imageGeneration?.extendBudget(input.threadId);
+    async revokeImageAuthorization(input: { threadId: string }) {
+      if (!options.imageGeneration) throw new Error('图片服务不可用。');
+      options.imageGeneration.revoke(input.threadId);
     },
     async verifyVideoConnection() {
       if (!options.videoGeneration) throw new Error('视频服务不可用。');
@@ -2024,7 +2025,17 @@ export function createRendererActions(options: RendererBridgeOptions) {
     },
     /** 03 §1：没有 threadId 就是首页的第一条 —— 此时才 `thread/start`，所以首页不产生空任务 */
     async getNextActions(input: { threadId: string }) {
-      return options.nextActions ? options.nextActions.list(input.threadId) : [];
+      if (!options.nextActions) return [];
+      try {
+        return await options.nextActions.list(input.threadId);
+      } catch (error) {
+        // 未能核实目标或队列时不展示候选。主动采纳仍须独立核实并报告错误。
+        options.logger?.warn('desktop.next_actions.read_failed', {
+          threadId: input.threadId,
+          ...errorFields(error),
+        });
+        return [];
+      }
     },
     async actOnNextAction(input: {
       threadId: string;

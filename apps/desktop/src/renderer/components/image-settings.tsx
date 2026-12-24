@@ -20,7 +20,7 @@ export interface ImageUiPorts {
   getImageOperations?(input: { threadId: string }): Promise<ImageOperationView[]>;
   recoverImageFiles?(): Promise<void>;
   acknowledgeImageOutcome?(input: { threadId: string; operationId: string }): Promise<void>;
-  extendImageBudget?(input: { threadId: string }): Promise<void>;
+  revokeImageAuthorization?(input: { threadId: string }): Promise<void>;
   readResultPreview?(input: { artifactId: string }): Promise<FilePreviewView>;
 }
 export function ImageSettings({
@@ -266,8 +266,8 @@ export function ImageSettings({
         </Banner>
       ) : null}
       <p className="ew-settings-note">
-        使用自备凭据，费用由服务商收取，金额暂不能确认。每次上传与付费调用前均需确认。默认每个任务最多
-        4 次，同时运行 1 次。
+        使用自备密钥，服务商按次计费，金额未知。可单次确认，或在当前任务内连续授权最多 10
+        次。用完后再次询问，可在最近的图片操作记录中撤销。退出应用后授权失效。
       </p>
       {confirmRemove ? (
         <Dialog
@@ -311,7 +311,8 @@ export function ImageOperationCard({
   const [operations, setOperations] = useState<ImageOperationView[]>([]),
     [preview, setPreview] = useState(''),
     [error, setError] = useState(''),
-    [confirm, setConfirm] = useState<string>();
+    [confirmRetryId, setConfirmRetryId] = useState<string>(),
+    [acknowledgedId, setAcknowledgedId] = useState<string>();
   useEffect(() => {
     if (!threadId || !ports?.getImageOperations) return;
     let active = true;
@@ -332,6 +333,12 @@ export function ImageOperationCard({
   }, [ports, threadId]);
   const operation =
     operations.find((o) => o.id === callId) ?? operations.find((o) => o.callId === callId);
+  const cancelled = operation?.errorCode === 'IMAGE_CANCELLED';
+  const status =
+    operation?.status === 'failed' && cancelled && !operation.submitted
+      ? 'cancelled'
+      : operation?.status;
+  const acknowledged = operation && (operation.acknowledged || operation.id === acknowledgedId);
   useEffect(() => {
     let active = true;
     setPreview('');
@@ -349,23 +356,30 @@ export function ImageOperationCard({
       active = false;
     };
   }, [operation?.artifactId, ports]);
-  async function resolve() {
-    if (!threadId || !operation) return;
+  async function acknowledge() {
+    if (!threadId || !operation || !ports?.acknowledgeImageOutcome) return;
     try {
-      if (confirm === 'retry')
-        await ports?.acknowledgeImageOutcome?.({ threadId, operationId: operation.id });
-      else await ports?.extendImageBudget?.({ threadId });
-      setConfirm(undefined);
-      setError('已确认。再次发送编辑或生成要求会发起新操作。');
+      await ports.acknowledgeImageOutcome({ threadId, operationId: operation.id });
+      setConfirmRetryId(undefined);
+      setAcknowledgedId(operation.id);
+      setError('');
     } catch {
       setError('操作未完成。');
     }
   }
+  async function revoke() {
+    if (!threadId || !ports?.revokeImageAuthorization) return;
+    try {
+      await ports.revokeImageAuthorization({ threadId });
+      setOperations((rows) => rows.map((row) => ({ ...row, remainingAuthorized: undefined })));
+      setError('已撤销连续授权，下次生成或编辑时将重新确认。');
+    } catch {
+      setError('撤销失败，请重试。');
+    }
+  }
   return (
     <div className="ew-image-operation" aria-label="AI 图片操作">
-      <strong>
-        {operation ? (STATES[operation.status] ?? operation.status) : '正在核对图片操作…'}
-      </strong>
+      <strong>{status ? (STATES[status] ?? status) : '正在核对图片操作…'}</strong>
       {operation ? (
         <p>
           {operation.model} ·{' '}
@@ -384,8 +398,10 @@ export function ImageOperationCard({
           <PillButton onClick={() => onEdit?.(operation.artifactId!)}>继续修改</PillButton>
         </div>
       ) : null}
-      {operation?.status === 'outcomeUnknown' ? (
-        <PillButton onClick={() => setConfirm('retry')}>确认可能重复计费后再生成</PillButton>
+      {operation?.status === 'outcomeUnknown' && !acknowledged ? (
+        <PillButton onClick={() => setConfirmRetryId(operation.id)}>
+          确认可能重复计费后再生成
+        </PillButton>
       ) : null}
       {operation?.status === 'saving' ? (
         <PillButton
@@ -396,21 +412,31 @@ export function ImageOperationCard({
           恢复本机文件交付
         </PillButton>
       ) : null}
-      {operation ? (
-        <PillButton onClick={() => setConfirm('budget')}>增加本任务 4 次额度</PillButton>
-      ) : null}
-      {confirm ? (
-        <div role="alert">
-          <p>
-            {confirm === 'retry'
-              ? '原请求可能已经计费。确认允许随后发起新的付费请求？'
-              : '增加本任务 4 次付费请求额度？每次仍需费用确认。'}
-          </p>
-          <PillButton onClick={() => void resolve()}>确认</PillButton>
-          <PillButton onClick={() => setConfirm(undefined)}>取消</PillButton>
+      {operation?.remainingAuthorized !== undefined && operation.remainingAuthorized > 0 ? (
+        <div>
+          本任务连续授权剩余 {operation.remainingAuthorized} 次{' '}
+          <PillButton onClick={() => void revoke()}>撤销连续授权</PillButton>
         </div>
       ) : null}
-      {operation?.errorCode ? <p>{operation.errorCode}</p> : null}
+      {operation?.status === 'outcomeUnknown' &&
+      !acknowledged &&
+      confirmRetryId === operation.id ? (
+        <div role="alert">
+          <p>原请求可能已经计费。确认允许随后发起新的付费请求？</p>
+          <PillButton onClick={() => void acknowledge()}>确认</PillButton>
+          <PillButton onClick={() => setConfirmRetryId(undefined)}>取消</PillButton>
+        </div>
+      ) : null}
+      {status === 'cancelled' && !operation?.submitted ? (
+        <p>未提交图片请求。如需继续，请重新发送生成或编辑要求。</p>
+      ) : cancelled ? (
+        <p>图片请求已提交，但等待结果时中断。请先核对服务商的生成和计费记录。</p>
+      ) : operation?.errorCode ? (
+        <p>{operation.errorCode}</p>
+      ) : null}
+      {operation?.status === 'outcomeUnknown' && acknowledged ? (
+        <p role="status">已确认可能重复计费。再次发送编辑或生成要求会发起新操作。</p>
+      ) : null}
       {error ? <p role="status">{error}</p> : null}
     </div>
   );

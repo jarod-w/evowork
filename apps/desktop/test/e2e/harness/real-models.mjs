@@ -12,6 +12,23 @@
  * 写错的后果是静默的（比如声明支持看图，内核就会把图发过去，模型却在编）。
  */
 export const REAL_MODEL_PRESETS = Object.freeze({
+  'doubao-seed-2-1-pro': {
+    id: 'ark/doubao-seed-2-1-pro',
+    displayName: 'Doubao Seed 2.1 Pro',
+    provider: 'private',
+    upstreamModel: 'doubao-seed-2-1-pro-260915',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    probeUrl: 'https://ark.cn-beijing.volces.com/api/v3/models',
+    capabilities: {
+      streaming: true,
+      toolCalls: true,
+      parallelToolCalls: false,
+      reasoning: true,
+      promptCache: false,
+      imageInput: true,
+      maxContextTokens: 128_000,
+    },
+  },
   // 能力取自 known-models；实测仅覆盖流式对话、文件工具与跨轮追问。
   'gpt-4.1-mini': {
     id: 'openai/gpt-4.1-mini',

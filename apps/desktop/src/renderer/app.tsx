@@ -213,7 +213,7 @@ export interface EvoworkBridge
   getImageOperations?(input: { threadId: string }): Promise<ImageOperationView[]>;
   recoverImageFiles?(): Promise<void>;
   acknowledgeImageOutcome?(input: { threadId: string; operationId: string }): Promise<void>;
-  extendImageBudget?(input: { threadId: string }): Promise<void>;
+  revokeImageAuthorization?(input: { threadId: string }): Promise<void>;
   verifyVideoConnection?(): Promise<string>;
   getVideoSettings?(): Promise<VideoSettingsView>;
   saveVideoSettings?(input: SaveVideoSettingsInput): Promise<VideoSettingsView>;
@@ -3782,7 +3782,13 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
     let cancelled = false;
     const load = () => {
       const revision = ++nextActionRevision.current;
-      if (!activeTaskId || isSubagent || !bridge.getNextActions) {
+      if (
+        !activeTaskId ||
+        active?.status !== 'completed' ||
+        kernelUnavailable ||
+        isSubagent ||
+        !bridge.getNextActions
+      ) {
         setNextAction(undefined);
         return;
       }
@@ -3791,11 +3797,9 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         .then((actions) => {
           if (!cancelled && revision === nextActionRevision.current) setNextAction(actions[0]);
         })
-        .catch((error: unknown) => {
-          if (!cancelled && revision === nextActionRevision.current) {
-            setNextAction(undefined);
-            reportFailure(error, '没能读取下一步建议。');
-          }
+        .catch(() => {
+          // 建议是可选的。宿主记录查询失败，IPC 断开时也不能继续展示旧候选。
+          if (!cancelled && revision === nextActionRevision.current) setNextAction(undefined);
         });
     };
     load();
@@ -3803,7 +3807,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
       cancelled = true;
       ++nextActionRevision.current;
     };
-  }, [activeTaskId, isSubagent, bridge, reportFailure, nextActionsRefresh]);
+  }, [activeTaskId, active?.status, kernelUnavailable, isSubagent, bridge, nextActionsRefresh]);
   const actOnNextAction = useCallback(
     async (action: 'accepted' | 'dismissed') => {
       if (!nextAction || nextActionBusy || !bridge.actOnNextAction) return;

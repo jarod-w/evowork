@@ -3148,6 +3148,28 @@ describe('电脑操控可信桌面来源', () => {
 });
 
 describe('图片工具可信绑定', () => {
+  it('结束其他任务不会撤销当前任务的图片确认', async () => {
+    adapter = createAdapter({
+      store,
+      sessionOptions: {
+        launcher: server.launcher(),
+        clientInfo: { name: 'evowork-desktop', version: '0.0.0' },
+      },
+      askApproval: () => new Promise(() => {}),
+    });
+    const pending = adapter.approvals.handle('mcpServer/elicitation/request', {
+      threadId: 'image-thread',
+      turnId: 'turn',
+      serverName: 'image_generation',
+    });
+    adapter.cancelImageApprovals('other-thread');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(adapter.approvals.pendingList()).toHaveLength(1);
+    adapter.cancelImageApprovals('image-thread');
+    await pending;
+    expect(adapter.approvals.pendingList()).toHaveLength(0);
+  });
+
   it('仅接受正在执行的根回合、同名同参数的唯一调用，完成后失效', async () => {
     await adapter.start();
     server.handlers.set('turn/start', (ctx) => {

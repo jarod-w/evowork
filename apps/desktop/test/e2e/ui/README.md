@@ -132,7 +132,7 @@ EVOWORK_UI_MODEL_PRESET=mimo-v2.6-pro EVOWORK_UI_MODEL_KEY=sk-... npx playwright
 确保输入“生成一张天空图片”后依次调用生成和 `view_image`；它检查图片位于视觉消息中，
 并拒绝旧网关塞入工具文本的大图 Base64。此测试不能代表真实聊天模型的规划或视觉理解质量。
 
-- 本机三例：生成大图、查看后成功收尾、PNG/图片卡/结果预览、刷新后重新打开与零重放；拒绝费用确认后零服务商请求；服务商 404 明确记录型号不可用，不伪装取消或成功。
+- 本机四例覆盖大图交付与刷新不重放、拒绝后零请求、服务商 404，以及连续授权。连续授权使用本机小图，验证前十次只确认一次、第十一次续授权后直接完成、剩余次数可见且可以撤销。
 - 真实两例：Flash / Pro 各生成一张天空图片（Lite 因上游问题暂时移除）。所有图片请求经本机观察代理转发到 Ark，
   上限为每个用例一笔付费 POST，测试重试关闭；超时或未知结果不自动再提交。
 - `EVOWORK_UI_IMAGE_KEY` 必填，缺失明确失败；默认地址为 Ark 北京 v3，可由 `EVOWORK_UI_IMAGE_BASE_URL` 设置 HTTPS 地址。
@@ -149,6 +149,17 @@ unset EVOWORK_UI_IMAGE_KEY
 
 `EVOWORK_UI_IMAGE_GATEWAY_ENTRY` 可指定临时编译的旧网关，用本机大图例确认回归会失败；
 不修改工作区源码或发货构建。默认使用 `dist/gateway/main.js`，须先构建项目。
+
+## 真实对话生成与连续编辑（`image-dialog.real.spec.mjs`）
+
+使用同一方舟密钥调用 Doubao Seed 2.1 Pro 和 Seedream 5.0 Flash。只在显式启用时运行，会产生聊天请求和最多三次付费图片请求。通过桌面输入框生成帆船、修改帆色、添加热气球，核对每次编辑的工具引用和实际上传图片的 SHA-256，重新打开任务后检查三个版本。先构建项目并通过隐藏输入设置密钥。
+
+```bash
+read -rs EVOWORK_UI_MODEL_KEY
+export EVOWORK_UI_MODEL_KEY
+EVOWORK_UI_REAL_IMAGE_DIALOG=1 pnpm exec playwright test image-dialog.real.spec.mjs --project=real --retries=0
+unset EVOWORK_UI_MODEL_KEY
+```
 
 ## 持续目标（`goal.spec.mjs` · `goal.real.spec.mjs`）
 

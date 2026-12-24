@@ -2,13 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, startTaskInWorkspace } from './fixtures.mjs';
 
-export async function imageGenerationJourney(
-  { page, electronApp },
-  testInfo,
-  model,
-  accept = true,
-  expectedFailure,
-) {
+export async function startImageGeneration({ page, electronApp }, model) {
   await page.getByRole('button', { name: /菜单$/ }).click();
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   await page
@@ -48,7 +42,7 @@ export async function imageGenerationJourney(
   await page.getByRole('button', { name: '新建任务', exact: true }).click();
   await startTaskInWorkspace(page, electronApp, '生成一张天空图片');
   const approval = page
-    .getByRole('alertdialog')
+    .getByRole('alertdialog', { name: '需要你确认' })
     .filter({ has: page.getByRole('button', { name: '确认本次上传与费用', exact: true }) });
   await expect(approval).toBeVisible({ timeout: 60_000 });
   // 跳过内核重复 MCP 审批，直接展示宿主费用与上传确认卡
@@ -56,6 +50,18 @@ export async function imageGenerationJourney(
   await expect(approval).toContainText(model);
   const stats = () => electronApp.evaluate(() => globalThis.__evoworkE2E.gateway.stats());
   expect((await stats()).imagePosts, '费用确认之前不应请求图片服务商').toBe(0);
+  await expect(approval.getByRole('button', { name: '本任务连续授权 10 次' })).toBeVisible();
+  return { approval, stats };
+}
+
+export async function imageGenerationJourney(
+  { page, electronApp },
+  testInfo,
+  model,
+  accept = true,
+  expectedFailure,
+) {
+  const { approval, stats } = await startImageGeneration({ page, electronApp }, model);
   await approval
     .getByRole('button', { name: accept ? '确认本次上传与费用' : '拒绝', exact: true })
     .click();
@@ -118,10 +124,6 @@ export async function imageGenerationJourney(
   const imagePath = testInfo.outputPath('generated-sky.png');
   writeFileSync(imagePath, bytes);
   await testInfo.attach('generated-sky.png', { path: imagePath, contentType: 'image/png' });
-  await page
-    .getByRole('group', { name: '操作记录，已完成' })
-    .getByRole('button', { name: /^操作记录：/ })
-    .click();
   const card = page.getByLabel('AI 图片操作');
   await expect(card).toContainText('图片已完成');
   await expect(card.getByRole('img', { name: 'AI 生成的图片' })).toBeVisible();

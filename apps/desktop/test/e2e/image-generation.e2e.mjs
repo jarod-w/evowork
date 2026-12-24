@@ -61,7 +61,11 @@ extends = ":workspace"
       repoRoot,
       appServerPath,
       home,
-      hostEnv: { EVOWORK_GATEWAY_TOKEN: 'e2e-only-token', ARK_API_KEY: 'e2e-only-key' },
+      hostEnv: {
+        EVOWORK_GATEWAY_TOKEN: 'e2e-only-token',
+        ARK_API_KEY: 'e2e-only-key',
+        EVOWORK_AUDIT_DESKTOP_TENANT: '',
+      },
       show: true,
       captureKernelProcess: true,
       showOpenDialog: async () => ({ canceled: false, filePaths: [source] }),
@@ -79,7 +83,7 @@ extends = ":workspace"
     );
     if (!project.ok) throw new Error('PROJECT_NOT_CREATED');
     const workspaceId = project.projectId ?? project.projects[0]?.id;
-    async function run(marker, tool, args, accept, references) {
+    async function run(marker, tool, args, approval, references) {
       stage(marker);
       const beforeCalls = paidCalls;
       gateway.scriptWhen(marker, (v) => v.text.includes(marker), {
@@ -93,21 +97,25 @@ extends = ":workspace"
         args,
       });
       const result = await evaluate(
-        `window.evowork.send(${JSON.stringify({ text: marker, modelId: 'e2e-model', workspaceId, modeId: 'full-access', ...(args.imageRef || references ? { threadId: globalThis.imageThread } : {}), ...(references ? { references } : {}) })})`,
+        `window.evowork.send(${JSON.stringify({ text: marker, modelId: 'e2e-model', workspaceId, modeId: 'full-access', ...(globalThis.imageThread ? { threadId: globalThis.imageThread } : {}), ...(references ? { references } : {}) })})`,
       );
       if (!globalThis.imageThread) globalThis.imageThread = result.threadId;
-      const card = await waitFor(
-        () =>
-          evaluate(
-            `window.__imageApprovals.find(a=>a.threadId===${JSON.stringify(result.threadId)} && a.kind==='mcp' && a.options?.some(o=>o.id==='确认本次上传与费用'))`,
-          ),
-        '图片费用确认没有出现',
-        30000,
-      );
-      if (paidCalls !== beforeCalls) throw new Error('PAID_BEFORE_APPROVAL');
-      await evaluate(
-        `window.evowork.decideApproval(${JSON.stringify({ id: card.id, decision: accept ? 'accept' : 'decline', ...(accept ? { optionId: '确认本次上传与费用' } : {}) })})`,
-      );
+      if (approval !== 'covered') {
+        const card = await waitFor(
+          () =>
+            evaluate(
+              `window.__imageApprovals.find(a=>a.threadId===${JSON.stringify(result.threadId)} && a.kind==='mcp' && a.options?.some(o=>o.id==='确认本次上传与费用'))`,
+            ),
+          '图片费用确认没有出现',
+          30000,
+        );
+        if (paidCalls !== beforeCalls) throw new Error('PAID_BEFORE_APPROVAL');
+        const optionId = approval === 'batch' ? '本任务连续授权 10 次' : '确认本次上传与费用';
+        if (!card.options.some((o) => o.id === optionId)) throw new Error('APPROVAL_SCOPE_MISSING');
+        await evaluate(
+          `window.evowork.decideApproval(${JSON.stringify({ id: card.id, decision: approval ? 'accept' : 'decline', ...(approval ? { optionId } : {}) })})`,
+        );
+      }
       await waitFor(
         () =>
           evaluate(
@@ -121,7 +129,7 @@ extends = ":workspace"
       );
     }
     stage('generating');
-    let rows = await run('IMAGE_GEN', 'image_generate', { prompt: 'a red ball' }, true);
+    let rows = await run('IMAGE_GEN', 'image_generate', { prompt: 'a red ball' }, 'batch');
     const first = rows.find((o) => o.status === 'completed');
     if (!first || paidCalls !== 1) throw new Error('GENERATION_NOT_DELIVERED');
     const results = await evaluate(
@@ -140,9 +148,10 @@ extends = ":workspace"
       'IMAGE_EDIT',
       'image_edit',
       { prompt: 'make it blue', imageRef: first.artifactId },
-      true,
+      'covered',
     );
     if (
+      rows[0]?.remainingAuthorized !== 8 ||
       !rows.some((o) => o.parentId === first.id && o.status === 'completed') ||
       paidCalls !== 2 ||
       editCalls !== 1
@@ -171,6 +180,10 @@ extends = ":workspace"
       (o) => o.status === 'completed' && o.parentId === null && o.id !== first.id,
     );
     if (!selectedEdit) throw new Error('SELECTED_EDIT_NOT_DELIVERED');
+    if (rows[0]?.remainingAuthorized !== 7) throw new Error('UPLOAD_NOT_COUNTED');
+    await evaluate(
+      `window.evowork.revokeImageAuthorization({threadId:${JSON.stringify(globalThis.imageThread)}})`,
+    );
     await evaluate('window.__imageEvents=[]');
     await run('IMAGE_DECLINE', 'image_generate', { prompt: 'a green ball' }, false);
     if (paidCalls !== 3) throw new Error('DECLINE_SUBMITTED');

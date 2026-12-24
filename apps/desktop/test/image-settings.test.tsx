@@ -33,38 +33,108 @@ it('默认关闭，独立型号与密钥单向提交，保存后清空输入', a
   fireEvent.click(screen.getByRole('button', { name: '配置图片模型' }));
   expect((screen.getByLabelText('Ark API Key') as HTMLInputElement).value).toBe('');
 });
-it('结果未知必须单独确认可能重复计费，额度确认不会发起模型请求', async () => {
-  const op: ImageOperationView = {
-    id: 'op',
-    callId: 'call',
-    status: 'outcomeUnknown',
-    model: 'flash',
-    artifactId: null,
-    parentId: null,
-    width: null,
-    height: null,
-    errorCode: 'IMAGE_OUTCOME_UNKNOWN',
-    submitted: true,
-  };
-  const ack = vi.fn(async () => {}),
-    extend = vi.fn(async () => {});
+it.each(['IMAGE_OUTCOME_UNKNOWN', 'IMAGE_CANCELLED'])(
+  '%s 结果未知必须单独确认可能重复计费，不显示追加额度',
+  async (errorCode) => {
+    const op: ImageOperationView = {
+      id: 'op',
+      callId: 'call',
+      status: 'outcomeUnknown',
+      model: 'flash',
+      artifactId: null,
+      parentId: null,
+      width: null,
+      height: null,
+      errorCode,
+      submitted: true,
+    };
+    const ack = vi.fn(async () => {});
+    render(
+      <ImageOperationCard
+        ports={{
+          getImageOperations: async () => [op],
+          acknowledgeImageOutcome: ack,
+        }}
+        threadId="thread"
+        callId="call"
+      />,
+    );
+    await screen.findByText('结果未知，可能已计费');
+    expect(screen.queryByText('IMAGE_CANCELLED')).toBeNull();
+    expect(screen.queryByText(/未提交图片请求/)).toBeNull();
+    fireEvent.click(screen.getByText('确认可能重复计费后再生成'));
+    expect(ack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('确认'));
+    await waitFor(() =>
+      expect(ack).toHaveBeenCalledWith({ threadId: 'thread', operationId: 'op' }),
+    );
+    await screen.findByText(/已确认/);
+    expect(screen.queryByRole('button', { name: /重复计费/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /增加本任务/ })).toBeNull();
+  },
+);
+
+it('旧版误记失败的取消记录显示未提交，不引导确认重复计费', async () => {
   render(
     <ImageOperationCard
       ports={{
-        getImageOperations: async () => [op],
-        acknowledgeImageOutcome: ack,
-        extendImageBudget: extend,
+        getImageOperations: async () => [
+          {
+            id: 'old',
+            callId: 'call',
+            status: 'failed',
+            model: 'flash',
+            artifactId: null,
+            parentId: null,
+            width: null,
+            height: null,
+            errorCode: 'IMAGE_CANCELLED',
+            submitted: false,
+          },
+        ],
       }}
       threadId="thread"
       callId="call"
     />,
   );
-  await screen.findByText('结果未知，可能已计费');
-  fireEvent.click(screen.getByText('确认可能重复计费后再生成'));
-  expect(ack).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('确认'));
-  await waitFor(() => expect(ack).toHaveBeenCalledWith({ threadId: 'thread', operationId: 'op' }));
-  expect(extend).not.toHaveBeenCalled();
+  await screen.findByText(/未提交图片请求/);
+  expect(screen.queryByText('生成失败')).toBeNull();
+  expect(screen.queryByText('IMAGE_CANCELLED')).toBeNull();
+  expect(screen.queryByRole('button', { name: /重复计费/ })).toBeNull();
+});
+
+it('本任务剩余授权可直接撤销，不要求确认或追加次数', async () => {
+  const revokeImageAuthorization = vi.fn(async () => {});
+  render(
+    <ImageOperationCard
+      ports={{
+        getImageOperations: async () => [
+          {
+            id: 'op',
+            callId: 'call',
+            status: 'completed',
+            model: 'flash',
+            artifactId: null,
+            parentId: null,
+            width: null,
+            height: null,
+            errorCode: null,
+            submitted: true,
+            remainingAuthorized: 9,
+          },
+        ],
+        revokeImageAuthorization,
+      }}
+      threadId="thread"
+      callId="call"
+    />,
+  );
+  await screen.findByText(/本任务连续授权剩余 9 次/);
+  expect(screen.queryByRole('button', { name: /增加本任务/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '撤销连续授权' }));
+  await screen.findByText(/已撤销连续授权/);
+  expect(revokeImageAuthorization).toHaveBeenCalledWith({ threadId: 'thread' });
+  expect(screen.queryByRole('button', { name: '撤销连续授权' })).toBeNull();
 });
 
 it('connection verification is explicit and read only', async () => {

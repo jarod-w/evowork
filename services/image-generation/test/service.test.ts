@@ -41,7 +41,7 @@ it('outside task files, including another Windows volume, are denied before cont
   const service = createImageService({
     db: store.db,
     valid: () => true,
-    ask: async () => true,
+    ask: async () => 'once',
     submit: response,
   });
   expect(() => service.register(root, fileURLToPath(import.meta.url))).toThrow('IMAGE_PATH_DENIED');
@@ -54,7 +54,7 @@ it('PNG validates complete compressed bytes and rejects altered/truncated bytes'
   expect(() => inspectPng(bad)).toThrow();
 });
 it('declining uploads/cost makes zero paid calls; repeating the same call does not ask twice', async () => {
-  const ask = vi.fn(async () => false),
+  const ask = vi.fn(async () => 'decline' as const),
     submit = vi.fn((_request: ImageRequest) => response());
   const service = createImageService({ db: store.db, valid: () => true, ask, submit });
   const first = await service.run(context, { prompt: 'a cat' });
@@ -72,7 +72,7 @@ it('real bytes are atomically saved/indexed, repeated calls deduplicate, edit ke
   const service = createImageService({
     db: store.db,
     valid: () => true,
-    ask: async () => true,
+    ask: async () => 'once',
     submit,
     indexed,
   });
@@ -99,40 +99,229 @@ it('real bytes are atomically saved/indexed, repeated calls deduplicate, edit ke
   service.recover();
   expect(indexed).toHaveBeenCalledTimes(2);
 });
-it('unknown outcome blocks retries until explicit acknowledgment and still counts toward four calls', async () => {
+it('one task grant covers ten submissions across turns, then asks on the pending request', async () => {
+  const ask = vi.fn(async () => 'batch' as const);
+  const submit = vi.fn(response);
+  const service = createImageService({ db: store.db, valid: () => true, ask, submit });
+  const run = (i: number) => service.run({ ...context, turnId: String(i) }, { prompt: 'cat ' + i });
+  const first = await run(1);
+  expect(await run(1)).toEqual(first);
+  await service.run(
+    { ...context, callId: 'edit' },
+    { prompt: 'blue', imageRef: first.artifact_id! },
+  );
+  for (let i = 3; i <= 10; i++) await run(i);
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(submit).toHaveBeenCalledTimes(10);
+  expect(service.remaining('thread')).toBe(0);
+  expect((await run(11)).status).toBe('completed');
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(ask).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.stringContaining('已用完'),
+    expect.anything(),
+    10,
+  );
+  expect(service.remaining('thread')).toBe(9);
+  service.revoke('thread');
+  await run(12);
+  expect(ask).toHaveBeenCalledTimes(3);
+});
+
+it('single approvals never grant a batch, and declining renewal leaves all later requests gated', async () => {
+  const ask = vi.fn(async (): Promise<'once' | 'decline' | 'batch'> => 'once');
+  const submit = vi.fn(response);
+  const service = createImageService({ db: store.db, valid: () => true, ask, submit });
+  const run = (i: number) => service.run({ ...context, callId: String(i) }, { prompt: 'sky' });
+  for (let i = 0; i < 5; i++) await run(i);
+  expect(ask).toHaveBeenCalledTimes(5);
+  ask.mockResolvedValueOnce('batch');
+  for (let i = 5; i < 15; i++) await run(i);
+  ask.mockResolvedValueOnce('decline');
+  expect((await run(15)).status).toBe('cancelled');
+  expect(submit).toHaveBeenCalledTimes(15);
+  await run(16);
+  expect(ask).toHaveBeenCalledTimes(8);
+});
+
+it('task, model, endpoint and new local uploads cannot inherit unrelated consent', async () => {
+  const ask = vi
+    .fn(async (): Promise<'once' | 'decline' | 'batch'> => 'decline')
+    .mockResolvedValueOnce('batch');
+  const submit = vi.fn(response);
+  const service = createImageService({ db: store.db, valid: () => true, ask, submit });
+  await service.run(context, { prompt: 'sky' });
+  const path = join(root, 'selected.png');
+  writeFileSync(path, png);
+  const imageRef = service.register(root, path, 'thread');
+  const edit = await service.run({ ...context, callId: 'local' }, { prompt: 'sky', imageRef });
+  expect(edit.status).toBe('cancelled');
+  expect(service.remaining('thread')).toBe(9);
+  for (const change of [
+    { threadId: 'other' },
+    { model: 'other' },
+    { baseUrl: 'https://other.example/' },
+  ]) {
+    const result = await service.run(
+      { ...context, ...change, callId: JSON.stringify(change) },
+      { prompt: 'sky' },
+    );
+    expect(result.status).toBe('cancelled');
+  }
+  expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it('limits the final grant to the remaining task capacity, even after renewal', async () => {
+  const ask = vi.fn(async (): Promise<'once' | 'batch'> => 'batch').mockResolvedValueOnce('once');
+  const submit = vi.fn(async () => {
+    throw new ImageApiError('IMAGE_MODEL_UNAVAILABLE');
+  });
+  const service = createImageService({ db: store.db, valid: () => true, ask, submit });
+  const run = (i: number) => service.run({ ...context, callId: String(i) }, { prompt: 'sky' });
+  for (let i = 1; i <= 100; i++) await run(i);
+  expect(ask).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), 9);
+  expect(service.remaining('thread')).toBe(0);
+  await expect(run(101)).rejects.toThrow('IMAGE_BUDGET_EXHAUSTED');
+  expect(submit).toHaveBeenCalledTimes(100);
+});
+
+it('reuses the approved local input but never restores paid authorization after restart', async () => {
+  const ask = vi.fn(async () => 'batch' as const);
+  const options = { db: store.db, valid: () => true, ask, submit: response };
+  const service = createImageService(options);
+  const path = join(root, 'selected.png');
+  writeFileSync(path, png);
+  const imageRef = service.register(root, path, context.threadId);
+  await service.run(context, { prompt: 'sky', imageRef });
+  await service.run({ ...context, callId: 'edit' }, { prompt: 'sun', imageRef });
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(service.remaining('thread')).toBe(8);
+  const restarted = createImageService(options);
+  await restarted.run({ ...context, callId: 'after-restart' }, { prompt: 'sun', imageRef });
+  expect(ask).toHaveBeenCalledTimes(2);
+  restarted.remove('thread');
+  expect(restarted.remaining('thread')).toBeUndefined();
+});
+
+it('never grants a batch if the selected file changed during approval', async () => {
+  const path = join(root, 'selected.png');
+  writeFileSync(path, png);
+  const submit = vi.fn(response);
+  const service = createImageService({
+    db: store.db,
+    valid: () => true,
+    submit,
+    ask: async () => {
+      writeFileSync(path, 'modified');
+      return 'batch';
+    },
+  });
+  const imageRef = service.register(root, path, context.threadId);
+  const result = await service.run(context, { prompt: 'sky', imageRef });
+  expect(result.error_code).toBe('IMAGE_FILE_CHANGED');
+  expect(service.remaining('thread')).toBeUndefined();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('unknown outcome consumes a credit and blocks even authorized retries until acknowledgment', async () => {
   const submit = vi.fn(async () => {
     throw new ImageApiError('IMAGE_OUTCOME_UNKNOWN', true);
   });
   const service = createImageService({
     db: store.db,
     valid: () => true,
-    ask: async () => true,
+    ask: async () => 'batch',
     submit,
   });
   const op = await service.run(context, { prompt: 'a cat' });
   expect(op.status).toBe('outcomeUnknown');
+  expect(service.remaining('thread')).toBe(9);
   await expect(service.run({ ...context, callId: 'two' }, { prompt: 'a cat' })).rejects.toThrow(
     'IMAGE_PREVIOUS_RESULT_UNRESOLVED',
   );
+  expect(submit).toHaveBeenCalledTimes(1);
   service.acknowledge('thread', op.id);
-  for (let i = 1; i < 4; i++) {
-    const next = await service.run({ ...context, callId: String(i) }, { prompt: 'a cat' });
-    service.acknowledge('thread', next.id);
-  }
-  await expect(service.run({ ...context, callId: 'five' }, { prompt: 'a cat' })).rejects.toThrow(
-    'IMAGE_BUDGET_EXHAUSTED',
-  );
-  expect(submit).toHaveBeenCalledTimes(4);
-  service.extendBudget('thread');
-  await service.run({ ...context, callId: 'five' }, { prompt: 'a cat' });
-  expect(submit).toHaveBeenCalledTimes(5);
+  await service.run({ ...context, callId: 'two' }, { prompt: 'a cat' });
+  expect(service.remaining('thread')).toBe(8);
 });
+it('stopping before the scheduled operation starts does not leave a new approval behind', async () => {
+  const ask = vi.fn(async () => 'once' as const);
+  const submit = vi.fn(response);
+  const service = createImageService({ db: store.db, valid: () => true, ask, submit });
+  const operation = service.run(context, { prompt: 'a cat' });
+  service.cancel(context.threadId);
+  expect(await operation).toMatchObject({ status: 'cancelled', submitted_at: null });
+  expect(ask).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('approval that loses its task binding cancels without submitting or granting paid calls', async () => {
+  let valid = true;
+  const submit = vi.fn(response);
+  const service = createImageService({
+    db: store.db,
+    valid: () => valid,
+    ask: async () => {
+      valid = false;
+      return 'batch';
+    },
+    submit,
+  });
+  const op = await service.run(context, { prompt: 'a cat' });
+  expect(op).toMatchObject({
+    status: 'cancelled',
+    error_code: 'IMAGE_CANCELLED',
+    submitted_at: null,
+  });
+  expect(submit).not.toHaveBeenCalled();
+  expect(service.remaining('thread')).toBeUndefined();
+});
+
+it('recovery corrects legacy failed cancellations without reissuing a request', () => {
+  store.db
+    .prepare(
+      "INSERT INTO image_operation(id,cwd,thread_id,turn_id,call_id,model,provider_endpoint,operation_kind,request_hash,status,created_at,cancelled,error_code) VALUES('op',?,'thread','turn','call','model','endpoint','generate','hash','failed',1,0,'IMAGE_CANCELLED')",
+    )
+    .run(root);
+  const submit = vi.fn(response);
+  const service = createImageService({
+    db: store.db,
+    valid: () => true,
+    ask: async () => 'once',
+    submit,
+  });
+  expect(service.list('thread')[0]?.status).toBe('cancelled');
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('loss of binding before rename never leaves a cancelled operation stuck in saving', async () => {
+  let valid = true;
+  const service = createImageService({
+    db: store.db,
+    valid: () => valid,
+    ask: async () => 'once',
+    submit: response,
+    changed: () => {
+      if (service.list('thread')[0]?.status === 'saving') valid = false;
+    },
+  });
+  const op = await service.run(context, { prompt: 'a cat' });
+  expect(op).toMatchObject({ status: 'outcomeUnknown', error_code: 'IMAGE_CANCELLED' });
+  service.recover();
+  expect(createArtifactRepo(store.db).listForThread('thread')).toHaveLength(0);
+  valid = true;
+  await expect(service.run({ ...context, callId: 'new' }, { prompt: 'a cat' })).rejects.toThrow(
+    'IMAGE_PREVIOUS_RESULT_UNRESOLVED',
+  );
+  service.acknowledge('thread', op.id);
+});
+
 it('cancelled or deleted tasks never deliver late provider bytes', async () => {
   let finish: ((value: Awaited<ReturnType<typeof response>>) => void) | undefined;
   const service = createImageService({
     db: store.db,
     valid: () => true,
-    ask: async () => true,
+    ask: async () => 'once',
     submit: () =>
       new Promise((resolve) => {
         finish = resolve;
@@ -149,7 +338,7 @@ it('restart restores valid partial files/indexes locally; a submitting record be
   const service = createImageService({
     db: store.db,
     valid: () => true,
-    ask: async () => true,
+    ask: async () => 'once',
     submit: response,
   });
   const op = await service.run(context, { prompt: 'a cat' });
@@ -159,7 +348,7 @@ it('restart restores valid partial files/indexes locally; a submitting record be
   const restored = createImageService({
     db: store.db,
     valid: () => true,
-    ask: async () => true,
+    ask: async () => 'once',
     submit,
   });
   expect(restored.list('thread')[0]?.status).toBe('completed');
@@ -177,7 +366,7 @@ it('only registered bounded files in the same task may be uploaded, mutations/sy
   const service = createImageService({
     db: store.db,
     valid: () => true,
-    ask: async () => true,
+    ask: async () => 'once',
     submit,
   });
   const path = join(root, 'selected.png');

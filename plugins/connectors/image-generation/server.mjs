@@ -4,7 +4,7 @@ const tools = [
   {
     name: 'image_generate',
     description:
-      '生成一张 AI 图片。每次先展示最终提示词、模型和费用确认，完成后返回真实 PNG 产物与 imageRef。禁止自动重试付费请求。',
+      '生成一张 AI 图片。由本机检查本任务的上传与费用授权，未授权或额度用完时询问，完成后返回真实 PNG 产物与 imageRef。禁止自动重试付费请求。',
     inputSchema: {
       type: 'object',
       properties: { prompt: { type: 'string', minLength: 1, maxLength: 8000 } },
@@ -15,7 +15,7 @@ const tools = [
   {
     name: 'image_edit',
     description:
-      '编辑一张用户明确选择或本任务生成的图片。imageRef 只能来自选图消息或先前图片工具结果；不接受任意路径、URL。每次需上传与费用确认。原图保留。',
+      '编辑一张用户明确选择或本任务生成的图片。imageRef 只能来自选图消息或先前图片工具结果；不接受任意路径、URL。由本机检查任务授权，新本地图片需单独确认上传。原图保留。',
     inputSchema: {
       type: 'object',
       properties: {

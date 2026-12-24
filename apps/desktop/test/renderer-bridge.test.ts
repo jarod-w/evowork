@@ -140,6 +140,35 @@ function makeActions(overrides: Partial<Parameters<typeof createRendererActions>
   });
 }
 
+it('下一步建议无法核实时隐藏并记录脱敏诊断，后续可重新读取，主动采纳仍须报错', async () => {
+  const warn = vi.fn();
+  const error = new Error('private task text');
+  const candidate = {
+    id: 'a',
+    threadId: 't1',
+    sourceTurnId: 'turn',
+    title: '检查',
+    prompt: '检查结果',
+  };
+  const actions = makeActions({
+    logger: { warn } as unknown as import('@evowork/logging').Logger,
+    nextActions: {
+      list: vi.fn().mockRejectedValueOnce(error).mockResolvedValue([candidate]),
+      act: vi.fn().mockRejectedValue(error),
+      propose: vi.fn(),
+      onEvent: vi.fn(),
+      interrupted: vi.fn(),
+    },
+  });
+  await expect(actions.getNextActions({ threadId: 't1' })).resolves.toEqual([]);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(JSON.stringify(warn.mock.calls)).not.toContain(error.message);
+  await expect(actions.getNextActions({ threadId: 't1' })).resolves.toEqual([candidate]);
+  await expect(
+    actions.actOnNextAction({ threadId: 't1', id: 'a', action: 'accepted' }),
+  ).rejects.toThrow(error);
+});
+
 describe('技能候选快照', () => {
   it('合并并发查询，显式刷新与短期过期能发现新技能，失败可重试', async () => {
     let time = 0;

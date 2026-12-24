@@ -84,8 +84,9 @@ export function createImageHost(options: ImageHostOptions) {
     },
     ...(options.changed ? { changed: options.changed } : {}),
     indexed: (threadId) => options.store.threads.incrementArtifactCount(threadId),
-    ask: async (context, message, signal) => {
+    ask: async (context, message, signal, batchSize) => {
       const choice = '确认本次上传与费用';
+      const batch = batchSize > 1 ? `本任务连续授权 ${batchSize} 次` : undefined;
       const reply = await Promise.race([
         options.adapter().requestComputerUseConsent({
           id: 'image_' + randomUUID(),
@@ -100,7 +101,7 @@ export function createImageHost(options: ImageHostOptions) {
             message,
             requestedSchema: {
               type: 'object',
-              properties: { scope: { type: 'string', enum: [choice, '取消'] } },
+              properties: { scope: { type: 'string', enum: batch ? [choice, batch] : [choice] } },
               required: ['scope'],
             },
           },
@@ -111,7 +112,9 @@ export function createImageHost(options: ImageHostOptions) {
             signal.addEventListener('abort', () => resolve({ decision: 'cancel' }), { once: true });
         }),
       ]);
-      return reply.decision === 'accept' && 'optionId' in reply && reply.optionId === choice;
+      if (reply.decision !== 'accept' || !('optionId' in reply)) return 'decline';
+      if (batch && reply.optionId === batch) return 'batch';
+      return reply.optionId === choice ? 'once' : 'decline';
     },
     submit: async (request, signal) => {
       const gateway = options.gateway();
@@ -146,8 +149,8 @@ export function createImageHost(options: ImageHostOptions) {
   });
   function stop(threadId?: string) {
     service.cancel(threadId);
-    if (!threadId) bindings.clear();
-    options.adapter().cancelImageApprovals();
+    if (threadId === undefined) bindings.clear();
+    options.adapter().cancelImageApprovals(threadId);
   }
   const server = createServer((req, res) => {
     if (
@@ -322,12 +325,21 @@ export function createImageHost(options: ImageHostOptions) {
       if (!response.ok) throw new Error(result.error?.code ?? 'IMAGE_DIRECTORY_UNAVAILABLE');
       if (!result.models?.some((m) => m.id === view().model && m.available))
         throw new Error('服务商目录未列出所选型号，请检查账户权限或选择其它型号。');
-      return '密钥和型号目录验证通过；本次未生成图片，生成/编辑仍需单独费用确认。';
+      return '密钥和型号目录验证通过。本次未生成图片。';
     },
     async save(input: SaveImageSettingsInput) {
       if (service.busy()) throw new Error('请先停止正在进行的图片操作，再修改设置。');
       const model = imageModelId(input.model),
         baseUrl = imageBaseUrl(input.baseUrl);
+      const previous = readConfig();
+      if (
+        input.apiKey ||
+        input.clearKey ||
+        !input.enabled ||
+        model !== previous.model ||
+        baseUrl !== previous.baseUrl
+      )
+        service.revokeAll();
       if (input.apiKey && !options.vault.set('ARK_API_KEY', input.apiKey.trim()))
         throw new Error('系统密钥库不可用，密钥未保存。');
       if (input.clearKey) options.vault.remove('ARK_API_KEY');
@@ -341,7 +353,9 @@ export function createImageHost(options: ImageHostOptions) {
       return view();
     },
     list(threadId: string): ImageOperationView[] {
-      return service.list(threadId).map((o) => ({
+      const remaining = service.remaining(threadId);
+      return service.list(threadId).map((o, index) => ({
+        ...(index === 0 && remaining !== undefined ? { remainingAuthorized: remaining } : {}),
         id: o.id,
         callId: o.call_id,
         status: o.status,
@@ -352,15 +366,16 @@ export function createImageHost(options: ImageHostOptions) {
         height: o.height,
         errorCode: o.error_code,
         submitted: o.submitted_at !== null,
+        ...(o.status === 'outcomeUnknown' && service.acknowledged(o.id)
+          ? { acknowledged: true }
+          : {}),
       }));
     },
     recover: service.recover,
     acknowledge(threadId: string, operationId: string) {
       service.acknowledge(threadId, operationId);
     },
-    extendBudget(threadId: string) {
-      service.extendBudget(threadId);
-    },
+    revoke: service.revoke,
     stop,
     remove(threadId: string) {
       service.remove(threadId);

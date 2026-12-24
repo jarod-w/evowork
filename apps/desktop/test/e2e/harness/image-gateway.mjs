@@ -8,8 +8,10 @@ import { startRealGateway } from './real-gateway.mjs';
 const modelIds = ['doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-0-pro-260628'];
 
 export async function createImageGateway({ repoRoot, workspace, home, mode }) {
-  if (!['fixture', 'unavailable', 'real'].includes(mode)) throw new Error('IMAGE_E2E_MODE_INVALID');
+  if (!['fixture', 'batch', 'unavailable', 'real'].includes(mode))
+    throw new Error('IMAGE_E2E_MODE_INVALID');
   const key = mode === 'real' ? process.env.EVOWORK_UI_IMAGE_KEY : undefined;
+  delete process.env.EVOWORK_UI_IMAGE_KEY; // Keep the provider key out of child processes.
   if (mode === 'real' && !key) throw new Error('需要 EVOWORK_UI_IMAGE_KEY；不跳过真实图片测试。');
   const base = new URL(
     process.env.EVOWORK_UI_IMAGE_BASE_URL ?? 'https://ark.cn-beijing.volces.com/api/v3/',
@@ -50,6 +52,16 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
       if (req.url === '/images/generations') {
         stats.imagePosts++;
         stats.imageModels.push(body.model);
+        // 连续授权只走本地小图，永远不走真实服务商。
+        if (mode === 'batch')
+          return json(200, {
+            data: [
+              {
+                b64_json:
+                  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+              },
+            ],
+          });
         // 一次测试只允许一笔付费请求；重复调用在到达真实服务商前拒绝。
         if (stats.imagePosts > 1)
           return json(429, { error: { code: 'E2E_DUPLICATE_PAID_REQUEST' } });
@@ -86,10 +98,11 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
         Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url') : [],
       );
       const calls = messages.flatMap((m) => m.tool_calls ?? []).map((c) => c.function.name);
+      const generated = calls.filter((name) => name.endsWith('image_generate')).length;
       let delta;
       if (!JSON.stringify(messages).includes('生成一张天空图片')) {
         delta = { content: '准备就绪。' };
-      } else if (!calls.some((name) => name.endsWith('image_generate'))) {
+      } else if (generated < (mode === 'batch' ? 11 : 1)) {
         const name = body.tools?.find((t) => t.function.name.endsWith('image_generate'))?.function
           .name;
         if (!name) throw new Error('IMAGE_TOOL_NOT_DISCOVERED');
@@ -97,12 +110,15 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
           tool_calls: [
             {
               index: 0,
-              id: 'image_call',
+              id: 'image_call_' + generated,
               type: 'function',
               function: {
                 name,
                 arguments: JSON.stringify({
-                  prompt: '蓝色天空，白色积云，自然日光，写实摄影，单张图片。',
+                  prompt:
+                    mode === 'batch'
+                      ? '天空图片 ' + (generated + 1)
+                      : '蓝色天空，白色积云，自然日光，写实摄影，单张图片。',
                 }),
               },
             },
@@ -132,6 +148,8 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
             },
           ],
         };
+      } else if (mode === 'batch') {
+        delta = { content: '连续生成完成。' };
       } else if (!calls.some((name) => name.endsWith('view_image'))) {
         // 内核可能在 MCP JSON 前加工具结果说明；按字段识别，最终状态另由公开 IPC 断言。
         const status = toolText.match(/"status"\s*:\s*"(completed|cancelled|failed)"/)?.[1];

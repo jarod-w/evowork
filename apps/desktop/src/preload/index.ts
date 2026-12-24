@@ -66,7 +66,7 @@ export const RENDERER_ACTIONS = Object.freeze([
   'getImageOperations',
   'recoverImageFiles',
   'acknowledgeImageOutcome',
-  'extendImageBudget',
+  'revokeImageAuthorization',
   'verifyVideoConnection',
   'getVideoSettings',
   'saveVideoSettings',

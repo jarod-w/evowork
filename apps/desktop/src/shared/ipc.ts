@@ -1891,6 +1891,9 @@ export interface SaveImageSettingsInput {
   clearKey?: boolean;
 }
 export interface ImageOperationView {
+  acknowledged?: boolean | undefined;
+  /** 仅最新操作携带本任务的连续授权剩余次数。 */
+  remainingAuthorized?: number | undefined;
   id: string;
   callId: string;
   status: string;

@@ -4204,6 +4204,65 @@ describe('任务引导的异步草稿保护', () => {
     title: '验收结果',
     prompt: id + '检查交付结果。',
   });
+  it('进行中和待审批时不读取下一步建议，完成后正常读取', async () => {
+    const getNextActions = vi.fn(async () => [candidate()]);
+    const { bridge, emit } = fakeBridge({
+      getStartup: async () => ({ ...STARTUP, tasks: [{ ...row('a'), status: 'running' }] }),
+      getNextActions,
+    });
+    render(<App bridge={bridge} />);
+    fireEvent.click(await screen.findByText('a已完成任务'));
+    await act(async () => {
+      emit.ui?.({ type: 'task-updated', taskId: 'a', status: 'pending' });
+      emit.ui?.({ type: 'next-actions-changed', taskId: 'a' });
+    });
+    expect(getNextActions).not.toHaveBeenCalled();
+    act(() => emit.ui?.({ type: 'task-updated', taskId: 'a', status: 'completed' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('需求输入').getAttribute('placeholder')).toBe(
+        candidate().prompt,
+      ),
+    );
+  });
+  it('执行服务断开时隐藏已完成任务的建议，重连后重新核实', async () => {
+    let notify!: Parameters<EvoworkBridge['onNotice']>[0];
+    const getNextActions = vi.fn(async () => [candidate()]);
+    const { bridge } = fakeBridge({
+      getStartup: async () => ({ ...STARTUP, tasks: [row('a')] }),
+      getNextActions,
+      onNotice: (handler) => {
+        notify = handler;
+        return () => undefined;
+      },
+    });
+    render(<App bridge={bridge} />);
+    fireEvent.click(await screen.findByText('a已完成任务'));
+    const placeholder = () => screen.getByLabelText('需求输入').getAttribute('placeholder');
+    await waitFor(() => expect(placeholder()).toBe(candidate().prompt));
+    act(() => notify({ kind: 'kernel-lost', text: '连接断开' }));
+    expect(placeholder()).not.toBe(candidate().prompt);
+    expect(getNextActions).toHaveBeenCalledOnce();
+    act(() => notify({ kind: 'kernel-restarted', text: '连接恢复' }));
+    await waitFor(() => expect(placeholder()).toBe(candidate().prompt));
+    expect(getNextActions).toHaveBeenCalledTimes(2);
+  });
+  it('下一步建议刷新断开时清除过期候选，不把可选建议报成任务错误，恢复后能重新显示', async () => {
+    const getNextActions = vi.fn(async () => [candidate()]);
+    const { bridge, emit } = fakeBridge({
+      getStartup: async () => ({ ...STARTUP, tasks: [row('a')] }),
+      getNextActions,
+    });
+    render(<App bridge={bridge} />);
+    fireEvent.click(await screen.findByText('a已完成任务'));
+    const placeholder = () => screen.getByLabelText('需求输入').getAttribute('placeholder');
+    await waitFor(() => expect(placeholder()).toBe(candidate().prompt));
+    getNextActions.mockRejectedValueOnce(new Error());
+    await act(async () => emit.ui?.({ type: 'next-actions-changed', taskId: 'a' }));
+    await waitFor(() => expect(placeholder()).not.toBe(candidate().prompt));
+    expect(screen.queryByText('没能读取下一步建议。')).toBeNull();
+    act(() => emit.ui?.({ type: 'next-actions-changed', taskId: 'a' }));
+    await waitFor(() => expect(placeholder()).toBe(candidate().prompt));
+  });
   it('采纳等待宿主回执时继续输入，回执不能覆盖新草稿，也不发送', async () => {
     let finish!: (value: ReturnType<typeof candidate>) => void;
     const actOnNextAction = vi.fn(

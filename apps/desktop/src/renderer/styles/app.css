@@ -1635,6 +1635,14 @@ textarea {
   font: inherit;
   resize: vertical;
 }
+.ew-approval-card[data-kind='mcp'] .ew-approval-question > p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  margin: 0 0 var(--space-8);
+}
+.ew-approval-card[data-kind='mcp'] .ew-approval-options {
+  margin-bottom: var(--space-8);
+}
 .ew-approval-options {
   display: flex;
   gap: var(--space-8);

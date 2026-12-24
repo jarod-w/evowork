@@ -57,9 +57,23 @@ export interface ImageContext {
   baseUrl: string;
 }
 export type ImageToolInput = { prompt: string; imageRef?: string };
+const BATCH_SIZE = 10;
+const TASK_LIMIT = 100;
+interface ImageGrant {
+  model: string;
+  baseUrl: string;
+  cwd: string;
+  uploadHash: string | null;
+  remaining: number;
+}
 export interface ImageServiceOptions {
   db: SqliteLike;
-  ask: (context: ImageContext, message: string, signal: AbortSignal) => Promise<boolean>;
+  ask: (
+    context: ImageContext,
+    message: string,
+    signal: AbortSignal,
+    batchSize: number,
+  ) => Promise<'once' | 'batch' | 'decline'>;
   submit: (request: ImageRequest, signal: AbortSignal) => Promise<ImageResponse>;
   valid: (context: ImageContext) => boolean;
   changed?: (threadId: string) => void;
@@ -84,6 +98,8 @@ function securePath(root: string, path: string) {
 }
 export function createImageService(options: ImageServiceOptions) {
   const db = options.db;
+  // Never restore paid authorization from operation history or a legacy budget.
+  const grants = new Map<string, ImageGrant>();
   const pending = new Map<
     string,
     { context: ImageContext; abort: AbortController; promise: Promise<ImageOperation> }
@@ -215,6 +231,9 @@ export function createImageService(options: ImageServiceOptions) {
     }
   }
   cleanupReferences();
+  const acknowledged = (id: string) => readMeta(db, 'image.ack.' + id) === '1';
+  const cancellationStatus = (op: ImageOperation) =>
+    op.submitted_at === null ? 'cancelled' : 'outcomeUnknown';
   function recover() {
     const rows = db.prepare('SELECT * FROM image_operation').all() as ImageOperation[];
     for (const op of rows) {
@@ -231,10 +250,18 @@ export function createImageService(options: ImageServiceOptions) {
           /* No external cleanup. */
         }
       }
+      // Older versions could mark a lost tool binding as failed or leave it in saving.
+      if (
+        op.error_code === 'IMAGE_CANCELLED' &&
+        (op.status === 'failed' || op.status === 'saving')
+      ) {
+        update(op.id, { status: cancellationStatus(op) });
+        continue;
+      }
       if (['completed', 'failed', 'cancelled', 'outcomeUnknown'].includes(op.status)) continue;
       if (op.cancelled) {
         update(op.id, {
-          status: op.submitted_at ? 'outcomeUnknown' : 'cancelled',
+          status: cancellationStatus(op),
           error_code: 'IMAGE_CANCELLED',
         });
         continue;
@@ -276,20 +303,68 @@ export function createImageService(options: ImageServiceOptions) {
     input: ImageToolInput,
     controller: AbortController,
     op: ImageOperation,
+    available: number,
   ) {
     let stage = 'approval';
     try {
+      // run() schedules execution after registering the operation. A stop may already have won.
+      if (controller.signal.aborted) throw new ImageApiError('IMAGE_CANCELLED');
       const reference = input.imageRef ? inputImage(context, input.imageRef) : undefined;
       const before = reference ? hash(reference.bytes) : null;
-      const message = `${reference ? '编辑' : '生成'}一张 AI 图片\n模型：${context.model}\n服务地址：${context.baseUrl}\n凭据：用户自带（BYOK）\n尺寸：2K，PNG，保留服务商水印\n${reference ? `将上传：${reference.name}\n` : ''}最终提示词：${input.prompt}\n服务商计费，金额暂不能确认；本任务额度 ${readMeta(db, 'image.budget.' + context.threadId) ?? '4'} 次（含结果未知的已提交请求）。确认接受本次费用并${reference ? '上传所选图片' : '发送提示词'}？\n原图保留，结果另存。`;
-      if (!(await options.ask(context, message, controller.signal))) {
-        update(op.id, { status: 'cancelled', error_code: 'IMAGE_DECLINED' });
-        return get(op.id)!;
+      const { threadId, model, baseUrl } = context;
+      let grant = grants.get(threadId);
+      if (grant && (grant.model !== model || grant.baseUrl !== baseUrl || grant.cwd !== op.cwd)) {
+        grants.delete(threadId);
+        grant = undefined;
+      }
+      // Edits of verified task outputs are covered. A different local file still needs consent.
+      const localUpload = reference?.parentId === null;
+      const remaining = grant?.remaining ?? 0;
+      const batchSize = remaining ? 0 : Math.min(BATCH_SIZE, available);
+      let decision: 'once' | 'batch' | 'decline' = 'once';
+      if (!remaining || (localUpload && before !== grant?.uploadHash)) {
+        const message = [
+          grant && !remaining ? '本任务的连续授权次数已用完。' : '',
+          reference ? '编辑一张 AI 图片' : '生成一张 AI 图片',
+          '模型：' + model,
+          '服务地址：' + baseUrl,
+          '使用自备密钥，服务商按次计费，金额未知。已提交的请求均计次，包括结果未知的请求。',
+          remaining
+            ? '这张本地图片需要单独确认上传。本次将占用剩余 ' + remaining + ' 次中的 1 次。'
+            : batchSize > 1
+              ? '连续授权含本次，允许在本任务中发送后续提示词、编辑本任务生成的图片' +
+                (localUpload ? '及本次所选图片' : '') +
+                '。可随时撤销，退出应用后失效。'
+              : '本任务仅剩 1 次付费请求。',
+          '2K PNG，保留服务商水印。原图保留，结果另存。',
+          reference ? '将上传：' + reference.name : '',
+          '最终提示词：' + input.prompt,
+        ]
+          .filter(Boolean)
+          .join('\n');
+        decision = await options.ask(context, message, controller.signal, batchSize);
+        if (controller.signal.aborted) throw new ImageApiError('IMAGE_CANCELLED');
+        if (decision !== 'once' && !(decision === 'batch' && batchSize > 1)) {
+          update(op.id, { status: 'cancelled', error_code: 'IMAGE_DECLINED' });
+          return get(op.id)!;
+        }
       }
       if (controller.signal.aborted || !options.valid(context))
         throw new ImageApiError('IMAGE_CANCELLED');
       if (reference && hash(inputImage(context, input.imageRef!).bytes) !== before)
         throw new ImageApiError('IMAGE_FILE_CHANGED');
+      if (decision === 'batch') {
+        grant = {
+          model,
+          baseUrl,
+          cwd: op.cwd,
+          uploadHash: localUpload ? before : null,
+          remaining: batchSize,
+        };
+        grants.set(threadId, grant);
+      } else if (!remaining) grants.delete(threadId);
+      // No await between validating the grant, consuming a slot and submitting.
+      if (grant && grant.remaining > 0) grant.remaining--;
       stage = 'submit';
       update(op.id, {
         status: 'submitting',
@@ -362,17 +437,20 @@ export function createImageService(options: ImageServiceOptions) {
               stage === 'save' ? 'IMAGE_SAVE_FAILED' : 'IMAGE_OUTCOME_UNKNOWN',
               stage === 'submit',
             );
-      update(op.id, {
-        status:
-          stage === 'save' && get(op.id)?.output_path
-            ? 'saving'
-            : error.outcomeUnknown
-              ? 'outcomeUnknown'
-              : controller.signal.aborted
-                ? 'cancelled'
+      const current = get(op.id)!;
+      if (controller.signal.aborted || error.code === 'IMAGE_CANCELLED') {
+        update(op.id, { status: cancellationStatus(current), error_code: 'IMAGE_CANCELLED' });
+      } else {
+        update(op.id, {
+          status:
+            stage === 'save' && current.output_path
+              ? 'saving'
+              : error.outcomeUnknown
+                ? 'outcomeUnknown'
                 : 'failed',
-        error_code: error.code,
-      });
+          error_code: error.code,
+        });
+      }
     }
     return get(op.id)!;
   }
@@ -380,6 +458,7 @@ export function createImageService(options: ImageServiceOptions) {
     list,
     register,
     recover,
+    acknowledged,
     busy: () => pending.size > 0,
     acknowledge(threadId: string, operationId: string) {
       const op = get(operationId);
@@ -387,9 +466,14 @@ export function createImageService(options: ImageServiceOptions) {
         throw new ImageApiError('IMAGE_OPERATION_INVALID');
       writeMeta(db, 'image.ack.' + op.id, '1');
     },
-    extendBudget(threadId: string) {
-      const budget = Number(readMeta(db, 'image.budget.' + threadId) ?? '4');
-      writeMeta(db, 'image.budget.' + threadId, String(Math.min(100, budget + 4)));
+    remaining(threadId: string) {
+      return grants.get(threadId)?.remaining;
+    },
+    revoke(threadId: string) {
+      grants.delete(threadId);
+    },
+    revokeAll() {
+      grants.clear();
     },
     run(context: ImageContext, input: ImageToolInput): Promise<ImageOperation> {
       if (!options.valid(context)) return Promise.reject(new ImageApiError('IMAGE_CONTEXT_DENIED'));
@@ -407,16 +491,12 @@ export function createImageService(options: ImageServiceOptions) {
         return pending.get(prior.id)?.promise ?? Promise.resolve(prior);
       }
       if (pending.size) return Promise.reject(new ImageApiError('IMAGE_BUSY'));
+      const history = list(context.threadId);
+      const available = TASK_LIMIT - history.filter((o) => o.submitted_at !== null).length;
+      if (available <= 0) return Promise.reject(new ImageApiError('IMAGE_BUDGET_EXHAUSTED'));
       if (
-        list(context.threadId).filter((o) => o.submitted_at !== null).length >=
-        Number(readMeta(db, 'image.budget.' + context.threadId) ?? '4')
-      )
-        return Promise.reject(new ImageApiError('IMAGE_BUDGET_EXHAUSTED'));
-      if (
-        list(context.threadId).some(
-          (o) =>
-            (o.status === 'outcomeUnknown' && readMeta(db, 'image.ack.' + o.id) !== '1') ||
-            o.status === 'saving',
+        history.some(
+          (o) => (o.status === 'outcomeUnknown' && !acknowledged(o.id)) || o.status === 'saving',
         )
       )
         return Promise.reject(new ImageApiError('IMAGE_PREVIOUS_RESULT_UNRESOLVED'));
@@ -438,20 +518,21 @@ export function createImageService(options: ImageServiceOptions) {
       const abort = new AbortController();
       // Schedule after map insertion so concurrent same-call retries see the same promise.
       const promise = Promise.resolve()
-        .then(() => execute(context, input, abort, get(id)!))
+        .then(() => execute(context, input, abort, get(id)!, available))
         .finally(() => pending.delete(id));
       pending.set(id, { context, abort, promise });
       return promise;
     },
     cancel(threadId?: string) {
       for (const [id, entry] of pending)
-        if (!threadId || entry.context.threadId === threadId) {
+        if (threadId === undefined || entry.context.threadId === threadId) {
           update(id, { cancelled: 1 });
           entry.abort.abort();
         }
     },
     remove(threadId: string) {
       this.cancel(threadId);
+      grants.delete(threadId);
       cleanupReferences(threadId);
       for (const op of list(threadId))
         if (op.output_path && existsSync(op.output_path + '.partial')) {
