@@ -1,0 +1,122 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from './fixtures.mjs';
+
+test.use({
+  desktopEnv: {
+    EVOWORK_UI_VIDEO_FIXTURE: '1',
+    EVOWORK_UI_VIDEO_PLAYABLE: '1',
+    EVOWORK_AUDIT_DESKTOP_TENANT: '',
+  },
+});
+
+async function selectCategory(page, label) {
+  const nav = page.getByRole('navigation', { name: '设置分类' });
+  if (await nav.isVisible()) await nav.getByRole('button', { name: label, exact: true }).click();
+  else {
+    await page.getByRole('button', { name: '设置分类', exact: true }).click();
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+  }
+}
+
+async function openSettings(page, label = '模型') {
+  await page.getByRole('button', { name: /菜单$/ }).click();
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click();
+  await selectCategory(page, label);
+  await expect(page.getByRole('heading', { name: label, exact: true, level: 1 })).toBeVisible();
+}
+
+test('默认工作目录可保存品牌 VI，新增视频模型不抢默认，本机合成能写出成片', async ({
+  page,
+  electronApp,
+}) => {
+  const directory = await page.evaluate(() => window.evowork.getWorkingDirectory());
+  expect(directory.isDefault).toBe(true);
+  expect(existsSync(directory.path)).toBe(true);
+
+  await openSettings(page, '模型');
+  await page.getByRole('tab', { name: '视频模型' }).click();
+  await expect(page.getByRole('heading', { name: '已配置的视频模型' })).toBeVisible();
+
+  const enabled = page.locator('#settings-video-enabled');
+  if (!(await enabled.isChecked())) await enabled.check();
+  await expect(page.getByText(/已启用|保存视频设置|启用 AI 视频/).first()).toBeVisible();
+
+  await page.getByRole('button', { name: '配置品牌尾板' }).click();
+  await page.getByLabel('品牌名称').fill('默认目录品牌');
+  await page.getByRole('button', { name: '保存品牌 VI' }).click();
+  await expect(
+    page.getByText(
+      '企业品牌 VI 已保存到工作区 .evowork/brand-vi.json（仅本机合成使用，永不上传云端）。',
+    ),
+  ).toBeVisible();
+  expect(existsSync(join(directory.path, '.evowork', 'brand-vi.json'))).toBe(true);
+  expect(
+    JSON.parse(readFileSync(join(directory.path, '.evowork', 'brand-vi.json'), 'utf8')).brandName,
+  ).toBe('默认目录品牌');
+
+  const before = await page.evaluate(() => window.evowork.getVideoSettings());
+  await page.getByRole('button', { name: '添加视频模型' }).click();
+  await page.getByLabel('视频模型显示名称').fill('Seedance 2.6 Flash（快速试跑）');
+  await page.getByLabel('视频上游模型 ID').fill('doubao-seedance-2-6-flash-261215');
+  await expect(page.locator('#settings-video-set-default')).not.toBeChecked();
+  await page.getByRole('button', { name: '保存视频模型' }).click();
+  await expect(page.getByText('视频模型已添加。')).toBeVisible();
+  const afterAdd = await page.evaluate(() => window.evowork.getVideoSettings());
+  expect(afterAdd.model).toBe(before.model);
+  expect(afterAdd.configuredModels).toHaveLength((before.configuredModels?.length ?? 0) + 1);
+  await expect(page.getByText('Seedance 2.6 Flash（快速试跑）')).toBeVisible();
+  await expect(
+    page.locator('.ew-settings-model-row').filter({ hasText: 'Seedance 2.5' }).getByText('默认'),
+  ).toBeVisible();
+
+  await page.evaluate(async (workspacePath) => {
+    const { model, baseUrl } = await window.evowork.getVideoSettings();
+    await window.evowork.saveVideoSettings({ enabled: true, model, baseUrl });
+    await window.evowork.saveVideoStudioProject({
+      title: '合成修复验证',
+      workspacePath,
+      aspectRatio: '16:9',
+      resolution: '720p',
+      scriptText: '产品展示',
+      scriptStyle: 'hook',
+      targetDurationSec: 5,
+      subtitles: [],
+      shots: [
+        {
+          id: 'S1',
+          title: '产品特写',
+          prompt: '产品缓慢旋转',
+          resolution: '720p',
+          durationSec: 5,
+          generateAudio: true,
+          included: true,
+          referenceImageRefs: [],
+          referenceImageNames: [],
+          referencePreviewUrls: [],
+        },
+      ],
+    });
+  }, directory.path);
+
+  await page.getByRole('button', { name: '视频工作室', exact: true }).click();
+  await page.getByRole('button', { name: '合成修复验证', exact: true }).click();
+  await page.getByRole('tab', { name: '2. 镜头' }).click();
+  await page.getByRole('button', { name: '调用 Seedance 生成 / 重做本镜' }).click();
+  const dialog = page.getByRole('dialog', { name: /确认调用云端视频模型/ });
+  await dialog.getByText('确认本次上传与费用').click();
+  await expect(page.getByText('镜头 S1 已生成并落盘，可直接参与 ¥0 本机合成。')).toBeVisible({
+    timeout: 60_000,
+  });
+  expect(await electronApp.evaluate(() => globalThis.__evoworkE2E.videoPosts())).toBe(1);
+
+  await page.getByRole('button', { name: /一键本地合成/ }).click();
+  await expect(page.getByText(/本机合成完成/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/VIDEO_FFMPEG_FAILED|本机合成失败/)).toHaveCount(0);
+  const compositions = join(directory.path, 'artifacts', 'videos', 'compositions');
+  const renders = readdirSync(compositions, { recursive: true })
+    .map((name) => join(compositions, String(name)))
+    .filter((path) => path.endsWith('render_v1.mp4'));
+  expect(renders).toHaveLength(1);
+  expect(statSync(renders[0]).size).toBeGreaterThan(1000);
+});

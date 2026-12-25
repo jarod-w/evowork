@@ -81,6 +81,7 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
       setAsDefault: false,
     });
     expect(afterAdd.configuredModels).toHaveLength(2);
+    expect(afterAdd.model).toBe('doubao-seedream-5-0-flash-260915');
     expect(restartGateway).toHaveBeenCalledTimes(1);
     expect(map.get('EVOWORK_IMAGE_KEY_1')).toBe('sk-openai-2222');
     // 视图绝不包含明文密钥
@@ -145,6 +146,7 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
       setAsDefault: false,
     });
     expect(afterAdd.configuredModels).toHaveLength(2);
+    expect(afterAdd.model).toBe(initial.model);
     expect(restartGateway).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(afterAdd)).not.toContain('vid-dedicated-4444');
     expect(JSON.stringify(afterAdd)).not.toContain('ark-shared-3333');

@@ -8,8 +8,9 @@
  * 两种驱动共用 `boot.mjs`，区别只有一个 `show` 参数。这正是拆 harness 的收益：
  * 真交互测试没有自己的一套启动代码，也就不会跟断言型 E2E 悄悄漂开。
  */
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -130,6 +131,42 @@ const UI_MODELS = [
 ];
 const IMAGE_GENERATION = process.env.EVOWORK_UI_IMAGE_GENERATION;
 const videoFixture = process.env.EVOWORK_UI_VIDEO_FIXTURE === '1';
+const playableVideo = process.env.EVOWORK_UI_VIDEO_PLAYABLE === '1';
+function fixtureVideoBytes() {
+  if (!playableVideo) {
+    // Minimal MP4 container header for delivery/accounting tests, not a playback fixture.
+    return Buffer.from('000000186674797069736f6d0000020069736f6d6d703431', 'hex');
+  }
+  const ffmpeg = process.env.EVOWORK_FFMPEG_BIN;
+  if (!ffmpeg) throw new Error('可播放视频夹具需要 EVOWORK_FFMPEG_BIN。');
+  const dir = mkdtempSync(join(tmpdir(), 'evowork-ui-mp4-'));
+  const out = join(dir, 'clip.mp4');
+  execFileSync(
+    ffmpeg,
+    [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=black:s=640x360:d=1',
+      '-f',
+      'lavfi',
+      '-i',
+      'anullsrc=r=48000:cl=stereo',
+      '-shortest',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:v',
+      'libx264',
+      '-c:a',
+      'aac',
+      out,
+    ],
+    { stdio: 'pipe' },
+  );
+  return readFileSync(out);
+}
+const fixtureVideo = videoFixture ? fixtureVideoBytes() : null;
 let videoPosts = 0;
 function videoRoute(req, res, path) {
   const json = (value) =>
@@ -139,10 +176,7 @@ function videoRoute(req, res, path) {
     return json({ providerTaskId: 'fixture_' + ++videoPosts, status: 'queued' });
   }
   if (req.method === 'GET' && path.endsWith('/download')) {
-    // Minimal MP4 container header for delivery/accounting tests, not a playback fixture.
-    return res
-      .writeHead(200, { 'content-type': 'video/mp4' })
-      .end(Buffer.from('000000186674797069736f6d0000020069736f6d6d703431', 'hex'));
+    return res.writeHead(200, { 'content-type': 'video/mp4' }).end(fixtureVideo);
   }
   if (req.method === 'GET' && path.startsWith('/v1/evowork/video-operations/'))
     return json({ providerTaskId: path.split('/').pop(), status: 'succeeded', hasDownload: true });

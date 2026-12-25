@@ -690,10 +690,13 @@ export function createImageHost(options: ImageHostOptions) {
       const nextProfiles = existing
         ? previous.profiles.map((p) => (p.id === existing.id ? profile : p))
         : [...previous.profiles, profile];
-      const nextDefault =
-        input.setAsDefault || !existing || previous.defaultModelId === existing.id
-          ? profile.id
-          : previous.defaultModelId;
+      const nextDefault = input.setAsDefault
+        ? profile.id
+        : !existing
+          ? previous.defaultModelId || profile.id
+          : previous.defaultModelId === existing.id
+            ? profile.id
+            : previous.defaultModelId;
 
       persistConfig({
         enabled: previous.enabled,

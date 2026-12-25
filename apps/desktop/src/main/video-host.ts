@@ -1091,10 +1091,13 @@ export function createVideoHost(options: VideoHostOptions) {
       const nextProfiles = existing
         ? prev.profiles.map((p) => (p.id === existing.id ? profile : p))
         : [...prev.profiles, profile];
-      const nextDefault =
-        input.setAsDefault || !existing || prev.defaultModelId === existing.id
-          ? profile.id
-          : prev.defaultModelId;
+      const nextDefault = input.setAsDefault
+        ? profile.id
+        : !existing
+          ? prev.defaultModelId || profile.id
+          : prev.defaultModelId === existing.id
+            ? profile.id
+            : prev.defaultModelId;
 
       persistConfig({
         ...prev,

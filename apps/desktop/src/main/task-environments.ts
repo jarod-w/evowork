@@ -1,5 +1,6 @@
 /** 宿主权威环境登记。meta 与项目表同库；投影重建不会丢失归属和恢复关系。 */
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { isDescendantPath } from './local-paths.js';
@@ -44,7 +45,10 @@ export function createTaskEnvironments(options: {
   const directoryKey = 'evowork.workingDirectory';
   const workingDirectory = (): WorkingDirectoryView => {
     const custom = readMeta(store.db, directoryKey);
-    return { path: custom || join(dataDir, 'workspaces'), isDefault: !custom };
+    if (custom) return { path: custom, isDefault: false };
+    const path = join(dataDir, 'workspaces');
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    return { path, isDefault: true };
   };
   const key = (kind: string, id: string) => `evowork.environment.${kind}.${id}`;
   const load = (kind: string, id: string): TaskEnvironment | undefined => {

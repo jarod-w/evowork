@@ -193,6 +193,7 @@ export function readBrandViRaw(cwd: string): BrandViConfig {
 
 /** 原子保存本机项目级 `.evowork/brand-vi.json`（严格校验工作区素材边界与色值）。 */
 export function saveBrandVi(cwd: string, input: BrandViConfig): BrandViConfig {
+  if (!existsSync(cwd)) mkdirSync(cwd, { recursive: true, mode: 0o700 });
   const realRoot = realpathSync(cwd);
   const cleanText = (v: string | undefined, maxLen: number): string | undefined => {
     const t = v?.trim();
@@ -736,6 +737,8 @@ export function buildFfmpegComposePlan(req: FfmpegComposeRequest): ComposePlan {
     '192k',
     '-movflags',
     '+faststart',
+    '-f',
+    'mp4',
     req.outputPath,
   ];
 

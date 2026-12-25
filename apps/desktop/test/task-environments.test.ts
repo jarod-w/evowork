@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, writeFile, realpath, symlink, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, realpath, symlink, rm, stat } from 'node:fs/promises';
 import { join, parse, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -28,6 +28,12 @@ afterEach(async () => {
 });
 
 describe('任务环境的真实文件系统后果', () => {
+  it('默认工作目录在尚未创建任务时已经存在，品牌 VI 和工作室可以直接写入', async () => {
+    const view = environments.workingDirectory();
+    expect(view).toEqual({ path: join(home, '.evowork', 'workspaces'), isDefault: true });
+    expect((await stat(view.path)).isDirectory()).toBe(true);
+  });
+
   it('修改无项目工作目录后新任务在新位置创建，重启、重试与旧任务保留原目录', async () => {
     const old = await environments.prepare('old');
     environments.bind('old-thread', old);

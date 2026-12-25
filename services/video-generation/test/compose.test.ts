@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -180,6 +181,14 @@ describe('V2 本机轻量 FFmpeg 多镜拼接 + 精准中文字幕 + 企业品�
     expect(loadBrandVi(cwd).logoPath?.endsWith('assets/logo.png')).toBe(true);
   });
 
+  it('默认工作区目录尚未创建时，保存品牌 VI 会先建目录再写入', () => {
+    const cwd = join(makeCwd(), 'workspaces');
+    expect(existsSync(cwd)).toBe(false);
+    const saved = saveBrandVi(cwd, { brandName: '默认目录品牌' });
+    expect(saved.brandName).toBe('默认目录品牌');
+    expect(readBrandViRaw(cwd).brandName).toBe('默认目录品牌');
+  });
+
   it('未检测到 FFmpeg 时如实报 VIDEO_FFMPEG_UNAVAILABLE，不伪造成片', async () => {
     const store = openStore({ path: ':memory:' });
     const cwd = makeCwd();
@@ -256,6 +265,11 @@ describe('V2 本机轻量 FFmpeg 多镜拼接 + 精准中文字幕 + 企业品�
     expect(v1.status).toBe('completed');
     expect(v1.operation_kind).toBe('compose_local');
     expect(v1.output_path?.endsWith('render_v1.mp4')).toBe(true);
+    const composeOutputs = executedArgs
+      .map((args) => args[args.length - 1]!)
+      .filter((path) => path.includes('render_v'));
+    expect(composeOutputs.length).toBeGreaterThan(0);
+    expect(composeOutputs.every((path) => path.endsWith('.mp4'))).toBe(true);
     expect(cloudAskCalls).toBe(0);
     expect(cloudSubmitCalls).toBe(0);
 
@@ -333,5 +347,67 @@ describe('V2 本机轻量 FFmpeg 多镜拼接 + 精准中文字幕 + 企业品�
     expect(a.status).toBe('completed');
     expect(b.status).toBe('completed');
     expect(peakEncodes).toBe(1);
+  });
+
+  it('随包 FFmpeg 能完成本机合成，输出路径必须能被识别为 MP4', async () => {
+    const ffmpeg = join(
+      import.meta.dirname,
+      '../../../build/ffmpeg',
+      process.platform === 'darwin'
+        ? `mac-${process.arch}`
+        : process.platform === 'win32'
+          ? `win-${process.arch}`
+          : `linux-${process.arch}`,
+      process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg',
+    );
+    if (!existsSync(ffmpeg)) {
+      throw new Error(`缺少随包 FFmpeg：${ffmpeg}`);
+    }
+    const store = openStore({ path: ':memory:' });
+    const cwd = makeCwd();
+    const clip = join(cwd, 'clip.mp4');
+    execFileSync(
+      ffmpeg,
+      [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=black:s=320x240:d=1',
+        '-f',
+        'lavfi',
+        '-i',
+        'anullsrc=r=48000:cl=stereo',
+        '-shortest',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:v',
+        'libx264',
+        '-c:a',
+        'aac',
+        clip,
+      ],
+      { stdio: 'pipe' },
+    );
+
+    const service = createVideoService({
+      db: store.db,
+      ask: async () => true,
+      submit: async () => ({ providerTaskId: 't', status: 'queued', model: 'm' }),
+      poll: async () => ({ providerTaskId: 't', status: 'succeeded', hasDownload: true }),
+      download: async () => readFileSync(clip),
+      valid: () => true,
+      ffmpegPath: ffmpeg,
+    });
+    const ref = service.registerClip(cwd, clip, 't1');
+    const composed = await service.composeLocal(ctx(cwd, 'c-real-ffmpeg'), {
+      clipRefs: [ref],
+      aspectRatio: '16:9',
+      resolution: '720p',
+    });
+    expect(composed.status).toBe('completed');
+    expect(composed.error_code).toBeNull();
+    expect(composed.output_path?.endsWith('render_v1.mp4')).toBe(true);
+    expect(composed.output_path && existsSync(composed.output_path)).toBe(true);
   });
 });

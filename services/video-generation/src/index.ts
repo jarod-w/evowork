@@ -1219,7 +1219,7 @@ export function createVideoService(options: VideoServiceOptions) {
     mkdirSync(workDir, { recursive: true });
 
     const finalPath = join(composeDir, `render_v${nextVersion}.mp4`);
-    const partialPath = join(composeDir, `render_v${nextVersion}.mp4.partial`);
+    const partialPath = join(composeDir, `render_v${nextVersion}.partial.mp4`);
     if (!inside(realRoot, finalPath)) throw new VideoApiError('VIDEO_PATH_DENIED');
 
     db.prepare(
