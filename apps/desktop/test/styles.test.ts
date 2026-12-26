@@ -242,7 +242,15 @@ describe('渲染层不引服务层的 barrel（浏览器环境没有 node 内置
  * 但它守的正是**会让整页看起来坏掉**的那一种。
  */
 describe('主内容区的每个根类都要参与 .ew-app 的布局', () => {
-  const VIEW_ROOTS = ['ew-home', 'ew-task-workspace', 'ew-page', 'ew-library', 'ew-project-detail'];
+  const VIEW_ROOTS = [
+    'ew-home',
+    'ew-task-workspace',
+    'ew-page',
+    'ew-library',
+    'ew-project-detail',
+    'ew-audit',
+    'ew-vstudio',
+  ];
 
   it('所有视图根都占用可伸展的主内容槽', () => {
     const shell = /\.ew-app\s*\{([^}]*)\}/.exec(code)?.[1] ?? '';
@@ -261,6 +269,20 @@ describe('主内容区的每个根类都要参与 .ew-app 的布局', () => {
     const rule = /\.ew-page\s*\{([^}]*)\}/.exec(code)?.[1] ?? '';
     expect(rule).toContain('height: 100%');
     expect(rule).toContain('overflow-y: auto');
+  });
+
+  it('审计页自己限高并内部滚动，侧栏底部的用户名和版本不会被裁掉', () => {
+    const rule = [...code.matchAll(/\.ew-audit\s*\{([^}]*)\}/g)]
+      .map((match) => match[1] ?? '')
+      .join('\n');
+    expect(rule).toContain('height: 100%');
+    expect(rule).toContain('min-height: 0');
+    expect(rule).toContain('overflow-y: auto');
+    const windows =
+      /html\[data-platform='windows'\][\s\S]*?\.ew-app\[data-window-topbar='standalone'\]\s*>\s*\.ew-audit/.exec(
+        code,
+      )?.[0] ?? '';
+    expect(windows, 'Windows 独立顶栏下审计页没有落到主内容行').not.toBe('');
   });
 });
 

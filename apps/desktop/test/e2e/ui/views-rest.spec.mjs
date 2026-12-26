@@ -106,5 +106,26 @@ test('审计：进得去，筛选与导出都在', async ({ page, electronApp })
   await expect(page.getByRole('button', { name: '导出 JSONL' })).toBeVisible();
   await expect(page.getByLabel('时间范围')).toBeVisible();
   await expect(page.getByLabel('动作类型')).toBeVisible();
+  /*
+   * 审计表一长就会把外壳撑出窗口。侧栏跟着变高之后，左下角的用户名和版本
+   * 还在 DOM 里，但已经被裁到可视区域外面 —— 用户看到的是一块空白。
+   * 空列表撑不满窗口，所以这里补一块高于窗口的内容，专门逼出那种裁切。
+   */
+  await page.locator('.ew-audit').evaluate((node) => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '200vh';
+    node.appendChild(spacer);
+  });
+  const footer = page.locator('.ew-user-footer');
+  await expect(footer).toBeVisible();
+  await expect(page.locator('.ew-user-name')).toBeVisible();
+  await expect(page.locator('.ew-user-version')).toBeVisible();
+  const footerBox = await footer.boundingBox();
+  const viewportHeight = await page.evaluate(() => window.innerHeight);
+  expect(footerBox, '审计页上看不到侧栏底部的用户区').not.toBeNull();
+  expect(
+    (footerBox?.y ?? 0) + (footerBox?.height ?? 0),
+    '审计页把用户名和版本裁到了窗口外面',
+  ).toBeLessThanOrEqual(viewportHeight + 1);
   await expectLayoutIsSound(page, electronApp, '审计');
 });
