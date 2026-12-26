@@ -102,19 +102,23 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
     const afterDelete = await host.deleteModel(addedId);
     expect(afterDelete.configuredModels).toHaveLength(1);
     expect(afterDelete.model).toBe('doubao-seedream-5-0-flash-260915');
+    expect(afterDelete.enabled).toBe(true);
     expect(map.has('EVOWORK_IMAGE_KEY_1')).toBe(false);
     expect(restartGateway).toHaveBeenCalledTimes(2);
 
-    // 不能删除最后一条配置
-    await expect(host.deleteModel('doubao-seedream-5-0-flash-260915')).rejects.toThrow(
-      '至少保留一个图片模型配置。',
-    );
+    // 删除最后一条配置后自动停用图片工具并回到空列表
+    const afterClear = await host.deleteModel('doubao-seedream-5-0-flash-260915');
+    expect(afterClear.configuredModels).toHaveLength(0);
+    expect(afterClear.model).toBe('');
+    expect(afterClear.enabled).toBe(false);
+    expect(restartGateway).toHaveBeenCalledTimes(3);
   });
 
-  it('视频宿主支持多模型增删、独立密钥与复用 Ark 密钥并存，切换默认模型不重启网关', async () => {
+  it('视频宿主默认空态不静默开启，支持多模型增删、独立密钥与复用 Ark 密钥并存，切换默认模型不重启网关', async () => {
     const store = openStore({ path: ':memory:' });
     const { map, vault } = createMemoryVault({ ARK_API_KEY: 'ark-shared-3333' });
     const restartGateway = vi.fn(async () => undefined);
+    const configuredStates: boolean[] = [];
     const host: VideoHost = createVideoHost({
       store,
       adapter: () => fakeAdapter,
@@ -123,18 +127,36 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
       envValue: (name) => map.get(name),
       gateway: () => ({ baseUrl: 'http://127.0.0.1:8787/v1' }),
       denied: () => false,
-      configure: () => undefined,
+      configure: (enabled) => configuredStates.push(enabled),
       restartGateway,
     });
     closables.push(host);
 
+    // 即使已有图片 Ark 密钥，未添加视频模型时默认为空且不静默开启视频工具
     const initial = host.view();
-    expect(initial.configuredModels).toHaveLength(1);
-    expect(initial.configuredModels![0]).toMatchObject({
+    expect(initial.configuredModels).toHaveLength(0);
+    expect(initial.enabled).toBe(false);
+    expect(initial.sharedArkAvailable).toBe(true);
+    expect(initial.sharedArkKeyLast4).toBe('3333');
+    expect(configuredStates).toEqual([false]);
+
+    // 添加第一个 Seedance 2.5 模型并复用 Ark 密钥：自动生效
+    const afterFirst = await host.upsertModel({
+      name: 'Seedance 2.5',
+      provider: 'ark-seedance',
+      upstreamModel: 'doubao-seedance-2-5-260628',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+      reuseSharedArkKey: true,
+      setAsDefault: true,
+    });
+    expect(afterFirst.enabled).toBe(true);
+    expect(afterFirst.configuredModels).toHaveLength(1);
+    expect(afterFirst.configuredModels![0]).toMatchObject({
       hasKey: true,
       keySource: 'shared-ark',
       keyLast4: '3333',
     });
+    expect(restartGateway).toHaveBeenCalledTimes(1);
 
     // 新增第二个 Seedance 2.6 Flash 模型并配置独立密钥
     const afterAdd = await host.upsertModel({
@@ -146,21 +168,13 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
       setAsDefault: false,
     });
     expect(afterAdd.configuredModels).toHaveLength(2);
-    expect(afterAdd.model).toBe(initial.model);
-    expect(restartGateway).toHaveBeenCalledTimes(1);
+    expect(afterAdd.model).toBe(afterFirst.model);
+    expect(restartGateway).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(afterAdd)).not.toContain('vid-dedicated-4444');
     expect(JSON.stringify(afterAdd)).not.toContain('ark-shared-3333');
 
-    // 先启用 AI 视频（enabled 变化会重启一次网关）
+    // 在已配置模型间切换默认视频模型：不再重启网关
     const flashId = afterAdd.configuredModels![1]!.id;
-    await host.save({
-      enabled: true,
-      model: initial.model,
-      baseUrl: initial.baseUrl,
-    });
-    expect(restartGateway).toHaveBeenCalledTimes(2);
-
-    // 已启用状态下切换默认视频模型：不再重启网关
     const switched = await host.save({
       enabled: true,
       model: flashId,
@@ -169,9 +183,15 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
     expect(switched.model).toBe(flashId);
     expect(restartGateway).toHaveBeenCalledTimes(2);
 
-    // 删除该模型并检查剩余列表
+    // 删除该模型并检查剩余列表，再删除最后一个自动停用
     const afterDelete = await host.deleteModel(flashId);
     expect(afterDelete.configuredModels).toHaveLength(1);
-    expect(afterDelete.model).toBe(initial.model);
+    expect(afterDelete.model).toBe(afterFirst.model);
+    expect(afterDelete.enabled).toBe(true);
+
+    const afterClear = await host.deleteModel(afterFirst.model);
+    expect(afterClear.configuredModels).toHaveLength(0);
+    expect(afterClear.enabled).toBe(false);
+    expect(configuredStates.at(-1)).toBe(false);
   });
 });

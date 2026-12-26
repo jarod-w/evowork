@@ -36,15 +36,12 @@ test('默认工作目录可保存品牌 VI，新增视频模型不抢默认，�
 
   await openSettings(page, '模型');
   await page.getByRole('tab', { name: '视频模型' }).click();
-  await expect(page.getByRole('heading', { name: '已配置的视频模型' })).toBeVisible();
-
-  const enabled = page.locator('#settings-video-enabled');
-  if (!(await enabled.isChecked())) await enabled.check();
-  await expect(page.getByText(/已启用|保存视频设置|启用 AI 视频/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: '视频模型' })).toBeVisible();
 
   await page.getByRole('button', { name: '配置品牌尾板' }).click();
-  await page.getByLabel('品牌名称').fill('默认目录品牌');
-  await page.getByRole('button', { name: '保存品牌 VI' }).click();
+  const brandDialog = page.getByRole('dialog', { name: '企业品牌包装（VI）' });
+  await brandDialog.getByLabel('品牌名称').fill('默认目录品牌');
+  await brandDialog.getByRole('button', { name: '保存品牌 VI' }).click();
   await expect(
     page.getByText(
       '企业品牌 VI 已保存到工作区 .evowork/brand-vi.json（仅本机合成使用，永不上传云端）。',
@@ -55,13 +52,24 @@ test('默认工作目录可保存品牌 VI，新增视频模型不抢默认，�
     JSON.parse(readFileSync(join(directory.path, '.evowork', 'brand-vi.json'), 'utf8')).brandName,
   ).toBe('默认目录品牌');
 
+  // 先添加默认 Seedance 2.5，再新增第二个模型不抢默认
+  await page.getByRole('button', { name: /快速添加 Seedance 2\.5/ }).click();
+  const firstDialog = page.getByRole('dialog', { name: '添加视频模型' });
+  const firstKeyInput = firstDialog.getByLabel('视频模型 API Key');
+  if (await firstKeyInput.isVisible()) await firstKeyInput.fill('test-video-key');
+  await firstDialog.getByRole('button', { name: '保存视频模型' }).click();
+  await expect(firstDialog).toBeHidden();
+
   const before = await page.evaluate(() => window.evowork.getVideoSettings());
   await page.getByRole('button', { name: '添加视频模型' }).click();
-  await page.getByLabel('视频模型显示名称').fill('Seedance 2.6 Flash（快速试跑）');
-  await page.getByLabel('视频上游模型 ID').fill('doubao-seedance-2-6-flash-261215');
-  await expect(page.locator('#settings-video-set-default')).not.toBeChecked();
-  await page.getByRole('button', { name: '保存视频模型' }).click();
-  await expect(page.getByText('视频模型已添加。')).toBeVisible();
+  const addDialog = page.getByRole('dialog', { name: '添加视频模型' });
+  await addDialog.getByLabel('视频模型显示名称').fill('Seedance 2.6 Flash（快速试跑）');
+  await addDialog.getByLabel('视频上游模型 ID').fill('doubao-seedance-2-6-flash-261215');
+  const secondKeyInput = addDialog.getByLabel('视频模型 API Key');
+  if (await secondKeyInput.isVisible()) await secondKeyInput.fill('test-video-key-2');
+  await expect(addDialog.locator('#settings-video-set-default')).not.toBeChecked();
+  await addDialog.getByRole('button', { name: '保存视频模型' }).click();
+  await expect(page.getByText('视频模型已添加并生效，新任务即可使用。')).toBeVisible();
   const afterAdd = await page.evaluate(() => window.evowork.getVideoSettings());
   expect(afterAdd.model).toBe(before.model);
   expect(afterAdd.configuredModels).toHaveLength((before.configuredModels?.length ?? 0) + 1);

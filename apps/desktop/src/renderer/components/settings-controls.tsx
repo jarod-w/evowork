@@ -16,7 +16,7 @@ export function SettingsRow({
   htmlFor,
   danger = false,
 }: {
-  readonly label: string;
+  readonly label: ReactNode;
   readonly description?: ReactNode | undefined;
   readonly children: ReactNode;
   readonly htmlFor?: string | undefined;

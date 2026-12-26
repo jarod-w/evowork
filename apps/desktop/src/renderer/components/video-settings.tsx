@@ -7,12 +7,14 @@ import type {
   UpsertVideoModelInput,
   VerifyVideoConnectionInput,
   VideoBrandViView,
+  VideoModelPresetView,
   VideoOperationView,
   VideoProviderId,
   VideoSettingsView,
 } from '../../shared/ipc.js';
-import { Banner, Dialog, PillButton } from './primitives.js';
+import { renderIcon } from './icons.js';
 import { InlineSelect } from './menu.js';
+import { Badge, Banner, Dialog, IconButton, PillButton } from './primitives.js';
 import {
   SettingsFeedback,
   SettingsRow,
@@ -40,6 +42,14 @@ const VIDEO_PROVIDER_LABEL: Record<VideoProviderId, string> = {
   'ark-seedance': '火山方舟 Seedance',
 };
 
+const ARK_VIDEO_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3/';
+
+const TTS_MODE_LABEL: Record<NonNullable<VideoSettingsView['ttsMode']>, string> = {
+  'volcengine-v1': '火山豆包语音 v1（HTTP）',
+  'volcengine-v3': '火山豆包语音 v3（Seed-TTS 2.0）',
+  'openai-compat': 'OpenAI 兼容（/audio/speech）',
+};
+
 interface VideoProfileDraft {
   id?: string | undefined;
   name: string;
@@ -47,15 +57,43 @@ interface VideoProfileDraft {
   upstreamModel: string;
   baseUrl: string;
   apiKey: string;
+  hasExistingKey: boolean;
+  existingKeyLast4?: string | undefined;
   reuseSharedArkKey: boolean;
   setAsDefault: boolean;
 }
 
-const KEY_SOURCE_LABEL: Record<VideoSettingsView['keySource'], string> = {
-  dedicated: '已保存独立视频密钥',
-  'shared-ark': '复用已保存的火山方舟 Ark 密钥',
-  none: '尚未配置密钥',
-};
+interface TtsDraft {
+  enabled: boolean;
+  mode: NonNullable<VideoSettingsView['ttsMode']>;
+  baseUrl: string;
+  voice: string;
+  appId: string;
+  apiKey: string;
+}
+
+function resolveConfiguredVideoModels(
+  view: VideoSettingsView,
+): readonly ConfiguredVideoModelView[] {
+  if (view.configuredModels !== undefined) return view.configuredModels;
+  if (!view.model) return [];
+  const label = view.models.find((m) => m.id === view.model)?.name ?? view.model;
+  return [
+    {
+      id: view.model,
+      name: label,
+      provider: 'ark-seedance',
+      upstreamModel: view.model,
+      baseUrl: view.baseUrl,
+      hasKey: view.hasKey,
+      keySource: view.keySource,
+    },
+  ];
+}
+
+function safeHexColor(value: string): string | undefined {
+  return /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim() : undefined;
+}
 
 export function VideoSettings({
   ports,
@@ -67,17 +105,12 @@ export function VideoSettings({
   readonly resetRevision?: number | undefined;
 }) {
   const [saved, setSaved] = useState<VideoSettingsView>();
-  const [draft, setDraft] = useState<VideoSettingsView>();
-  const [key, setKey] = useState('');
-  const [ttsKey, setTtsKey] = useState('');
-  const [pendingEnabled, setPendingEnabled] = useState<boolean | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [ttsExpanded, setTtsExpanded] = useState(false);
-  const [brandExpanded, setBrandExpanded] = useState(false);
   const [brandSaved, setBrandSaved] = useState<VideoBrandViView>();
-  const [brandDraft, setBrandDraft] = useState<VideoBrandViView>();
-  const [confirmRemove, setConfirmRemove] = useState(false);
   const [profileEditor, setProfileEditor] = useState<VideoProfileDraft | null>(null);
+  const [revealKey, setRevealKey] = useState(false);
+  const [ttsEditor, setTtsEditor] = useState<TtsDraft | null>(null);
+  const [revealTtsKey, setRevealTtsKey] = useState(false);
+  const [brandEditor, setBrandEditor] = useState<VideoBrandViView | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -87,33 +120,27 @@ export function VideoSettings({
 
   const brandDirty =
     !!brandSaved &&
-    !!brandDraft &&
-    (brandDraft.brandName !== brandSaved.brandName ||
-      brandDraft.slogan !== brandSaved.slogan ||
-      brandDraft.ctaText !== brandSaved.ctaText ||
-      brandDraft.logoPath !== brandSaved.logoPath ||
-      brandDraft.qrImagePath !== brandSaved.qrImagePath ||
-      brandDraft.bgColor !== brandSaved.bgColor ||
-      brandDraft.accentColor !== brandSaved.accentColor ||
-      brandDraft.textColor !== brandSaved.textColor);
+    !!brandEditor &&
+    (brandEditor.brandName !== brandSaved.brandName ||
+      brandEditor.slogan !== brandSaved.slogan ||
+      brandEditor.ctaText !== brandSaved.ctaText ||
+      brandEditor.logoPath !== brandSaved.logoPath ||
+      brandEditor.qrImagePath !== brandSaved.qrImagePath ||
+      brandEditor.bgColor !== brandSaved.bgColor ||
+      brandEditor.accentColor !== brandSaved.accentColor ||
+      brandEditor.textColor !== brandSaved.textColor);
 
   const ttsDirty =
     !!saved &&
-    !!draft &&
-    (ttsKey !== '' ||
-      Boolean(draft.ttsEnabled) !== Boolean(saved.ttsEnabled) ||
-      (draft.ttsMode ?? 'volcengine-v1') !== (saved.ttsMode ?? 'volcengine-v1') ||
-      (draft.ttsBaseUrl ?? '') !== (saved.ttsBaseUrl ?? '') ||
-      (draft.ttsVoice ?? '') !== (saved.ttsVoice ?? '') ||
-      (draft.ttsAppId ?? '') !== (saved.ttsAppId ?? ''));
+    !!ttsEditor &&
+    (ttsEditor.apiKey !== '' ||
+      ttsEditor.enabled !== Boolean(saved.ttsEnabled) ||
+      ttsEditor.mode !== (saved.ttsMode ?? 'volcengine-v1') ||
+      ttsEditor.baseUrl !== (saved.ttsBaseUrl ?? '') ||
+      ttsEditor.voice !== (saved.ttsVoice ?? '') ||
+      ttsEditor.appId !== (saved.ttsAppId ?? ''));
 
-  const dirty =
-    profileEditor !== null ||
-    brandDirty ||
-    ttsDirty ||
-    (!!saved &&
-      !!draft &&
-      (key !== '' || draft.model !== saved.model || draft.baseUrl !== saved.baseUrl));
+  const dirty = profileEditor !== null || ttsEditor !== null || brandEditor !== null;
 
   useEffect(() => {
     let active = true;
@@ -121,10 +148,7 @@ export function VideoSettings({
     void ports
       ?.getVideoSettings?.()
       .then((view) => {
-        if (active) {
-          setSaved(view);
-          setDraft(view);
-        }
+        if (active) setSaved(view);
       })
       .catch(() => {
         if (active) setLoadError('未能读取视频设置，请重试。');
@@ -132,10 +156,7 @@ export function VideoSettings({
     void ports
       ?.getVideoBrandVi?.()
       .then((vi) => {
-        if (active) {
-          setBrandSaved(vi);
-          setBrandDraft(vi);
-        }
+        if (active) setBrandSaved(vi);
       })
       .catch(() => undefined);
     return () => {
@@ -157,31 +178,35 @@ export function VideoSettings({
   useEffect(() => {
     if (revision.current === resetRevision) return;
     revision.current = resetRevision;
-    setDraft(saved);
-    setBrandDraft(brandSaved);
-    setKey('');
-    setTtsKey('');
-    setExpanded(false);
-    setTtsExpanded(false);
-    setBrandExpanded(false);
     setProfileEditor(null);
+    setRevealKey(false);
+    setTtsEditor(null);
+    setRevealTtsKey(false);
+    setBrandEditor(null);
     setConfirmDeleteId(null);
-  }, [resetRevision, saved, brandSaved]);
+  }, [resetRevision]);
 
-  function openNewProfile() {
-    const preset = saved?.presetModels?.[0];
+  function openNewProfile(preset?: VideoModelPresetView) {
+    const models = saved ? resolveConfiguredVideoModels(saved) : [];
+    const chosen = preset ?? saved?.presetModels?.[0];
+    const sharedArkAvailable = Boolean(
+      saved?.sharedArkAvailable || saved?.keySource === 'shared-ark',
+    );
+    setRevealKey(false);
     setProfileEditor({
-      name: '',
-      provider: preset?.provider ?? 'ark-seedance',
-      upstreamModel: '',
-      baseUrl: preset?.baseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3/',
+      name: preset ? preset.name : '',
+      provider: chosen?.provider ?? 'ark-seedance',
+      upstreamModel: preset ? preset.upstreamModel : '',
+      baseUrl: chosen?.baseUrl ?? ARK_VIDEO_BASE_URL,
       apiKey: '',
-      reuseSharedArkKey: false,
-      setAsDefault: false,
+      hasExistingKey: false,
+      reuseSharedArkKey: sharedArkAvailable,
+      setAsDefault: models.length === 0,
     });
   }
 
   function openEditProfile(item: ConfiguredVideoModelView) {
+    setRevealKey(false);
     setProfileEditor({
       id: item.id,
       name: item.name,
@@ -189,125 +214,164 @@ export function VideoSettings({
       upstreamModel: item.upstreamModel,
       baseUrl: item.baseUrl,
       apiKey: '',
+      hasExistingKey: item.hasKey,
+      existingKeyLast4: item.keyLast4,
       reuseSharedArkKey: item.keySource === 'shared-ark',
       setAsDefault: item.id === saved?.model,
     });
   }
 
+  function openTtsDialog(forceEnable = false) {
+    if (!saved) return;
+    setRevealTtsKey(false);
+    setTtsEditor({
+      enabled: forceEnable ? true : Boolean(saved.ttsEnabled),
+      mode: saved.ttsMode ?? 'volcengine-v1',
+      baseUrl: saved.ttsBaseUrl ?? '',
+      voice: saved.ttsVoice ?? '',
+      appId: saved.ttsAppId ?? '',
+      apiKey: '',
+    });
+  }
+
+  function openBrandDialog() {
+    if (!brandSaved) return;
+    setBrandEditor({ ...brandSaved });
+  }
+
   async function submitProfileEditor() {
-    if (!profileEditor || !ports?.upsertVideoModel) return;
-    const input: UpsertVideoModelInput = {
-      ...(profileEditor.id ? { id: profileEditor.id } : {}),
-      ...(profileEditor.name.trim() ? { name: profileEditor.name.trim() } : {}),
-      provider: profileEditor.provider,
-      upstreamModel: profileEditor.upstreamModel.trim(),
-      baseUrl: profileEditor.baseUrl.trim(),
-      ...(profileEditor.apiKey.trim() ? { apiKey: profileEditor.apiKey.trim() } : {}),
-      ...(profileEditor.reuseSharedArkKey ? { reuseSharedArkKey: true } : {}),
-      ...(profileEditor.setAsDefault ? { setAsDefault: true } : {}),
-    };
-    const ok = await action.run(
-      async () => {
-        const next = await ports.upsertVideoModel!(input);
+    if (!profileEditor) return;
+    if (ports?.upsertVideoModel) {
+      const input: UpsertVideoModelInput = {
+        ...(profileEditor.id ? { id: profileEditor.id } : {}),
+        ...(profileEditor.name.trim() ? { name: profileEditor.name.trim() } : {}),
+        provider: profileEditor.provider,
+        upstreamModel: profileEditor.upstreamModel.trim(),
+        baseUrl: profileEditor.baseUrl.trim(),
+        ...(profileEditor.apiKey.trim() ? { apiKey: profileEditor.apiKey.trim() } : {}),
+        ...(profileEditor.reuseSharedArkKey ? { reuseSharedArkKey: true } : {}),
+        ...(profileEditor.setAsDefault ? { setAsDefault: true } : {}),
+      };
+      const ok = await action.run(
+        async () => {
+          const next = await ports.upsertVideoModel!(input);
+          setSaved(next);
+        },
+        profileEditor.id ? '视频模型配置已更新。' : '视频模型已添加并生效，新任务即可使用。',
+      );
+      if (ok) {
+        setProfileEditor(null);
+        setRevealKey(false);
+      }
+      return;
+    }
+    if (ports?.saveVideoSettings) {
+      const input: SaveVideoSettingsInput = {
+        enabled: true,
+        model: profileEditor.upstreamModel.trim(),
+        baseUrl: profileEditor.baseUrl.trim(),
+        ...(profileEditor.apiKey.trim() ? { apiKey: profileEditor.apiKey.trim() } : {}),
+      };
+      const ok = await action.run(async () => {
+        const next = await ports.saveVideoSettings!(input);
         setSaved(next);
-        setDraft(next);
-      },
-      profileEditor.id ? '视频模型配置已更新。' : '视频模型已添加。',
-    );
-    if (ok) setProfileEditor(null);
+      }, '视频模型配置已保存。');
+      if (ok) {
+        setProfileEditor(null);
+        setRevealKey(false);
+      }
+    }
   }
 
   async function switchDefaultModel(item: ConfiguredVideoModelView) {
     if (!saved || !ports?.saveVideoSettings) return;
     await action.run(async () => {
       const next = await ports.saveVideoSettings!({
-        enabled: saved.enabled,
+        enabled: true,
         model: item.id,
         baseUrl: item.baseUrl,
       });
       setSaved(next);
-      setDraft(next);
     }, `已将默认视频模型切换为 ${item.name}。`);
   }
 
   async function confirmDeleteModel() {
     if (!confirmDeleteId || !ports?.deleteVideoModel) return;
     const targetId = confirmDeleteId;
-    const ok = await action.run(async () => {
-      const next = await ports.deleteVideoModel!({ id: targetId });
-      setSaved(next);
-      setDraft(next);
-    }, '视频模型已删除。');
+    const wasLast = saved ? resolveConfiguredVideoModels(saved).length <= 1 : false;
+    const ok = await action.run(
+      async () => {
+        const next = await ports.deleteVideoModel!({ id: targetId });
+        setSaved(next);
+      },
+      wasLast ? '已删除最后一个视频模型，AI 视频工具已自动停用。' : '视频模型已删除。',
+    );
     if (ok) setConfirmDeleteId(null);
   }
 
-  async function saveTts(clearTtsKey = false) {
-    if (!draft || !ports?.saveVideoSettings) return;
+  async function toggleTtsQuick(nextEnabled: boolean) {
+    if (!saved || !ports?.saveVideoSettings) return;
+    if (nextEnabled && !saved.ttsHasKey) {
+      openTtsDialog(true);
+      return;
+    }
+    await action.run(
+      async () => {
+        const next = await ports.saveVideoSettings!({
+          enabled: saved.enabled,
+          model: saved.model,
+          baseUrl: saved.baseUrl,
+          ttsEnabled: nextEnabled,
+        });
+        setSaved(next);
+      },
+      nextEnabled ? '已启用商业旁白配音（TTS）。' : '已关闭商业旁白配音（TTS）。',
+    );
+  }
+
+  async function submitTtsEditor(clearTtsKey = false) {
+    if (!saved || !ttsEditor || !ports?.saveVideoSettings) return;
     const ok = await action.run(
       async () => {
         const next = await ports.saveVideoSettings!({
-          enabled: draft.enabled,
-          model: draft.model,
-          baseUrl: draft.baseUrl.trim(),
-          ttsEnabled: draft.ttsEnabled === true,
-          ...(draft.ttsMode ? { ttsMode: draft.ttsMode } : {}),
-          ...(draft.ttsBaseUrl ? { ttsBaseUrl: draft.ttsBaseUrl.trim() } : {}),
-          ...(draft.ttsVoice ? { ttsVoice: draft.ttsVoice.trim() } : {}),
-          ...(draft.ttsAppId !== undefined ? { ttsAppId: draft.ttsAppId.trim() } : {}),
-          ...(ttsKey.trim() ? { ttsApiKey: ttsKey.trim() } : {}),
+          enabled: saved.enabled,
+          model: saved.model,
+          baseUrl: saved.baseUrl,
+          ttsEnabled: ttsEditor.enabled,
+          ttsMode: ttsEditor.mode,
+          ...(ttsEditor.baseUrl.trim() ? { ttsBaseUrl: ttsEditor.baseUrl.trim() } : {}),
+          ...(ttsEditor.voice.trim() ? { ttsVoice: ttsEditor.voice.trim() } : {}),
+          ttsAppId: ttsEditor.appId.trim(),
+          ...(ttsEditor.apiKey.trim() ? { ttsApiKey: ttsEditor.apiKey.trim() } : {}),
           ...(clearTtsKey ? { clearTtsKey: true } : {}),
         });
         setSaved(next);
-        setDraft(next);
-        setTtsKey('');
       },
       clearTtsKey ? '独立配音密钥已移除。' : '商业旁白配音（TTS）配置已保存。',
     );
-    if (ok) setTtsExpanded(false);
+    if (ok) {
+      setTtsEditor(null);
+      setRevealTtsKey(false);
+    }
   }
 
-  async function saveBrandVi() {
-    if (!brandDraft || !ports?.saveVideoBrandVi) return;
+  async function submitBrandEditor() {
+    if (!brandEditor || !ports?.saveVideoBrandVi) return;
     const ok = await action.run(async () => {
       const next = await ports.saveVideoBrandVi!({
-        ...(brandDraft.workspacePath ? { workspacePath: brandDraft.workspacePath } : {}),
-        brandName: brandDraft.brandName,
-        slogan: brandDraft.slogan,
-        ctaText: brandDraft.ctaText,
-        logoPath: brandDraft.logoPath,
-        qrImagePath: brandDraft.qrImagePath,
-        bgColor: brandDraft.bgColor,
-        accentColor: brandDraft.accentColor,
-        textColor: brandDraft.textColor,
+        ...(brandEditor.workspacePath ? { workspacePath: brandEditor.workspacePath } : {}),
+        brandName: brandEditor.brandName,
+        slogan: brandEditor.slogan,
+        ctaText: brandEditor.ctaText,
+        logoPath: brandEditor.logoPath,
+        qrImagePath: brandEditor.qrImagePath,
+        bgColor: brandEditor.bgColor,
+        accentColor: brandEditor.accentColor,
+        textColor: brandEditor.textColor,
       });
       setBrandSaved(next);
-      setBrandDraft(next);
     }, '企业品牌 VI 已保存到工作区 .evowork/brand-vi.json（仅本机合成使用，永不上传云端）。');
-    if (ok) setBrandExpanded(false);
-  }
-
-  async function save(clearKey = false) {
-    if (!draft || !ports?.saveVideoSettings) return;
-    const input: SaveVideoSettingsInput = {
-      enabled: draft.enabled,
-      model: draft.model,
-      baseUrl: draft.baseUrl.trim(),
-      ...(key.trim() ? { apiKey: key.trim() } : {}),
-      ...(clearKey ? { clearKey: true } : {}),
-    };
-    const ok = await action.run(
-      async () => {
-        const next = await ports.saveVideoSettings!(input);
-        setSaved(next);
-        setDraft(next);
-        setKey('');
-      },
-      clearKey ? '独立视频密钥已移除。' : '已保存。视频工具对新任务生效；已有任务请重新打开。',
-    );
-    if (ok) {
-      setExpanded(false);
-      setConfirmRemove(false);
-    }
+    if (ok) setBrandEditor(null);
   }
 
   if (!ports?.getVideoSettings)
@@ -321,494 +385,249 @@ export function VideoSettings({
         {loadError}
       </Banner>
     );
-  if (!saved || !draft)
+  if (!saved)
     return (
       <p className="ew-settings-note" role="status">
         正在读取视频设置…
       </p>
     );
 
+  const models = resolveConfiguredVideoModels(saved);
+  const hasActiveModel = models.some((m) => m.hasKey) && saved.enabled !== false;
+  const sharedArkAvailable = Boolean(
+    saved.sharedArkAvailable ||
+    saved.keySource === 'shared-ark' ||
+    models.some((m) => m.keySource === 'shared-ark'),
+  );
+  const sharedArkLast4 =
+    saved.sharedArkKeyLast4 ??
+    models.find((m) => m.keySource === 'shared-ark' && m.keyLast4)?.keyLast4;
+  const canEdit = Boolean(ports.upsertVideoModel || ports.saveVideoSettings);
+  const deleteTarget = confirmDeleteId ? models.find((m) => m.id === confirmDeleteId) : undefined;
+  const isDeletingLast = models.length <= 1;
+
+  const ffmpegSourceLabel =
+    saved.ffmpegSource === 'env'
+      ? '环境变量'
+      : saved.ffmpegSource === 'bundled'
+        ? '随包'
+        : '系统路径';
+
+  const activeTtsVoiceLabel =
+    saved.ttsVoices?.find((v) => v.id === saved.ttsVoice)?.name ?? saved.ttsVoice ?? '默认音色';
+  const brandConfigured = Boolean(
+    brandSaved &&
+    (brandSaved.brandName.trim() || brandSaved.slogan.trim() || brandSaved.ctaText.trim()),
+  );
+  const brandSwatchBg = brandSaved ? safeHexColor(brandSaved.bgColor) : undefined;
+  const brandSwatchAccent = brandSaved ? safeHexColor(brandSaved.accentColor) : undefined;
+
+  const editorCanSubmit =
+    profileEditor !== null &&
+    !action.busy &&
+    profileEditor.upstreamModel.trim() !== '' &&
+    profileEditor.baseUrl.trim() !== '' &&
+    (profileEditor.id !== undefined ||
+      profileEditor.apiKey.trim() !== '' ||
+      (profileEditor.reuseSharedArkKey && sharedArkAvailable));
+
+  const anyDialogOpen = profileEditor !== null || ttsEditor !== null || brandEditor !== null;
+
   return (
     <div className="ew-settings-section ew-video-settings">
-      <SettingsRow
-        label="启用 AI 视频"
-        htmlFor="settings-video-enabled"
-        description="在任务中生成广告或产品推广视频（火山方舟 Seedance，支持首帧图生视频与原生音效）。"
-      >
-        <input
-          id="settings-video-enabled"
-          className="ew-settings-switch"
-          type="checkbox"
-          checked={pendingEnabled ?? saved.enabled}
-          disabled={action.busy || dirty || !ports.saveVideoSettings}
-          onChange={(event) => {
-            const enabled = event.target.checked;
-            setPendingEnabled(enabled);
-            void action
-              .run(async () => {
-                const next = await ports.saveVideoSettings!({
-                  enabled,
-                  model: saved.model,
-                  baseUrl: saved.baseUrl,
-                });
-                setSaved(next);
-                setDraft(next);
-              })
-              .finally(() => setPendingEnabled(null));
-          }}
-        />
-      </SettingsRow>
-      <SettingsRow
-        label={saved.models.find((model) => model.id === saved.model)?.name ?? saved.model}
-        description={
-          <>
-            <p>独立于对话模型；可复用图片 Ark 密钥或独立配置</p>
-            <p>{KEY_SOURCE_LABEL[saved.keySource]}</p>
-            <p>
-              本机合成（FFmpeg 多镜拼接/字幕/品牌尾板）：
-              {saved.ffmpegAvailable
-                ? `已就绪（${saved.ffmpegSource === 'env' ? '环境变量' : saved.ffmpegSource === 'bundled' ? '随包' : '系统路径'}）`
-                : '未检测到（需安装 FFmpeg 或设置 EVOWORK_FFMPEG_BIN）'}
+      {/* Group 1: Video Models Directory */}
+      <div className="ew-settings-model-directory">
+        <div className="ew-settings-model-card-head">
+          <div className="ew-settings-model-head-copy">
+            <div className="ew-settings-model-head-title">
+              <h3 className="ew-settings-model-card-title">视频模型</h3>
+              <Badge
+                variant={hasActiveModel ? 'success' : models.length > 0 ? 'warning' : 'neutral'}
+              >
+                {hasActiveModel ? '已生效' : models.length > 0 ? '待配置密钥' : '未配置'}
+              </Badge>
+            </div>
+            <p className="ew-settings-note">
+              在任务与视频工作室中生成广告或产品推广视频，支持首帧图生视频与原生音效；配置后自动生效。
             </p>
-          </>
-        }
-      >
-        <PillButton
-          disabled={action.busy}
-          onClick={() => setExpanded((value) => !value)}
-          expanded={expanded}
-        >
-          配置视频模型
-        </PillButton>
-      </SettingsRow>
-      {expanded ? (
-        <div className="ew-settings-form">
-          <div className="ew-field">
-            <span>视频模型</span>
-            <InlineSelect
-              ariaLabel="视频模型"
-              value={draft.model}
-              placeholder="选择视频模型"
-              options={draft.models.map((model) => ({ id: model.id, label: model.name }))}
-              disabled={action.busy}
-              onChange={(model) => setDraft({ ...draft, model })}
-            />
           </div>
-          <label className="ew-field">
-            <span>接口地址</span>
-            <input
-              aria-label="视频接口地址"
-              value={draft.baseUrl}
-              disabled={action.busy}
-              onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
-            />
-          </label>
-          <label className="ew-field">
-            <span>Ark 视频 API Key（留空自动复用图片 Ark 密钥）</span>
-            <input
-              aria-label="Ark 视频 API Key"
-              type="password"
-              autoComplete="off"
-              value={key}
-              disabled={action.busy}
-              onChange={(event) => setKey(event.target.value)}
-              placeholder={
-                saved.keySource === 'dedicated'
-                  ? '已保存独立密钥；留空保持'
-                  : saved.keySource === 'shared-ark'
-                    ? '当前复用图片 Ark 密钥；如需独立请粘贴'
-                    : '粘贴火山方舟密钥'
-              }
-            />
-          </label>
-          <p className="ew-settings-note">
-            更改参数后需要保存。视频工具对新任务生效；已有任务请重新打开。
-          </p>
-          <div className="ew-settings-form-actions">
-            <PillButton
-              disabled={
-                action.busy ||
-                dirty ||
-                !saved.enabled ||
-                !saved.hasKey ||
-                !ports.verifyVideoConnection
-              }
-              disabledReason={dirty ? '请先保存配置，再测试已保存的视频型号与凭据。' : undefined}
-              onClick={() =>
-                void action.run(
-                  async () => {
-                    verification.current = await ports.verifyVideoConnection!();
-                  },
-                  () => verification.current,
-                  '正在测试已保存视频配置…',
-                )
-              }
-            >
-              测试已保存配置
-            </PillButton>
-            <span className="ew-settings-note" role="status">
-              {dirty ? '未保存' : null}
-            </span>
-            <PillButton
-              disabled={action.busy}
-              onClick={() => {
-                setDraft(saved);
-                setKey('');
-                setExpanded(false);
-              }}
-            >
-              取消
-            </PillButton>
+          {canEdit ? (
             <PillButton
               variant="accent"
-              disabled={action.busy || !dirty || !draft.baseUrl.trim() || !ports.saveVideoSettings}
-              onClick={() => void save()}
+              disabled={action.busy || profileEditor !== null}
+              onClick={() => openNewProfile()}
             >
-              {action.busy ? '正在保存…' : '保存视频设置'}
+              添加视频模型
             </PillButton>
-          </div>
-          <PillButton
-            variant="danger"
-            disabled={
-              action.busy || dirty || saved.keySource !== 'dedicated' || !ports.saveVideoSettings
-            }
-            onClick={() => setConfirmRemove(true)}
-          >
-            移除独立视频密钥
-          </PillButton>
+          ) : null}
         </div>
-      ) : null}
-      {saved.configuredModels || ports.upsertVideoModel ? (
-        <div className="ew-settings-model-directory">
-          <div className="ew-settings-model-card-head">
-            <div>
-              <h3 className="ew-settings-model-card-title">已配置的视频模型</h3>
-            </div>
-            {ports.upsertVideoModel ? (
-              <PillButton
-                variant="accent"
-                disabled={action.busy || profileEditor !== null}
-                onClick={openNewProfile}
-              >
-                添加视频模型
-              </PillButton>
+
+        {models.length === 0 ? (
+          <div className="ew-settings-media-empty">
+            <p className="ew-settings-media-empty-title">尚未配置视频模型</p>
+            <p className="ew-settings-note">
+              添加视频模型后才会向任务挂载视频生成工具，避免未使用的工具占用上下文。
+            </p>
+            {sharedArkAvailable ? (
+              <p className="ew-settings-media-hint">
+                已检测到图片模型保存的火山方舟 Ark 密钥
+                {sharedArkLast4 ? `（****${sharedArkLast4}）` : ''}，添加 Seedance 时可一键复用。
+              </p>
+            ) : null}
+            {canEdit && saved.presetModels?.length ? (
+              <div className="ew-settings-media-presets">
+                {saved.presetModels.slice(0, 2).map((preset, index) => (
+                  <PillButton
+                    key={preset.id}
+                    variant={index === 0 && sharedArkAvailable ? 'accent' : 'default'}
+                    disabled={action.busy}
+                    onClick={() => openNewProfile(preset)}
+                  >
+                    {index === 0 && sharedArkAvailable
+                      ? `快速添加 ${preset.name}（复用 Ark 密钥）`
+                      : `快速添加 ${preset.name}`}
+                  </PillButton>
+                ))}
+              </div>
             ) : null}
           </div>
-          {profileEditor ? (
-            <div className="ew-settings-form">
-              {saved.presetModels?.length ? (
-                <div className="ew-field">
-                  <span>快速填充预设（可选）</span>
-                  <InlineSelect
-                    ariaLabel="快速填充视频预设"
-                    value=""
-                    placeholder="选择常用 Seedance 型号自动填充"
-                    options={saved.presetModels.map((p) => ({
-                      id: p.id,
-                      label: `${p.name}（${p.upstreamModel}）`,
-                    }))}
-                    disabled={action.busy}
-                    onChange={(presetId) => {
-                      const preset = saved.presetModels?.find((p) => p.id === presetId);
-                      if (!preset) return;
-                      setProfileEditor({
-                        ...profileEditor,
-                        name: preset.name,
-                        upstreamModel: preset.upstreamModel,
-                        baseUrl: preset.baseUrl,
-                      });
-                    }}
-                  />
-                </div>
-              ) : null}
-              <label className="ew-field">
-                <span>显示名称</span>
-                <input
-                  aria-label="视频模型显示名称"
-                  value={profileEditor.name}
-                  disabled={action.busy}
-                  placeholder="例如：Seedance 2.6 Flash（快速试跑）"
-                  onChange={(e) => setProfileEditor({ ...profileEditor, name: e.target.value })}
-                />
-              </label>
-              <label className="ew-field">
-                <span>上游模型 ID</span>
-                <input
-                  aria-label="视频上游模型 ID"
-                  value={profileEditor.upstreamModel}
-                  disabled={action.busy}
-                  placeholder="例如：doubao-seedance-2-6-flash-261215"
-                  onChange={(e) =>
-                    setProfileEditor({ ...profileEditor, upstreamModel: e.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>接口地址</span>
-                <input
-                  aria-label="新增视频模型接口地址"
-                  value={profileEditor.baseUrl}
-                  disabled={action.busy}
-                  onChange={(e) => setProfileEditor({ ...profileEditor, baseUrl: e.target.value })}
-                />
-              </label>
-              <SettingsRow label="复用已保存的火山方舟 Ark 密钥" htmlFor="settings-video-reuse-ark">
-                <input
-                  id="settings-video-reuse-ark"
-                  className="ew-settings-switch"
-                  type="checkbox"
-                  checked={profileEditor.reuseSharedArkKey}
-                  disabled={action.busy}
-                  onChange={(e) =>
-                    setProfileEditor({ ...profileEditor, reuseSharedArkKey: e.target.checked })
-                  }
-                />
-              </SettingsRow>
-              {!profileEditor.reuseSharedArkKey ? (
-                <label className="ew-field">
-                  <span>API Key（留空自动复用 Ark 密钥）</span>
-                  <input
-                    aria-label="新增视频模型 API Key"
-                    type="password"
-                    autoComplete="off"
-                    value={profileEditor.apiKey}
-                    disabled={action.busy}
-                    placeholder={profileEditor.id ? '留空保持原有密钥' : '粘贴火山方舟密钥'}
-                    onChange={(e) => setProfileEditor({ ...profileEditor, apiKey: e.target.value })}
-                  />
-                </label>
-              ) : null}
-              <SettingsRow label="设为默认视频模型" htmlFor="settings-video-set-default">
-                <input
-                  id="settings-video-set-default"
-                  className="ew-settings-switch"
-                  type="checkbox"
-                  checked={profileEditor.setAsDefault}
-                  disabled={action.busy}
-                  onChange={(e) =>
-                    setProfileEditor({ ...profileEditor, setAsDefault: e.target.checked })
-                  }
-                />
-              </SettingsRow>
-              <div className="ew-settings-form-actions">
-                <PillButton disabled={action.busy} onClick={() => setProfileEditor(null)}>
-                  取消
-                </PillButton>
-                <PillButton
-                  variant="accent"
-                  disabled={
-                    action.busy ||
-                    !profileEditor.upstreamModel.trim() ||
-                    !profileEditor.baseUrl.trim()
-                  }
-                  onClick={() => void submitProfileEditor()}
-                >
-                  {action.busy ? '正在保存…' : profileEditor.id ? '保存修改' : '保存视频模型'}
-                </PillButton>
-              </div>
-            </div>
-          ) : null}
-          {saved.configuredModels?.length ? (
-            <ul className="ew-settings-model-list">
-              {saved.configuredModels.map((item) => {
-                const isDefault = item.id === saved.model;
-                return (
-                  <li key={item.id} className="ew-settings-model-row">
-                    <div className="ew-settings-model-copy">
-                      <div className="ew-settings-model-name">
-                        <span className="ew-settings-model-id" title={item.id}>
-                          {item.name}
-                        </span>
-                        {isDefault ? <span className="ew-settings-model-kind">默认</span> : null}
-                      </div>
-                      <span className="ew-settings-model-meta">
-                        {VIDEO_PROVIDER_LABEL[item.provider]} · {item.upstreamModel}
+        ) : (
+          <ul className="ew-settings-model-list">
+            {models.map((item) => {
+              const isDefault = item.id === saved.model;
+              return (
+                <li key={item.id} className="ew-settings-model-row">
+                  <span className="ew-settings-model-icon" aria-hidden="true">
+                    {renderIcon('video')}
+                  </span>
+                  <div className="ew-settings-model-copy">
+                    <div className="ew-settings-model-name">
+                      <span className="ew-settings-model-id" title={item.id}>
+                        {item.name}
                       </span>
-                      {item.hasKey ? (
-                        <span className="ew-settings-model-meta">
-                          {KEY_SOURCE_LABEL[item.keySource]}
-                          {item.keyLast4 ? `（****${item.keyLast4}）` : ''}
-                        </span>
-                      ) : (
-                        <span className="ew-settings-model-warn">尚未配置密钥</span>
-                      )}
+                      {isDefault ? <Badge variant="info">默认</Badge> : null}
                     </div>
-                    <div className="ew-settings-model-actions">
-                      {!isDefault && ports.saveVideoSettings ? (
-                        <PillButton
-                          disabled={action.busy}
-                          onClick={() => void switchDefaultModel(item)}
-                        >
-                          设为默认
-                        </PillButton>
-                      ) : null}
-                      {ports.verifyVideoConnection ? (
-                        <PillButton
-                          disabled={action.busy || !saved.enabled || !item.hasKey}
-                          onClick={() =>
-                            void action.run(
-                              async () => {
-                                verification.current = await ports.verifyVideoConnection!({
-                                  modelId: item.id,
-                                });
-                              },
-                              () => verification.current,
-                              '正在测试视频模型配置…',
-                            )
-                          }
-                        >
-                          测试
-                        </PillButton>
-                      ) : null}
-                      {ports.upsertVideoModel ? (
-                        <PillButton disabled={action.busy} onClick={() => openEditProfile(item)}>
-                          编辑
-                        </PillButton>
-                      ) : null}
-                      {ports.deleteVideoModel && saved.configuredModels!.length > 1 ? (
-                        <PillButton
-                          variant="danger"
-                          disabled={action.busy}
-                          onClick={() => setConfirmDeleteId(item.id)}
-                        >
-                          删除
-                        </PillButton>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-      <SettingsRow
-        label="商业旁白配音（TTS）"
-        description={
-          <>
-            <p>
-              {saved.ttsEnabled
-                ? `已启用（${saved.ttsMode ?? 'volcengine-v1'} · 音色 ${saved.ttsVoice ?? '默认'}）`
-                : '默认关闭；开启后可为广告视频生成播音级中文旁白、毫秒级精准字幕与 BGM 自动闪避'}
-            </p>
-            <p>调用前逐次确认字数与音色，仅播报台词出网，不上传本地文档或视频片段。</p>
-          </>
-        }
-      >
-        <PillButton
-          disabled={action.busy}
-          onClick={() => setTtsExpanded((value) => !value)}
-          expanded={ttsExpanded}
+                    <span className="ew-settings-model-meta">
+                      {VIDEO_PROVIDER_LABEL[item.provider]} · {item.upstreamModel}
+                    </span>
+                    {item.hasKey ? (
+                      <span className="ew-settings-model-meta">
+                        {item.keySource === 'shared-ark' ? '复用 Ark 密钥' : '独立密钥'}
+                        {item.keyLast4 ? `（****${item.keyLast4}）` : ''}
+                      </span>
+                    ) : (
+                      <span className="ew-settings-model-warn">尚未配置密钥，请编辑后补充。</span>
+                    )}
+                  </div>
+                  <div className="ew-settings-model-actions">
+                    {!isDefault && ports.saveVideoSettings ? (
+                      <PillButton
+                        variant="ghost"
+                        disabled={action.busy}
+                        onClick={() => void switchDefaultModel(item)}
+                      >
+                        设为默认
+                      </PillButton>
+                    ) : null}
+                    {ports.verifyVideoConnection ? (
+                      <IconButton
+                        label={`测试 ${item.name} 连接`}
+                        icon={renderIcon('link')}
+                        disabled={action.busy || !item.hasKey}
+                        disabledReason={!item.hasKey ? '请先编辑并填写密钥后再测试连接' : undefined}
+                        onClick={() =>
+                          void action.run(
+                            async () => {
+                              verification.current = await ports.verifyVideoConnection!({
+                                modelId: item.id,
+                              });
+                            },
+                            () => verification.current,
+                            '正在测试视频模型配置…',
+                          )
+                        }
+                      />
+                    ) : null}
+                    {canEdit ? (
+                      <IconButton
+                        label={`编辑 ${item.name}`}
+                        icon={renderIcon('pencil')}
+                        disabled={action.busy}
+                        onClick={() => openEditProfile(item)}
+                      />
+                    ) : null}
+                    {ports.deleteVideoModel ? (
+                      <IconButton
+                        label={`删除 ${item.name}`}
+                        icon={renderIcon('trash')}
+                        disabled={action.busy}
+                        onClick={() => setConfirmDeleteId(item.id)}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Group 2: Production Add-ons & Local Compositing */}
+      <div className="ew-settings-group">
+        <h3>制作增强与本机合成</h3>
+        <SettingsRow
+          label={
+            <span className="ew-settings-inline-heading">
+              <span>商业旁白配音（TTS）</span>
+              <Badge variant={saved.ttsEnabled ? 'success' : 'neutral'}>
+                {saved.ttsEnabled ? '已启用' : '已关闭'}
+              </Badge>
+            </span>
+          }
+          description={
+            <>
+              <p>
+                {saved.ttsEnabled
+                  ? `${TTS_MODE_LABEL[saved.ttsMode ?? 'volcengine-v1']} · ${activeTtsVoiceLabel}`
+                  : '默认关闭；开启后可为广告视频生成播音级中文旁白、毫秒级精准字幕与 BGM 自动闪避'}
+              </p>
+              <p>调用前逐次确认字数与音色，仅播报台词出网，不上传本地文档或视频片段。</p>
+            </>
+          }
         >
-          配置商业配音
-        </PillButton>
-      </SettingsRow>
-      {ttsExpanded ? (
-        <div className="ew-settings-form">
-          <SettingsRow label="启用商业旁白配音" htmlFor="settings-video-tts-enabled">
+          {ports.saveVideoSettings ? (
             <input
-              id="settings-video-tts-enabled"
+              aria-label="快捷开关商业旁白配音"
               className="ew-settings-switch"
               type="checkbox"
-              checked={draft.ttsEnabled === true}
+              checked={saved.ttsEnabled === true}
               disabled={action.busy}
-              onChange={(event) => setDraft({ ...draft, ttsEnabled: event.target.checked })}
+              onChange={(event) => void toggleTtsQuick(event.target.checked)}
             />
-          </SettingsRow>
-          <div className="ew-field">
-            <span>配音接口协议</span>
-            <InlineSelect
-              ariaLabel="配音接口协议"
-              value={draft.ttsMode ?? 'volcengine-v1'}
-              placeholder="选择配音协议"
-              options={[
-                { id: 'volcengine-v1', label: '火山豆包语音 v1（HTTP）' },
-                { id: 'volcengine-v3', label: '火山豆包语音 v3（Seed-TTS 2.0）' },
-                { id: 'openai-compat', label: 'OpenAI 兼容（/audio/speech）' },
-              ]}
-              disabled={action.busy}
-              onChange={(mode) =>
-                setDraft({
-                  ...draft,
-                  ttsMode: mode as VideoSettingsView['ttsMode'],
-                })
-              }
-            />
-          </div>
-          <div className="ew-field">
-            <span>默认播音音色</span>
-            <InlineSelect
-              ariaLabel="默认播音音色"
-              value={draft.ttsVoice ?? ''}
-              placeholder="选择播音音色"
-              options={(saved.ttsVoices ?? []).map((v) => ({ id: v.id, label: v.name }))}
-              disabled={action.busy}
-              onChange={(voice) => setDraft({ ...draft, ttsVoice: voice })}
-            />
-          </div>
-          <label className="ew-field">
-            <span>配音接口地址</span>
-            <input
-              aria-label="配音接口地址"
-              value={draft.ttsBaseUrl ?? ''}
-              disabled={action.busy}
-              onChange={(event) => setDraft({ ...draft, ttsBaseUrl: event.target.value })}
-            />
-          </label>
-          <label className="ew-field">
-            <span>火山语音 App ID（豆包 v1 必填）</span>
-            <input
-              aria-label="配音 App ID"
-              value={draft.ttsAppId ?? ''}
-              disabled={action.busy}
-              placeholder="火山控制台语音合成应用的 App ID"
-              onChange={(event) => setDraft({ ...draft, ttsAppId: event.target.value })}
-            />
-          </label>
-          <label className="ew-field">
-            <span>配音 Access Token / API Key</span>
-            <input
-              aria-label="配音 API Key"
-              type="password"
-              autoComplete="off"
-              value={ttsKey}
-              disabled={action.busy}
-              onChange={(event) => setTtsKey(event.target.value)}
-              placeholder={saved.ttsHasKey ? '已保存或复用现有凭据；留空保持' : '粘贴语音服务密钥'}
-            />
-          </label>
-          <div className="ew-settings-form-actions">
-            <span className="ew-settings-note" role="status">
-              {ttsDirty ? '未保存' : null}
-            </span>
-            <PillButton
-              disabled={action.busy}
-              onClick={() => {
-                setDraft(saved);
-                setTtsKey('');
-                setTtsExpanded(false);
-              }}
-            >
-              取消
-            </PillButton>
-            <PillButton
-              variant="accent"
-              disabled={action.busy || !ttsDirty || !ports.saveVideoSettings}
-              onClick={() => void saveTts(false)}
-            >
-              {action.busy ? '正在保存…' : '保存配音设置'}
-            </PillButton>
-          </div>
-        </div>
-      ) : null}
-      {ports.getVideoBrandVi && brandDraft ? (
-        <>
+          ) : null}
+          <PillButton disabled={action.busy} onClick={() => openTtsDialog()}>
+            配置商业配音
+          </PillButton>
+        </SettingsRow>
+
+        {ports.getVideoBrandVi && brandSaved ? (
           <SettingsRow
-            label="企业品牌包装（VI）"
+            label={
+              <span className="ew-settings-inline-heading">
+                <span>企业品牌包装（VI）</span>
+                <Badge variant="info">当前工作区</Badge>
+                {brandConfigured && brandSwatchBg && brandSwatchAccent ? (
+                  <span className="ew-vi-swatches" aria-hidden="true">
+                    <span className="ew-vi-swatch" style={{ backgroundColor: brandSwatchBg }} />
+                    <span className="ew-vi-swatch" style={{ backgroundColor: brandSwatchAccent }} />
+                  </span>
+                ) : null}
+              </span>
+            }
             description={
               <>
                 <p>
-                  {brandSaved?.brandName
+                  {brandSaved.brandName
                     ? `${brandSaved.brandName}${brandSaved.slogan ? ` · ${brandSaved.slogan}` : ''}`
                     : '尚未配置片尾品牌信息；保存后写入当前工作区 .evowork/brand-vi.json'}
                 </p>
@@ -816,136 +635,29 @@ export function VideoSettings({
               </>
             }
           >
-            <PillButton
-              disabled={action.busy}
-              onClick={() => setBrandExpanded((value) => !value)}
-              expanded={brandExpanded}
-            >
+            <PillButton disabled={action.busy} onClick={openBrandDialog}>
               配置品牌尾板
             </PillButton>
           </SettingsRow>
-          {brandExpanded ? (
-            <div className="ew-settings-form">
-              <label className="ew-field">
-                <span>公司 / 品牌名称</span>
-                <input
-                  aria-label="品牌名称"
-                  value={brandDraft.brandName}
-                  disabled={action.busy}
-                  placeholder="例如：EvoWork 智造科技"
-                  onChange={(event) =>
-                    setBrandDraft({ ...brandDraft, brandName: event.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>核心宣传语（Slogan）</span>
-                <input
-                  aria-label="品牌宣传语"
-                  value={brandDraft.slogan}
-                  disabled={action.busy}
-                  placeholder="例如：新品首发 · 效率翻倍"
-                  onChange={(event) => setBrandDraft({ ...brandDraft, slogan: event.target.value })}
-                />
-              </label>
-              <label className="ew-field">
-                <span>片尾行动引导（CTA）</span>
-                <input
-                  aria-label="片尾 CTA"
-                  value={brandDraft.ctaText}
-                  disabled={action.busy}
-                  placeholder="例如：扫码预约演示 · 限时特惠"
-                  onChange={(event) =>
-                    setBrandDraft({ ...brandDraft, ctaText: event.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>Logo 图片路径（工作区相对路径，可选）</span>
-                <input
-                  aria-label="Logo 图片路径"
-                  value={brandDraft.logoPath}
-                  disabled={action.busy}
-                  placeholder="例如：assets/logo.png"
-                  onChange={(event) =>
-                    setBrandDraft({ ...brandDraft, logoPath: event.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>二维码图片路径（工作区相对路径，可选）</span>
-                <input
-                  aria-label="二维码图片路径"
-                  value={brandDraft.qrImagePath}
-                  disabled={action.busy}
-                  placeholder="例如：assets/qr.png"
-                  onChange={(event) =>
-                    setBrandDraft({ ...brandDraft, qrImagePath: event.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>尾板底色（Hex）</span>
-                <input
-                  aria-label="尾板底色"
-                  value={brandDraft.bgColor}
-                  disabled={action.busy}
-                  placeholder="输入 6 位十六进制色值（默认深蓝底）"
-                  onChange={(event) =>
-                    setBrandDraft({ ...brandDraft, bgColor: event.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>强调按钮色（Hex）</span>
-                <input
-                  aria-label="强调按钮色"
-                  value={brandDraft.accentColor}
-                  disabled={action.busy}
-                  placeholder="输入 6 位十六进制色值（默认品牌绿）"
-                  onChange={(event) =>
-                    setBrandDraft({ ...brandDraft, accentColor: event.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>文字颜色（Hex）</span>
-                <input
-                  aria-label="文字颜色"
-                  value={brandDraft.textColor}
-                  disabled={action.busy}
-                  placeholder="输入 6 位十六进制色值（默认纯白）"
-                  onChange={(event) =>
-                    setBrandDraft({ ...brandDraft, textColor: event.target.value })
-                  }
-                />
-              </label>
-              <div className="ew-settings-form-actions">
-                <span className="ew-settings-note" role="status">
-                  {brandDirty ? '未保存' : null}
-                </span>
-                <PillButton
-                  disabled={action.busy}
-                  onClick={() => {
-                    setBrandDraft(brandSaved);
-                    setBrandExpanded(false);
-                  }}
-                >
-                  取消
-                </PillButton>
-                <PillButton
-                  variant="accent"
-                  disabled={action.busy || !brandDirty || !ports.saveVideoBrandVi}
-                  onClick={() => void saveBrandVi()}
-                >
-                  {action.busy ? '正在保存…' : '保存品牌 VI'}
-                </PillButton>
-              </div>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      <SettingsFeedback feedback={action.feedback} />
+        ) : null}
+
+        <div className="ew-settings-engine-status">
+          <div className="ew-settings-engine-copy">
+            <span className="ew-settings-engine-title">本机合成引擎（FFmpeg）</span>
+            <span className="ew-settings-note">
+              {saved.ffmpegAvailable
+                ? '多镜拼接 · 字幕压制 · 品牌尾板（本机免费合成）'
+                : '未检测到 FFmpeg，无法执行多镜拼接与品牌尾板；请安装 FFmpeg 或设置 EVOWORK_FFMPEG_BIN。'}
+            </span>
+          </div>
+          <Badge variant={saved.ffmpegAvailable ? 'success' : 'warning'}>
+            {saved.ffmpegAvailable ? `已就绪（${ffmpegSourceLabel}）` : '未检测到'}
+          </Badge>
+        </div>
+      </div>
+
+      <SettingsFeedback feedback={anyDialogOpen ? null : action.feedback} />
+
       {saved.secretBackend === 'plaintext-fallback' || saved.secretBackend === 'unavailable' ? (
         <Banner tone="warning">
           {saved.secretBackend === 'plaintext-fallback'
@@ -953,24 +665,431 @@ export function VideoSettings({
             : '系统密钥库不可用，视频密钥无法加密保存。'}
         </Banner>
       ) : null}
-      <p className="ew-settings-note">
-        服务商按规格与时长计费。可单次确认，或在本任务内连续授权 10
-        个镜头。用完后再次询问，可随时撤销。退出应用后授权失效，恢复进度不重复提交。
-      </p>
-      {confirmRemove ? (
+
+      {/* Group 3: Billing & Authorization Callout */}
+      <div className="ew-settings-callout">
+        <p className="ew-settings-callout-title">计费与授权说明</p>
+        <p className="ew-settings-note">
+          服务商按规格与时长计费。每次调用前需单次确认，或在本任务内连续授权最多 10
+          个镜头；用完后再次询问，可随时撤销。退出应用后授权失效，恢复进度不重复提交。
+        </p>
+      </div>
+
+      {/* Add / Edit Video Model Dialog */}
+      {profileEditor ? (
         <Dialog
-          title="移除独立视频密钥？"
-          confirmLabel="确认移除"
-          variant="danger"
-          confirmDisabled={action.busy}
+          title={profileEditor.id ? '编辑视频模型' : '添加视频模型'}
+          confirmLabel={action.busy ? '正在保存…' : profileEditor.id ? '保存修改' : '保存视频模型'}
+          confirmDisabled={!editorCanSubmit}
+          closable
           onCancel={() => {
-            if (!action.busy) setConfirmRemove(false);
+            if (!action.busy) {
+              setProfileEditor(null);
+              setRevealKey(false);
+            }
           }}
-          onConfirm={() => void save(true)}
+          onConfirm={() => void submitProfileEditor()}
         >
-          <p>移除后若仍保存了图片 Ark 密钥将自动回落复用；已有视频产物和任务历史不会被删除。</p>
+          <fieldset className="ew-settings-dialog-fields" disabled={action.busy}>
+            {action.feedback?.error ? (
+              <p className="ew-settings-feedback" data-error="true" role="alert">
+                {action.feedback.text}
+              </p>
+            ) : null}
+            {!profileEditor.id && saved.presetModels?.length ? (
+              <div className="ew-field">
+                <span>快速填充预设（可选）</span>
+                <InlineSelect
+                  field
+                  ariaLabel="快速填充视频预设"
+                  value=""
+                  placeholder="选择常用 Seedance 型号自动填充"
+                  options={saved.presetModels.map((p) => ({
+                    id: p.id,
+                    label: `${p.name}（${p.upstreamModel}）`,
+                  }))}
+                  disabled={action.busy}
+                  onChange={(presetId) => {
+                    const preset = saved.presetModels?.find((p) => p.id === presetId);
+                    if (!preset) return;
+                    setProfileEditor({
+                      ...profileEditor,
+                      name: preset.name,
+                      upstreamModel: preset.upstreamModel,
+                      baseUrl: preset.baseUrl,
+                    });
+                  }}
+                />
+              </div>
+            ) : null}
+            <label className="ew-field">
+              <span>显示名称</span>
+              <input
+                aria-label="视频模型显示名称"
+                value={profileEditor.name}
+                placeholder="例如：Seedance 2.6 Flash（快速试跑）"
+                onChange={(e) => setProfileEditor({ ...profileEditor, name: e.target.value })}
+              />
+            </label>
+            <label className="ew-field">
+              <span>上游模型 ID</span>
+              <input
+                aria-label="视频上游模型 ID"
+                value={profileEditor.upstreamModel}
+                placeholder="例如：doubao-seedance-2-6-flash-261215"
+                onChange={(e) =>
+                  setProfileEditor({ ...profileEditor, upstreamModel: e.target.value })
+                }
+              />
+            </label>
+            <label className="ew-field">
+              <span>接口地址</span>
+              <input
+                aria-label="视频接口地址"
+                value={profileEditor.baseUrl}
+                onChange={(e) => setProfileEditor({ ...profileEditor, baseUrl: e.target.value })}
+              />
+            </label>
+            {sharedArkAvailable || profileEditor.reuseSharedArkKey ? (
+              <SettingsRow
+                label={
+                  sharedArkLast4
+                    ? `复用已保存的火山方舟 Ark 密钥（****${sharedArkLast4}）`
+                    : '复用已保存的火山方舟 Ark 密钥'
+                }
+                htmlFor="settings-video-reuse-ark"
+              >
+                <input
+                  id="settings-video-reuse-ark"
+                  className="ew-settings-switch"
+                  type="checkbox"
+                  checked={profileEditor.reuseSharedArkKey}
+                  onChange={(e) =>
+                    setProfileEditor({ ...profileEditor, reuseSharedArkKey: e.target.checked })
+                  }
+                />
+              </SettingsRow>
+            ) : null}
+            {!profileEditor.reuseSharedArkKey ? (
+              <div className="ew-field">
+                <span>API Key</span>
+                <span className="ew-field-secret">
+                  <input
+                    aria-label="视频模型 API Key"
+                    type={revealKey ? 'text' : 'password'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={profileEditor.apiKey}
+                    placeholder={
+                      profileEditor.hasExistingKey
+                        ? `已保存${profileEditor.existingKeyLast4 ? ` · ****${profileEditor.existingKeyLast4}` : ''}（留空保持不变）`
+                        : '粘贴火山方舟密钥'
+                    }
+                    onChange={(e) => setProfileEditor({ ...profileEditor, apiKey: e.target.value })}
+                  />
+                  <IconButton
+                    label={revealKey ? '隐藏 API Key' : '显示 API Key'}
+                    icon={renderIcon(revealKey ? 'eye' : 'eye-off')}
+                    onClick={() => setRevealKey((v) => !v)}
+                  />
+                </span>
+              </div>
+            ) : null}
+            <SettingsRow label="设为默认视频模型" htmlFor="settings-video-set-default">
+              <input
+                id="settings-video-set-default"
+                className="ew-settings-switch"
+                type="checkbox"
+                checked={profileEditor.setAsDefault}
+                onChange={(e) =>
+                  setProfileEditor({ ...profileEditor, setAsDefault: e.target.checked })
+                }
+              />
+            </SettingsRow>
+            <p className="ew-settings-note">
+              保存后自动生效。视频工具对新任务生效；已有任务请重新打开。
+            </p>
+          </fieldset>
         </Dialog>
       ) : null}
+
+      {/* Commercial TTS Dialog */}
+      {ttsEditor ? (
+        <Dialog
+          title="商业旁白配音（TTS）"
+          confirmLabel={action.busy ? '正在保存…' : '保存配音设置'}
+          confirmDisabled={action.busy || !ttsDirty || !ports.saveVideoSettings}
+          closable
+          onCancel={() => {
+            if (!action.busy) {
+              setTtsEditor(null);
+              setRevealTtsKey(false);
+            }
+          }}
+          onConfirm={() => void submitTtsEditor(false)}
+        >
+          <fieldset className="ew-settings-dialog-fields" disabled={action.busy}>
+            {action.feedback?.error ? (
+              <p className="ew-settings-feedback" data-error="true" role="alert">
+                {action.feedback.text}
+              </p>
+            ) : null}
+            <SettingsRow label="启用商业旁白配音" htmlFor="settings-video-tts-enabled">
+              <input
+                id="settings-video-tts-enabled"
+                className="ew-settings-switch"
+                type="checkbox"
+                checked={ttsEditor.enabled}
+                onChange={(event) => setTtsEditor({ ...ttsEditor, enabled: event.target.checked })}
+              />
+            </SettingsRow>
+            <div className="ew-field">
+              <span>配音接口协议</span>
+              <InlineSelect
+                field
+                ariaLabel="配音接口协议"
+                value={ttsEditor.mode}
+                placeholder="选择配音协议"
+                options={[
+                  { id: 'volcengine-v1', label: TTS_MODE_LABEL['volcengine-v1'] },
+                  { id: 'volcengine-v3', label: TTS_MODE_LABEL['volcengine-v3'] },
+                  { id: 'openai-compat', label: TTS_MODE_LABEL['openai-compat'] },
+                ]}
+                disabled={action.busy}
+                onChange={(mode) =>
+                  setTtsEditor({
+                    ...ttsEditor,
+                    mode: mode as NonNullable<VideoSettingsView['ttsMode']>,
+                  })
+                }
+              />
+            </div>
+            <div className="ew-field">
+              <span>默认播音音色</span>
+              <InlineSelect
+                field
+                ariaLabel="默认播音音色"
+                value={ttsEditor.voice}
+                placeholder="选择播音音色"
+                options={(saved.ttsVoices ?? []).map((v) => ({ id: v.id, label: v.name }))}
+                disabled={action.busy}
+                onChange={(voice) => setTtsEditor({ ...ttsEditor, voice })}
+              />
+            </div>
+            <label className="ew-field">
+              <span>配音接口地址</span>
+              <input
+                aria-label="配音接口地址"
+                value={ttsEditor.baseUrl}
+                onChange={(event) => setTtsEditor({ ...ttsEditor, baseUrl: event.target.value })}
+              />
+            </label>
+            <label className="ew-field">
+              <span>火山语音 App ID（豆包 v1 必填）</span>
+              <input
+                aria-label="配音 App ID"
+                value={ttsEditor.appId}
+                placeholder="火山控制台语音合成应用的 App ID"
+                onChange={(event) => setTtsEditor({ ...ttsEditor, appId: event.target.value })}
+              />
+            </label>
+            <div className="ew-field">
+              <span>配音 Access Token / API Key</span>
+              <span className="ew-field-secret">
+                <input
+                  aria-label="配音 API Key"
+                  type={revealTtsKey ? 'text' : 'password'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={ttsEditor.apiKey}
+                  onChange={(event) => setTtsEditor({ ...ttsEditor, apiKey: event.target.value })}
+                  placeholder={
+                    saved.ttsHasKey ? '已保存或复用现有凭据；留空保持' : '粘贴语音服务密钥'
+                  }
+                />
+                <IconButton
+                  label={revealTtsKey ? '隐藏配音密钥' : '显示配音密钥'}
+                  icon={renderIcon(revealTtsKey ? 'eye' : 'eye-off')}
+                  onClick={() => setRevealTtsKey((v) => !v)}
+                />
+              </span>
+            </div>
+          </fieldset>
+        </Dialog>
+      ) : null}
+
+      {/* Enterprise Brand VI Dialog with Live End-Card Preview */}
+      {brandEditor ? (
+        <Dialog
+          title="企业品牌包装（VI）"
+          confirmLabel={action.busy ? '正在保存…' : '保存品牌 VI'}
+          confirmDisabled={action.busy || !brandDirty || !ports.saveVideoBrandVi}
+          closable
+          onCancel={() => {
+            if (!action.busy) setBrandEditor(null);
+          }}
+          onConfirm={() => void submitBrandEditor()}
+        >
+          <fieldset className="ew-settings-dialog-fields" disabled={action.busy}>
+            {action.feedback?.error ? (
+              <p className="ew-settings-feedback" data-error="true" role="alert">
+                {action.feedback.text}
+              </p>
+            ) : null}
+            <div
+              className="ew-brand-vi-preview"
+              style={{
+                ...(safeHexColor(brandEditor.bgColor)
+                  ? { backgroundColor: safeHexColor(brandEditor.bgColor) }
+                  : {}),
+                ...(safeHexColor(brandEditor.textColor)
+                  ? { color: safeHexColor(brandEditor.textColor) }
+                  : {}),
+              }}
+            >
+              <strong className="ew-brand-vi-preview-name">
+                {brandEditor.brandName.trim() || '您的品牌名称'}
+              </strong>
+              <span className="ew-brand-vi-preview-slogan">
+                {brandEditor.slogan.trim() || '核心宣传语将显示在片尾'}
+              </span>
+              <span
+                className="ew-brand-vi-preview-cta"
+                style={
+                  safeHexColor(brandEditor.accentColor)
+                    ? { backgroundColor: safeHexColor(brandEditor.accentColor) }
+                    : undefined
+                }
+              >
+                {brandEditor.ctaText.trim() || '扫码预约演示'}
+              </span>
+            </div>
+            <label className="ew-field">
+              <span>公司 / 品牌名称</span>
+              <input
+                aria-label="品牌名称"
+                value={brandEditor.brandName}
+                placeholder="例如：EvoWork 智造科技"
+                onChange={(event) =>
+                  setBrandEditor({ ...brandEditor, brandName: event.target.value })
+                }
+              />
+            </label>
+            <label className="ew-field">
+              <span>核心宣传语（Slogan）</span>
+              <input
+                aria-label="品牌宣传语"
+                value={brandEditor.slogan}
+                placeholder="例如：新品首发 · 效率翻倍"
+                onChange={(event) => setBrandEditor({ ...brandEditor, slogan: event.target.value })}
+              />
+            </label>
+            <label className="ew-field">
+              <span>片尾行动引导（CTA）</span>
+              <input
+                aria-label="片尾 CTA"
+                value={brandEditor.ctaText}
+                placeholder="例如：扫码预约演示 · 限时特惠"
+                onChange={(event) =>
+                  setBrandEditor({ ...brandEditor, ctaText: event.target.value })
+                }
+              />
+            </label>
+            <div className="ew-brand-vi-colors">
+              <label className="ew-field">
+                <span>尾板底色</span>
+                <span className="ew-color-field">
+                  <input
+                    aria-label="选择尾板底色"
+                    type="color"
+                    value={safeHexColor(brandEditor.bgColor) ?? ''}
+                    onChange={(event) =>
+                      setBrandEditor({ ...brandEditor, bgColor: event.target.value })
+                    }
+                  />
+                  <input
+                    aria-label="尾板底色"
+                    value={brandEditor.bgColor}
+                    placeholder="6 位 Hex"
+                    onChange={(event) =>
+                      setBrandEditor({ ...brandEditor, bgColor: event.target.value })
+                    }
+                  />
+                </span>
+              </label>
+              <label className="ew-field">
+                <span>强调按钮色</span>
+                <span className="ew-color-field">
+                  <input
+                    aria-label="选择强调按钮色"
+                    type="color"
+                    value={safeHexColor(brandEditor.accentColor) ?? ''}
+                    onChange={(event) =>
+                      setBrandEditor({ ...brandEditor, accentColor: event.target.value })
+                    }
+                  />
+                  <input
+                    aria-label="强调按钮色"
+                    value={brandEditor.accentColor}
+                    placeholder="6 位 Hex"
+                    onChange={(event) =>
+                      setBrandEditor({ ...brandEditor, accentColor: event.target.value })
+                    }
+                  />
+                </span>
+              </label>
+              <label className="ew-field">
+                <span>文字颜色</span>
+                <span className="ew-color-field">
+                  <input
+                    aria-label="选择文字颜色"
+                    type="color"
+                    value={safeHexColor(brandEditor.textColor) ?? ''}
+                    onChange={(event) =>
+                      setBrandEditor({ ...brandEditor, textColor: event.target.value })
+                    }
+                  />
+                  <input
+                    aria-label="文字颜色"
+                    value={brandEditor.textColor}
+                    placeholder="6 位 Hex"
+                    onChange={(event) =>
+                      setBrandEditor({ ...brandEditor, textColor: event.target.value })
+                    }
+                  />
+                </span>
+              </label>
+            </div>
+            <label className="ew-field">
+              <span>Logo 图片路径（工作区相对路径，可选）</span>
+              <input
+                aria-label="Logo 图片路径"
+                value={brandEditor.logoPath}
+                placeholder="例如：assets/logo.png"
+                onChange={(event) =>
+                  setBrandEditor({ ...brandEditor, logoPath: event.target.value })
+                }
+              />
+            </label>
+            <label className="ew-field">
+              <span>二维码图片路径（工作区相对路径，可选）</span>
+              <input
+                aria-label="二维码图片路径"
+                value={brandEditor.qrImagePath}
+                placeholder="例如：assets/qr.png"
+                onChange={(event) =>
+                  setBrandEditor({ ...brandEditor, qrImagePath: event.target.value })
+                }
+              />
+            </label>
+            <p className="ew-settings-note">
+              保存后写入当前工作区 .evowork/brand-vi.json，仅本机合成使用，永不上传云端。
+            </p>
+          </fieldset>
+        </Dialog>
+      ) : null}
+
+      {/* Delete Confirmation Dialog */}
       {confirmDeleteId ? (
         <Dialog
           title="删除视频模型配置？"
@@ -982,7 +1101,11 @@ export function VideoSettings({
           }}
           onConfirm={() => void confirmDeleteModel()}
         >
-          <p>删除后将同时移除该模型对应的独立密钥。已有视频产物和任务历史不会被删除。</p>
+          <p>
+            将删除 <strong>{deleteTarget?.name ?? confirmDeleteId}</strong> 及该模型对应的独立密钥。
+            {isDeletingLast ? '这是最后一个视频模型，删除后将自动停用 AI 视频工具。' : ''}
+            已有视频产物和任务历史不会被删除。
+          </p>
         </Dialog>
       ) : null}
     </div>

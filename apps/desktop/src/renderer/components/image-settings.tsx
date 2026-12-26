@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   ConfiguredImageModelView,
   FilePreviewView,
+  ImageModelPresetView,
   ImageOperationView,
   ImageProviderId,
   ImageSettingsView,
@@ -9,14 +10,16 @@ import type {
   UpsertImageModelInput,
   VerifyImageConnectionInput,
 } from '../../shared/ipc.js';
-import { Banner, Dialog, PillButton } from './primitives.js';
+import { renderIcon } from './icons.js';
 import { InlineSelect } from './menu.js';
+import { Badge, Banner, Dialog, IconButton, PillButton } from './primitives.js';
 import {
-  SettingsRow,
   SettingsFeedback,
+  SettingsRow,
   useSettingsAction,
   type SettingsFormState,
 } from './settings-controls.js';
+
 export interface ImageUiPorts {
   verifyImageConnection?(input?: VerifyImageConnectionInput): Promise<string>;
   getImageSettings?(): Promise<ImageSettingsView>;
@@ -35,6 +38,9 @@ const IMAGE_PROVIDER_LABEL: Record<ImageProviderId, string> = {
   'openai-images': 'OpenAI Images 兼容',
 };
 
+const ARK_IMAGE_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3/';
+const OPENAI_IMAGE_BASE_URL = 'https://api.openai.com/v1/';
+
 interface ImageProfileDraft {
   id?: string | undefined;
   name: string;
@@ -42,9 +48,31 @@ interface ImageProfileDraft {
   upstreamModel: string;
   baseUrl: string;
   apiKey: string;
+  hasExistingKey: boolean;
+  existingKeyLast4?: string | undefined;
   reuseSharedArkKey: boolean;
   setAsDefault: boolean;
 }
+
+function resolveConfiguredImageModels(
+  view: ImageSettingsView,
+): readonly ConfiguredImageModelView[] {
+  if (view.configuredModels !== undefined) return view.configuredModels;
+  if (!view.model) return [];
+  const label = view.models.find((m) => m.id === view.model)?.name ?? view.model;
+  return [
+    {
+      id: view.model,
+      name: label,
+      provider: 'ark-seedream',
+      upstreamModel: view.model,
+      baseUrl: view.baseUrl,
+      hasKey: view.hasKey,
+      keySource: view.hasKey ? 'shared-ark' : 'none',
+    },
+  ];
+}
+
 export function ImageSettings({
   ports,
   onFormState,
@@ -55,33 +83,24 @@ export function ImageSettings({
   readonly resetRevision?: number | undefined;
 }) {
   const [saved, setSaved] = useState<ImageSettingsView>();
-  const [draft, setDraft] = useState<ImageSettingsView>();
-  const [key, setKey] = useState('');
-  const [pendingEnabled, setPendingEnabled] = useState<boolean | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
   const [profileEditor, setProfileEditor] = useState<ImageProfileDraft | null>(null);
+  const [revealKey, setRevealKey] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const action = useSettingsAction();
   const revision = useRef(resetRevision);
   const verification = useRef('');
-  const dirty =
-    profileEditor !== null ||
-    (!!saved &&
-      !!draft &&
-      (key !== '' || draft.model !== saved.model || draft.baseUrl !== saved.baseUrl));
+
+  const dirty = profileEditor !== null;
+
   useEffect(() => {
     let active = true;
     setLoadError(undefined);
     void ports
       ?.getImageSettings?.()
       .then((view) => {
-        if (active) {
-          setSaved(view);
-          setDraft(view);
-        }
+        if (active) setSaved(view);
       })
       .catch(() => {
         if (active) setLoadError('未能读取图片设置，请重试。');
@@ -90,39 +109,56 @@ export function ImageSettings({
       active = false;
     };
   }, [ports, attempt]);
+
   useEffect(() => {
     onFormState?.({ dirty, busy: action.busy });
   }, [dirty, action.busy, onFormState]);
+
   useEffect(
     () => () => {
       onFormState?.({ dirty: false, busy: false });
     },
     [onFormState],
   );
+
   useEffect(() => {
     if (revision.current === resetRevision) return;
     revision.current = resetRevision;
-    setDraft(saved);
-    setKey('');
-    setExpanded(false);
     setProfileEditor(null);
+    setRevealKey(false);
     setConfirmDeleteId(null);
-  }, [resetRevision, saved]);
+  }, [resetRevision]);
 
-  function openNewProfile() {
-    const preset = saved?.presetModels?.[0];
+  function openNewProfile(preset?: ImageModelPresetView) {
+    const models = saved ? resolveConfiguredImageModels(saved) : [];
+    const chosen = preset ?? saved?.presetModels?.[0];
+    const provider: ImageProviderId = chosen?.provider ?? 'ark-seedream';
+    const canReuseArk =
+      provider === 'ark-seedream' &&
+      Boolean(
+        saved?.sharedArkAvailable || models.some((m) => m.provider === 'ark-seedream' && m.hasKey),
+      );
+    setRevealKey(false);
     setProfileEditor({
-      name: '',
-      provider: preset?.provider ?? 'ark-seedream',
-      upstreamModel: '',
-      baseUrl: preset?.baseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3/',
+      name: preset ? preset.name : '',
+      provider,
+      upstreamModel: preset ? preset.upstreamModel : '',
+      baseUrl:
+        chosen?.baseUrl ??
+        (provider === 'openai-images' ? OPENAI_IMAGE_BASE_URL : ARK_IMAGE_BASE_URL),
       apiKey: '',
-      reuseSharedArkKey: false,
-      setAsDefault: false,
+      hasExistingKey: false,
+      reuseSharedArkKey: canReuseArk,
+      setAsDefault: models.length === 0,
     });
   }
 
   function openEditProfile(item: ConfiguredImageModelView) {
+    const models = saved ? resolveConfiguredImageModels(saved) : [];
+    const otherArkExists = models.some(
+      (m) => m.id !== item.id && m.provider === 'ark-seedream' && m.hasKey,
+    );
+    setRevealKey(false);
     setProfileEditor({
       id: item.id,
       name: item.name,
@@ -130,82 +166,85 @@ export function ImageSettings({
       upstreamModel: item.upstreamModel,
       baseUrl: item.baseUrl,
       apiKey: '',
-      reuseSharedArkKey: item.keySource === 'shared-ark',
+      hasExistingKey: item.hasKey,
+      existingKeyLast4: item.keyLast4,
+      reuseSharedArkKey: item.keySource === 'shared-ark' && otherArkExists,
       setAsDefault: item.id === saved?.model,
     });
   }
 
   async function submitProfileEditor() {
-    if (!profileEditor || !ports?.upsertImageModel) return;
-    const input: UpsertImageModelInput = {
-      ...(profileEditor.id ? { id: profileEditor.id } : {}),
-      ...(profileEditor.name.trim() ? { name: profileEditor.name.trim() } : {}),
-      provider: profileEditor.provider,
-      upstreamModel: profileEditor.upstreamModel.trim(),
-      baseUrl: profileEditor.baseUrl.trim(),
-      ...(profileEditor.apiKey.trim() ? { apiKey: profileEditor.apiKey.trim() } : {}),
-      ...(profileEditor.provider === 'ark-seedream' && profileEditor.reuseSharedArkKey
-        ? { reuseSharedArkKey: true }
-        : {}),
-      ...(profileEditor.setAsDefault ? { setAsDefault: true } : {}),
-    };
-    const ok = await action.run(
-      async () => {
-        const next = await ports.upsertImageModel!(input);
+    if (!profileEditor) return;
+    if (ports?.upsertImageModel) {
+      const input: UpsertImageModelInput = {
+        ...(profileEditor.id ? { id: profileEditor.id } : {}),
+        ...(profileEditor.name.trim() ? { name: profileEditor.name.trim() } : {}),
+        provider: profileEditor.provider,
+        upstreamModel: profileEditor.upstreamModel.trim(),
+        baseUrl: profileEditor.baseUrl.trim(),
+        ...(profileEditor.apiKey.trim() ? { apiKey: profileEditor.apiKey.trim() } : {}),
+        ...(profileEditor.provider === 'ark-seedream' && profileEditor.reuseSharedArkKey
+          ? { reuseSharedArkKey: true }
+          : {}),
+        ...(profileEditor.setAsDefault ? { setAsDefault: true } : {}),
+      };
+      const ok = await action.run(
+        async () => {
+          const next = await ports.upsertImageModel!(input);
+          setSaved(next);
+        },
+        profileEditor.id ? '图片模型配置已更新。' : '图片模型已添加并生效，新任务即可使用。',
+      );
+      if (ok) {
+        setProfileEditor(null);
+        setRevealKey(false);
+      }
+      return;
+    }
+    if (ports?.saveImageSettings) {
+      const input: SaveImageSettingsInput = {
+        enabled: true,
+        model: profileEditor.upstreamModel.trim(),
+        baseUrl: profileEditor.baseUrl.trim(),
+        ...(profileEditor.apiKey.trim() ? { apiKey: profileEditor.apiKey.trim() } : {}),
+      };
+      const ok = await action.run(async () => {
+        const next = await ports.saveImageSettings!(input);
         setSaved(next);
-        setDraft(next);
-      },
-      profileEditor.id ? '图片模型配置已更新。' : '图片模型已添加。',
-    );
-    if (ok) setProfileEditor(null);
+      }, '图片模型配置已保存。');
+      if (ok) {
+        setProfileEditor(null);
+        setRevealKey(false);
+      }
+    }
   }
 
   async function switchDefaultModel(item: ConfiguredImageModelView) {
     if (!saved || !ports?.saveImageSettings) return;
     await action.run(async () => {
       const next = await ports.saveImageSettings!({
-        enabled: saved.enabled,
+        enabled: true,
         model: item.id,
         baseUrl: item.baseUrl,
       });
       setSaved(next);
-      setDraft(next);
     }, `已将默认图片模型切换为 ${item.name}。`);
   }
 
   async function confirmDeleteModel() {
     if (!confirmDeleteId || !ports?.deleteImageModel) return;
     const targetId = confirmDeleteId;
-    const ok = await action.run(async () => {
-      const next = await ports.deleteImageModel!({ id: targetId });
-      setSaved(next);
-      setDraft(next);
-    }, '图片模型已删除。');
-    if (ok) setConfirmDeleteId(null);
-  }
-  async function save(clearKey = false) {
-    if (!draft || !ports?.saveImageSettings) return;
-    const input: SaveImageSettingsInput = {
-      enabled: draft.enabled,
-      model: draft.model,
-      baseUrl: draft.baseUrl.trim(),
-      ...(key.trim() ? { apiKey: key.trim() } : {}),
-      ...(clearKey ? { clearKey: true } : {}),
-    };
+    const wasLast = saved ? resolveConfiguredImageModels(saved).length <= 1 : false;
     const ok = await action.run(
       async () => {
-        const next = await ports.saveImageSettings!(input);
+        const next = await ports.deleteImageModel!({ id: targetId });
         setSaved(next);
-        setDraft(next);
-        setKey('');
       },
-      clearKey ? '图片密钥已移除。' : '已保存。图片工具对新任务生效；已有任务请重新打开。',
+      wasLast ? '已删除最后一个图片模型，AI 图片工具已自动停用。' : '图片模型已删除。',
     );
-    if (ok) {
-      setExpanded(false);
-      setConfirmRemove(false);
-    }
+    if (ok) setConfirmDeleteId(null);
   }
+
   if (!ports?.getImageSettings)
     return <p className="ew-settings-note">当前版本不支持图片模型配置。</p>;
   if (loadError)
@@ -217,386 +256,168 @@ export function ImageSettings({
         {loadError}
       </Banner>
     );
-  if (!saved || !draft)
+  if (!saved)
     return (
       <p className="ew-settings-note" role="status">
         正在读取图片设置…
       </p>
     );
+
+  const models = resolveConfiguredImageModels(saved);
+  const hasActiveModel = models.some((m) => m.hasKey) && saved.enabled !== false;
+  const sharedArkAvailable = Boolean(
+    saved.sharedArkAvailable || models.some((m) => m.provider === 'ark-seedream' && m.hasKey),
+  );
+  const sharedArkLast4 =
+    saved.sharedArkKeyLast4 ??
+    models.find((m) => m.provider === 'ark-seedream' && m.hasKey && m.keyLast4)?.keyLast4;
+  const canEdit = Boolean(ports.upsertImageModel || ports.saveImageSettings);
+  const deleteTarget = confirmDeleteId ? models.find((m) => m.id === confirmDeleteId) : undefined;
+  const isDeletingLast = models.length <= 1;
+
+  const editorCanSubmit =
+    profileEditor !== null &&
+    !action.busy &&
+    profileEditor.upstreamModel.trim() !== '' &&
+    profileEditor.baseUrl.trim() !== '' &&
+    (profileEditor.id !== undefined ||
+      profileEditor.apiKey.trim() !== '' ||
+      (profileEditor.provider === 'ark-seedream' &&
+        profileEditor.reuseSharedArkKey &&
+        sharedArkAvailable));
+
   return (
     <div className="ew-settings-section ew-image-settings">
-      <SettingsRow
-        label="启用 AI 图片"
-        htmlFor="settings-image-enabled"
-        description="在任务中生成图片或通过文字编辑图片。"
-      >
-        <input
-          id="settings-image-enabled"
-          className="ew-settings-switch"
-          type="checkbox"
-          checked={pendingEnabled ?? saved.enabled}
-          disabled={action.busy || dirty || !ports.saveImageSettings}
-          onChange={(event) => {
-            const enabled = event.target.checked;
-            setPendingEnabled(enabled);
-            void action
-              .run(async () => {
-                const next = await ports.saveImageSettings!({
-                  enabled,
-                  model: saved.model,
-                  baseUrl: saved.baseUrl,
-                });
-                setSaved(next);
-                setDraft(next);
-              })
-              .finally(() => setPendingEnabled(null));
-          }}
-        />
-      </SettingsRow>
-      <SettingsRow
-        label={saved.models.find((model) => model.id === saved.model)?.name ?? saved.model}
-        description={
-          <>
-            <p>独立于对话模型</p>
-            <p>{saved.hasKey ? '密钥已保存' : '尚未配置密钥'}</p>
-          </>
-        }
-      >
-        <PillButton
-          disabled={action.busy}
-          onClick={() => setExpanded((value) => !value)}
-          expanded={expanded}
-        >
-          配置图片模型
-        </PillButton>
-      </SettingsRow>
-      {expanded ? (
-        <div className="ew-settings-form">
-          <div className="ew-field">
-            <span>图片模型</span>
-            <InlineSelect
-              ariaLabel="图片模型"
-              value={draft.model}
-              placeholder="选择图片模型"
-              options={draft.models.map((model) => ({ id: model.id, label: model.name }))}
-              disabled={action.busy}
-              onChange={(model) => setDraft({ ...draft, model })}
-            />
+      <div className="ew-settings-model-directory">
+        <div className="ew-settings-model-card-head">
+          <div className="ew-settings-model-head-copy">
+            <div className="ew-settings-model-head-title">
+              <h3 className="ew-settings-model-card-title">图片模型</h3>
+              <Badge
+                variant={hasActiveModel ? 'success' : models.length > 0 ? 'warning' : 'neutral'}
+              >
+                {hasActiveModel ? '已生效' : models.length > 0 ? '待配置密钥' : '未配置'}
+              </Badge>
+            </div>
+            <p className="ew-settings-note">
+              在任务中生成图片或通过文字编辑图片；添加并配置密钥后自动生效，独立于对话模型。
+            </p>
           </div>
-          <label className="ew-field">
-            <span>接口地址</span>
-            <input
-              aria-label="图片接口地址"
-              value={draft.baseUrl}
-              disabled={action.busy}
-              onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
-            />
-          </label>
-          <label className="ew-field">
-            <span>Ark API Key</span>
-            <input
-              aria-label="Ark API Key"
-              type="password"
-              autoComplete="off"
-              value={key}
-              disabled={action.busy}
-              onChange={(event) => setKey(event.target.value)}
-              placeholder={saved.hasKey ? '已保存；留空保持' : '粘贴密钥'}
-            />
-          </label>
-          <p className="ew-settings-note">
-            更改参数后需要保存。图片工具对新任务生效；已有任务请重新打开。
-          </p>
-          <div className="ew-settings-form-actions">
-            <PillButton
-              disabled={
-                action.busy ||
-                dirty ||
-                !saved.enabled ||
-                !saved.hasKey ||
-                !ports.verifyImageConnection
-              }
-              disabledReason={dirty ? '请先保存配置，再测试已保存的型号与凭据。' : undefined}
-              onClick={() =>
-                void action.run(
-                  async () => {
-                    verification.current = await ports.verifyImageConnection!();
-                  },
-                  () => verification.current,
-                  '正在测试已保存配置…',
-                )
-              }
-            >
-              测试已保存配置
-            </PillButton>
-            <span className="ew-settings-note" role="status">
-              {dirty ? '未保存' : null}
-            </span>
-            <PillButton
-              disabled={action.busy}
-              onClick={() => {
-                setDraft(saved);
-                setKey('');
-                setExpanded(false);
-              }}
-            >
-              取消
-            </PillButton>
+          {canEdit ? (
             <PillButton
               variant="accent"
-              disabled={action.busy || !dirty || !draft.baseUrl.trim() || !ports.saveImageSettings}
-              onClick={() => void save()}
+              disabled={action.busy || profileEditor !== null}
+              onClick={() => openNewProfile()}
             >
-              {action.busy ? '正在保存…' : '保存图片设置'}
+              添加图片模型
             </PillButton>
-          </div>
-          <PillButton
-            variant="danger"
-            disabled={action.busy || dirty || !saved.hasKey || !ports.saveImageSettings}
-            onClick={() => setConfirmRemove(true)}
-          >
-            移除图片密钥
-          </PillButton>
+          ) : null}
         </div>
-      ) : null}
-      {saved.configuredModels || ports.upsertImageModel ? (
-        <div className="ew-settings-model-directory">
-          <div className="ew-settings-model-card-head">
-            <div>
-              <h3 className="ew-settings-model-card-title">已配置的图片模型</h3>
-            </div>
-            {ports.upsertImageModel ? (
-              <PillButton
-                variant="accent"
-                disabled={action.busy || profileEditor !== null}
-                onClick={openNewProfile}
-              >
-                添加图片模型
-              </PillButton>
+
+        {models.length === 0 ? (
+          <div className="ew-settings-media-empty">
+            <p className="ew-settings-media-empty-title">尚未配置图片模型</p>
+            <p className="ew-settings-note">
+              支持火山方舟 Seedream、OpenAI Images
+              及其他兼容服务。配置完成后即可在任务中直接生图与修图，无需额外开启开关。
+            </p>
+            {canEdit && saved.presetModels?.length ? (
+              <div className="ew-settings-media-presets">
+                {saved.presetModels.slice(0, 3).map((preset) => (
+                  <PillButton
+                    key={preset.id}
+                    disabled={action.busy}
+                    onClick={() => openNewProfile(preset)}
+                  >
+                    快速添加 {preset.name}
+                  </PillButton>
+                ))}
+              </div>
             ) : null}
           </div>
-          {profileEditor ? (
-            <div className="ew-settings-form">
-              <div className="ew-field">
-                <span>服务协议</span>
-                <InlineSelect
-                  ariaLabel="图片服务协议"
-                  value={profileEditor.provider}
-                  placeholder="选择服务协议"
-                  options={[
-                    { id: 'ark-seedream', label: IMAGE_PROVIDER_LABEL['ark-seedream'] },
-                    { id: 'openai-images', label: IMAGE_PROVIDER_LABEL['openai-images'] },
-                  ]}
-                  disabled={action.busy}
-                  onChange={(provider) =>
-                    setProfileEditor({
-                      ...profileEditor,
-                      provider: provider as ImageProviderId,
-                      baseUrl:
-                        provider === 'openai-images'
-                          ? 'https://api.openai.com/v1/'
-                          : 'https://ark.cn-beijing.volces.com/api/v3/',
-                      reuseSharedArkKey:
-                        provider === 'ark-seedream' ? profileEditor.reuseSharedArkKey : false,
-                    })
-                  }
-                />
-              </div>
-              {saved.presetModels?.length ? (
-                <div className="ew-field">
-                  <span>快速填充预设（可选）</span>
-                  <InlineSelect
-                    ariaLabel="快速填充图片预设"
-                    value=""
-                    placeholder="选择常用型号自动填充"
-                    options={saved.presetModels
-                      .filter((p) => p.provider === profileEditor.provider)
-                      .map((p) => ({ id: p.id, label: `${p.name}（${p.upstreamModel}）` }))}
-                    disabled={action.busy}
-                    onChange={(presetId) => {
-                      const preset = saved.presetModels?.find((p) => p.id === presetId);
-                      if (!preset) return;
-                      setProfileEditor({
-                        ...profileEditor,
-                        name: preset.name,
-                        upstreamModel: preset.upstreamModel,
-                        baseUrl: preset.baseUrl,
-                      });
-                    }}
-                  />
-                </div>
-              ) : null}
-              <label className="ew-field">
-                <span>显示名称</span>
-                <input
-                  aria-label="图片模型显示名称"
-                  value={profileEditor.name}
-                  disabled={action.busy}
-                  placeholder="例如：Seedream 5.0 Pro 或 GPT Image 1"
-                  onChange={(e) => setProfileEditor({ ...profileEditor, name: e.target.value })}
-                />
-              </label>
-              <label className="ew-field">
-                <span>上游模型 ID</span>
-                <input
-                  aria-label="图片上游模型 ID"
-                  value={profileEditor.upstreamModel}
-                  disabled={action.busy}
-                  placeholder={
-                    profileEditor.provider === 'openai-images'
-                      ? '例如：gpt-image-1'
-                      : '例如：doubao-seedream-5-0-pro-260628'
-                  }
-                  onChange={(e) =>
-                    setProfileEditor({ ...profileEditor, upstreamModel: e.target.value })
-                  }
-                />
-              </label>
-              <label className="ew-field">
-                <span>接口地址</span>
-                <input
-                  aria-label="新增图片模型接口地址"
-                  value={profileEditor.baseUrl}
-                  disabled={action.busy}
-                  onChange={(e) => setProfileEditor({ ...profileEditor, baseUrl: e.target.value })}
-                />
-              </label>
-              {profileEditor.provider === 'ark-seedream' ? (
-                <SettingsRow
-                  label="复用已保存的火山方舟 Ark 密钥"
-                  htmlFor="settings-image-reuse-ark"
-                >
-                  <input
-                    id="settings-image-reuse-ark"
-                    className="ew-settings-switch"
-                    type="checkbox"
-                    checked={profileEditor.reuseSharedArkKey}
-                    disabled={action.busy}
-                    onChange={(e) =>
-                      setProfileEditor({ ...profileEditor, reuseSharedArkKey: e.target.checked })
-                    }
-                  />
-                </SettingsRow>
-              ) : null}
-              {!profileEditor.reuseSharedArkKey ? (
-                <label className="ew-field">
-                  <span>API Key</span>
-                  <input
-                    aria-label="新增图片模型 API Key"
-                    type="password"
-                    autoComplete="off"
-                    value={profileEditor.apiKey}
-                    disabled={action.busy}
-                    placeholder={profileEditor.id ? '留空保持原有密钥' : '粘贴密钥'}
-                    onChange={(e) => setProfileEditor({ ...profileEditor, apiKey: e.target.value })}
-                  />
-                </label>
-              ) : null}
-              <SettingsRow label="设为默认图片模型" htmlFor="settings-image-set-default">
-                <input
-                  id="settings-image-set-default"
-                  className="ew-settings-switch"
-                  type="checkbox"
-                  checked={profileEditor.setAsDefault}
-                  disabled={action.busy}
-                  onChange={(e) =>
-                    setProfileEditor({ ...profileEditor, setAsDefault: e.target.checked })
-                  }
-                />
-              </SettingsRow>
-              <div className="ew-settings-form-actions">
-                <PillButton disabled={action.busy} onClick={() => setProfileEditor(null)}>
-                  取消
-                </PillButton>
-                <PillButton
-                  variant="accent"
-                  disabled={
-                    action.busy ||
-                    !profileEditor.upstreamModel.trim() ||
-                    !profileEditor.baseUrl.trim()
-                  }
-                  onClick={() => void submitProfileEditor()}
-                >
-                  {action.busy ? '正在保存…' : profileEditor.id ? '保存修改' : '保存图片模型'}
-                </PillButton>
-              </div>
-            </div>
-          ) : null}
-          {saved.configuredModels?.length ? (
-            <ul className="ew-settings-model-list">
-              {saved.configuredModels.map((item) => {
-                const isDefault = item.id === saved.model;
-                return (
-                  <li key={item.id} className="ew-settings-model-row">
-                    <div className="ew-settings-model-copy">
-                      <div className="ew-settings-model-name">
-                        <span className="ew-settings-model-id" title={item.id}>
-                          {item.name}
-                        </span>
-                        {isDefault ? <span className="ew-settings-model-kind">默认</span> : null}
-                      </div>
-                      <span className="ew-settings-model-meta">
-                        {IMAGE_PROVIDER_LABEL[item.provider]} · {item.upstreamModel}
+        ) : (
+          <ul className="ew-settings-model-list">
+            {models.map((item) => {
+              const isDefault = item.id === saved.model;
+              return (
+                <li key={item.id} className="ew-settings-model-row">
+                  <span className="ew-settings-model-icon" aria-hidden="true">
+                    {renderIcon('image')}
+                  </span>
+                  <div className="ew-settings-model-copy">
+                    <div className="ew-settings-model-name">
+                      <span className="ew-settings-model-id" title={item.id}>
+                        {item.name}
                       </span>
-                      {item.hasKey ? (
-                        <span className="ew-settings-model-meta">
-                          {item.keySource === 'shared-ark' ? '复用 Ark 密钥' : '独立密钥'}
-                          {item.keyLast4 ? `（****${item.keyLast4}）` : ''}
-                        </span>
-                      ) : (
-                        <span className="ew-settings-model-warn">尚未配置密钥</span>
-                      )}
+                      {isDefault ? <Badge variant="info">默认</Badge> : null}
                     </div>
-                    <div className="ew-settings-model-actions">
-                      {!isDefault && ports.saveImageSettings ? (
-                        <PillButton
-                          disabled={action.busy}
-                          onClick={() => void switchDefaultModel(item)}
-                        >
-                          设为默认
-                        </PillButton>
-                      ) : null}
-                      {ports.verifyImageConnection ? (
-                        <PillButton
-                          disabled={action.busy || !saved.enabled || !item.hasKey}
-                          onClick={() =>
-                            void action.run(
-                              async () => {
-                                verification.current = await ports.verifyImageConnection!({
-                                  modelId: item.id,
-                                });
-                              },
-                              () => verification.current,
-                              '正在测试图片模型配置…',
-                            )
-                          }
-                        >
-                          测试
-                        </PillButton>
-                      ) : null}
-                      {ports.upsertImageModel ? (
-                        <PillButton disabled={action.busy} onClick={() => openEditProfile(item)}>
-                          编辑
-                        </PillButton>
-                      ) : null}
-                      {ports.deleteImageModel && saved.configuredModels!.length > 1 ? (
-                        <PillButton
-                          variant="danger"
-                          disabled={action.busy}
-                          onClick={() => setConfirmDeleteId(item.id)}
-                        >
-                          删除
-                        </PillButton>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-      <SettingsFeedback feedback={action.feedback} />
+                    <span className="ew-settings-model-meta">
+                      {IMAGE_PROVIDER_LABEL[item.provider]} · {item.upstreamModel}
+                    </span>
+                    {item.hasKey ? (
+                      <span className="ew-settings-model-meta">
+                        {item.keySource === 'shared-ark' ? '复用 Ark 密钥' : '独立密钥'}
+                        {item.keyLast4 ? `（****${item.keyLast4}）` : ''}
+                      </span>
+                    ) : (
+                      <span className="ew-settings-model-warn">尚未配置密钥，请编辑后补充。</span>
+                    )}
+                  </div>
+                  <div className="ew-settings-model-actions">
+                    {!isDefault && ports.saveImageSettings ? (
+                      <PillButton
+                        variant="ghost"
+                        disabled={action.busy}
+                        onClick={() => void switchDefaultModel(item)}
+                      >
+                        设为默认
+                      </PillButton>
+                    ) : null}
+                    {ports.verifyImageConnection ? (
+                      <IconButton
+                        label={`测试 ${item.name} 连接`}
+                        icon={renderIcon('link')}
+                        disabled={action.busy || !item.hasKey}
+                        disabledReason={!item.hasKey ? '请先编辑并填写密钥后再测试连接' : undefined}
+                        onClick={() =>
+                          void action.run(
+                            async () => {
+                              verification.current = await ports.verifyImageConnection!({
+                                modelId: item.id,
+                              });
+                            },
+                            () => verification.current,
+                            '正在测试图片模型配置…',
+                          )
+                        }
+                      />
+                    ) : null}
+                    {canEdit ? (
+                      <IconButton
+                        label={`编辑 ${item.name}`}
+                        icon={renderIcon('pencil')}
+                        disabled={action.busy}
+                        onClick={() => openEditProfile(item)}
+                      />
+                    ) : null}
+                    {ports.deleteImageModel ? (
+                      <IconButton
+                        label={`删除 ${item.name}`}
+                        icon={renderIcon('trash')}
+                        disabled={action.busy}
+                        onClick={() => setConfirmDeleteId(item.id)}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <SettingsFeedback feedback={profileEditor ? null : action.feedback} />
+
       {saved.secretBackend === 'plaintext-fallback' || saved.secretBackend === 'unavailable' ? (
         <Banner tone="warning">
           {saved.secretBackend === 'plaintext-fallback'
@@ -604,24 +425,179 @@ export function ImageSettings({
             : '系统密钥库不可用，图片密钥无法加密保存。'}
         </Banner>
       ) : null}
-      <p className="ew-settings-note">
-        使用自备密钥，服务商按次计费，金额未知。可单次确认，或在当前任务内连续授权最多 10
-        次。用完后再次询问，可在最近的图片操作记录中撤销。退出应用后授权失效。
-      </p>
-      {confirmRemove ? (
+
+      <div className="ew-settings-callout">
+        <p className="ew-settings-callout-title">计费与授权说明</p>
+        <p className="ew-settings-note">
+          使用自备密钥，服务商按次计费，金额未知。每次调用前需单次确认，或在当前任务内连续授权最多
+          10 次。用完后再次询问，可在最近的图片操作记录中随时撤销，退出应用后授权失效。
+        </p>
+      </div>
+
+      {profileEditor ? (
         <Dialog
-          title="移除图片密钥？"
-          confirmLabel="确认移除"
-          variant="danger"
-          confirmDisabled={action.busy}
+          title={profileEditor.id ? '编辑图片模型' : '添加图片模型'}
+          confirmLabel={action.busy ? '正在保存…' : profileEditor.id ? '保存修改' : '保存图片模型'}
+          confirmDisabled={!editorCanSubmit}
+          closable
           onCancel={() => {
-            if (!action.busy) setConfirmRemove(false);
+            if (!action.busy) {
+              setProfileEditor(null);
+              setRevealKey(false);
+            }
           }}
-          onConfirm={() => void save(true)}
+          onConfirm={() => void submitProfileEditor()}
         >
-          <p>移除后需要重新填写密钥才能生成图片。已有图片和任务历史不会被删除。</p>
+          <fieldset className="ew-settings-dialog-fields" disabled={action.busy}>
+            {action.feedback?.error ? (
+              <p className="ew-settings-feedback" data-error="true" role="alert">
+                {action.feedback.text}
+              </p>
+            ) : null}
+            <div className="ew-field">
+              <span>服务协议</span>
+              <InlineSelect
+                field
+                ariaLabel="图片服务协议"
+                value={profileEditor.provider}
+                placeholder="选择服务协议"
+                options={[
+                  { id: 'ark-seedream', label: IMAGE_PROVIDER_LABEL['ark-seedream'] },
+                  { id: 'openai-images', label: IMAGE_PROVIDER_LABEL['openai-images'] },
+                ]}
+                disabled={action.busy}
+                onChange={(provider) =>
+                  setProfileEditor({
+                    ...profileEditor,
+                    provider: provider as ImageProviderId,
+                    baseUrl:
+                      provider === 'openai-images' ? OPENAI_IMAGE_BASE_URL : ARK_IMAGE_BASE_URL,
+                    reuseSharedArkKey: provider === 'ark-seedream' ? sharedArkAvailable : false,
+                  })
+                }
+              />
+            </div>
+            {!profileEditor.id && saved.presetModels?.length ? (
+              <div className="ew-field">
+                <span>快速填充预设（可选）</span>
+                <InlineSelect
+                  field
+                  ariaLabel="快速填充图片预设"
+                  value=""
+                  placeholder="选择常用型号自动填充"
+                  options={saved.presetModels
+                    .filter((p) => p.provider === profileEditor.provider)
+                    .map((p) => ({ id: p.id, label: `${p.name}（${p.upstreamModel}）` }))}
+                  disabled={action.busy}
+                  onChange={(presetId) => {
+                    const preset = saved.presetModels?.find((p) => p.id === presetId);
+                    if (!preset) return;
+                    setProfileEditor({
+                      ...profileEditor,
+                      name: preset.name,
+                      upstreamModel: preset.upstreamModel,
+                      baseUrl: preset.baseUrl,
+                    });
+                  }}
+                />
+              </div>
+            ) : null}
+            <label className="ew-field">
+              <span>显示名称</span>
+              <input
+                aria-label="图片模型显示名称"
+                value={profileEditor.name}
+                placeholder="例如：Seedream 5.0 Pro 或 GPT Image 1"
+                onChange={(e) => setProfileEditor({ ...profileEditor, name: e.target.value })}
+              />
+            </label>
+            <label className="ew-field">
+              <span>上游模型 ID</span>
+              <input
+                aria-label="图片上游模型 ID"
+                value={profileEditor.upstreamModel}
+                placeholder={
+                  profileEditor.provider === 'openai-images'
+                    ? '例如：gpt-image-1'
+                    : '例如：doubao-seedream-5-0-pro-260628'
+                }
+                onChange={(e) =>
+                  setProfileEditor({ ...profileEditor, upstreamModel: e.target.value })
+                }
+              />
+            </label>
+            <label className="ew-field">
+              <span>接口地址</span>
+              <input
+                aria-label="图片接口地址"
+                value={profileEditor.baseUrl}
+                onChange={(e) => setProfileEditor({ ...profileEditor, baseUrl: e.target.value })}
+              />
+            </label>
+            {profileEditor.provider === 'ark-seedream' &&
+            (sharedArkAvailable || profileEditor.reuseSharedArkKey) ? (
+              <SettingsRow
+                label={
+                  sharedArkLast4
+                    ? `复用已保存的火山方舟 Ark 密钥（****${sharedArkLast4}）`
+                    : '复用已保存的火山方舟 Ark 密钥'
+                }
+                htmlFor="settings-image-reuse-ark"
+              >
+                <input
+                  id="settings-image-reuse-ark"
+                  className="ew-settings-switch"
+                  type="checkbox"
+                  checked={profileEditor.reuseSharedArkKey}
+                  onChange={(e) =>
+                    setProfileEditor({ ...profileEditor, reuseSharedArkKey: e.target.checked })
+                  }
+                />
+              </SettingsRow>
+            ) : null}
+            {!profileEditor.reuseSharedArkKey ? (
+              <div className="ew-field">
+                <span>API Key</span>
+                <span className="ew-field-secret">
+                  <input
+                    aria-label="图片模型 API Key"
+                    type={revealKey ? 'text' : 'password'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={profileEditor.apiKey}
+                    placeholder={
+                      profileEditor.hasExistingKey
+                        ? `已保存${profileEditor.existingKeyLast4 ? ` · ****${profileEditor.existingKeyLast4}` : ''}（留空保持不变）`
+                        : '粘贴服务商 API Key'
+                    }
+                    onChange={(e) => setProfileEditor({ ...profileEditor, apiKey: e.target.value })}
+                  />
+                  <IconButton
+                    label={revealKey ? '隐藏 API Key' : '显示 API Key'}
+                    icon={renderIcon(revealKey ? 'eye' : 'eye-off')}
+                    onClick={() => setRevealKey((v) => !v)}
+                  />
+                </span>
+              </div>
+            ) : null}
+            <SettingsRow label="设为默认图片模型" htmlFor="settings-image-set-default">
+              <input
+                id="settings-image-set-default"
+                className="ew-settings-switch"
+                type="checkbox"
+                checked={profileEditor.setAsDefault}
+                onChange={(e) =>
+                  setProfileEditor({ ...profileEditor, setAsDefault: e.target.checked })
+                }
+              />
+            </SettingsRow>
+            <p className="ew-settings-note">
+              保存后自动生效。图片工具对新任务生效；已有任务请重新打开。
+            </p>
+          </fieldset>
         </Dialog>
       ) : null}
+
       {confirmDeleteId ? (
         <Dialog
           title="删除图片模型配置？"
@@ -633,7 +609,11 @@ export function ImageSettings({
           }}
           onConfirm={() => void confirmDeleteModel()}
         >
-          <p>删除后将同时移除该模型对应的独立密钥。已有图片产物和任务历史不会被删除。</p>
+          <p>
+            将删除 <strong>{deleteTarget?.name ?? confirmDeleteId}</strong> 及该模型对应的独立密钥。
+            {isDeletingLast ? '这是最后一个图片模型，删除后将自动停用 AI 图片工具。' : ''}
+            已有图片产物和任务历史不会被删除。
+          </p>
         </Dialog>
       ) : null}
     </div>

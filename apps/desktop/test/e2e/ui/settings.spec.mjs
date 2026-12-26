@@ -80,8 +80,8 @@ test('七个分类、模型标签与记忆渐进披露在三档窗口可用', as
     }
     await selectCategory(page, '模型');
     await page.getByRole('tab', { name: '图片模型', exact: true }).click();
-    await expect(page.getByRole('button', { name: '配置图片模型' })).toBeVisible();
-    await page.getByRole('button', { name: '配置图片模型' }).click();
+    await expect(page.getByRole('button', { name: '添加图片模型' })).toBeVisible();
+    await page.getByRole('button', { name: '添加图片模型' }).click();
     await assertSettingsFit(page);
     await page.screenshot({ path: info.outputPath(`settings-image-${width}.png`) });
     await page.getByRole('button', { name: '取消', exact: true }).click();
@@ -154,36 +154,23 @@ test('预算失焦不写入，取消离开保留草稿，明确保存后刷新�
     .toBe(0);
 });
 
-test('图片表单保留失败草稿，标签和业务导航均保护未保存内容', async ({ page }, info) => {
+test('图片弹窗保留失败草稿，取消后恢复干净状态', async ({ page }, info) => {
   await openSettings(page);
   await page.getByRole('tab', { name: '图片模型', exact: true }).click();
-  await page.getByRole('button', { name: '配置图片模型' }).click();
-  const input = page.getByLabel('图片接口地址');
+  await page.getByRole('button', { name: '添加图片模型' }).click();
+  const dialog = page.getByRole('dialog', { name: '添加图片模型' });
+  const input = dialog.getByLabel('图片接口地址');
   const initial = await page.evaluate(() => window.evowork.getImageSettings());
+  await dialog.getByLabel('图片上游模型 ID').fill('doubao-seedream-5-0-flash-260915');
+  await dialog.getByLabel('图片模型 API Key').fill('test-only-key');
   await input.fill('not-an-endpoint');
-  await expect(page.getByRole('button', { name: '测试已保存配置' })).toBeDisabled();
-  await page.getByRole('button', { name: '保存图片设置' }).click();
-  await expect(page.locator('.ew-image-settings').getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button', { name: '保存图片模型' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(input).toHaveValue('not-an-endpoint');
   expect(await page.evaluate(() => window.evowork.getImageSettings())).toEqual(initial);
-  await page.getByRole('tab', { name: '对话模型', exact: true }).click();
-  const confirm = page.getByRole('dialog', { name: '设置尚未保存' });
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(input).toHaveValue('not-an-endpoint');
-  await page.getByRole('button', { name: '资料库', exact: true }).click();
-  await expect(confirm).toBeVisible();
   await page.screenshot({ path: info.outputPath('settings-unsaved-confirmation.png') });
-  await confirm.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('tab', { name: '对话模型', exact: true }).click();
-  await confirm.getByRole('button', { name: '丢弃并离开' }).click();
-  await expect(page.getByRole('tab', { name: '对话模型', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await page.getByRole('tab', { name: '图片模型', exact: true }).click();
-  await page.getByRole('button', { name: '配置图片模型' }).click();
-  await expect(input).toHaveValue(initial.baseUrl);
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toBeHidden();
 });
 
 test('OpenAI 官方模型切换后重填密钥，测试连接、保存和刷新', async ({ page, electronApp }) => {

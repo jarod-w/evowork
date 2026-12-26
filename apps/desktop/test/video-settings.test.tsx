@@ -7,55 +7,88 @@ import type { VideoOperationView, VideoSettingsView } from '../src/shared/ipc.js
 afterEach(cleanup);
 
 const baseView: VideoSettingsView = {
-  enabled: false,
+  enabled: true,
   model: 'doubao-seedance-2-5-260628',
   baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
   hasKey: true,
   keySource: 'shared-ark',
+  sharedArkAvailable: true,
+  sharedArkKeyLast4: '8888',
   ffmpegAvailable: true,
   ffmpegSource: 'system',
   models: [
     { id: 'doubao-seedance-2-5-260628', name: 'Seedance 2.5' },
     { id: 'doubao-seedance-2-6-flash-261215', name: 'Seedance 2.6 Flash' },
   ],
+  configuredModels: [
+    {
+      id: 'doubao-seedance-2-5-260628',
+      name: 'Seedance 2.5',
+      provider: 'ark-seedance',
+      upstreamModel: 'doubao-seedance-2-5-260628',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+      hasKey: true,
+      keySource: 'shared-ark',
+      keyLast4: '8888',
+    },
+  ],
+  presetModels: [
+    {
+      id: 'doubao-seedance-2-5-260628',
+      name: 'Seedance 2.5',
+      provider: 'ark-seedance',
+      upstreamModel: 'doubao-seedance-2-5-260628',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+    },
+  ],
   secretBackend: 'keychain',
 };
 
 describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
-  it('复用已有火山方舟 Ark 密钥时可直接启用，并在配置展开后支持只读目录测试', async () => {
-    const saveVideoSettings = vi.fn(async (input) => ({
+  it('空态提示可复用图片 Ark 密钥且无总开关，已配置模型支持直接测试连接', async () => {
+    const emptyView: VideoSettingsView = {
       ...baseView,
-      enabled: input.enabled,
-      model: input.model,
-      baseUrl: input.baseUrl,
-    }));
+      enabled: false,
+      model: '',
+      hasKey: false,
+      keySource: 'none',
+      configuredModels: [],
+    };
+    const upsertVideoModel = vi.fn(async () => baseView);
     const verifyVideoConnection = vi.fn(async () => '密钥和视频型号目录验证通过');
 
     render(
       <VideoSettings
         ports={{
-          getVideoSettings: async () => baseView,
-          saveVideoSettings,
+          getVideoSettings: async () => emptyView,
+          upsertVideoModel,
           verifyVideoConnection,
         }}
       />,
     );
 
-    const toggle = await screen.findByLabelText('启用 AI 视频');
-    expect(screen.getByText('复用已保存的火山方舟 Ark 密钥')).toBeTruthy();
+    await screen.findByText('尚未配置视频模型');
+    expect(screen.queryByLabelText('启用 AI 视频')).toBeNull();
+    expect(screen.getByText(/已检测到图片模型保存的火山方舟 Ark 密钥/)).toBeTruthy();
 
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: '快速添加 Seedance 2.5（复用 Ark 密钥）' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存视频模型' }));
     await waitFor(() =>
-      expect(saveVideoSettings).toHaveBeenCalledWith({
-        enabled: true,
-        model: 'doubao-seedance-2-5-260628',
-        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
-      }),
+      expect(upsertVideoModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          upstreamModel: 'doubao-seedance-2-5-260628',
+          reuseSharedArkKey: true,
+          setAsDefault: true,
+        }),
+      ),
     );
 
-    fireEvent.click(screen.getByText('配置视频模型'));
-    fireEvent.click(screen.getByText('测试已保存配置'));
-    await waitFor(() => expect(verifyVideoConnection).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('button', { name: '测试 Seedance 2.5 连接' }));
+    await waitFor(() =>
+      expect(verifyVideoConnection).toHaveBeenCalledWith({
+        modelId: 'doubao-seedance-2-5-260628',
+      }),
+    );
     expect(await screen.findByText('密钥和视频型号目录验证通过')).toBeTruthy();
   });
 
@@ -317,7 +350,7 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
       />,
     );
 
-    await screen.findByText('已配置的视频模型');
+    await screen.findByText('Seedance 2.5');
     fireEvent.click(screen.getByRole('button', { name: '设为默认' }));
     await waitFor(() =>
       expect(saveVideoSettings).toHaveBeenCalledWith({
@@ -327,8 +360,7 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
       }),
     );
 
-    const testButtons = screen.getAllByRole('button', { name: '测试' });
-    fireEvent.click(testButtons[1]!);
+    fireEvent.click(screen.getByRole('button', { name: '测试 Seedance 2.6 Flash 连接' }));
     await waitFor(() =>
       expect(verifyVideoConnection).toHaveBeenCalledWith({
         modelId: 'doubao-seedance-2-6-flash-261215',
@@ -339,7 +371,9 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
     fireEvent.change(screen.getByLabelText('视频上游模型 ID'), {
       target: { value: 'doubao-seedance-2-6-261215' },
     });
-    fireEvent.change(screen.getByLabelText('新增视频模型 API Key'), {
+    // 关闭默认勾选的 Ark 复用，填写独立密钥
+    fireEvent.click(screen.getByLabelText(/复用已保存的火山方舟 Ark 密钥/));
+    fireEvent.change(screen.getByLabelText('视频模型 API Key'), {
       target: { value: 'vid-26-key' },
     });
     fireEvent.click(screen.getByRole('button', { name: '保存视频模型' }));
@@ -353,8 +387,7 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
       ),
     );
 
-    const deleteButtons = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteButtons[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '删除 Seedance 2.5' }));
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() =>
       expect(deleteVideoModel).toHaveBeenCalledWith({ id: 'doubao-seedance-2-5-260628' }),

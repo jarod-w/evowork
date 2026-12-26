@@ -1904,6 +1904,8 @@ export interface ImageSettingsView {
   models: readonly { id: string; name: string }[];
   configuredModels?: readonly ConfiguredImageModelView[] | undefined;
   presetModels?: readonly ImageModelPresetView[] | undefined;
+  sharedArkAvailable?: boolean | undefined;
+  sharedArkKeyLast4?: string | undefined;
   secretBackend: string;
 }
 export interface SaveImageSettingsInput {
@@ -1983,6 +1985,8 @@ export interface VideoSettingsView {
   models: readonly { id: string; name: string }[];
   configuredModels?: readonly ConfiguredVideoModelView[] | undefined;
   presetModels?: readonly VideoModelPresetView[] | undefined;
+  sharedArkAvailable?: boolean | undefined;
+  sharedArkKeyLast4?: string | undefined;
   secretBackend: string;
 }
 export interface SaveVideoSettingsInput {

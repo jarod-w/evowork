@@ -131,8 +131,11 @@ export function createImageHost(options: ImageHostOptions) {
 
   const readConfig = (): StoredImageConfig => {
     const raw = readMeta(options.store.db, 'image.settings');
+    if (!raw) {
+      return { enabled: false, defaultModelId: '', profiles: [] };
+    }
     try {
-      const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      const saved = JSON.parse(raw) as Record<string, unknown>;
       const profiles: ImageModelProfileSpec[] = [];
       if (Array.isArray(saved.profiles)) {
         const seen = new Set<string>();
@@ -148,11 +151,10 @@ export function createImageHost(options: ImageHostOptions) {
             /* 忽略单条损坏配置 */
           }
         }
-      }
-      if (profiles.length === 0) {
+      } else if (typeof saved.model === 'string' && saved.model.trim()) {
         profiles.push(
           defaultSeedProfile(
-            typeof saved.model === 'string' ? saved.model : IMAGE_MODELS[0].id,
+            saved.model,
             typeof saved.baseUrl === 'string' ? saved.baseUrl : IMAGE_API_BASE,
           ),
         );
@@ -162,39 +164,40 @@ export function createImageHost(options: ImageHostOptions) {
           ? saved.defaultModelId
           : typeof saved.model === 'string'
             ? normalizeArkImageModelAlias(saved.model)
-            : profiles[0]!.id;
+            : (profiles[0]?.id ?? '');
       const defaultProfile =
         profiles.find((p) => p.id === requestedDefault) ??
         profiles.find((p) => p.upstreamModel === requestedDefault) ??
-        profiles[0]!;
+        profiles[0];
+      const activeKey = profiles.some((p) => hasKeyForEnv(p.keyEnv));
       return {
-        enabled: saved.enabled === true,
-        defaultModelId: defaultProfile.id,
+        enabled: activeKey,
+        defaultModelId: defaultProfile?.id ?? '',
         profiles,
       };
     } catch {
-      const seed = defaultSeedProfile(IMAGE_MODELS[0].id, IMAGE_API_BASE);
-      return { enabled: false, defaultModelId: seed.id, profiles: [seed] };
+      return { enabled: false, defaultModelId: '', profiles: [] };
     }
   };
 
   const persistConfig = (cfg: StoredImageConfig): void => {
-    const active = cfg.profiles.find((p) => p.id === cfg.defaultModelId) ?? cfg.profiles[0]!;
+    const active = cfg.profiles.find((p) => p.id === cfg.defaultModelId) ?? cfg.profiles[0];
+    const effectiveEnabled = cfg.profiles.some((p) => hasKeyForEnv(p.keyEnv));
     writeMeta(
       options.store.db,
       'image.settings',
       JSON.stringify({
-        enabled: cfg.enabled,
-        defaultModelId: active.id,
+        enabled: effectiveEnabled,
+        defaultModelId: active?.id ?? '',
         profiles: cfg.profiles,
-        model: active.id,
-        baseUrl: active.baseUrl,
+        model: active?.id ?? '',
+        baseUrl: active?.baseUrl ?? IMAGE_API_BASE,
       }),
     );
   };
 
-  const activeProfile = (cfg = readConfig()): ImageModelProfileSpec =>
-    cfg.profiles.find((p) => p.id === cfg.defaultModelId) ?? cfg.profiles[0]!;
+  const activeProfile = (cfg = readConfig()): ImageModelProfileSpec | undefined =>
+    cfg.profiles.find((p) => p.id === cfg.defaultModelId) ?? cfg.profiles[0];
 
   const findProfile = (modelId?: string, cfg = readConfig()): ImageModelProfileSpec | undefined => {
     if (!modelId?.trim()) return activeProfile(cfg);
@@ -229,10 +232,14 @@ export function createImageHost(options: ImageHostOptions) {
   const anyConfiguredHasKey = (cfg = readConfig()): boolean =>
     cfg.profiles.some((p) => hasKeyForEnv(p.keyEnv));
 
+  const isActive = (cfg = readConfig()): boolean => anyConfiguredHasKey(cfg) && !options.denied();
+
   const view = (): ImageSettingsView => {
     const cfg = readConfig();
     const active = activeProfile(cfg);
     const configured = configuredViews(cfg);
+    const sharedArkAvailable = hasKeyForEnv('ARK_API_KEY');
+    const sharedArkLast4 = keyLast4(readSecretValue('ARK_API_KEY'));
     const mergedModels: { id: string; name: string }[] = [...IMAGE_MODELS];
     for (const p of cfg.profiles) {
       if (!mergedModels.some((m) => m.id === p.id)) {
@@ -240,13 +247,15 @@ export function createImageHost(options: ImageHostOptions) {
       }
     }
     return {
-      enabled: cfg.enabled && !options.denied(),
-      model: active.id,
-      baseUrl: active.baseUrl,
-      hasKey: hasKeyForEnv(active.keyEnv),
+      enabled: isActive(cfg),
+      model: active?.id ?? '',
+      baseUrl: active?.baseUrl ?? IMAGE_API_BASE,
+      hasKey: active ? hasKeyForEnv(active.keyEnv) : sharedArkAvailable,
       models: mergedModels,
       configuredModels: configured,
       presetModels: IMAGE_PRESET_MODELS,
+      sharedArkAvailable,
+      ...(sharedArkLast4 ? { sharedArkKeyLast4: sharedArkLast4 } : {}),
       secretBackend: options.secretBackend,
     };
   };
@@ -258,7 +267,6 @@ export function createImageHost(options: ImageHostOptions) {
       (p) => p.id === context.model && p.baseUrl === context.baseUrl && hasKeyForEnv(p.keyEnv),
     );
     return (
-      cfg.enabled &&
       !options.denied() &&
       !!row &&
       row.cwd === context.cwd &&
@@ -374,7 +382,8 @@ export function createImageHost(options: ImageHostOptions) {
             typeof call.name !== 'string'
           )
             throw new ImageApiError('IMAGE_CONTEXT_DENIED');
-          if (!readConfig().enabled || options.denied() || !view().hasKey)
+          const active = activeProfile();
+          if (!isActive() || !active || !hasKeyForEnv(active.keyEnv))
             throw new ImageApiError('IMAGE_DISABLED');
           if (!['image_generate', 'image_edit'].includes(call.name))
             throw new ImageApiError('IMAGE_TOOL_UNKNOWN');
@@ -400,7 +409,6 @@ export function createImageHost(options: ImageHostOptions) {
             return current?.callId === bound.callId && current.generation === bound.generation;
           });
           try {
-            const active = activeProfile();
             const op = await service.run(
               {
                 threadId: call.threadId,
@@ -449,7 +457,7 @@ export function createImageHost(options: ImageHostOptions) {
     if (!address || typeof address === 'string') throw new Error('IMAGE_HOST_UNAVAILABLE');
     return 'http://127.0.0.1:' + address.port + '/call';
   };
-  options.configure(view().enabled && anyConfiguredHasKey());
+  options.configure(isActive());
   return {
     ready,
     get environment() {
@@ -459,9 +467,9 @@ export function createImageHost(options: ImageHostOptions) {
       const cfg = readConfig();
       const active = activeProfile(cfg);
       return {
-        ARK_BASE_URL: active.baseUrl,
+        ARK_BASE_URL: active?.baseUrl ?? IMAGE_API_BASE,
         [IMAGE_CONFIGS_ENV]: encodeImageModelProfiles(cfg.profiles),
-        EVOWORK_DISABLE_IMAGE_GENERATION: view().enabled ? '0' : '1',
+        EVOWORK_DISABLE_IMAGE_GENERATION: isActive(cfg) ? '0' : '1',
       };
     },
     register: service.register,
@@ -469,7 +477,7 @@ export function createImageHost(options: ImageHostOptions) {
       root: string,
       attachments: readonly ComposerAttachmentView[],
     ): readonly ComposerAttachmentView[] {
-      if (!view().enabled) throw new Error('请先在设置 → 模型中启用 AI 图片。');
+      if (!isActive()) throw new Error('请先在「设置 → 模型 → 图片模型」中添加并配置图片模型。');
       return attachments.map((a) => {
         if (a.state !== 'ready' || a.kind !== 'image')
           throw new Error('AI 编辑仅接受 PNG、JPEG 或 WebP 图片。');
@@ -506,8 +514,11 @@ export function createImageHost(options: ImageHostOptions) {
       const cfg = readConfig();
       const target = findProfile(modelId, cfg);
       if (!target) throw new Error('未找到指定的图片模型配置。');
-      if (!view().enabled || !hasKeyForEnv(target.keyEnv)) {
-        throw new Error('请先保存密钥并启用 AI 图片。');
+      if (options.denied()) {
+        throw new Error('当前组织策略已停用图片生成。');
+      }
+      if (!hasKeyForEnv(target.keyEnv)) {
+        throw new Error('请先为该图片模型保存密钥。');
       }
       const gateway = options.gateway();
       const url = new URL('evowork/image-models', gateway.baseUrl.replace(/\/?$/, '/'));
@@ -547,41 +558,42 @@ export function createImageHost(options: ImageHostOptions) {
         matchedExisting.baseUrl === baseUrl;
 
       if (switchingOnlyToExisting) {
-        const enabledChanged = previous.enabled !== (input.enabled === true);
-        if (enabledChanged && service.busy()) {
-          throw new Error('请先停止正在进行的图片操作，再修改设置。');
-        }
-        if (!input.enabled) service.revokeAll();
         persistConfig({
-          enabled: input.enabled === true,
+          enabled: anyConfiguredHasKey(previous),
           defaultModelId: matchedExisting.id,
           profiles: previous.profiles,
         });
-        options.configure(view().enabled && anyConfiguredHasKey());
-        if (enabledChanged) await options.restartGateway();
+        options.configure(isActive());
         return view();
       }
 
       if (service.busy()) throw new Error('请先停止正在进行的图片操作，再修改设置。');
       const normalizedModel =
-        prevActive.provider === 'ark-seedream' ? imageModelId(input.model) : input.model.trim();
+        !prevActive || prevActive.provider === 'ark-seedream'
+          ? imageModelId(input.model)
+          : input.model.trim();
       const preset = IMAGE_MODELS.find((m) => m.id === normalizedModel);
       const updatedActive = validateImageModelProfile({
         id:
-          prevActive.provider === 'ark-seedream' && IMAGE_MODELS.some((m) => m.id === prevActive.id)
+          !prevActive ||
+          (prevActive.provider === 'ark-seedream' &&
+            IMAGE_MODELS.some((m) => m.id === prevActive.id))
             ? normalizedModel
             : prevActive.id,
-        name: prevActive.provider === 'ark-seedream' && preset ? preset.name : prevActive.name,
-        provider: prevActive.provider,
+        name:
+          !prevActive || (prevActive.provider === 'ark-seedream' && preset)
+            ? (preset?.name ?? normalizedModel)
+            : prevActive.name,
+        provider: prevActive?.provider ?? 'ark-seedream',
         upstreamModel: normalizedModel,
         baseUrl,
-        keyEnv: prevActive.keyEnv,
+        keyEnv: prevActive?.keyEnv ?? 'ARK_API_KEY',
       });
 
       if (
         input.apiKey ||
         input.clearKey ||
-        !input.enabled ||
+        !prevActive ||
         updatedActive.id !== prevActive.id ||
         updatedActive.baseUrl !== prevActive.baseUrl
       ) {
@@ -594,15 +606,15 @@ export function createImageHost(options: ImageHostOptions) {
       if ((input.apiKey || input.clearKey) && updatedActive.keyEnv === 'ARK_API_KEY') {
         options.sharedKeyChanged?.();
       }
-      const nextProfiles = previous.profiles.map((p) =>
-        p.id === prevActive.id ? updatedActive : p,
-      );
+      const nextProfiles = prevActive
+        ? previous.profiles.map((p) => (p.id === prevActive.id ? updatedActive : p))
+        : [updatedActive];
       persistConfig({
-        enabled: input.enabled === true,
+        enabled: nextProfiles.some((p) => hasKeyForEnv(p.keyEnv)),
         defaultModelId: updatedActive.id,
         profiles: nextProfiles,
       });
-      options.configure(view().enabled && anyConfiguredHasKey());
+      options.configure(isActive());
       await options.restartGateway();
       return view();
     },
@@ -699,20 +711,17 @@ export function createImageHost(options: ImageHostOptions) {
             : previous.defaultModelId;
 
       persistConfig({
-        enabled: previous.enabled,
+        enabled: nextProfiles.some((p) => hasKeyForEnv(p.keyEnv)),
         defaultModelId: nextDefault,
         profiles: nextProfiles,
       });
-      options.configure(view().enabled && anyConfiguredHasKey());
+      options.configure(isActive());
       await options.restartGateway();
       return view();
     },
     async deleteModel(id: string) {
       if (service.busy()) throw new Error('请先停止正在进行的图片操作，再删除模型。');
       const previous = readConfig();
-      if (previous.profiles.length <= 1) {
-        throw new Error('至少保留一个图片模型配置。');
-      }
       const target = previous.profiles.find((p) => p.id === id);
       if (!target) throw new Error('未找到要删除的图片模型配置。');
       const nextProfiles = previous.profiles.filter((p) => p.id !== id);
@@ -723,14 +732,16 @@ export function createImageHost(options: ImageHostOptions) {
         options.vault.remove(target.keyEnv);
       }
       const nextDefault =
-        previous.defaultModelId === target.id ? nextProfiles[0]!.id : previous.defaultModelId;
+        previous.defaultModelId === target.id
+          ? (nextProfiles[0]?.id ?? '')
+          : previous.defaultModelId;
       service.revokeAll();
       persistConfig({
-        enabled: previous.enabled,
+        enabled: nextProfiles.some((p) => hasKeyForEnv(p.keyEnv)),
         defaultModelId: nextDefault,
         profiles: nextProfiles,
       });
-      options.configure(view().enabled && anyConfiguredHasKey());
+      options.configure(isActive());
       await options.restartGateway();
       return view();
     },
