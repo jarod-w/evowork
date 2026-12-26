@@ -1,18 +1,33 @@
 /**
- * Expo Config Plugin：为 EvoWork 手机端注入双端安全与零留存原生配置（28 篇 §3.2 / M-R4）：
+ * Expo Config Plugin：为 EvoWork 手机端注入双端安全、零留存与 Release 签名原生配置（28 篇 §3.2 / M-R4）：
  *   - Android：强制 `allowBackup=false`，注册私有 `cacheDir/evowork-scans` 的 `FileProvider`，
- *     彻底禁止单据图片进入系统相册或外部存储；
+ *     彻底禁止单据图片进入系统相册或外部存储；支持通过环境变量注入 Release Keystore 签名（零密钥入库）；
  *   - iOS：补齐相机/麦克风/语音听写隐私描述与非豁免加密声明。
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { withAndroidManifest, withDangerousMod, withInfoPlist } = require('@expo/config-plugins');
+const {
+  withAndroidManifest,
+  withAppBuildGradle,
+  withDangerousMod,
+  withInfoPlist,
+} = require('@expo/config-plugins');
 
 const FILE_PATHS_XML = `<?xml version="1.0" encoding="utf-8"?>
 <paths>
   <cache-path name="evowork_scans" path="evowork-scans/" />
 </paths>
 `;
+
+const RELEASE_SIGNING_BLOCK = `        release {
+            def ksPath = System.getenv("EVOWORK_ANDROID_KEYSTORE_PATH")
+            if (ksPath != null && !ksPath.isEmpty()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("EVOWORK_ANDROID_KEYSTORE_PASSWORD") ?: ""
+                keyAlias System.getenv("EVOWORK_ANDROID_KEY_ALIAS") ?: "evowork"
+                keyPassword System.getenv("EVOWORK_ANDROID_KEY_PASSWORD") ?: ""
+            }
+        }`;
 
 function withEvoworkNativeConfig(config) {
   config = withInfoPlist(config, (mod) => {
@@ -55,6 +70,22 @@ function withEvoworkNativeConfig(config) {
           ],
         });
       }
+    }
+    return mod;
+  });
+
+  config = withAppBuildGradle(config, (mod) => {
+    let contents = mod.modResults.contents;
+    if (!contents.includes('EVOWORK_ANDROID_KEYSTORE_PATH')) {
+      contents = contents.replace(
+        /(signingConfigs\s*\{\s*debug\s*\{[\s\S]*?\})/,
+        `$1\n${RELEASE_SIGNING_BLOCK}`,
+      );
+      contents = contents.replace(
+        /(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
+        '$1signingConfig System.getenv("EVOWORK_ANDROID_KEYSTORE_PATH") ? signingConfigs.release : signingConfigs.debug',
+      );
+      mod.modResults.contents = contents;
     }
     return mod;
   });

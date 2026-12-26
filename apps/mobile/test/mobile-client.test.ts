@@ -99,6 +99,7 @@ describe('Hermes / React Native runtime safety guard', () => {
       resolve(here, '../src/ui/theme.ts'),
       resolve(here, '../src/native/contracts.ts'),
       resolve(here, '../src/native/hermes-crypto.ts'),
+      resolve(here, '../src/native/push-provider.ts'),
       resolve(here, '../src/index.ts'),
     ];
 

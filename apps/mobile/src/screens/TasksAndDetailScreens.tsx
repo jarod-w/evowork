@@ -113,6 +113,7 @@ export function TaskDetailScreen(props: {
   readonly theme: MobileTheme;
   readonly state: MobileAppState;
   readonly onBack: () => void;
+  readonly onRefresh: () => void;
   readonly onToggleTool: (entryId: string) => void;
   readonly onDecideApproval: (decision: MobileApprovalDecision) => void;
   readonly onInterrupt: () => void;
@@ -142,13 +143,21 @@ export function TaskDetailScreen(props: {
         subtitle={`${detail.desktopName} · ${TASK_STATUS_LABEL[detail.status]}`}
         onBack={props.onBack}
         right={
-          detail.status === 'running' ? (
-            <SecondaryButton theme={theme} label="中断" onPress={props.onInterrupt} />
-          ) : null
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <SecondaryButton theme={theme} label="刷新" onPress={props.onRefresh} />
+            {detail.status === 'running' ? (
+              <SecondaryButton theme={theme} label="中断" onPress={props.onInterrupt} />
+            ) : null}
+          </View>
         }
       />
 
       <ScrollView contentContainerStyle={styles.listContent}>
+        {state.lastError ? (
+          <SurfaceCard theme={theme} style={{ borderColor: theme.danger }}>
+            <Text style={{ color: theme.danger, fontSize: 12 }}>{state.lastError}</Text>
+          </SurfaceCard>
+        ) : null}
         {detail.pendingApproval ? (
           <ApprovalCard
             theme={theme}

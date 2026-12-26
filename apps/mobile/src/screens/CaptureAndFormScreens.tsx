@@ -128,6 +128,9 @@ export function ConfirmScreen(props: {
   readonly theme: MobileTheme;
   readonly state: MobileAppState;
   readonly onBack: () => void;
+  readonly onAddCapture: () => void;
+  readonly onAddAlbum: () => void;
+  readonly onReorderPage: (fromIndex: number, toIndex: number) => void;
   readonly onRemovePage: (index: number) => void;
   readonly onSelectTemplate: (templateId: string) => void;
   readonly onSetAddToLibrary: (enabled: boolean) => void;
@@ -135,13 +138,14 @@ export function ConfirmScreen(props: {
 }) {
   const { theme, state } = props;
   const model = buildConfirmScreenModel(state);
+  const canAddMore = model.pageCount < 9;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg }]}>
       <HeaderBar
         theme={theme}
         title="确认照片与填表目标"
-        subtitle={`已选 ${model.pageCount} 页`}
+        subtitle={`已选 ${model.pageCount} / 9 页`}
         onBack={props.onBack}
       />
       <ScrollView contentContainerStyle={styles.content}>
@@ -151,17 +155,58 @@ export function ConfirmScreen(props: {
           contentContainerStyle={{ gap: 10 }}
         >
           {state.stagedPages.map((page, idx) => (
-            <View key={page.tempUri} style={[styles.thumbBox, { borderColor: theme.border }]}>
-              <Image source={{ uri: page.tempUri }} style={styles.thumbImg} resizeMode="cover" />
-              <Pressable
-                onPress={() => props.onRemovePage(idx)}
-                style={[styles.removeBadge, { backgroundColor: theme.danger }]}
-              >
-                <Text style={{ color: theme.onAccent, fontSize: 10, fontWeight: '700' }}>✕</Text>
-              </Pressable>
+            <View key={page.tempUri} style={{ alignItems: 'center', gap: 4 }}>
+              <View style={[styles.thumbBox, { borderColor: theme.border }]}>
+                <Image source={{ uri: page.tempUri }} style={styles.thumbImg} resizeMode="cover" />
+                <Pressable
+                  onPress={() => props.onRemovePage(idx)}
+                  style={[styles.removeBadge, { backgroundColor: theme.danger }]}
+                >
+                  <Text style={{ color: theme.onAccent, fontSize: 10, fontWeight: '700' }}>✕</Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Pressable
+                  disabled={idx === 0}
+                  onPress={() => props.onReorderPage(idx, idx - 1)}
+                  style={{ opacity: idx === 0 ? 0.3 : 1, paddingHorizontal: 4 }}
+                >
+                  <Text style={{ color: theme.textSecondary, fontSize: 12 }}>←</Text>
+                </Pressable>
+                <Text style={{ color: theme.textMuted, fontSize: 11 }}>{idx + 1}</Text>
+                <Pressable
+                  disabled={idx === state.stagedPages.length - 1}
+                  onPress={() => props.onReorderPage(idx, idx + 1)}
+                  style={{
+                    opacity: idx === state.stagedPages.length - 1 ? 0.3 : 1,
+                    paddingHorizontal: 4,
+                  }}
+                >
+                  <Text style={{ color: theme.textSecondary, fontSize: 12 }}>→</Text>
+                </Pressable>
+              </View>
             </View>
           ))}
         </ScrollView>
+
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <SecondaryButton
+              theme={theme}
+              label="+ 继续加拍一页"
+              disabled={!canAddMore}
+              onPress={props.onAddCapture}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <SecondaryButton
+              theme={theme}
+              label="+ 从相册补选"
+              disabled={!canAddMore}
+              onPress={props.onAddAlbum}
+            />
+          </View>
+        </View>
 
         <SurfaceCard theme={theme}>
           <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>选择表单技能</Text>
@@ -238,6 +283,7 @@ export function FormScreen(props: {
   readonly theme: MobileTheme;
   readonly state: MobileAppState;
   readonly onBack: () => void;
+  readonly onSwitchTemplate?: ((templateId: string) => void) | undefined;
   readonly onUpdateField: (key: string, value: string) => void;
   readonly onPeekOriginal: (key: string) => void;
   readonly onSubmit: () => void;
@@ -264,6 +310,33 @@ export function FormScreen(props: {
       />
 
       <ScrollView contentContainerStyle={styles.content}>
+        {model.autoMatched &&
+        model.stage === 'edit' &&
+        model.alternativeTemplates.length > 0 &&
+        props.onSwitchTemplate ? (
+          <SurfaceCard theme={theme}>
+            <Text style={{ color: theme.textSecondary, fontSize: 12 }}>
+              已为你自动匹配「{model.title}」，如不是这张表可一键切换重抽：
+            </Text>
+            <View style={styles.chipWrap}>
+              {model.alternativeTemplates.map((alt) => (
+                <Pressable
+                  key={alt.id}
+                  onPress={() => props.onSwitchTemplate?.(alt.id)}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: theme.surfaceSubtle, borderColor: theme.border },
+                  ]}
+                >
+                  <Text style={{ color: theme.accent, fontSize: 12, fontWeight: '600' }}>
+                    切换为「{alt.title}」
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </SurfaceCard>
+        ) : null}
+
         {model.stage === 'done' ? (
           <SurfaceCard theme={theme} style={{ borderColor: theme.success }}>
             <Text style={{ color: theme.success, fontSize: 15, fontWeight: '700' }}>
@@ -388,11 +461,14 @@ export function ArtifactScreen(props: {
   readonly theme: MobileTheme;
   readonly state: MobileAppState;
   readonly onBack: () => void;
+  readonly onChangePage: (page: number) => void;
+  readonly onRequestModification: (instruction: string) => void;
   readonly onShare: () => void;
   readonly onOpenOnDesktop: () => void;
 }) {
   const { theme, state } = props;
   const preview = state.activeArtifactPreview;
+  const [modDraft, setModDraft] = useState('');
 
   if (!preview) {
     return (
@@ -457,6 +533,30 @@ export function ArtifactScreen(props: {
               style={styles.pageImg}
               resizeMode="contain"
             />
+            {preview.body.totalPages > 1 ? (
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <SecondaryButton
+                    theme={theme}
+                    label="上一页"
+                    disabled={preview.body.page <= 1}
+                    onPress={() => {
+                      if (preview.body.kind === 'pages') props.onChangePage(preview.body.page - 1);
+                    }}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <SecondaryButton
+                    theme={theme}
+                    label="下一页"
+                    disabled={preview.body.page >= preview.body.totalPages}
+                    onPress={() => {
+                      if (preview.body.kind === 'pages') props.onChangePage(preview.body.page + 1);
+                    }}
+                  />
+                </View>
+              </View>
+            ) : null}
           </SurfaceCard>
         ) : (
           <SurfaceCard theme={theme}>
@@ -476,6 +576,39 @@ export function ArtifactScreen(props: {
             </Text>
           </SurfaceCard>
         ) : null}
+
+        <SurfaceCard theme={theme}>
+          <Text style={{ color: theme.textSecondary, fontSize: 12, fontWeight: '600' }}>
+            让电脑端 AI 继续修改这份产物
+          </Text>
+          <TextInput
+            value={modDraft}
+            onChangeText={setModDraft}
+            placeholder="例如：把合计行改成万元单位并补充备注…"
+            placeholderTextColor={theme.textMuted}
+            style={[
+              styles.fieldInput,
+              {
+                color: theme.textPrimary,
+                borderColor: theme.border,
+                backgroundColor: theme.surfaceSubtle,
+              },
+            ]}
+          />
+          <View style={{ marginTop: 10 }}>
+            <SecondaryButton
+              theme={theme}
+              label="发送修改指令"
+              disabled={modDraft.trim().length === 0}
+              onPress={() => {
+                const text = modDraft.trim();
+                if (!text) return;
+                setModDraft('');
+                props.onRequestModification(text);
+              }}
+            />
+          </View>
+        </SurfaceCard>
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>

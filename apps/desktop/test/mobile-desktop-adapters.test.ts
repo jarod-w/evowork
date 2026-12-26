@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SAMPLE_TRAVEL_EXPENSE_FORM } from '@evowork/mobile-protocol';
+import { openStore } from '@evowork/store';
 
 import {
   classifyAutomationNoticeEvent,
+  createDesktopNotificationStore,
   createGatewayFormExtractors,
   createSensitiveOcrRedactor,
   createSpreadsheetFormWriter,
@@ -215,5 +217,41 @@ describe('mobile-desktop-adapters', () => {
       SAMPLE_TRAVEL_EXPENSE_FORM,
     );
     expect(badEnum.find((f) => f.key === 'category')?.source).toBe('needs_review');
+  });
+
+  it('persists desktop mobile inbox notifications in SQLite notification table and marks them read', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'evowork-notify-db-'));
+    tempDirs.push(dir);
+    const store = openStore({ path: join(dir, 'state.sqlite') });
+    try {
+      const notifications = createDesktopNotificationStore(store.db);
+      const id1 = notifications.record({
+        kind: 'task_completed',
+        title: '整理 Q4 报价表',
+        threadId: 'thr_1',
+        createdAt: 1000,
+      });
+      notifications.record({
+        kind: 'budget_exhausted',
+        title: '每日销售汇总',
+        automationId: 'auto_1',
+        createdAt: 2000,
+      });
+
+      const listed = notifications.list(10);
+      expect(listed).toHaveLength(2);
+      expect(listed[0]?.kind).toBe('budget_exhausted');
+      expect(listed[0]?.action).toBe('extend_budget');
+      expect(listed[0]?.read).toBe(false);
+      expect(listed[1]?.id).toBe(`nt:${id1}`);
+      expect(listed[1]?.read).toBe(false);
+
+      notifications.markRead(`nt:${id1}`);
+      const after = notifications.list(10);
+      expect(after.find((i) => i.id === `nt:${id1}`)?.read).toBe(true);
+      expect(after[0]?.read).toBe(false);
+    } finally {
+      store.close();
+    }
   });
 });

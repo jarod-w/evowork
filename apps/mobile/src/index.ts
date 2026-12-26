@@ -57,6 +57,8 @@ export {
   type TabBarItemModel,
 } from './ui/screen-models.js';
 
+export { detectAndroidPushProvider, type AndroidPushProvider } from './native/push-provider.js';
+
 export {
   createHermesCryptoProvider,
   hermesCryptoProvider,

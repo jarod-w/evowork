@@ -2,6 +2,7 @@ import { createBrowserRouteHost } from './browser-route.js';
 import { createDesktopMobileArtifactService } from './mobile-artifacts.js';
 import {
   classifyAutomationNoticeEvent,
+  createDesktopNotificationStore,
   createGatewayFormExtractors,
   createImageBboxCropper,
   createLocalOcrRunner,
@@ -2266,6 +2267,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   let gateway: GatewayProcess | undefined;
 
   let mobileHost: DesktopMobileHost | undefined;
+  const mobileNotifications = createDesktopNotificationStore(store.db);
 
   function pushToPairedMobiles(
     eventType:
@@ -2278,6 +2280,17 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     displayTitle: string,
     taskId?: string,
   ): void {
+    if (eventType !== 'approval') {
+      try {
+        mobileNotifications.record({
+          kind: eventType,
+          title: displayTitle,
+          ...(taskId ? { threadId: taskId } : {}),
+        });
+      } catch {
+        /* 通知落盘失败不阻断主流程 */
+      }
+    }
     const pushToken = account.accessToken();
     if (!relayUrl || !pushToken || !mobileHost) return;
     for (const dev of mobileHost.listPairedDevices()) {
@@ -3371,16 +3384,73 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
                 createdAt: auto.lastFireTime ?? Date.now(),
                 read: false,
               });
+            } else if (auto.status === 'PAUSED' && auto.budgetLimit > 0) {
+              const latestRun = services.automations.listRuns(auto.id, 1)[0];
+              const usedTokens =
+                typeof latestRun?.token_usage === 'number' ? latestRun.token_usage : 0;
+              const failureClass =
+                typeof latestRun?.failure_class === 'string' ? latestRun.failure_class : '';
+              if (usedTokens >= auto.budgetLimit || failureClass.toUpperCase().includes('BUDGET')) {
+                items.push({
+                  id: `budget:${auto.id}`,
+                  kind: 'budget_exhausted',
+                  title: auto.name,
+                  detail: `已达预算上限（${auto.budgetLimit.toLocaleString()} tokens），已暂停`,
+                  action: 'extend_budget',
+                  actionLabel: '追加预算并恢复',
+                  automationId: auto.id,
+                  createdAt: auto.lastFireTime ?? Date.now(),
+                  read: false,
+                });
+              }
             }
+          }
+          try {
+            const persisted = mobileNotifications.list(40);
+            for (const entry of persisted) {
+              items.push(entry);
+            }
+          } catch {
+            /* 容错：无 notification 表时退回实时事件 */
           }
           return items;
         },
         actInbox: async (payload) => {
+          if (payload.itemId.startsWith('nt:')) {
+            try {
+              mobileNotifications.markRead(payload.itemId);
+            } catch {
+              /* 忽略已读落盘失败 */
+            }
+          }
           if (payload.action === 'resume_automation' && payload.automationId) {
             services.automations.updateAutomation(payload.automationId, {
               status: 'ACTIVE',
               consecutiveFailures: 0,
             });
+            return { ok: true };
+          }
+          if (payload.action === 'extend_budget') {
+            if (payload.automationId) {
+              const auto = services.automations.get(payload.automationId);
+              if (auto) {
+                const currentLimit = auto.budgetLimit;
+                const nextLimit = Math.max(currentLimit + 50_000, Math.round(currentLimit * 1.5));
+                services.automations.save({
+                  ...auto,
+                  budgetLimit: nextLimit,
+                  status: 'ACTIVE',
+                  consecutiveFailures: 0,
+                });
+                options.emitToRenderer(IPC.uiEvent, {
+                  type: 'automations-changed',
+                } satisfies RendererEvent);
+              }
+            } else {
+              const current = readPreferences().taskTokenBudget ?? 0;
+              const nextBudget = Math.max(current + 100_000, Math.round(current * 1.5));
+              writePreferences({ taskTokenBudget: nextBudget });
+            }
             return { ok: true };
           }
           return { ok: true };

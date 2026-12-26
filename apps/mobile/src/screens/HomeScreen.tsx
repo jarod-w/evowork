@@ -15,6 +15,7 @@ export function HomeScreen(props: {
   readonly theme: MobileTheme;
   readonly state: MobileAppState;
   readonly onChangeDraft: (text: string) => void;
+  readonly onSelectProject: (projectId: string | null) => void;
   readonly onSend: () => void;
   readonly onToggleDictation: () => void;
   readonly onOpenCapture: () => void;
@@ -23,6 +24,7 @@ export function HomeScreen(props: {
 }) {
   const { theme, state } = props;
   const model = buildHomeScreenModel(state);
+  const projects = state.capabilities?.projects ?? [];
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg }]}>
@@ -51,6 +53,67 @@ export function HomeScreen(props: {
               </View>
             ) : null}
           </SurfaceCard>
+        ) : null}
+
+        {projects.length > 0 ? (
+          <View style={{ gap: 6 }}>
+            <Text style={{ color: theme.textMuted, fontSize: 12, fontWeight: '600' }}>
+              执行项目上下文
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              <Pressable
+                onPress={() => props.onSelectProject(null)}
+                style={[
+                  styles.projectChip,
+                  {
+                    backgroundColor:
+                      state.selectedProjectId === null ? theme.accent : theme.surface,
+                    borderColor: state.selectedProjectId === null ? theme.accent : theme.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: state.selectedProjectId === null ? theme.onAccent : theme.textSecondary,
+                    fontSize: 12,
+                    fontWeight: state.selectedProjectId === null ? '700' : '500',
+                  }}
+                >
+                  不使用项目
+                </Text>
+              </Pressable>
+              {projects.map((p) => {
+                const active = state.selectedProjectId === p.id;
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => props.onSelectProject(p.id)}
+                    style={[
+                      styles.projectChip,
+                      {
+                        backgroundColor: active ? theme.accent : theme.surface,
+                        borderColor: active ? theme.accent : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: active ? theme.onAccent : theme.textSecondary,
+                        fontSize: 12,
+                        fontWeight: active ? '700' : '500',
+                      }}
+                    >
+                      {p.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
         ) : null}
 
         <SurfaceCard theme={theme}>
@@ -147,6 +210,12 @@ export function HomeScreen(props: {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: 16, gap: 14 },
+  projectChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   quickRow: { flexDirection: 'row', gap: 10 },
   suggestionItem: {
     borderRadius: 10,

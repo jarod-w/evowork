@@ -151,9 +151,14 @@ export function buildFormScreenModel(state: MobileAppState) {
 
   const confirmedCount = fieldRows.filter((r) => !r.warn && r.value.trim().length > 0).length;
   const blocking = form.validation.blockingCount;
+  const alternativeTemplates = (state.capabilities?.availableForms ?? [])
+    .filter((f) => f.id !== form.template.id)
+    .map((f) => ({ id: f.id, title: f.title }));
 
   return {
     title: form.template.title,
+    autoMatched: form.autoMatched,
+    alternativeTemplates,
     pageCount: form.pageCount,
     confirmedCount,
     totalFields: fieldRows.length,

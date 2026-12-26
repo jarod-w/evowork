@@ -181,6 +181,54 @@ export function loadSkillFormTemplates(
   return [...byId.values()];
 }
 
+function scoreTemplateAgainstOcr(template: SkillFormTemplate, corpus: string): number {
+  const lower = corpus.toLowerCase();
+  let score = 0;
+  if (lower.includes(template.title.toLowerCase())) score += 5;
+  for (const field of template.fields) {
+    if (field.label.length >= 2 && lower.includes(field.label.toLowerCase())) {
+      score += 3;
+    }
+  }
+  if (template.id.includes('expense') || template.title.includes('报销')) {
+    for (const kw of ['发票', '税额', '价税合计', '开票日期', '销售方', '报销', '金额']) {
+      if (lower.includes(kw)) score += 2;
+    }
+  }
+  if (template.id.includes('supplier') || template.title.includes('名片')) {
+    for (const kw of ['名片', '联系人', '手机', '邮箱', '职位', '公司', '采购', '供应']) {
+      if (lower.includes(kw)) score += 2;
+    }
+  }
+  return score;
+}
+
+/**
+ * 在 `templateId === 'auto'` 时，根据本机 OCR 文本与表单技能声明自动匹配最合适的模板。
+ */
+export function selectBestFormTemplate(
+  templates: readonly SkillFormTemplate[],
+  ocrLines: readonly LocalOcrLine[],
+): SkillFormTemplate | undefined {
+  if (templates.length === 0) return undefined;
+  const corpus = ocrLines
+    .map((l) => l.text)
+    .join('\n')
+    .trim();
+  if (corpus.length === 0) return templates[0];
+
+  let best = templates[0]!;
+  let bestScore = -1;
+  for (const tpl of templates) {
+    const score = scoreTemplateAgainstOcr(tpl, corpus);
+    if (score > bestScore) {
+      best = tpl;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 function resolveRecognitionRoute(policy: {
   readonly visionSupported: boolean;
   readonly blockImages: boolean;
@@ -350,9 +398,20 @@ export function createDesktopMobileFormEngine(
       }
 
       const templates = listTemplates();
+      const policy = await options.getRecognitionPolicy();
+      const recognitionRoute = resolveRecognitionRoute(policy);
+
+      let cachedRawOcrLines: readonly LocalOcrLine[] | undefined;
+      const getRawOcrLines = async (): Promise<readonly LocalOcrLine[]> => {
+        if (cachedRawOcrLines === undefined) {
+          cachedRawOcrLines = options.runLocalOcr ? await options.runLocalOcr(attachments) : [];
+        }
+        return cachedRawOcrLines;
+      };
+
       const template =
         payload.templateId === 'auto'
-          ? templates[0]
+          ? selectBestFormTemplate(templates, await getRawOcrLines())
           : templates.find((t) => t.id === payload.templateId);
       if (!template) throw new Error('FORM_TEMPLATE_NOT_FOUND');
 
@@ -361,22 +420,20 @@ export function createDesktopMobileFormEngine(
         await options.onAddToLibrary(attachments);
       }
 
-      const policy = await options.getRecognitionPolicy();
-      const recognitionRoute = resolveRecognitionRoute(policy);
       let fields: readonly ExtractedFormField[];
 
       if (recognitionRoute === 'vision') {
         if (options.extractWithVisionModel) {
           fields = await options.extractWithVisionModel(template, attachments);
         } else {
-          const ocrLines = options.runLocalOcr ? await options.runLocalOcr(attachments) : [];
+          const ocrLines = await getRawOcrLines();
           fields = options.extractFromOcrText
             ? await options.extractFromOcrText(template, ocrLines)
             : defaultExtractFromTemplate(template, ocrLines);
         }
       } else {
         // local_ocr_no_vision 与 local_ocr_blocked_images 两条路径严禁调用读图模型
-        const rawLines = options.runLocalOcr ? await options.runLocalOcr(attachments) : [];
+        const rawLines = await getRawOcrLines();
         const lines: LocalOcrLine[] = [];
         for (const line of rawLines) {
           const text =
