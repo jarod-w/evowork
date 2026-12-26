@@ -96,15 +96,21 @@ svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.
 .composer textarea { display:block; width:100%; min-height:96px; resize:none; border:0; outline:0; background:none; padding:16px 16px 8px; font-size:16px; line-height:24px; }
 textarea::placeholder,input::placeholder { color:#6f6f6f; }
 .tray { padding:0 16px 8px; }
+.files { display:flex; flex-wrap:wrap; gap:8px; }
+.files + .btn { margin-top:8px; }
 .tools { display:flex; align-items:center; gap:6px; padding:8px 12px 12px; flex-wrap:wrap; }
 .tools .btn.primary { margin-left:auto; }
-.pick { appearance:none; border:0; border-radius:var(--r-full); padding:0 28px 0 12px; height:32px; font-size:13px; font-weight:500; cursor:pointer;
+.pick { appearance:none; field-sizing:content; border:0; border-radius:var(--r-full); padding:0 28px 0 12px; height:32px; font-size:13px; font-weight:500; cursor:pointer;
   background:var(--bg-sunken) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23414141' stroke-width='1.5'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center; }
 .pick:hover { background-color:var(--bg-hover); }
 .tool { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:var(--r-full); font-size:13px; font-weight:500; }
-.tool:hover { background:var(--bg-hover); }
+.tool:hover:not(:disabled) { background:var(--bg-hover); } .tool:disabled { color:var(--text-tertiary); }
+.tip { padding:0 16px 12px; font-size:13px; line-height:18px; color:var(--text-secondary); }
 .file { display:inline-flex; align-items:center; gap:8px; background:var(--bg-sunken); border-radius:var(--r-md); padding:4px 4px 4px 4px; font-size:13px; }
-.file .th { width:32px; height:32px; border-radius:var(--r-sm); overflow:hidden; }
+.file { max-width:100%; }
+.file .th { width:32px; height:32px; border-radius:var(--r-sm); overflow:hidden; flex:none; }
+.file .th img { width:100%; height:100%; object-fit:cover; display:block; }
+.file .nm { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .file .iconbtn { width:24px; height:24px; }
 .sugs { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; margin-top:16px; min-height:32px; font-size:13px; color:var(--text-secondary); }
 .mine { max-width:1040px; margin:0 auto; padding:0 24px 40px; }
@@ -192,7 +198,7 @@ details.more summary { cursor:pointer; font-size:13px; font-weight:500; margin-b
 .outro em { font-style:normal; background:#fff; color:#16352b; font-weight:600; padding:6px 16px; border-radius:var(--r-full); margin-top:8px; font-size:13px; }
 .controls { display:flex; align-items:center; gap:12px; margin-top:12px; }
 .segs { flex:1; display:flex; gap:4px; }
-.seg { flex:var(--w) 1 0; min-width:0; font-size:12px; line-height:16px; color:var(--text-secondary); }
+.seg { flex:var(--w) 1 0; min-width:0; white-space:nowrap; font-size:12px; line-height:16px; color:var(--text-secondary); }
 .seg i { display:block; height:6px; border-radius:3px; background:var(--bg-active); overflow:hidden; margin-bottom:4px; }
 .seg i u { display:block; height:100%; width:0; background:var(--accent-strong); }
 .seg[aria-current] { color:var(--text-primary); font-weight:600; }
@@ -286,6 +292,7 @@ dt { color:var(--text-secondary); } dd { margin:0; }
   <button id="noteBtn" data-act="notes" aria-expanded="false">设计说明</button>
 </div>
 <aside class="notes" id="notes" hidden></aside>
+<input type="file" id="pick" accept="image/*" multiple hidden />
 <dialog id="dlg" aria-labelledby="dlgT"></dialog>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -320,12 +327,47 @@ const LINES = [
   ['开放工位随时开会，背景人声键盘声一键过滤，每句重点清晰直达客户。', '明亮的开放办公区，主角从容开会，身后同事虚化。'],
   ['轻巧机身充一次用一周，企业新品限时首发价 ¥299，扫码立即预约演示。', '近景，产品被轻松放进西装口袋，自然光。'],
 ];
+// 时长超过 15 秒时插在结尾段之前的示例段落
+const EXTRA = [
+  ['即开即用，常用的会议软件都能直接接入。', '桌面近景，产品旁边的电脑正在开视频会议。', 0],
+  ['戴一整天也不压耳朵，连着开会照样轻松。', '主角侧脸近景，边听边记笔记。', 1],
+  ['打开盒盖自动连接，走进会议室就能开口。', '手部特写，打开充电盒，指示灯亮起。', 0],
+  ['电脑和手机自由切换，来电也不会漏接。', '主角从电脑前起身，拿起手机继续通话。', 1],
+  ['走廊里、出租车上，对方听到的还是你的声音。', '主角边走边说，背景人流虚化。', 2],
+  ['充电十分钟，够你开完下午的会。', '充电盒放在桌角，时钟指针快速转动。', 0],
+  ['团队统一采购，设备由管理员集中管理。', '会议桌上整齐摆放多套产品。', 1],
+  ['日常防汗防泼溅，通勤出差都放心。', '细雨中的街头，主角撑伞通话。', 2],
+  ['一年质保，有问题直接换新。', '包装盒正面特写，柔和顶光。', 0],
+];
+const DURS = [10, 15, 20, 30, 45, 60];
+const SECS = Array.from({ length:12 }, (_, i) => i + 4); // 单个镜头 4–15 秒
+// 大约 5 秒一个镜头，首尾两段始终保留
+function draft(dur, refs) {
+  const n = Math.round(dur / 5), base = LINES.map(([say, see], i) => ({ say, see, art:i, k:i }));
+  const mid = n < 3 ? [] : [base[1], ...EXTRA.slice(0, n - 3).map(([say, see, art]) => ({ say, see, art }))];
+  return [base[0], ...mid, base[2]].map((s, i) => ({ id:i + 1, ...s, sec:5, refs:[...refs], st:'draft', t:0, stale:false }));
+}
 const REWRITE = {
   hook: ['开会太吵，客户听不清？打开 EvoPod Air，马上安静。', '99.2% 智能降噪，键盘声、人声一键过滤。', '充一次用一周，首发价 ¥299，扫码预约演示。'],
   short: ['EvoPod Air 新品首发，99.2% 降噪，办公室瞬间安静。', '开放工位随时开会，每句话都清晰。', '充一次用一周，首发价 ¥299，扫码预约。'],
   spoken: ['办公室太吵？打开 EvoPod Air，一下就安静了。', '坐在工位就能开会，你说的每句话客户都听得清。', '充一次电用一周，首发只要 ¥299，扫码约个演示吧。'],
   price: ['EvoPod Air 新品首发，¥299 就有 99.2% 智能降噪。', '开放工位随时开会，每句重点清晰直达客户。', '企业首发价 ¥299，限时开放，扫码立即预约演示。'],
 };
+// 分辨率范围与 services/gateway/src/videos.ts 一致；目前没有模型支持 4K
+const MODELS = {
+  '2.5': { n:'Seedance 2.5', r:['480p', '720p', '1080p'] },
+  '2.6': { n:'Seedance 2.6', r:['720p', '1080p'] },
+  '2.6f': { n:'Seedance 2.6 Flash', r:['720p', '1080p'] },
+};
+const RES = ['480p', '720p', '1080p', '4K'];
+const modelOpts = () => Object.entries(MODELS).map(([k, m]) => [k, m.n]);
+const resOpts = (m) => RES.map((r) => MODELS[m].r.includes(r) ? [r, r] : [r, `${r}（此模型不支持）`, true]);
+const fitRes = (m, r) => MODELS[m].r.includes(r) ? r : MODELS[m].r[0];
+const mOf = (s) => s.model || S.model;
+const rOf = (s) => s.res || S.res;
+// 每个镜头最多 4 张参考图，与 services/gateway/src/videos.ts 的 multiReferenceImages 一致
+const MAX_IMG = 4;
+const DEMO_IMGS = [{ n:'EvoPod-Air-正面.png', art:0 }, { n:'EvoPod-Air-口袋.png', art:2 }];
 let S, timer = null, playT = null;
 let videos = [
   { t:'EvoPod Air 新品首发', s:'下一步：生成 3 个镜头', go:'shots', c:null },
@@ -333,8 +375,8 @@ let videos = [
   { t:'EvoPod Air 限时首发价', s:'已出片，横屏 18 秒', go:'done', c:2 },
 ];
 function fresh() {
-  return { view:'home', title:'EvoPod Air 新品首发', brief:'', img:false, ratio:'16:9', dur:15, style:'hook', max:0, sel:null, menu:false, rw:null, hasModel:true,
-    shots: LINES.map(([say, see], i) => ({ id:i + 1, art:i, say, see, sec:5, ref:true, st:'draft', t:0, stale:false })),
+  return { view:'home', title:'EvoPod Air 新品首发', brief:'', imgs:[], ratio:'16:9', dur:15, style:'hook', model:'2.5', res:'1080p', tip:'', max:0, sel:null, menu:false, rw:null, hasModel:true,
+    shots: draft(15, DEMO_IMGS),
     voice:{ on:true, name:'爽快思思，活力女声', speed:'1.05', ready:false }, sub:true, bgm:'', out:'16:9',
     end:{ on:true, name:'EvoWork 智造科技', slogan:'让每次会议都听得清', cta:'扫码预约演示', logo:false, qr:false }, mark:true,
     vers:[], dirty:true, pos:0, playing:false, open:null };
@@ -343,8 +385,9 @@ const done = () => S.shots.filter((s) => s.st === 'done');
 const secs = () => Math.round(S.shots.map((s) => s.say).join('').replace(/\s/g, '').length * 0.21 / 1.05);
 const isMobileR = (r) => r === '9:16';
 const rName = (r) => isMobileR(r) ? '竖屏 9:16' : '横屏 16:9';
-const sel = (key, val, opts, cls = 'pick', label = '') => `<select class="${cls}" data-set="${key}" aria-label="${label}">${opts.map(([v, t]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
-const file = (act) => `<div class="file"><div class="th">${sc(0)}</div>EvoPod-Air-正面.png<button class="iconbtn" data-act="${act}" aria-label="移除产品图">${ic('close')}</button></div>`;
+const sel = (key, val, opts, cls = 'pick', label = '') => `<select class="${cls}" data-set="${key}" aria-label="${label}">${opts.map(([v, t, off]) => `<option value="${v}" ${off ? 'disabled' : ''} ${String(v) === String(val) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+const files = (list, act) => `<div class="files">${list.map((o, i) => `<div class="file"><div class="th">${o.url ? `<img src="${o.url}" alt=""/>` : sc(o.art)}</div><span class="nm" title="${esc(o.n)}">${esc(o.n)}</span><button class="iconbtn" data-act="${act}" data-i="${i}" aria-label="移除 ${esc(o.n)}" title="移除">${ic('close')}</button></div>`).join('')}</div>`;
+const addImg = (list, cls) => `<button class="${cls}" data-act="addimg" ${list.length >= MAX_IMG ? `disabled title="最多 ${MAX_IMG} 张"` : ''}>${ic('img')}添加图片</button>`;
 
 /* ---------- 渲染 ---------- */
 const WIN = `<div class="win" aria-hidden="true"><svg class="i" viewBox="0 0 12 12"><path d="M1 6h10"/></svg><svg class="i" viewBox="0 0 12 12"><rect x="1.500" y="1.500" width="9" height="9"/></svg><svg class="i" viewBox="0 0 12 12"><path d="m1.500 1.500 9 9M10.500 1.500l-9 9"/></svg></div>`;
@@ -377,12 +420,14 @@ function syncBar() {
 function home() {
   return `<section class="home"><h1>想做一条什么视频？</h1>
     <div class="composer"><textarea data-in="brief" id="brief" aria-label="视频需求" placeholder="写下产品、卖点和给谁看，也可以直接粘贴现成的脚本">${esc(S.brief)}</textarea>
-      ${S.img ? `<div class="tray">${file('homeimg')}</div>` : ''}
-      <div class="tools">${S.img ? '' : `<button class="tool" data-act="homeimg">${ic('img')}添加产品图</button>`}
+      ${S.imgs.length ? `<div class="tray">${files(S.imgs, 'delimg')}</div>` : ''}
+      <div class="tools">${addImg(S.imgs, 'tool')}
         ${sel('ratio', S.ratio, [['16:9', '横屏'], ['9:16', '竖屏']], 'pick', '画幅')}
-        ${sel('dur', S.dur, [[15, '15 秒'], [20, '20 秒']], 'pick', '时长')}
+        ${sel('dur', S.dur, DURS.map((d) => [d, `${d} 秒`]), 'pick', '时长')}
         ${sel('style', S.style, [['hook', '种草带货'], ['tech', '新品发布'], ['b2b', '解决方案']], 'pick', '风格')}
-        <button class="btn primary" id="go" data-act="write" ${S.brief.trim() ? '' : 'disabled title="先写一句视频需求"'}>写脚本</button></div></div>
+        ${sel('model', S.model, modelOpts(), 'pick', '视频模型')}
+        ${sel('res', S.res, resOpts(S.model), 'pick', '分辨率')}
+        <button class="btn primary" id="go" data-act="write" ${S.brief.trim() ? '' : 'disabled title="先写一句视频需求"'}>写脚本</button></div>${S.tip ? `<p class="tip" role="status">${S.tip}</p>` : ''}</div>
     <div class="sugs" id="sugs" ${S.brief ? 'hidden' : ''}>没想好？<button class="btn sm" data-act="sample">用示例试一遍</button></div>
   </section>
   ${videos.length ? `<section class="mine"><h2>我的视频</h2><div class="vids">${videos.map((v, i) => `<article class="vid"><button data-jump="${v.go}" data-title="${esc(v.t)}"><div class="cover">${v.c === null ? '还没有画面' : sc(v.c)}</div><strong>${esc(v.t)}</strong><p>${v.s}</p></button><button class="iconbtn" data-act="delvid" data-i="${i}" aria-label="删除 ${esc(v.t)}" title="删除">${ic('trash')}</button></article>`).join('')}</div></section>` : ''}`;
@@ -394,7 +439,7 @@ function script() {
       ${S.menu ? `<div class="menu" role="menu"><button role="menuitem" data-rw="hook">开头更抓人</button><button role="menuitem" data-rw="short">缩短到 ${S.dur} 秒内</button><button role="menuitem" data-rw="spoken">更口语</button><button role="menuitem" data-rw="price">突出价格</button></div>` : ''}</div></div>
     ${S.rw ? `<div class="compare" role="status"><span>AI 改好了，先对照一下。</span><button class="btn sm" data-act="rwno">保留原来的</button><button class="btn sm" data-act="rwyes">用新版本</button></div>` : ''}
     <div class="rows"><div class="row th"><div></div><div>旁白</div><div>画面</div><div></div></div>
-    ${S.shots.map((s, i) => { const n = S.rw && REWRITE[S.rw][i]; return `<div class="row"><div class="no num">${i + 1}</div>
+    ${S.shots.map((s, i) => { const n = S.rw && REWRITE[S.rw][s.k]; return `<div class="row"><div class="no num">${i + 1}</div>
       <div>${n ? `<p class="old">${esc(s.say)}</p><p class="new">${esc(n)}</p>` : `<textarea class="area" data-in="say" data-i="${i}" aria-label="第 ${i + 1} 段旁白" placeholder="这一段要说什么">${esc(s.say)}</textarea>`}</div>
       <textarea class="area" data-in="see" data-i="${i}" aria-label="第 ${i + 1} 段画面" placeholder="这一段要看到什么">${esc(s.see)}</textarea>
       <div class="rowacts"><button class="iconbtn" data-act="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="第 ${i + 1} 段上移" title="上移">${ic('up')}</button><button class="iconbtn" data-act="delrow" data-i="${i}" ${S.shots.length > 1 ? '' : 'disabled'} aria-label="删除第 ${i + 1} 段" title="删除">${ic('trash')}</button></div></div>`; }).join('')}</div>
@@ -403,7 +448,7 @@ function script() {
 
 function card(s, i) {
   const t = `${Math.floor(s.t / 60) ? Math.floor(s.t / 60) + ' 分 ' : ''}${s.t % 60} 秒`;
-  const tag = { draft:'', queued:'<span class="tag">排队中</span>', running:`<span class="tag run num">生成中，已用 ${t}</span>`, failed:'<span class="tag bad">失败</span>', done: s.stale ? '<span class="tag warn">描述已改，画面还是旧的</span>' : '<span class="tag ok">已完成</span>' }[s.st];
+  const tag = { draft:'', queued:'<span class="tag">排队中</span>', running:`<span class="tag run num">生成中，已用 ${t}</span>`, failed:'<span class="tag bad">失败</span>', done: s.stale ? '<span class="tag warn">设置已改，画面还是旧的</span>' : '<span class="tag ok">已完成</span>' }[s.st];
   const act = s.st === 'failed' ? `<button class="link" data-act="gen1" data-i="${i}">重试</button>` : s.st === 'draft' || s.st === 'done' ? `<button class="link" data-act="edit" data-i="${i}">${s.st === 'done' ? '调整' : '编辑'}</button>` : '';
   return `<article class="shot ${S.sel === i ? 'sel' : ''}"><button class="frame" data-act="edit" data-i="${i}" aria-label="打开镜头 ${i + 1}">
     ${s.st === 'done' ? `${sc(s.art)}<span class="playmark">${ic('play')}</span>` : `${s.st === 'running' ? '<span class="runbar"></span>' : ''}<span class="desc ${s.st === 'failed' ? 'bad' : ''}">${s.st === 'failed' ? '<b>服务商没有生成成功</b><span>可以直接重试，或改一下画面描述。</span>' : `<p>${esc(s.see) || '还没有画面描述'}</p>`}</span>`}</button>
@@ -416,10 +461,10 @@ function shots() {
     <div class="shots" id="grid" data-r="${S.ratio}">${S.shots.map(card).join('')}</div></div></div>
     ${s ? `<aside class="panel" aria-label="镜头 ${i + 1} 设置"><header><h2>镜头 ${i + 1}</h2><button class="iconbtn" data-act="close" aria-label="关闭">${ic('close')}</button></header>
       <label class="field"><span>画面描述</span><textarea class="area" rows="5" data-in="see" data-i="${i}">${esc(s.see)}</textarea></label>
-      <div class="field"><span>产品图</span>${s.ref ? file('ref') : `<button class="btn sm" data-act="ref">${ic('img')}添加产品图</button>`}<small>加上产品图，外观更不容易走样。</small></div>
-      <label class="field"><span>时长</span>${sel('sec', s.sec, [[4, '4 秒'], [5, '5 秒'], [8, '8 秒'], [10, '10 秒']], '', '时长')}</label>
-      <details class="more"><summary>更多设置</summary><label class="field"><span>清晰度</span>${sel('x', '1080p', [['1080p', '1080p'], ['720p', '720p']], '', '清晰度')}</label>
-      <label class="field"><span>视频模型</span>${sel('x', 'a', [['a', 'Seedance 2.5'], ['b', 'Seedance 2.6']], '', '视频模型')}</label><label class="check">生成环境音<input type="checkbox" checked/></label></details>
+      <div class="field"><span>图片</span>${s.refs.length ? files(s.refs, 'delref') : ''}${addImg(s.refs, 'btn sm')}<small role="status">${S.tip || `加上图片，外观更不容易走样。最多 ${MAX_IMG} 张。`}</small></div>
+      <label class="field"><span>时长</span>${sel('sec', s.sec, SECS.map((d) => [d, `${d} 秒`]), '', '时长')}</label>
+      <details class="more" ${S.more ? 'open' : ''}><summary>更多设置</summary><label class="field"><span>视频模型</span>${sel('smodel', mOf(s), modelOpts(), '', '视频模型')}</label>
+      <label class="field"><span>分辨率</span>${sel('sres', rOf(s), resOpts(mOf(s)), '', '分辨率')}<small>只改这个镜头，其他镜头不变。</small></label><label class="check">生成环境音<input type="checkbox" checked/></label></details>
       <button class="btn wide" data-act="gen1" data-i="${i}" ${!S.hasModel || ['queued', 'running'].includes(s.st) ? 'disabled' : ''}>${s.st === 'done' ? '重新生成这个镜头' : '只生成这个镜头'}</button></aside>` : ''}</div>`;
 }
 
@@ -430,7 +475,7 @@ function screen() {
   const [i] = at(), g = segs()[i]; if (!g) return '';
   return g.k === 'end' ? `<div class="outro"><b>${esc(S.end.name)}</b><span>${esc(S.end.slogan)}</span>${S.end.cta ? `<em>${esc(S.end.cta)}</em>` : ''}</div>` : `${sc(g.s.art)}${S.sub ? `<div class="sub"><span>${esc(g.s.say)}</span></div>` : ''}`;
 }
-const segHtml = () => { const [c, f] = at(); return segs().map((g, i) => `<button class="seg" style="--w:${g.sec}" data-seg="${i}" ${i === c ? 'aria-current="true"' : ''}><i><u style="width:${i < c ? 100 : i === c ? f * 100 : 0}%"></u></i>${g.n}</button>`).join(''); };
+const segHtml = () => { const [c, f] = at(); return segs().map((g, i) => `<button class="seg" style="--w:${g.sec}" data-seg="${i}" aria-label="${g.n}" title="${g.n}" ${i === c ? 'aria-current="true"' : ''}><i><u style="width:${i < c ? 100 : i === c ? f * 100 : 0}%"></u></i>${segs().length > 7 && g.k === 'shot' ? i + 1 : g.n}</button>`).join(''); };
 const opt = (k, name, sum, body) => `<details class="opt" data-opt="${k}" ${S.open === k ? 'open' : ''}><summary><b>${name}</b><span data-sum="${k}">${sum}</span>${ic('right')}</summary><div class="in">${body}</div></details>`;
 const sums = { voice:() => S.voice.on ? S.voice.name : '不配音', sub:() => S.sub ? '显示' : '不显示', bgm:() => S.bgm || '无', end:() => S.end.on ? S.end.name : '不加片尾', out:() => rName(S.out) };
 function final() {
@@ -471,7 +516,7 @@ const refoot = () => { const f = $('#foot'); if (f) f.innerHTML = foot(); };
 
 /* ---------- 说明 ---------- */
 const NOTES = {
-  home:['进来只回答一个问题，不再直接落进装满示例的编辑器。', '画幅、时长、风格都有默认值，不选也能继续。', '每条视频写明做到哪一步，点开就回到那一步。'],
+  home:['进来只回答一个问题，不再直接落进装满示例的编辑器。', '画幅、时长、风格、模型、分辨率都有默认值，不选也能继续。', '时长从 10 秒到 60 秒，大约每 5 秒一个镜头。时长越长镜头越多，费用也越高，提交前会列出镜头数和总秒数。', '可以一次选多张图片，每个镜头最多带 4 张。写完脚本后所有镜头都带上，个别镜头可以在第 2 步增减。', '模型和分辨率在这里定一次，所有镜头都沿用；个别镜头可以在第 2 步单独改。', '模型不支持的分辨率会置灰。目前接入的模型都不支持 4K。', '每条视频写明做到哪一步，点开就回到那一步。'],
   script:['一段旁白就是一个镜头，写完即分好镜，不再需要“一键拆解”。', 'AI 改写收进一个菜单，先对照再决定用不用。', '旁白超时会直接提示，并给出处理办法。'],
   shots:['没有画面时显示描述文字，不再放一大块黑屏。', '参数只在点开某个镜头后出现，少用的放进“更多设置”。', '底部只有一个主按钮，会随进度变成生成、重试或下一步。'],
   final:['配音、字幕、音乐、片尾、画幅都有默认值，收成一行一项。', '有可用镜头才能进入这一步，不会再出现点了才报错的合成按钮。', '出片后主按钮变成“另存为”，改过设置再变回合成。'],
@@ -486,8 +531,10 @@ function ask(title, body, ok, fn) {
 }
 const dl = (o) => `<dl>${o.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 function askGen(ids) {
-  const list = ids.map((i) => S.shots[i]), refs = list.some((s) => s.ref);
-  ask(ids.length > 1 ? `生成 ${ids.length} 个镜头？` : `生成镜头 ${ids[0] + 1}？`, dl([['发送内容', `${list.length} 段画面描述${refs ? '和产品图 EvoPod-Air-正面.png' : ''}。其他文件不会发送。`], ['发送给', '火山方舟 Seedance 2.5<br/><span class="note">ark.cn-beijing.volces.com</span>'], ['规格', `1080p，${rName(S.ratio)}，共 ${list.reduce((a, s) => a + s.sec, 0)} 秒`], ['费用', '由火山方舟按规格和时长计费，这里无法预估金额。']]), '确认并生成', () => run(ids));
+  const list = ids.map((i) => S.shots[i]), refs = [...new Set(list.flatMap((s) => s.refs))];
+  const uniq = (fn) => [...new Set(list.map(fn))], rs = uniq(rOf);
+  const spec = rs.length > 1 ? rs.map((r) => `${r} ${list.filter((s) => rOf(s) === r).length} 个`).join('、') : rs[0];
+  ask(ids.length > 1 ? `生成 ${ids.length} 个镜头？` : `生成镜头 ${ids[0] + 1}？`, dl([['发送内容', `${list.length} 段画面描述${refs.length ? `和 ${refs.length} 张图片（${refs.map((o) => esc(o.n)).join('、')}）` : ''}。其他文件不会发送。`], ['发送给', `火山方舟 ${uniq((s) => MODELS[mOf(s)].n).join('、')}<br/><span class="note">ark.cn-beijing.volces.com</span>`], ['规格', `${spec}，${rName(S.ratio)}，共 ${list.reduce((a, s) => a + s.sec, 0)} 秒`], ['费用', '由火山方舟按规格和时长计费，这里无法预估金额。']]), '确认并生成', () => run(ids));
 }
 
 /* ---------- 模拟 ---------- */
@@ -495,7 +542,7 @@ const stop = () => { clearInterval(timer); clearInterval(playT); timer = playT =
 function run(ids) {
   ids.forEach((i) => Object.assign(S.shots[i], { st:'queued', t:0, stale:false })); S.dirty = true; S.sel = null; render(); clearInterval(timer);
   timer = setInterval(() => {
-    S.shots.forEach((s) => { if (s.st === 'running') { s.t += 13; if (s.t > 100 + s.id * 14) s.st = 'done'; } });
+    S.shots.forEach((s) => { if (s.st === 'running') { s.t += 13; if (s.t > 100 + (s.id % 4) * 14) s.st = 'done'; } });
     while (S.shots.filter((s) => s.st === 'running').length < 2) { const q = S.shots.find((s) => s.st === 'queued'); if (!q) break; q.st = 'running'; }
     if (!S.shots.some((s) => ['queued', 'running'].includes(s.st))) { clearInterval(timer); timer = null; if (S.view === 'shots') render(); return; }
     const g = $('#grid'); if (g) g.innerHTML = S.shots.map(card).join(''); refoot();
@@ -525,21 +572,22 @@ const ACT = {
   side() { $('#app').classList.toggle('collapsed'); render(); },
   home() { jump('home'); },
   notes(b) { const n = $('#notes'); n.hidden = !n.hidden; b.setAttribute('aria-expanded', !n.hidden); },
-  homeimg() { S.img = !S.img; render(); },
-  sample() { S.brief = SAMPLE; S.img = true; render(); $('#brief').focus(); },
-  write(b) { b.disabled = true; b.textContent = '正在写脚本'; const keep = S; setTimeout(() => { if (S !== keep) return; S.shots.forEach((s) => { s.ref = S.img; }); if (+S.dur === 20) S.shots.splice(2, 0, { id:4, art:0, say:'即开即用，常用会议软件都能接。', see:'桌面近景，产品旁边的电脑正在开视频会议。', sec:5, ref:S.img, st:'draft', t:0 }); S.out = S.ratio; S.view = 'script'; render(); }, 900); },
+  addimg() { $('#pick').value = ''; $('#pick').click(); },
+  delimg(b) { S.imgs.splice(+b.dataset.i, 1); S.tip = ''; render(); },
+  delref(b) { const s = S.shots[S.sel]; s.refs.splice(+b.dataset.i, 1); if (s.st === 'done') s.stale = true; S.tip = ''; render(); },
+  sample() { S.brief = SAMPLE; S.imgs = [...DEMO_IMGS]; S.tip = ''; render(); $('#brief').focus(); },
+  write(b) { b.disabled = true; b.textContent = '正在写脚本'; const keep = S; setTimeout(() => { if (S !== keep) return; S.shots = draft(+S.dur, S.imgs); S.tip = ''; S.out = S.ratio; S.view = 'script'; render(); }, 900); },
   delvid(b) { const i = +b.dataset.i; ask(`删除“${esc(videos[i].t)}”？`, '<p style="margin-bottom:20px">脚本和未导出的镜头会一起删除。已另存的视频不受影响。</p>', '删除', () => { videos.splice(i, 1); render(); }); },
   menu() { S.menu = !S.menu; render(); if (S.menu) $('.menu button').focus(); },
   rwno() { S.rw = null; render(); },
-  rwyes() { S.shots.forEach((s, i) => { s.say = REWRITE[S.rw][i] || s.say; }); S.rw = null; S.voice.ready = false; changed(); render(); },
+  rwyes() { S.shots.forEach((s) => { s.say = REWRITE[S.rw][s.k] || s.say; }); S.rw = null; S.voice.ready = false; changed(); render(); },
   up(b) { const i = +b.dataset.i; [S.shots[i - 1], S.shots[i]] = [S.shots[i], S.shots[i - 1]]; changed(); render(); },
   delrow(b) { S.shots.splice(+b.dataset.i, 1); S.rw = null; changed(); render(); },
-  addrow() { S.shots.push({ id:Date.now() % 100, art:0, say:'', see:'', sec:5, ref:false, st:'draft', t:0 }); render(); const a = document.querySelectorAll('[data-in="say"]'); a[a.length - 1]?.focus(); },
+  addrow() { S.shots.push({ id:Date.now() % 100, art:0, say:'', see:'', sec:5, refs:[], st:'draft', t:0 }); render(); const a = document.querySelectorAll('[data-in="say"]'); a[a.length - 1]?.focus(); },
   toShots() { S.view = 'shots'; S.max = Math.max(S.max, 1); render(); },
   toFinal() { S.view = 'final'; S.max = 2; S.sel = null; S.pos = 0; render(); },
-  edit(b) { S.sel = +b.dataset.i; render(); },
+  edit(b) { S.tip = ''; S.sel = +b.dataset.i; render(); },
   close() { S.sel = null; render(); },
-  ref() { S.shots[S.sel].ref = !S.shots[S.sel].ref; if (S.shots[S.sel].st === 'done') S.shots[S.sel].stale = true; render(); },
   gen1(b) { askGen([+b.dataset.i]); },
   genall() { askGen(S.shots.map((s, i) => [s, i]).filter(([s]) => ['draft', 'failed'].includes(s.st)).map(([, i]) => i)); },
   config() { ask('连接视频模型', '<p style="margin-bottom:20px">这里会打开系统设置里的“视频模型”。配置好后自动回到这一页。</p>', '模拟已配置', () => { S.hasModel = true; render(); }); },
@@ -572,9 +620,23 @@ document.addEventListener('input', (e) => {
   if (k === 'see') { const s = S.shots[e.target.dataset.i]; s.see = v; if (s.st === 'done') s.stale = true; const g = $('#grid'); if (g) g.innerHTML = S.shots.map(card).join(''); refoot(); }
   if (k.startsWith('e_')) { S.end[k.slice(2)] = v; changed(); refreshFinal(); }
 });
+$('#pick').addEventListener('change', (e) => {
+  const s = S.view === 'home' ? null : S.shots[S.sel], list = s ? s.refs : S.imgs, got = [...e.target.files]; if (!got.length) return;
+  const room = MAX_IMG - list.length;
+  list.push(...got.slice(0, room).map((x) => ({ n:x.name, url:URL.createObjectURL(x) })));
+  S.tip = got.length > room ? `最多 ${MAX_IMG} 张图片，多选的 ${got.length - room} 张没有添加。` : '';
+  if (s && s.st === 'done') s.stale = true; render();
+});
 document.addEventListener('change', (e) => {
   const { set, chk } = e.target.dataset, v = e.target.value;
   if (set === 'ratio' || set === 'dur' || set === 'style') S[set] = v;
+  if (set === 'res') { S.res = v; S.tip = ''; }
+  if (set === 'model') { const r = fitRes(v, S.res); S.tip = r === S.res ? '' : `${MODELS[v].n} 不支持 ${S.res}，已改为 ${r}。`; S.model = v; S.res = r; }
+  if (set === 'model' || set === 'res') { render(); $(`[data-set=${set}]`).focus(); }
+  if (set === 'smodel' || set === 'sres') {
+    const s = S.shots[S.sel]; if (set === 'smodel') { s.res = fitRes(v, rOf(s)); s.model = v; } else s.res = v;
+    if (s.st === 'done') s.stale = true; S.more = true; render(); $(`[data-set=${set}]`).focus();
+  }
   if (set === 'sec') { const s = S.shots[S.sel]; s.sec = +v; if (s.st === 'done') s.stale = true; $('#grid').innerHTML = S.shots.map(card).join(''); }
   if (set === 'vname') { S.voice.name = v; S.voice.ready = false; changed(); refreshFinal(); }
   if (set === 'speed') { S.voice.speed = v; S.voice.ready = false; changed(); refreshFinal(); }
