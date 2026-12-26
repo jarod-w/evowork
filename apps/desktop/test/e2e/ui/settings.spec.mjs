@@ -156,12 +156,19 @@ test('预算失焦不写入，取消离开保留草稿，明确保存后刷新�
 
 test('图片弹窗保留失败草稿，取消后恢复干净状态', async ({ page }, info) => {
   await openSettings(page);
+  const fallback = page.getByRole('button', { name: /以明文文件保存/ });
+  if (await fallback.isVisible()) {
+    await fallback.click();
+    await expect(fallback).toBeHidden();
+  }
   await page.getByRole('tab', { name: '图片模型', exact: true }).click();
   await page.getByRole('button', { name: '添加图片模型' }).click();
   const dialog = page.getByRole('dialog', { name: '添加图片模型' });
   const input = dialog.getByLabel('图片接口地址');
   const initial = await page.evaluate(() => window.evowork.getImageSettings());
   await dialog.getByLabel('图片上游模型 ID').fill('doubao-seedream-5-0-flash-260915');
+  const reuse = dialog.getByRole('checkbox', { name: /复用已保存的火山方舟 Ark 密钥/ });
+  if (await reuse.isVisible()) await reuse.uncheck();
   await dialog.getByLabel('图片模型 API Key').fill('test-only-key');
   await input.fill('not-an-endpoint');
   await dialog.getByRole('button', { name: '保存图片模型' }).click();

@@ -4,8 +4,13 @@ test.use({ desktopEnv: { EVOWORK_UI_VIDEO_FIXTURE: '1', EVOWORK_AUDIT_DESKTOP_TE
 
 test.beforeEach(async ({ page }) => {
   await page.evaluate(async () => {
-    const { model, baseUrl } = await window.evowork.getVideoSettings();
-    await window.evowork.saveVideoSettings({ enabled: true, model, baseUrl });
+    await window.evowork.upsertVideoModel({
+      provider: 'ark-seedance',
+      name: 'Seedance 2.5',
+      upstreamModel: 'doubao-seedance-2-5-260628',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+      setAsDefault: true,
+    });
   });
 });
 

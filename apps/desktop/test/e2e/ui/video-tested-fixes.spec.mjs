@@ -35,6 +35,11 @@ test('默认工作目录可保存品牌 VI，新增视频模型不抢默认，�
   expect(existsSync(directory.path)).toBe(true);
 
   await openSettings(page, '模型');
+  const fallback = page.getByRole('button', { name: /以明文文件保存/ });
+  if (await fallback.isVisible()) {
+    await fallback.click();
+    await expect(fallback).toBeHidden();
+  }
   await page.getByRole('tab', { name: '视频模型' }).click();
   await expect(page.getByRole('heading', { name: '视频模型' })).toBeVisible();
 
