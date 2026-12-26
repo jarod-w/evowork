@@ -11,7 +11,7 @@ const {
   withAppBuildGradle,
   withDangerousMod,
   withInfoPlist,
-} = require('@expo/config-plugins');
+} = require('expo/config-plugins');
 
 const FILE_PATHS_XML = `<?xml version="1.0" encoding="utf-8"?>
 <paths>
