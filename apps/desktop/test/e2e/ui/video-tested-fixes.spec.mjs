@@ -95,10 +95,12 @@ test('默认工作目录可保存品牌 VI，新增视频模型不抢默认，�
       scriptStyle: 'hook',
       targetDurationSec: 5,
       subtitles: [],
+      voiceEnabled: false,
       shots: [
         {
           id: 'S1',
-          title: '产品特写',
+          title: '镜头 1',
+          narration: '产品展示',
           prompt: '产品缓慢旋转',
           resolution: '720p',
           durationSec: 5,
@@ -107,24 +109,24 @@ test('默认工作目录可保存品牌 VI，新增视频模型不抢默认，�
           referenceImageRefs: [],
           referenceImageNames: [],
           referencePreviewUrls: [],
+          operationId: null,
         },
       ],
     });
   }, directory.path);
 
   await page.getByRole('button', { name: '视频工作室', exact: true }).click();
-  await page.getByRole('button', { name: '合成修复验证', exact: true }).click();
-  await page.getByRole('tab', { name: '2. 镜头' }).click();
-  await page.getByRole('button', { name: '调用 Seedance 生成 / 重做本镜' }).click();
-  const dialog = page.getByRole('dialog', { name: /确认调用云端视频模型/ });
-  await dialog.getByText('确认本次上传与费用').click();
-  await expect(page.getByText('镜头 S1 已生成并落盘，可直接参与 ¥0 本机合成。')).toBeVisible({
-    timeout: 60_000,
-  });
+  await page.locator('.ew-vs-vid-open', { hasText: '合成修复验证' }).click();
+  await expect(page.getByRole('heading', { name: '生成镜头' })).toBeVisible();
+  await page.getByRole('button', { name: '生成 1 个镜头' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '确认并生成（含连续授权）' }).click();
+  await expect(page.getByText('1 个镜头都好了')).toBeVisible({ timeout: 60_000 });
   expect(await electronApp.evaluate(() => globalThis.__evoworkE2E.videoPosts())).toBe(1);
 
-  await page.getByRole('button', { name: /一键本地合成/ }).click();
-  await expect(page.getByText(/本机合成完成/)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: '下一步：成片' }).click();
+  await page.getByRole('button', { name: '合成视频' }).click();
+  await expect(page.getByText('已在本机合成新版本（不收费）')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/VIDEO_FFMPEG_FAILED|本机合成失败/)).toHaveCount(0);
   const compositions = join(directory.path, 'artifacts', 'videos', 'compositions');
   const renders = readdirSync(compositions, { recursive: true })

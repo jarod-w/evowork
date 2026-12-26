@@ -2036,6 +2036,9 @@ export interface VideoOperationView {
   fileSizeBytes: number | null;
   errorCode: string | null;
   submitted: boolean;
+  createdAt?: number | undefined;
+  submittedAt?: number | null | undefined;
+  completedAt?: number | null | undefined;
 }
 export interface VideoBrandViView {
   workspacePath: string | null;
@@ -2064,12 +2067,14 @@ export interface SaveVideoBrandViInput {
 export interface VideoStudioShotView {
   id: string;
   title: string;
+  narration?: string | undefined;
   prompt: string;
   modelId?: string | undefined;
   resolution: '480p' | '720p' | '1080p';
   durationSec: number;
   generateAudio: boolean;
   included: boolean;
+  stale?: boolean | undefined;
   referenceImageRefs: readonly string[];
   referenceImageNames: readonly string[];
   referencePreviewUrls: readonly string[];
@@ -2086,13 +2091,16 @@ export interface VideoStudioProjectView {
   workspacePath: string | null;
   modelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
-  resolution: '720p' | '1080p';
+  resolution: '480p' | '720p' | '1080p';
   scriptText: string;
   scriptStyle: 'hook' | 'tech' | 'b2b';
   targetDurationSec: number;
   shots: readonly VideoStudioShotView[];
   subtitles: readonly VideoStudioSubtitleCue[];
   voiceoverRef: string | null;
+  voiceEnabled?: boolean | undefined;
+  subtitlesEnabled?: boolean | undefined;
+  outroEnabled?: boolean | undefined;
   ttsVoice: string;
   ttsSpeed: number;
   bgmPath: string;
@@ -2107,13 +2115,16 @@ export interface SaveVideoStudioProjectInput {
   workspacePath?: string | null | undefined;
   modelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
-  resolution: '720p' | '1080p';
+  resolution: '480p' | '720p' | '1080p';
   scriptText: string;
   scriptStyle: 'hook' | 'tech' | 'b2b';
   targetDurationSec: number;
   shots: readonly VideoStudioShotView[];
   subtitles: readonly VideoStudioSubtitleCue[];
   voiceoverRef?: string | null | undefined;
+  voiceEnabled?: boolean | undefined;
+  subtitlesEnabled?: boolean | undefined;
+  outroEnabled?: boolean | undefined;
   ttsVoice?: string | undefined;
   ttsSpeed?: number | undefined;
   bgmPath?: string | undefined;

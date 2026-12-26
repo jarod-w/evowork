@@ -18,8 +18,8 @@ import type {
   VideoStudioShotView,
   VideoStudioSubtitleCue,
 } from '../../shared/ipc.js';
-import { Banner, Dialog, PillButton } from '../components/primitives.js';
-import { InlineSelect } from '../components/menu.js';
+import { renderIcon } from '../components/icons.js';
+import { Dialog } from '../components/primitives.js';
 
 export interface VideoStudioPorts {
   getVideoSettings?(): Promise<VideoSettingsView>;
@@ -30,6 +30,7 @@ export interface VideoStudioPorts {
   getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
   cancelVideoOperation?(input: { threadId: string; operationId: string }): Promise<void>;
   readResultPreview?(input: { artifactId: string }): Promise<FilePreviewView>;
+  saveResultFileCopy?(input: { artifactId: string }): Promise<unknown>;
   listVideoStudioProjects?(): Promise<VideoStudioProjectView[]>;
   saveVideoStudioProject?(input: SaveVideoStudioProjectInput): Promise<VideoStudioProjectView>;
   deleteVideoStudioProject?(input: { id: string }): Promise<void>;
@@ -42,25 +43,186 @@ export interface VideoStudioPorts {
   studioOptimizeScript?(input: StudioOptimizeScriptInput): Promise<StudioOptimizeScriptResult>;
 }
 
-type StudioTab = 'script' | 'shot' | 'voice' | 'brand';
+type StudioViewMode = 'home' | 'script' | 'shots' | 'final';
 type OptGoal = StudioOptimizeScriptInput['goal'];
+type Resolution = '480p' | '720p' | '1080p';
+type AspectRatio = '16:9' | '9:16';
 
-const DEFAULT_SCRIPT = [
-  'EvoPod Air 新品首发，99.2% 智能会议降噪，让嘈杂办公室瞬间安静。',
-  '开放工位随时开会，背景人声键盘声一键过滤，每句重点清晰直达客户。',
-  '轻巧机身充一次用一周，企业新品限时首发价 ¥299，扫码立即预约演示。',
-].join('\n');
+interface ModelOption {
+  readonly id: string;
+  readonly name: string;
+  readonly upstreamModel: string;
+  readonly baseUrl: string;
+  readonly hasKey: boolean;
+  readonly keySource: 'dedicated' | 'shared-ark' | 'none';
+  readonly keyLast4?: string | undefined;
+  readonly supportedResolutions: readonly Resolution[];
+}
+
+interface HomeDraftImage {
+  readonly id: string;
+  readonly file: File;
+  readonly name: string;
+  readonly previewUrl: string;
+}
+
+interface ToastState {
+  readonly text: string;
+  readonly undo?: (() => void) | undefined;
+}
+
+const MAX_REF_IMAGES = 4;
+const MAX_CONCURRENT_SHOTS = 2;
+const TARGET_DURATIONS = [10, 15, 20, 30, 45, 60] as const;
+const SHOT_SECONDS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
+const ALL_RESOLUTIONS = ['480p', '720p', '1080p', '4K'] as const;
+
+const SAMPLE_BRIEF =
+  'EvoPod Air 新品首发。99.2% 智能会议降噪，充一次用一周，首发价 ¥299。给经常在开放工位开会的企业用户看，最后引导扫码预约演示。';
+
+const SAMPLE_LINES: readonly (readonly [string, string])[] = [
+  [
+    'EvoPod Air 新品首发，99.2% 智能会议降噪，让嘈杂办公室瞬间安静。',
+    '产品放在简洁桌面上，侧面打光，镜头慢慢推近，看清材质细节。',
+  ],
+  [
+    '开放工位随时开会，背景人声键盘声一键过滤，每句重点清晰直达客户。',
+    '明亮的开放办公区，主角从容开会，身后同事柔和虚化。',
+  ],
+  [
+    '轻巧机身充一次用一周，企业新品限时首发价 ¥299，扫码立即预约演示。',
+    '近景特写，产品被轻松放进西装口袋，自然光暖色调。',
+  ],
+];
+
+const EXTRA_LINES: readonly (readonly [string, string])[] = [
+  ['即开即用，常用的会议软件都能直接接入。', '桌面近景，产品旁边的电脑正在开视频会议。'],
+  ['戴一整天也不压耳朵，连着开会照样轻松。', '主角侧脸近景，边听边记笔记，自然柔光。'],
+  ['打开盒盖自动连接，走进会议室就能开口。', '手部特写，打开充电盒，指示灯柔和亮起。'],
+  ['电脑和手机自由切换，来电也不会漏接。', '主角从电脑前起身，拿起手机继续通话。'],
+  ['走廊里、出租车上，对方听到的还是你的声音。', '主角边走边说，背景人流柔和虚化。'],
+  ['充电十分钟，够你开完整个下午的会。', '充电盒放在桌角，光影平稳推移。'],
+  ['团队统一采购，设备由管理员集中管理。', '会议桌上整齐摆放多套产品，企业商务质感。'],
+  ['日常防汗防泼溅，通勤出差都放心。', '细雨中的街头，主角撑伞自然通话。'],
+  ['一年质保，有问题直接换新。', '包装盒正面特写，柔和顶光缓慢拉近。'],
+];
+
+const DEFAULT_TTS_VOICES: readonly { id: string; name: string }[] = [
+  { id: 'zh_female_shuangkuaisisi_moon_bigtts', name: '爽快思思，活力女声' },
+  { id: 'zh_male_wennuanahu_moon_bigtts', name: '温暖阿虎，科技男声' },
+  { id: 'zh_female_cancan_mars_bigtts', name: '灿灿，清亮女声' },
+];
+
+function supportedResolutionsForModel(id: string, upstream: string): readonly Resolution[] {
+  const combined = `${id} ${upstream}`.toLowerCase();
+  if (combined.includes('2-6') || combined.includes('2.6')) {
+    return ['720p', '1080p'];
+  }
+  return ['480p', '720p', '1080p'];
+}
+
+function fitResolution(supported: readonly Resolution[], wanted: Resolution): Resolution {
+  if (supported.includes(wanted)) return wanted;
+  return supported[supported.length - 1] ?? '1080p';
+}
+
+function ratioLabel(r: string): string {
+  return r === '9:16' ? '竖屏 9:16' : '横屏 16:9';
+}
+
+function workspaceName(path: string | null | undefined): string {
+  if (!path) return '默认工作区';
+  const parts = path.replace(/[\\/]+$/, '').split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+function keySourceLabel(source: ModelOption['keySource'], last4?: string): string {
+  const suffix = last4 ? ` (****${last4})` : '';
+  if (source === 'shared-ark') return `复用共享火山方舟密钥${suffix}`;
+  if (source === 'dedicated') return `本机钥匙串 BYOK${suffix}`;
+  return '未配置密钥';
+}
+
+function formatHost(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
+function formatElapsed(startMs: number | null | undefined, nowMs: number): string {
+  if (!startMs) return '准备中';
+  const sec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return min > 0 ? `已用 ${min} 分 ${rem} 秒` : `已用 ${rem} 秒`;
+}
+
+function formatTimeStamp(ts: number | null | undefined): string {
+  if (!ts) return '刚刚';
+  const d = new Date(ts);
+  const now = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (d.toDateString() === now.toDateString()) return `今天 ${hh}:${mm}`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('未能读取所选本地文件。'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return readFileAsDataUrl(file).then((res) => {
+    const idx = res.indexOf(',');
+    return idx >= 0 ? res.slice(idx + 1) : res;
+  });
+}
+
+function buildSubtitlesFromShots(shots: readonly VideoStudioShotView[]): VideoStudioSubtitleCue[] {
+  let cursor = 0.2;
+  const cues: VideoStudioSubtitleCue[] = [];
+  for (const s of shots) {
+    if (!s.included) continue;
+    const text = (s.narration ?? '').trim();
+    const dur = Math.max(2, s.durationSec);
+    if (text) {
+      cues.push({
+        startSec: Number(cursor.toFixed(2)),
+        endSec: Number((cursor + dur - 0.35).toFixed(2)),
+        text,
+      });
+    }
+    cursor += dur;
+  }
+  return cues;
+}
 
 function normalizeStudioProject(p: VideoStudioProjectView): VideoStudioProjectView {
+  const scriptLines = (p.scriptText ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
   const shots = Array.isArray(p.shots)
     ? p.shots.map((s, idx) => ({
         ...s,
         id: s.id || `S${idx + 1}`,
         title: s.title || `镜头 ${idx + 1}`,
+        narration: s.narration !== undefined ? s.narration : (scriptLines[idx] ?? ''),
         prompt: s.prompt ?? '',
+        resolution: (['480p', '720p', '1080p'].includes(s.resolution)
+          ? s.resolution
+          : '1080p') as Resolution,
         durationSec: typeof s.durationSec === 'number' ? s.durationSec : 5,
         generateAudio: s.generateAudio !== false,
-        includeInCompose: s.includeInCompose !== false,
+        included: s.included !== false,
+        stale: Boolean(s.stale),
         referenceImageRefs: Array.isArray(s.referenceImageRefs) ? s.referenceImageRefs : [],
         referenceImageNames: Array.isArray(s.referenceImageNames) ? s.referenceImageNames : [],
         referencePreviewUrls: Array.isArray(s.referencePreviewUrls) ? s.referencePreviewUrls : [],
@@ -68,105 +230,183 @@ function normalizeStudioProject(p: VideoStudioProjectView): VideoStudioProjectVi
     : [];
   return {
     ...p,
+    aspectRatio: p.aspectRatio === '9:16' ? '9:16' : '16:9',
+    resolution: (['480p', '720p', '1080p'].includes(p.resolution)
+      ? p.resolution
+      : '1080p') as Resolution,
+    voiceEnabled: p.voiceEnabled !== false,
+    subtitlesEnabled: p.subtitlesEnabled !== false,
+    outroEnabled: p.outroEnabled !== false,
     shots,
-    subtitles: Array.isArray(p.subtitles) ? p.subtitles : [],
+    subtitles: Array.isArray(p.subtitles) ? p.subtitles : buildSubtitlesFromShots(shots),
   };
 }
 
-function createBlankProject(
-  workspacePath: string | null,
-  index: number,
-  defaultVoice: string,
-): SaveVideoStudioProjectInput {
-  return {
-    title: index === 1 ? '新品推广广告视频' : `广告视频方案 ${index}`,
-    workspacePath,
-    aspectRatio: '16:9',
-    resolution: '1080p',
-    scriptText: DEFAULT_SCRIPT,
-    scriptStyle: 'hook',
-    targetDurationSec: 15,
-    shots: [
-      {
-        id: 'S1',
-        title: '产品微距开场',
-        prompt: '产品主机放在极简桌面，柔和侧逆光缓慢推近，突出金属与材质细节',
-        resolution: '1080p',
-        durationSec: 5,
-        generateAudio: true,
-        included: true,
-        referenceImageRefs: [],
-        referenceImageNames: [],
-        referencePreviewUrls: [],
-        operationId: null,
-      },
-      {
-        id: 'S2',
-        title: '核心场景演示',
-        prompt: '现代明亮办公会议场景，人物自然交流，背景柔和虚化，电影级稳定跟拍',
-        resolution: '1080p',
-        durationSec: 5,
-        generateAudio: true,
-        included: true,
-        referenceImageRefs: [],
-        referenceImageNames: [],
-        referencePreviewUrls: [],
-        operationId: null,
-      },
-      {
-        id: 'S3',
-        title: '轻巧细节特写',
-        prompt: '近景展示产品便携轻巧与细节工艺，自然日光暖色调，顺滑运镜',
-        resolution: '1080p',
-        durationSec: 5,
-        generateAudio: true,
-        included: true,
-        referenceImageRefs: [],
-        referenceImageNames: [],
-        referencePreviewUrls: [],
-        operationId: null,
-      },
-    ],
-    subtitles: [
-      { startSec: 0.25, endSec: 3.1, text: 'EvoPod Air 新品首发，99.2% 智能会议降噪' },
-      { startSec: 3.32, endSec: 6.8, text: '开放工位随时开会，每句重点清晰直达客户' },
-      { startSec: 7.02, endSec: 10.6, text: '充一次用一周，企业新品限时首发价 ¥299' },
-    ],
-    voiceoverRef: null,
-    ttsVoice: defaultVoice,
-    ttsSpeed: 1.05,
-    bgmPath: '',
-    bgmName: '',
-    bgmDucking: true,
-    watermarkEnabled: true,
-  };
+function buildShotsFromLines(
+  lines: readonly string[],
+  resolution: Resolution,
+  defaultPrompts?: readonly string[],
+): VideoStudioShotView[] {
+  return lines.map((line, idx) => ({
+    id: `S${idx + 1}`,
+    title: `镜头 ${idx + 1}`,
+    narration: line,
+    prompt:
+      defaultPrompts?.[idx] ??
+      `围绕「${line.slice(0, 18)}」的实拍广告画面，自然光，平稳运镜，突出产品主体与细节。`,
+    resolution,
+    durationSec: 5,
+    generateAudio: true,
+    included: true,
+    stale: false,
+    referenceImageRefs: [],
+    referenceImageNames: [],
+    referencePreviewUrls: [],
+    operationId: null,
+  }));
 }
 
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = typeof reader.result === 'string' ? reader.result : '';
-      const idx = res.indexOf(',');
-      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+function draftShotsForBrief(
+  brief: string,
+  durSec: number,
+  resolution: Resolution,
+): { title: string; shots: VideoStudioShotView[] } {
+  const trimmed = brief.trim();
+  const explicitLines = trimmed
+    .split(/\r?\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const titleCandidate = (explicitLines[0] ?? trimmed)
+    .split(/[。！？!?.，,\n]/)[0]
+    ?.trim()
+    .slice(0, 24);
+  const title = titleCandidate || '新广告视频';
+
+  if (explicitLines.length >= 2) {
+    return { title, shots: buildShotsFromLines(explicitLines, resolution) };
+  }
+
+  // 若是内置示例需求，按时长给出结构化示例段落
+  if (trimmed.includes('EvoPod Air')) {
+    const count = Math.max(2, Math.round(durSec / 5));
+    const mid =
+      count < 3 ? [] : [SAMPLE_LINES[1]!, ...EXTRA_LINES.slice(0, Math.max(0, count - 3))];
+    const picked = [SAMPLE_LINES[0]!, ...mid, SAMPLE_LINES[2]!];
+    return {
+      title: 'EvoPod Air 新品首发',
+      shots: buildShotsFromLines(
+        picked.map(([say]) => say),
+        resolution,
+        picked.map(([, see]) => see),
+      ),
     };
-    reader.onerror = () => reject(new Error('未能读取所选本地文件。'));
-    reader.readAsDataURL(file);
-  });
+  }
+
+  // 普通一句话需求：按句号拆分，不足则补齐标准 3 镜结构
+  const sentences = trimmed
+    .split(/[。！？!?.；;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const targetCount = Math.max(2, Math.min(12, Math.round(durSec / 5)));
+  const lines: string[] = [];
+  for (let i = 0; i < targetCount; i++) {
+    if (sentences[i]) {
+      lines.push(`${sentences[i]}。`);
+    } else if (i === 0) {
+      lines.push(`${title}，核心卖点一目了然。`);
+    } else if (i === targetCount - 1) {
+      lines.push(`立即体验 ${title}，欢迎扫码预约演示。`);
+    } else {
+      lines.push(`深入展示 ${title} 的真实使用场景与细节优势。`);
+    }
+  }
+  return { title, shots: buildShotsFromLines(lines, resolution) };
 }
 
-const OP_STATUS_LABEL: Readonly<Record<string, string>> = {
-  awaitingApproval: '待确认',
-  submitting: '提交中',
-  queued: '排队中',
-  running: '渲染中…',
-  downloading: '下载中',
-  composing: '本地合成中…',
-  completed: '已完成',
-  failed: '失败',
-  cancelled: '已取消',
-  outcomeUnknown: '状态未知',
-};
+function latestShotOperation(
+  operations: readonly VideoOperationView[],
+  shot: VideoStudioShotView,
+): VideoOperationView | undefined {
+  if (shot.operationId) {
+    const exact = operations.find((o) => o.id === shot.operationId);
+    if (exact) return exact;
+  }
+  return operations.find((o) => o.operationKind !== 'compose_local' && o.shotId === shot.id);
+}
+
+function summarizeProjectCard(
+  project: VideoStudioProjectView,
+  ops: readonly VideoOperationView[],
+): { statusText: string; coverUrl: string | null; targetView: StudioViewMode } {
+  const composed = ops.filter(
+    (o) => o.operationKind === 'compose_local' && o.status === 'completed',
+  );
+  const latestComposed = composed[0];
+  const shotOps = project.shots.map((s) => latestShotOperation(ops, s));
+  const unknownCount = shotOps.filter((o) => o?.status === 'outcomeUnknown').length;
+  const failedCount = shotOps.filter((o) => o?.status === 'failed').length;
+  const busyCount = shotOps.filter(
+    (o) => o?.status === 'queued' || o?.status === 'running' || o?.status === 'submitting',
+  ).length;
+  const doneCount = shotOps.filter((o) => o?.status === 'completed').length;
+
+  const shotPosterUrl =
+    shotOps.find((o) => o?.status === 'completed' && o.posterUrl)?.posterUrl ?? null;
+  const coverUrl =
+    (latestComposed?.aspectRatio === '9:16' && shotPosterUrl ? shotPosterUrl : null) ??
+    latestComposed?.posterUrl ??
+    shotPosterUrl ??
+    project.shots.find((s) => s.referencePreviewUrls[0])?.referencePreviewUrls[0] ??
+    null;
+
+  if (unknownCount > 0) {
+    return {
+      statusText: `${unknownCount} 个镜头状态未知，需先检查`,
+      coverUrl,
+      targetView: 'shots',
+    };
+  }
+  if (busyCount > 0) {
+    return {
+      statusText: `正在生成镜头（已完成 ${doneCount}/${project.shots.length}）`,
+      coverUrl,
+      targetView: 'shots',
+    };
+  }
+  if (failedCount > 0) {
+    return {
+      statusText: `${failedCount} 个镜头生成失败，需要处理`,
+      coverUrl,
+      targetView: 'shots',
+    };
+  }
+  if (latestComposed) {
+    return {
+      statusText: `已出片 · ${ratioLabel(latestComposed.aspectRatio)} · ${latestComposed.durationSec} 秒`,
+      coverUrl,
+      targetView: 'final',
+    };
+  }
+  if (doneCount > 0 && doneCount >= project.shots.length) {
+    return {
+      statusText: '下一步：合成成片',
+      coverUrl,
+      targetView: 'final',
+    };
+  }
+  if (doneCount > 0) {
+    return {
+      statusText: `已完成 ${doneCount}/${project.shots.length} 个镜头`,
+      coverUrl,
+      targetView: 'shots',
+    };
+  }
+  return {
+    statusText: `下一步：生成 ${project.shots.length} 个镜头`,
+    coverUrl,
+    targetView: project.shots.length > 0 ? 'shots' : 'script',
+  };
+}
 
 export function VideoStudioView({
   ports,
@@ -181,80 +421,284 @@ export function VideoStudioView({
   readonly onOpenSettings?: (() => void) | undefined;
   readonly onOpenArtifact?: ((artifactId: string) => void) | undefined;
 }) {
+  // 核心状态
   const [settings, setSettings] = useState<VideoSettingsView | null>(null);
   const [projects, setProjects] = useState<VideoStudioProjectView[]>([]);
+  const [opsByProject, setOpsByProject] = useState<Record<string, VideoOperationView[]>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [history, setHistory] = useState<{ id: string; rows: VideoOperationView[] }>();
-  const [authorizeBatch, setAuthorizeBatch] = useState(false);
+  const [view, setView] = useState<StudioViewMode>('home');
   const [brandVi, setBrandVi] = useState<VideoBrandViView | null>(null);
   const [brandPreviewUrls, setBrandPreviewUrls] = useState<{ logo?: string; qr?: string }>({});
-  const [activeTab, setActiveTab] = useState<StudioTab>('script');
-  const [selectedItemId, setSelectedItemId] = useState<string>('S1');
-  const [previewVideoUrl, setPreviewVideoUrl] = useState<string>('');
-  const [busyMessage, setBusyMessage] = useState<string>('');
-  const [notice, setNotice] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
+  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
 
-  // 脚本优化状态
-  const [optGoal, setOptGoal] = useState<OptGoal>('hook');
-  const [optCustomNote, setOptCustomNote] = useState('');
-  const [optResult, setOptResult] = useState<StudioOptimizeScriptResult | null>(null);
-  const [previousScript, setPreviousScript] = useState<string | null>(null);
+  // 首页输入草稿
+  const [homeBrief, setHomeBrief] = useState('');
+  const [homeRatio, setHomeRatio] = useState<AspectRatio>('16:9');
+  const [homeDur, setHomeDur] = useState<number>(15);
+  const [homeStyle, setHomeStyle] = useState<VideoStudioProjectView['scriptStyle']>('hook');
+  const [homeModelId, setHomeModelId] = useState<string>('');
+  const [homeRes, setHomeRes] = useState<Resolution>('1080p');
+  const [homeDraftImages, setHomeDraftImages] = useState<HomeDraftImage[]>([]);
+  const [homeTip, setHomeTip] = useState('');
+  const [creatingScript, setCreatingScript] = useState(false);
 
-  // K6 二次确认弹窗
-  const [confirmShot, setConfirmShot] = useState<VideoStudioShotView | null>(null);
-  const [confirmTts, setConfirmTts] = useState<boolean>(false);
+  // 第 1 步：脚本 AI 改写
+  const [rewriteMenuOpen, setRewriteMenuOpen] = useState(false);
+  const [customRewriteNote, setCustomRewriteNote] = useState('');
+  const [rewriting, setRewriting] = useState(false);
+  const [rewritePreview, setRewritePreview] = useState<{
+    label: string;
+    lines: readonly string[];
+  } | null>(null);
+  const [prevNarrations, setPrevNarrations] = useState<readonly string[] | null>(null);
 
-  const dragShotId = useRef<string | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 第 2 步：镜头抽屉、单镜播放、客户端队列与状态未知确认
+  const [selectedShotId, setSelectedShotId] = useState<string | null>(null);
+  const [drawerAutoPlay, setDrawerAutoPlay] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [shotTip, setShotTip] = useState('');
+  const [queuedShotIds, setQueuedShotIds] = useState<readonly string[]>([]);
+  const [runningShotIds, setRunningShotIds] = useState<readonly string[]>([]);
+  const [ackUnknownShotId, setAckUnknownShotId] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
-  const project = useMemo(
-    () => projects.find((p) => p.id === activeId) ?? projects[0] ?? null,
-    [projects, activeId],
+  // 唯一弹窗：云端镜头生成 K6 确认
+  const [confirmBatchShots, setConfirmBatchShots] = useState<readonly VideoStudioShotView[] | null>(
+    null,
   );
+  const [confirmReason, setConfirmReason] = useState<string | null>(null);
+  const [batchAuthChecked, setBatchAuthChecked] = useState(true);
 
-  const operations = useMemo(
-    () => (history && history.id === project?.id ? history.rows : []),
-    [history, project?.id],
-  );
-  const remaining = operations.find(
-    (o) => o.remainingAuthorized !== undefined,
-  )?.remainingAuthorized;
-  const unknown = operations.find((o) => o.needsRiskAcknowledgement);
-  const availableVideoModels = useMemo(() => {
+  // 第 3 步：成片预览、历史版本回放、TTS 内联确认
+  const [activeSegIndex, setActiveSegIndex] = useState(0);
+  const [viewingVersionId, setViewingVersionId] = useState<string | null>(null);
+  const [openSettingKey, setOpenSettingKey] = useState<string | null>(null);
+  const [composeDirty, setComposeDirty] = useState(true);
+  const [composing, setComposing] = useState(false);
+  const [ttsConfirmOpen, setTtsConfirmOpen] = useState(false);
+  const [ttsRememberChecked, setTtsRememberChecked] = useState(true);
+  const [ttsSessionAuth, setTtsSessionAuth] = useState(false);
+
+  // 媒体预览 URL 缓存（按 artifactId 缓存，避免轮询重挂播放器）
+  const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
+  const videoUrlInFlight = useRef<Set<string>>(new Set());
+
+  // 轻量底部提示条（替代保存/删除/取消等无必要弹窗）
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelQueueRef = useRef<Set<string>>(new Set());
+  const homeFileInputRef = useRef<HTMLInputElement>(null);
+  const shotFileInputRef = useRef<HTMLInputElement>(null);
+  const bgmFileInputRef = useRef<HTMLInputElement>(null);
+  const logoFileInputRef = useRef<HTMLInputElement>(null);
+  const qrFileInputRef = useRef<HTMLInputElement>(null);
+
+  const showToast = useCallback((text: string, undo?: () => void) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ text, undo });
+    toastTimerRef.current = setTimeout(
+      () => {
+        setToast(null);
+      },
+      undo ? 6000 : 3500,
+    );
+  }, []);
+
+  // 可用视频模型目录
+  const availableModels = useMemo<readonly ModelOption[]>(() => {
     if (settings?.configuredModels?.length) {
       return settings.configuredModels.map((m) => ({
         id: m.id,
         name: m.name,
+        upstreamModel: m.upstreamModel,
         baseUrl: m.baseUrl,
         hasKey: m.hasKey,
+        keySource: m.keySource,
+        keyLast4: m.keyLast4,
+        supportedResolutions: supportedResolutionsForModel(m.id, m.upstreamModel),
       }));
     }
     if (!settings) return [];
-    const label = settings.models.find((m) => m.id === settings.model)?.name ?? settings.model;
-    return [
-      {
-        id: settings.model,
-        name: label,
-        baseUrl: settings.baseUrl,
-        hasKey: settings.hasKey,
-      },
-    ];
+    const list = settings.models.length
+      ? settings.models
+      : settings.model
+        ? [{ id: settings.model, name: settings.model }]
+        : [];
+    return list.map((m) => ({
+      id: m.id,
+      name: m.name,
+      upstreamModel: m.id,
+      baseUrl: settings.baseUrl,
+      hasKey: settings.hasKey,
+      keySource: settings.keySource,
+      supportedResolutions: supportedResolutionsForModel(m.id, m.id),
+    }));
   }, [settings]);
 
-  const activeVideoModel = useMemo(() => {
-    const requested = project?.modelId;
-    if (requested) {
-      const matched = availableVideoModels.find((m) => m.id === requested);
-      if (matched) return matched;
-    }
-    return (
-      availableVideoModels.find((m) => m.id === settings?.model) ?? availableVideoModels[0] ?? null
-    );
-  }, [availableVideoModels, project?.modelId, settings?.model]);
+  const hasConfiguredModel = useMemo(
+    () => availableModels.some((m) => m.hasKey) || Boolean(settings?.enabled && settings?.hasKey),
+    [availableModels, settings],
+  );
+
+  const project = useMemo(
+    () => projects.find((p) => p.id === activeId) ?? null,
+    [projects, activeId],
+  );
+
+  const operations = useMemo(
+    () => (project ? (opsByProject[project.id] ?? []) : []),
+    [opsByProject, project],
+  );
 
   const effectiveWorkspace = project?.workspacePath ?? workspacePath ?? null;
 
-  // 首次挂载加载配置、项目与品牌 VI
+  const findModel = useCallback(
+    (modelId?: string | null): ModelOption | null => {
+      if (modelId) {
+        const hit = availableModels.find((m) => m.id === modelId);
+        if (hit) return hit;
+      }
+      return availableModels.find((m) => m.id === settings?.model) ?? availableModels[0] ?? null;
+    },
+    [availableModels, settings?.model],
+  );
+
+  const projectModel = useMemo(() => findModel(project?.modelId), [findModel, project?.modelId]);
+
+  const homeModel = useMemo(
+    () => findModel(homeModelId || settings?.model),
+    [findModel, homeModelId, settings?.model],
+  );
+
+  const shotModelOf = useCallback(
+    (shot: VideoStudioShotView): ModelOption | null => findModel(shot.modelId ?? project?.modelId),
+    [findModel, project?.modelId],
+  );
+
+  const remainingAuthorizedRaw = useMemo(
+    () => operations.find((o) => o.remainingAuthorized !== undefined)?.remainingAuthorized,
+    [operations],
+  );
+  const remainingAuthorized = remainingAuthorizedRaw ?? 0;
+
+  const composedOps = useMemo(
+    () => operations.filter((o) => o.operationKind === 'compose_local' && o.status === 'completed'),
+    [operations],
+  );
+
+  const shotOpsMap = useMemo(() => {
+    const map = new Map<string, VideoOperationView>();
+    if (!project) return map;
+    for (const s of project.shots) {
+      const op = latestShotOperation(operations, s);
+      if (op) map.set(s.id, op);
+    }
+    return map;
+  }, [operations, project]);
+
+  const selectedShot = useMemo(
+    () => project?.shots.find((s) => s.id === selectedShotId) ?? null,
+    [project, selectedShotId],
+  );
+
+  const selectedShotIndex = useMemo(
+    () =>
+      project && selectedShotId ? project.shots.findIndex((s) => s.id === selectedShotId) : -1,
+    [project, selectedShotId],
+  );
+
+  // 持久化项目（防抖或立即）
+  const persistProject = useCallback(
+    (next: VideoStudioProjectView, immediate = false) => {
+      const normalized = normalizeStudioProject(next);
+      setProjects((prev) => {
+        const exists = prev.some((p) => p.id === normalized.id);
+        return exists
+          ? prev.map((p) => (p.id === normalized.id ? normalized : p))
+          : [normalized, ...prev];
+      });
+      if (!ports.saveVideoStudioProject) return;
+      setSaveState('saving');
+      const runSave = () => {
+        void ports
+          .saveVideoStudioProject?.({
+            id: normalized.id,
+            title: normalized.title,
+            workspacePath: normalized.workspacePath,
+            ...(normalized.modelId !== undefined ? { modelId: normalized.modelId } : {}),
+            aspectRatio: normalized.aspectRatio,
+            resolution: normalized.resolution,
+            scriptText: normalized.shots.map((s) => (s.narration ?? '').trim()).join('\n'),
+            scriptStyle: normalized.scriptStyle,
+            targetDurationSec: normalized.targetDurationSec,
+            shots: normalized.shots,
+            subtitles: normalized.subtitles,
+            voiceoverRef: normalized.voiceoverRef,
+            voiceEnabled: normalized.voiceEnabled,
+            subtitlesEnabled: normalized.subtitlesEnabled,
+            outroEnabled: normalized.outroEnabled,
+            ttsVoice: normalized.ttsVoice,
+            ttsSpeed: normalized.ttsSpeed,
+            bgmPath: normalized.bgmPath,
+            bgmName: normalized.bgmName,
+            bgmDucking: normalized.bgmDucking,
+            watermarkEnabled: normalized.watermarkEnabled,
+          })
+          .then(() => {
+            setSaveState('saved');
+          })
+          .catch(() => {
+            setSaveState('saved');
+          });
+      };
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (immediate) runSave();
+      else saveTimerRef.current = setTimeout(runSave, 350);
+    },
+    [ports],
+  );
+
+  const refreshProjectOps = useCallback(
+    async (projectId: string): Promise<VideoOperationView[]> => {
+      if (!ports.getVideoOperations) return [];
+      try {
+        const rows = await ports.getVideoOperations({ threadId: projectId });
+        setOpsByProject((prev) => ({ ...prev, [projectId]: rows }));
+        return rows;
+      } catch {
+        return [];
+      }
+    },
+    [ports],
+  );
+
+  const ensureVideoUrl = useCallback(
+    (artifactId: string | null | undefined) => {
+      if (!artifactId || !ports.readResultPreview) return;
+      if (videoUrls[artifactId] || videoUrlInFlight.current.has(artifactId)) return;
+      videoUrlInFlight.current.add(artifactId);
+      void ports
+        .readResultPreview({ artifactId })
+        .then((preview) => {
+          const url = preview.content;
+          if (preview.kind === 'video' && url) {
+            setVideoUrls((prev) =>
+              prev[artifactId] === url ? prev : { ...prev, [artifactId]: url },
+            );
+          }
+        })
+        .catch(() => {
+          // 预览加载失败时回退封面
+        })
+        .finally(() => {
+          videoUrlInFlight.current.delete(artifactId);
+        });
+    },
+    [ports, videoUrls],
+  );
+
+  // 首次挂载加载配置、项目列表、品牌 VI 以及每个项目的最新状态
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -268,1553 +712,3281 @@ export function VideoStudioView({
         if (!alive) return;
         setSettings(cfg);
         setBrandVi(vi);
-        if (list.length > 0) {
-          const normalized = list.map(normalizeStudioProject);
-          setProjects(normalized);
-          setActiveId(normalized[0]!.id);
-          setSelectedItemId(normalized[0]!.shots[0]?.id ?? 'OUTRO');
-        } else if (ports.saveVideoStudioProject) {
-          const created = await ports.saveVideoStudioProject(
-            createBlankProject(
-              workspacePath ?? null,
-              1,
-              cfg?.ttsVoice ?? 'zh_female_shuangkuaisisi_moon_bigtts',
-            ),
+        if (cfg?.model) {
+          setHomeModelId(cfg.model);
+          const supported = supportedResolutionsForModel(cfg.model, cfg.model);
+          setHomeRes((prev) => fitResolution(supported, prev));
+        }
+        const normalized = list.map(normalizeStudioProject);
+        setProjects(normalized);
+        if (ports.getVideoOperations && normalized.length > 0) {
+          const pairs = await Promise.all(
+            normalized.slice(0, 12).map(async (p) => {
+              try {
+                const rows = await ports.getVideoOperations!({ threadId: p.id });
+                return [p.id, rows] as const;
+              } catch {
+                return [p.id, [] as VideoOperationView[]] as const;
+              }
+            }),
           );
           if (!alive) return;
-          setProjects([created]);
-          setActiveId(created.id);
-          setSelectedItemId(created.shots[0]?.id ?? 'OUTRO');
+          setOpsByProject((prev) => {
+            const next = { ...prev };
+            for (const [id, rows] of pairs) next[id] = rows;
+            return next;
+          });
         }
       } catch {
-        if (alive) setNotice({ tone: 'danger', text: '未能加载视频工作室数据，请重试。' });
+        if (alive) showToast('未能加载视频工作室数据，请重试');
       }
     })();
     return () => {
       alive = false;
     };
-  }, [ports, workspacePath]);
+  }, [ports, showToast, workspacePath]);
 
-  // 轮询当前项目的视频操作记录
-  const refreshOperations = useCallback(async () => {
-    if (!project || !ports.getVideoOperations) return;
-    try {
-      const rows = await ports.getVideoOperations({ threadId: project.id });
-      setHistory({ id: project.id, rows });
-    } catch {
-      // 忽略瞬时刷新错误
-    }
-  }, [ports, project]);
+  // 活动项目轮询操作状态
+  useEffect(() => {
+    if (!project || view === 'home') return;
+    void refreshProjectOps(project.id);
+    const hasBusy =
+      runningShotIds.length > 0 ||
+      queuedShotIds.length > 0 ||
+      operations.some((o) =>
+        [
+          'awaitingApproval',
+          'submitting',
+          'queued',
+          'running',
+          'downloading',
+          'composing',
+        ].includes(o.status),
+      );
+    if (!hasBusy) return;
+    const id = setInterval(() => {
+      void refreshProjectOps(project.id);
+    }, 4000);
+    return () => clearInterval(id);
+  }, [operations, project, queuedShotIds.length, refreshProjectOps, runningShotIds.length, view]);
+
+  // 运行中镜头秒级计时器
+  const anyShotBusy = useMemo(() => {
+    if (!project) return false;
+    if (runningShotIds.length > 0 || queuedShotIds.length > 0) return true;
+    return project.shots.some((s) => {
+      const st = shotOpsMap.get(s.id)?.status;
+      return st === 'submitting' || st === 'queued' || st === 'running' || st === 'downloading';
+    });
+  }, [project, queuedShotIds.length, runningShotIds.length, shotOpsMap]);
 
   useEffect(() => {
-    void refreshOperations();
-    const timer = setInterval(() => void refreshOperations(), 3000);
-    return () => clearInterval(timer);
-  }, [refreshOperations]);
+    if (!anyShotBusy) return;
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [anyShotBusy]);
 
-  const persistProject = useCallback(
-    (next: VideoStudioProjectView, immediate = false) => {
-      setProjects((prev) => prev.map((p) => (p.id === next.id ? next : p)));
-      if (!ports.saveVideoStudioProject) return;
-      const runSave = () => {
-        void ports.saveVideoStudioProject!({
-          id: next.id,
-          title: next.title,
-          workspacePath: next.workspacePath,
-          ...(next.modelId ? { modelId: next.modelId } : {}),
-          aspectRatio: next.aspectRatio,
-          resolution: next.resolution,
-          scriptText: next.scriptText,
-          scriptStyle: next.scriptStyle,
-          targetDurationSec: next.targetDurationSec,
-          shots: next.shots,
-          subtitles: next.subtitles,
-          voiceoverRef: next.voiceoverRef,
-          ttsVoice: next.ttsVoice,
-          ttsSpeed: next.ttsSpeed,
-          bgmPath: next.bgmPath,
-          bgmName: next.bgmName,
-          bgmDucking: next.bgmDucking,
-          watermarkEnabled: next.watermarkEnabled,
-        }).catch(() => undefined);
-      };
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      if (immediate) {
-        runSave();
-      } else {
-        saveTimer.current = setTimeout(runSave, 350);
-      }
-    },
-    [ports],
-  );
+  // 预拉取需要播放的视频 URL（选中镜头 & 成片历史版本）
+  useEffect(() => {
+    if (selectedShot) {
+      const op = shotOpsMap.get(selectedShot.id);
+      if (op?.status === 'completed' && op.artifactId) ensureVideoUrl(op.artifactId);
+    }
+  }, [ensureVideoUrl, selectedShot, shotOpsMap]);
 
-  const selectedShot = useMemo(
-    () => project?.shots.find((s) => s.id === selectedItemId) ?? project?.shots[0] ?? null,
-    [project, selectedItemId],
-  );
-
-  const opByShot = useMemo(() => {
-    const map = new Map<string, VideoOperationView>();
-    for (const op of operations) {
-      if (op.operationKind !== 'compose_local' && op.shotId && !map.has(op.shotId)) {
-        map.set(op.shotId, op);
+  useEffect(() => {
+    if (view !== 'final') return;
+    const targetOp = viewingVersionId
+      ? composedOps.find((o) => o.id === viewingVersionId)
+      : composedOps[0];
+    if (targetOp?.artifactId) ensureVideoUrl(targetOp.artifactId);
+    if (project) {
+      for (const s of project.shots) {
+        const op = shotOpsMap.get(s.id);
+        if (op?.status === 'completed' && op.artifactId) ensureVideoUrl(op.artifactId);
       }
     }
-    return map;
-  }, [operations]);
+  }, [composedOps, ensureVideoUrl, project, shotOpsMap, view, viewingVersionId]);
 
-  const compositions = useMemo(
-    () => operations.filter((o) => o.operationKind === 'compose_local'),
-    [operations],
-  );
-
-  const previewOp =
-    selectedItemId !== 'OUTRO' && selectedShot ? opByShot.get(selectedShot.id) : undefined;
-  const activeArtifactId = previewOp?.status === 'completed' ? previewOp.artifactId : null;
-
-  // 每轮查询都会重建 opByShot。仅在产物切换时加载视频，避免中断正在播放的镜头。
+  // Esc 关闭改写菜单 / 内联确认 / 抽屉
   useEffect(() => {
-    let alive = true;
-    setPreviewVideoUrl('');
-    if (!activeArtifactId || !ports.readResultPreview) return;
-    void ports
-      .readResultPreview({ artifactId: activeArtifactId })
-      .then((res) => {
-        if (alive && res.kind === 'video' && res.content) {
-          setPreviewVideoUrl(res.content);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || confirmBatchShots) return;
+      if (rewriteMenuOpen) setRewriteMenuOpen(false);
+      else if (ttsConfirmOpen) setTtsConfirmOpen(false);
+      else if (selectedShotId) {
+        setSelectedShotId(null);
+        setDrawerAutoPlay(false);
+      }
     };
-  }, [activeArtifactId, ports]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmBatchShots, rewriteMenuOpen, selectedShotId, ttsConfirmOpen]);
 
-  async function handleCreateProject() {
-    if (!ports.saveVideoStudioProject) return;
-    const created = await ports.saveVideoStudioProject(
-      createBlankProject(
-        workspacePath ?? null,
-        projects.length + 1,
-        settings?.ttsVoice ?? 'zh_female_shuangkuaisisi_moon_bigtts',
-      ),
+  // 卸载清理定时器与本地 blob URL
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
+
+  /* -------------------- 首页操作 -------------------- */
+
+  async function handlePickHomeImages(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    const files = Array.from(fileList);
+    const room = MAX_REF_IMAGES - homeDraftImages.length;
+    if (room <= 0) {
+      setHomeTip(`最多 ${MAX_REF_IMAGES} 张图片。`);
+      return;
+    }
+    const chosen = files.slice(0, room);
+    const accepted: HomeDraftImage[] = [];
+    for (let i = 0; i < chosen.length; i++) {
+      const file = chosen[i]!;
+      try {
+        const previewUrl = await readFileAsDataUrl(file);
+        accepted.push({
+          id: `${Date.now()}_${i}_${file.name}`,
+          file,
+          name: file.name,
+          previewUrl,
+        });
+      } catch {
+        // 忽略无法读取的文件
+      }
+    }
+    if (accepted.length > 0) {
+      setHomeDraftImages((prev) => [...prev, ...accepted]);
+    }
+    setHomeTip(
+      files.length > room
+        ? `最多 ${MAX_REF_IMAGES} 张图片，多选的 ${files.length - room} 张没有添加。`
+        : '',
     );
-    setProjects((prev) => [created, ...prev]);
-    setActiveId(created.id);
-    setSelectedItemId(created.shots[0]?.id ?? 'OUTRO');
-    setActiveTab('script');
-    setOptResult(null);
-    setNotice({ tone: 'info', text: `已新建广告视频项目「${created.title}」。` });
   }
 
-  function updateShot(shotId: string, patch: Partial<VideoStudioShotView>) {
-    if (!project) return;
-    const nextShots = project.shots.map((s) => (s.id === shotId ? { ...s, ...patch } : s));
-    persistProject({ ...project, shots: nextShots });
+  function handleRemoveHomeImage(id: string) {
+    setHomeDraftImages((prev) => prev.filter((item) => item.id !== id));
+    setHomeTip('');
   }
 
-  function reorderShots(fromId: string, toId: string) {
-    if (!project || fromId === toId) return;
-    const list = [...project.shots];
-    const from = list.findIndex((s) => s.id === fromId);
-    const to = list.findIndex((s) => s.id === toId);
-    if (from < 0 || to < 0) return;
-    const [moved] = list.splice(from, 1);
-    list.splice(to, 0, moved!);
-    persistProject({ ...project, shots: list }, true);
-    setNotice({
-      tone: 'info',
-      text: `已调整镜头顺序（${moved!.id} 移至第 ${to + 1} 位），本地重渲 ¥0。`,
+  async function handleStartFromHome() {
+    const brief = homeBrief.trim();
+    if (!brief || creatingScript) return;
+    setCreatingScript(true);
+    try {
+      const multiLines = brief
+        .split(/\r?\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const drafted = draftShotsForBrief(brief, homeDur, homeRes);
+      let shots = drafted.shots;
+
+      // 单行需求且已配置对话模型时，优先调用真实模型写分镜旁白
+      if (multiLines.length < 2 && ports.studioOptimizeScript && !brief.includes('EvoPod Air')) {
+        try {
+          const opt = await ports.studioOptimizeScript({
+            script: brief,
+            goal: 'hook',
+            style: homeStyle,
+            targetDurationSec: homeDur,
+            customNote: `请写成 ${Math.max(2, Math.round(homeDur / 5))} 行分镜旁白，每行 1 句对应 1 个镜头。`,
+            ...(defaultChatModelId ? { modelId: defaultChatModelId } : {}),
+          });
+          const aiLines = opt.optimizedScript
+            .split(/\r?\n+/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+          if (aiLines.length >= 2) {
+            shots = buildShotsFromLines(aiLines, homeRes);
+          }
+        } catch {
+          showToast('未连上对话模型，已按需求先拆好初稿脚本，可直接编辑');
+        }
+      }
+
+      const defaultVoice = settings?.ttsVoice ?? DEFAULT_TTS_VOICES[0]!.id;
+      const modelId = homeModel?.id;
+      const input: SaveVideoStudioProjectInput = {
+        title: drafted.title,
+        workspacePath: workspacePath ?? null,
+        ...(modelId ? { modelId } : {}),
+        aspectRatio: homeRatio,
+        resolution: homeRes,
+        scriptText: shots.map((s) => s.narration ?? '').join('\n'),
+        scriptStyle: homeStyle,
+        targetDurationSec: homeDur,
+        shots,
+        subtitles: buildSubtitlesFromShots(shots),
+        voiceoverRef: null,
+        voiceEnabled: settings?.ttsEnabled !== false,
+        subtitlesEnabled: true,
+        outroEnabled: true,
+        ttsVoice: defaultVoice,
+        ttsSpeed: 1.05,
+        bgmPath: '',
+        bgmName: '',
+        bgmDucking: true,
+        watermarkEnabled: true,
+      };
+
+      let saved: VideoStudioProjectView;
+      if (ports.saveVideoStudioProject) {
+        saved = normalizeStudioProject(await ports.saveVideoStudioProject(input));
+      } else {
+        saved = normalizeStudioProject({
+          ...input,
+          id: `studio_${Date.now()}`,
+          workspacePath: workspacePath ?? null,
+          voiceoverRef: null,
+          ttsVoice: defaultVoice,
+          ttsSpeed: 1.05,
+          bgmPath: '',
+          bgmName: '',
+          bgmDucking: true,
+          watermarkEnabled: true,
+          updatedAt: Date.now(),
+        });
+      }
+
+      // 如果首页挂了产品图，批量导入并挂到所有初始镜头
+      if (homeDraftImages.length > 0 && ports.importVideoStudioAsset) {
+        const uploaded: VideoStudioAssetView[] = [];
+        for (const item of homeDraftImages) {
+          try {
+            const base64 = await readFileAsBase64(item.file);
+            const asset = await ports.importVideoStudioAsset({
+              studioId: saved.id,
+              ...(saved.workspacePath ? { workspacePath: saved.workspacePath } : {}),
+              kind: 'image',
+              fileName: item.name,
+              dataBase64: base64,
+            });
+            uploaded.push(asset);
+          } catch {
+            // 单张失败不阻断建项目
+          }
+        }
+        if (uploaded.length > 0) {
+          const refIds = uploaded.map((a) => a.referenceRef).filter((r): r is string => Boolean(r));
+          const refNames = uploaded.map((a) => a.fileName);
+          const refUrls = uploaded.map((a) => a.previewUrl ?? '');
+          saved = {
+            ...saved,
+            shots: saved.shots.map((s) => ({
+              ...s,
+              referenceImageRefs: refIds,
+              referenceImageNames: refNames,
+              referencePreviewUrls: refUrls,
+            })),
+          };
+          persistProject(saved, true);
+        }
+      }
+
+      setHomeDraftImages([]);
+      setHomeBrief('');
+      setHomeTip('');
+      setProjects((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
+      setActiveId(saved.id);
+      setSelectedShotId(null);
+      setRewritePreview(null);
+      setPrevNarrations(null);
+      setViewingVersionId(null);
+      setComposeDirty(true);
+      setTtsConfirmOpen(false);
+      setView('script');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '创建脚本失败，请重试');
+    } finally {
+      setCreatingScript(false);
+    }
+  }
+
+  function handleOpenProject(p: VideoStudioProjectView) {
+    const ops = opsByProject[p.id] ?? [];
+    const summary = summarizeProjectCard(p, ops);
+    setActiveId(p.id);
+    setSelectedShotId(null);
+    setDrawerAutoPlay(false);
+    setRewritePreview(null);
+    setPrevNarrations(null);
+    setViewingVersionId(null);
+    setTtsConfirmOpen(false);
+    setComposeDirty(
+      !ops.some((o) => o.operationKind === 'compose_local' && o.status === 'completed'),
+    );
+    setView(summary.targetView);
+    void refreshProjectOps(p.id);
+  }
+
+  function handleDeleteProject(p: VideoStudioProjectView) {
+    const snapshot = p;
+    const prevIdx = projects.findIndex((item) => item.id === p.id);
+    setProjects((prev) => prev.filter((item) => item.id !== p.id));
+    void ports.deleteVideoStudioProject?.({ id: p.id });
+    showToast(`已删除「${p.title}」`, () => {
+      setProjects((prev) => {
+        const next = prev.filter((item) => item.id !== snapshot.id);
+        next.splice(Math.max(0, Math.min(prevIdx, next.length)), 0, snapshot);
+        return next;
+      });
+      persistProject(snapshot, true);
     });
   }
 
-  function addNewShot() {
+  /* -------------------- 第 1 步：脚本操作 -------------------- */
+
+  function updateProjectShots(
+    updater: (shots: readonly VideoStudioShotView[]) => VideoStudioShotView[],
+    options?: { resetVoice?: boolean; markComposeDirty?: boolean },
+  ) {
     if (!project) return;
-    const id = `S${project.shots.length + 1}`;
-    const shot: VideoStudioShotView = {
-      id,
-      title: `新增镜头 ${project.shots.length + 1}`,
-      prompt: '产品特写缓慢推进，明亮干净商业棚拍光影',
+    const nextShots = updater(project.shots);
+    const next: VideoStudioProjectView = {
+      ...project,
+      shots: nextShots,
+      scriptText: nextShots.map((s) => (s.narration ?? '').trim()).join('\n'),
+      subtitles: buildSubtitlesFromShots(nextShots),
+      ...(options?.resetVoice ? { voiceoverRef: null } : {}),
+    };
+    if (options?.markComposeDirty !== false) {
+      setComposeDirty(true);
+      setViewingVersionId(null);
+    }
+    persistProject(next);
+  }
+
+  function updateShot(
+    shotId: string,
+    patch: Partial<VideoStudioShotView>,
+    options?: { markStaleIfDone?: boolean; resetVoice?: boolean },
+  ) {
+    if (!project) return;
+    const op = shotOpsMap.get(shotId);
+    const shouldStale = Boolean(options?.markStaleIfDone && op?.status === 'completed');
+    updateProjectShots(
+      (shots) =>
+        shots.map((s) =>
+          s.id === shotId ? { ...s, ...patch, ...(shouldStale ? { stale: true } : {}) } : s,
+        ),
+      { resetVoice: Boolean(options?.resetVoice) },
+    );
+  }
+
+  function moveShot(index: number, delta: -1 | 1) {
+    if (!project) return;
+    const target = index + delta;
+    if (target < 0 || target >= project.shots.length) return;
+    updateProjectShots(
+      (shots) => {
+        const copy = [...shots];
+        const [moved] = copy.splice(index, 1);
+        if (moved) copy.splice(target, 0, moved);
+        return copy;
+      },
+      { resetVoice: true },
+    );
+  }
+
+  function deleteShotRow(index: number) {
+    if (!project || project.shots.length <= 1) return;
+    setRewritePreview(null);
+    updateProjectShots((shots) => shots.filter((_, i) => i !== index), { resetVoice: true });
+  }
+
+  function addShotRow() {
+    if (!project) return;
+    const maxNum = project.shots.reduce((acc, s) => {
+      const m = /^S(\d+)$/.exec(s.id);
+      return m ? Math.max(acc, Number(m[1])) : acc;
+    }, project.shots.length);
+    const newShot: VideoStudioShotView = {
+      id: `S${maxNum + 1}`,
+      title: `镜头 ${project.shots.length + 1}`,
+      narration: '',
+      prompt: '',
       resolution: project.resolution,
       durationSec: 5,
       generateAudio: true,
       included: true,
+      stale: false,
       referenceImageRefs: [],
       referenceImageNames: [],
       referencePreviewUrls: [],
       operationId: null,
     };
-    persistProject({ ...project, shots: [...project.shots, shot] }, true);
-    setSelectedItemId(id);
-    setActiveTab('shot');
+    updateProjectShots((shots) => [...shots, newShot], { resetVoice: true });
   }
 
-  async function handleUploadShotImage(file: File, shot: VideoStudioShotView) {
-    if (!project || !ports.importVideoStudioAsset) return;
-    if (shot.referenceImageRefs.length >= 4) {
-      setNotice({ tone: 'danger', text: '单个镜头最多上传 4 张参考图。' });
+  async function handleAiRewrite(goal: OptGoal, customNote?: string) {
+    if (!project || !ports.studioOptimizeScript) {
+      showToast('当前环境未接通对话模型，暂无法 AI 改写');
       return;
     }
-    setBusyMessage('正在导入本地参考图…');
+    const scriptBody = project.shots
+      .map((s) => (s.narration ?? '').trim())
+      .filter(Boolean)
+      .join('\n');
+    if (!scriptBody) {
+      showToast('先写下旁白内容，再让 AI 改写');
+      return;
+    }
+    setRewriteMenuOpen(false);
+    setRewriting(true);
     try {
-      const dataBase64 = await readFileAsBase64(file);
-      const asset = await ports.importVideoStudioAsset({
-        studioId: project.id,
-        ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
-        kind: 'image',
-        fileName: file.name,
-        dataBase64,
+      const res = await ports.studioOptimizeScript({
+        script: scriptBody,
+        goal,
+        style: project.scriptStyle,
+        targetDurationSec: project.targetDurationSec,
+        ...(customNote?.trim()
+          ? { customNote: customNote.trim() }
+          : { customNote: `请保持 ${project.shots.length} 行，每行对应一个镜头旁白。` }),
+        ...(defaultChatModelId ? { modelId: defaultChatModelId } : {}),
       });
-      if (!asset.referenceRef) throw new Error('图片登记失败。');
-      updateShot(shot.id, {
-        referenceImageRefs: [...shot.referenceImageRefs, asset.referenceRef],
-        referenceImageNames: [...shot.referenceImageNames, asset.fileName],
-        referencePreviewUrls: [...shot.referencePreviewUrls, asset.previewUrl ?? ''],
+      const lines = res.optimizedScript
+        .split(/\r?\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const goalNames: Record<OptGoal, string> = {
+        hook: '开头更抓人',
+        concise: `缩短到 ${project.targetDurationSec} 秒内`,
+        spoken: '更口语',
+        cta: '突出价格',
+      };
+      setRewritePreview({
+        label: customNote?.trim() || res.badge || goalNames[goal],
+        lines: project.shots.map((s, i) => lines[i] ?? s.narration ?? ''),
       });
-      setNotice({
-        tone: 'info',
-        text: `已为镜头 ${shot.id} 导入参考图「${asset.fileName}」（仅提交该镜时上传）。`,
-      });
-    } catch (err) {
-      setNotice({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : '导入图片失败。',
-      });
+      setCustomRewriteNote('');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'AI 改写失败，请检查对话模型配置');
     } finally {
-      setBusyMessage('');
+      setRewriting(false);
     }
   }
 
-  async function handleUploadBrandImage(file: File, target: 'logo' | 'qr') {
-    if (!project || !ports.importVideoStudioAsset) return;
-    setBusyMessage(target === 'logo' ? '正在导入品牌 Logo…' : '正在导入片尾二维码…');
-    try {
-      const dataBase64 = await readFileAsBase64(file);
-      const asset = await ports.importVideoStudioAsset({
-        studioId: project.id,
-        ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
-        kind: 'image',
-        fileName: file.name,
-        dataBase64,
-      });
-      setBrandVi((prev) => ({
-        workspacePath: prev?.workspacePath ?? effectiveWorkspace,
-        brandName: prev?.brandName ?? '',
-        slogan: prev?.slogan ?? '',
-        ctaText: prev?.ctaText ?? '',
-        logoPath: target === 'logo' ? asset.relativePath : (prev?.logoPath ?? ''),
-        qrImagePath: target === 'qr' ? asset.relativePath : (prev?.qrImagePath ?? ''),
-        bgColor: prev?.bgColor ?? '',
-        accentColor: prev?.accentColor ?? '',
-        textColor: prev?.textColor ?? '',
-      }));
-      if (asset.previewUrl) {
-        setBrandPreviewUrls((prev) => ({ ...prev, [target]: asset.previewUrl! }));
+  function handleAcceptRewrite() {
+    if (!project || !rewritePreview) return;
+    setPrevNarrations(project.shots.map((s) => s.narration ?? ''));
+    updateProjectShots(
+      (shots) =>
+        shots.map((s, i) => ({
+          ...s,
+          narration: rewritePreview.lines[i] ?? s.narration ?? '',
+        })),
+      { resetVoice: true },
+    );
+    setRewritePreview(null);
+    showToast('已应用 AI 改写，可随时点击上方“撤销上次改写”');
+  }
+
+  function handleUndoRewrite() {
+    if (!project || !prevNarrations) return;
+    updateProjectShots(
+      (shots) =>
+        shots.map((s, i) => ({
+          ...s,
+          narration: prevNarrations[i] !== undefined ? prevNarrations[i]! : (s.narration ?? ''),
+        })),
+      { resetVoice: true },
+    );
+    setPrevNarrations(null);
+    showToast('已恢复改写前的旁白');
+  }
+
+  /* -------------------- 第 2 步：镜头与生成操作 -------------------- */
+
+  async function handleUploadShotImages(fileList: FileList | null) {
+    if (!project || !selectedShot || !fileList?.length || !ports.importVideoStudioAsset) return;
+    const files = Array.from(fileList);
+    const room = MAX_REF_IMAGES - selectedShot.referenceImageRefs.length;
+    if (room <= 0) {
+      setShotTip(`每个镜头最多上传 ${MAX_REF_IMAGES} 张参考图片。`);
+      return;
+    }
+    const nextRefs = [...selectedShot.referenceImageRefs];
+    const nextNames = [...selectedShot.referenceImageNames];
+    const nextUrls = [...selectedShot.referencePreviewUrls];
+    let uploadedCount = 0;
+    for (const file of files.slice(0, room)) {
+      try {
+        const base64 = await readFileAsBase64(file);
+        const asset = await ports.importVideoStudioAsset({
+          studioId: project.id,
+          ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
+          kind: 'image',
+          fileName: file.name,
+          dataBase64: base64,
+        });
+        if (asset.referenceRef) {
+          nextRefs.push(asset.referenceRef);
+          nextNames.push(asset.fileName);
+          nextUrls.push(asset.previewUrl ?? '');
+          uploadedCount += 1;
+        }
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : `上传 ${file.name} 失败`);
       }
-      setNotice({
-        tone: 'info',
-        text: `已导入本地${target === 'logo' ? '品牌 Logo' : '片尾二维码'}「${asset.fileName}」（仅本机合成，永不上传云端）。`,
-      });
-    } catch (err) {
-      setNotice({ tone: 'danger', text: err instanceof Error ? err.message : '导入品牌图失败。' });
-    } finally {
-      setBusyMessage('');
+    }
+    if (uploadedCount > 0) {
+      updateShot(
+        selectedShot.id,
+        {
+          referenceImageRefs: nextRefs,
+          referenceImageNames: nextNames,
+          referencePreviewUrls: nextUrls,
+        },
+        { markStaleIfDone: true },
+      );
+      setShotTip(
+        files.length > room
+          ? `最多 ${MAX_REF_IMAGES} 张图片，多选的 ${files.length - room} 张没有添加。`
+          : '',
+      );
     }
   }
 
-  async function handleUploadBgm(file: File) {
-    if (!project || !ports.importVideoStudioAsset) return;
-    setBusyMessage('正在导入背景音乐…');
+  function handleRemoveShotRef(refIdx: number) {
+    if (!selectedShot) return;
+    updateShot(
+      selectedShot.id,
+      {
+        referenceImageRefs: selectedShot.referenceImageRefs.filter((_, i) => i !== refIdx),
+        referenceImageNames: selectedShot.referenceImageNames.filter((_, i) => i !== refIdx),
+        referencePreviewUrls: selectedShot.referencePreviewUrls.filter((_, i) => i !== refIdx),
+      },
+      { markStaleIfDone: true },
+    );
+    setShotTip('');
+  }
+
+  async function runShotsWithQueue(
+    targetProject: VideoStudioProjectView,
+    shotsToRun: readonly VideoStudioShotView[],
+    mode: { confirmed: boolean; useBatchFirst: boolean; tryReuseOnly: boolean },
+  ): Promise<VideoStudioShotView[]> {
+    if (!ports.studioGenerateShot || shotsToRun.length === 0) return [];
+    const queue = [...shotsToRun];
+    const needConfirm: VideoStudioShotView[] = [];
+    let grantCreated = false;
+    setQueuedShotIds((prev) => [
+      ...prev.filter((id) => !queue.some((s) => s.id === id)),
+      ...queue.map((s) => s.id),
+    ]);
+    for (const s of queue) cancelQueueRef.current.delete(s.id);
+
+    const runOne = async (shot: VideoStudioShotView, isFirst: boolean) => {
+      if (cancelQueueRef.current.has(shot.id)) {
+        cancelQueueRef.current.delete(shot.id);
+        setQueuedShotIds((prev) => prev.filter((id) => id !== shot.id));
+        return;
+      }
+      setQueuedShotIds((prev) => prev.filter((id) => id !== shot.id));
+      setRunningShotIds((prev) => (prev.includes(shot.id) ? prev : [...prev, shot.id]));
+      const model = shotModelOf(shot);
+      const res = model
+        ? fitResolution(model.supportedResolutions, shot.resolution)
+        : shot.resolution;
+      try {
+        const op = await ports.studioGenerateShot!({
+          studioId: targetProject.id,
+          ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
+          shotId: shot.id,
+          prompt: shot.prompt.trim(),
+          resolution: res,
+          aspectRatio: targetProject.aspectRatio,
+          durationSec: shot.durationSec,
+          generateAudio: shot.generateAudio,
+          ...(shot.referenceImageRefs.length
+            ? { referenceImageRefs: shot.referenceImageRefs }
+            : {}),
+          ...(model ? { model: model.id, baseUrl: model.baseUrl } : {}),
+          confirmed: mode.confirmed,
+          authorization: mode.tryReuseOnly
+            ? 'reuse'
+            : isFirst && mode.useBatchFirst && !grantCreated
+              ? 'batch'
+              : undefined,
+        });
+        if (op === null) {
+          needConfirm.push(shot);
+          return;
+        }
+        if (isFirst && mode.useBatchFirst) grantCreated = true;
+        // 同步 operationId 并清除 stale
+        setProjects((prev) =>
+          prev.map((p) => {
+            if (p.id !== targetProject.id) return p;
+            const updated: VideoStudioProjectView = {
+              ...p,
+              shots: p.shots.map((s) =>
+                s.id === shot.id ? { ...s, operationId: op.id, stale: false } : s,
+              ),
+            };
+            persistProject(updated, true);
+            return updated;
+          }),
+        );
+        setComposeDirty(true);
+        await refreshProjectOps(targetProject.id);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : `镜头 ${shot.id} 生成失败`);
+        await refreshProjectOps(targetProject.id);
+      } finally {
+        setRunningShotIds((prev) => prev.filter((id) => id !== shot.id));
+      }
+    };
+
+    // 若需要建立 batch 连续授权，先把第 1 个提交，其余并发最多 2 路
+    let nextIdx = 0;
+    if (mode.confirmed && mode.useBatchFirst && queue.length > 1) {
+      const first = queue.shift()!;
+      const workers: Promise<void>[] = [runOne(first, true)];
+      const spawnNext = async () => {
+        while (nextIdx < queue.length) {
+          const item = queue[nextIdx++]!;
+          await runOne(item, false);
+        }
+      };
+      workers.push(spawnNext());
+      await Promise.all(workers);
+    } else {
+      const workerCount = Math.min(MAX_CONCURRENT_SHOTS, queue.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (nextIdx < queue.length) {
+          const idx = nextIdx++;
+          const item = queue[idx]!;
+          await runOne(item, idx === 0);
+        }
+      });
+      await Promise.all(workers);
+    }
+    return needConfirm;
+  }
+
+  async function requestGenerateShots(
+    targetShots: readonly VideoStudioShotView[],
+    bypassUnknownCheck = false,
+  ) {
+    if (!project || targetShots.length === 0) return;
+    if (!hasConfiguredModel) {
+      showToast('请先在设置中连接视频模型');
+      onOpenSettings?.();
+      return;
+    }
+    const valid = targetShots.filter((s) => s.prompt.trim().length > 0);
+    if (valid.length === 0) {
+      showToast('请先填写画面描述');
+      return;
+    }
+    const unknownPending = operations.some(
+      (o) => o.status === 'outcomeUnknown' && o.needsRiskAcknowledgement,
+    );
+    if (!bypassUnknownCheck && unknownPending) {
+      showToast('存在状态未知镜头，请先检查状态或确认风险后再生成');
+      return;
+    }
+
+    // 若后端存在连续授权余额，优先零弹窗尝试复用授权
+    if (remainingAuthorized >= valid.length) {
+      showToast(`已使用连续授权开始生成 ${valid.length} 个镜头`);
+      const unapproved = await runShotsWithQueue(project, valid, {
+        confirmed: false,
+        useBatchFirst: false,
+        tryReuseOnly: true,
+      });
+      if (unapproved.length > 0) {
+        setBatchAuthChecked(true);
+        setConfirmReason('本次镜头超出原授权范围，需重新确认（勾选连续授权将替换为新范围）。');
+        setConfirmBatchShots(unapproved);
+      }
+      return;
+    }
+
+    setBatchAuthChecked(true);
+    setConfirmReason(
+      remainingAuthorizedRaw === 0 ? '本视频的连续授权次数已用完，本次将重新确认。' : null,
+    );
+    setConfirmBatchShots(valid);
+  }
+
+  async function handleConfirmBatchGenerate() {
+    if (!project || !confirmBatchShots?.length) return;
+    const list = confirmBatchShots;
+    const useBatch = batchAuthChecked;
+    setConfirmBatchShots(null);
+    setConfirmReason(null);
+    await runShotsWithQueue(project, list, {
+      confirmed: true,
+      useBatchFirst: useBatch,
+      tryReuseOnly: false,
+    });
+  }
+
+  async function handleCancelShot(shot: VideoStudioShotView) {
+    if (!project) return;
+    if (queuedShotIds.includes(shot.id)) {
+      cancelQueueRef.current.add(shot.id);
+      setQueuedShotIds((prev) => prev.filter((id) => id !== shot.id));
+      showToast(`已取消排队中的 ${shot.title}`);
+      return;
+    }
+    const op = shotOpsMap.get(shot.id);
+    if (op && ports.cancelVideoOperation) {
+      try {
+        await ports.cancelVideoOperation({ threadId: project.id, operationId: op.id });
+        await refreshProjectOps(project.id);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : '取消失败');
+        return;
+      }
+    }
+    showToast(`已请求取消 ${shot.title}（不能保证服务商免除已产生费用）`);
+  }
+
+  async function handleCancelAllBusy() {
+    if (!project) return;
+    for (const qid of queuedShotIds) cancelQueueRef.current.add(qid);
+    setQueuedShotIds([]);
+    const activeOps = operations.filter((o) =>
+      ['submitting', 'queued', 'running', 'downloading'].includes(o.status),
+    );
+    if (ports.cancelVideoOperation) {
+      await Promise.all(
+        activeOps.map((o) =>
+          ports.cancelVideoOperation!({ threadId: project.id, operationId: o.id }).catch(() => {}),
+        ),
+      );
+      await refreshProjectOps(project.id);
+    }
+    showToast('已请求取消在途任务（不能保证服务商免除已产生费用）');
+  }
+
+  async function handleCheckUnknownStatus() {
+    if (!project) return;
+    const rows = await refreshProjectOps(project.id);
+    const stillUnknown = rows.some((o) => o.status === 'outcomeUnknown');
+    showToast(
+      stillUnknown
+        ? '已刷新状态：仍未能确认结果，请核对服务商账单或稍后再查（零费用）'
+        : '已查回原任务状态（未重复扣费）',
+    );
+  }
+
+  async function handleForceResendUnknown(shot: VideoStudioShotView) {
+    const op = shotOpsMap.get(shot.id);
+    setAckUnknownShotId(null);
+    if (op && ports.acknowledgeVideoOutcome) {
+      await ports.acknowledgeVideoOutcome({ operationId: op.id });
+      if (project) await refreshProjectOps(project.id);
+    }
+    await requestGenerateShots([shot], true);
+  }
+
+  async function handleRevokeBatchAuth() {
+    if (!project || !ports.revokeVideoAuthorization) return;
+    await ports.revokeVideoAuthorization({ threadId: project.id });
+    await refreshProjectOps(project.id);
+    showToast('已撤销本视频连续授权');
+  }
+
+  /* -------------------- 第 3 步：配音、品牌尾板与合成 -------------------- */
+
+  async function handleUploadBgm(file: File | undefined) {
+    if (!file || !project || !ports.importVideoStudioAsset) return;
     try {
-      const dataBase64 = await readFileAsBase64(file);
+      const base64 = await readFileAsBase64(file);
       const asset = await ports.importVideoStudioAsset({
         studioId: project.id,
         ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
         kind: 'audio',
         fileName: file.name,
-        dataBase64,
+        dataBase64: base64,
       });
+      setComposeDirty(true);
+      setViewingVersionId(null);
       persistProject({ ...project, bgmPath: asset.relativePath, bgmName: asset.fileName }, true);
-      setNotice({
-        tone: 'info',
-        text: `已导入本地背景音乐「${asset.fileName}」（合成时自动启用闪避混音）。`,
-      });
-    } catch (err) {
-      setNotice({ tone: 'danger', text: err instanceof Error ? err.message : '导入音频失败。' });
-    } finally {
-      setBusyMessage('');
+      showToast(`已添加背景音乐「${asset.fileName}」（本地混音，不上传云端）`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '导入背景音乐失败');
     }
   }
 
-  async function handleOptimizeScript() {
-    if (!project || !ports.studioOptimizeScript) return;
-    setBusyMessage('正在调用对话模型优化脚本（零视频费用）…');
-    setNotice(null);
+  async function handleUploadBrandImage(file: File | undefined, target: 'logo' | 'qr') {
+    if (!file || !project || !ports.importVideoStudioAsset) return;
     try {
-      const res = await ports.studioOptimizeScript({
-        script: project.scriptText,
-        goal: optGoal,
-        style: project.scriptStyle,
-        targetDurationSec: project.targetDurationSec,
-        ...(optCustomNote.trim() ? { customNote: optCustomNote.trim() } : {}),
-        ...(defaultChatModelId ? { modelId: defaultChatModelId } : {}),
-      });
-      setOptResult(res);
-      setNotice({
-        tone: 'info',
-        text: `已使用对话模型（${res.modelUsed}）生成「${res.badge}」，零视频模型费用。`,
-      });
-    } catch (err) {
-      setNotice({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : '优化脚本失败。',
-      });
-    } finally {
-      setBusyMessage('');
-    }
-  }
-
-  function handleBreakdownScript() {
-    if (!project) return;
-    const rawLines = project.scriptText
-      .split(/\n+/)
-      .flatMap((line) => line.split(/(?<=[。！？!?])/))
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (rawLines.length === 0) {
-      setNotice({ tone: 'danger', text: '脚本为空，请先输入广告文案或卖点。' });
-      return;
-    }
-    const targetShots = project.targetDurationSec >= 20 ? 4 : 3;
-    const k = Math.min(targetShots, rawLines.length);
-    const grouped: string[] = [];
-    for (let s = 0; s < k; s += 1) {
-      const start = Math.floor((s * rawLines.length) / k);
-      const end = Math.floor(((s + 1) * rawLines.length) / k);
-      grouped.push(rawLines.slice(start, end).join(''));
-    }
-    const roleTitles = ['开场钩子', '核心卖点演示', '场景细节特写', '行动号召收尾'];
-    const camHints = [
-      '商业微距缓慢推近，柔和侧逆光，突出产品主体质感',
-      '明亮现代办公场景中景跟拍，自然光影与浅景深层次',
-      '近景特写产品细节与便携体验，自然暖色调流畅运镜',
-      '简洁桌面全景缓拉，留白承接品牌片尾',
-    ];
-    const nextShots: VideoStudioShotView[] = grouped.map((text, idx) => {
-      const prev = project.shots[idx];
-      return {
-        id: `S${idx + 1}`,
-        title: roleTitles[idx] ?? `分镜 ${idx + 1}`,
-        prompt: `【对应脚本：${text}】${camHints[idx % camHints.length]}`,
-        resolution: prev?.resolution ?? project.resolution,
-        durationSec: prev?.durationSec ?? 5,
-        generateAudio: prev?.generateAudio ?? true,
-        included: true,
-        referenceImageRefs: prev?.referenceImageRefs ?? [],
-        referenceImageNames: prev?.referenceImageNames ?? [],
-        referencePreviewUrls: prev?.referencePreviewUrls ?? [],
-        operationId: prev?.operationId ?? null,
-      };
-    });
-
-    let cursor = 0.25;
-    const nextSubs: VideoStudioSubtitleCue[] = grouped.map((text) => {
-      const dur = Math.max(
-        1.8,
-        Number(((text.length * 0.21) / (project.ttsSpeed || 1)).toFixed(2)),
-      );
-      const cue: VideoStudioSubtitleCue = {
-        startSec: Number(cursor.toFixed(2)),
-        endSec: Number((cursor + dur).toFixed(2)),
-        text,
-      };
-      cursor += dur + 0.22;
-      return cue;
-    });
-
-    persistProject({ ...project, shots: nextShots, subtitles: nextSubs }, true);
-    setSelectedItemId('S1');
-    setActiveTab('shot');
-    setNotice({
-      tone: 'info',
-      text: `已将脚本拆解为 ${nextShots.length} 张分镜卡片并同步「3. 旁白字幕」，未产生任何视频费用。`,
-    });
-  }
-
-  function requestShot(shot: VideoStudioShotView) {
-    if (busyMessage || unknown) return;
-    setAuthorizeBatch(false);
-    if (remaining) void executeGenerateShot(shot, false);
-    else setConfirmShot(shot);
-  }
-
-  async function revoke() {
-    if (!project || !ports.revokeVideoAuthorization) return;
-    try {
-      await ports.revokeVideoAuthorization({ threadId: project.id });
-      await refreshOperations();
-      setNotice({ tone: 'info', text: '已撤销连续授权，下次生成镜头时将重新确认。' });
-    } catch {
-      setNotice({ tone: 'danger', text: '撤销失败，请重试。' });
-    }
-  }
-
-  async function executeGenerateShot(shot: VideoStudioShotView, confirmed: boolean) {
-    if (!project || !ports.studioGenerateShot) return;
-    const shotModel =
-      (shot.modelId ? availableVideoModels.find((m) => m.id === shot.modelId) : undefined) ??
-      activeVideoModel;
-    setConfirmShot(null);
-    setBusyMessage(`正在提交镜头 ${shot.id} 到云端 ${shotModel?.name ?? 'Seedance'}…`);
-    setNotice(null);
-    try {
-      const op = await ports.studioGenerateShot({
+      const base64 = await readFileAsBase64(file);
+      const asset = await ports.importVideoStudioAsset({
         studioId: project.id,
         ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
-        shotId: shot.id,
-        prompt: shot.prompt,
-        resolution: shot.resolution,
-        aspectRatio: project.aspectRatio,
-        durationSec: shot.durationSec,
-        generateAudio: shot.generateAudio,
-        referenceImageRefs: shot.referenceImageRefs,
-        confirmed,
-        authorization: !confirmed ? 'reuse' : authorizeBatch ? 'batch' : undefined,
-        model: shotModel?.id ?? settings?.model,
-        baseUrl: shotModel?.baseUrl ?? settings?.baseUrl,
+        kind: 'image',
+        fileName: file.name,
+        dataBase64: base64,
       });
-      if (!op) {
-        await refreshOperations();
-        setConfirmShot(shot);
-        return;
+      const currentVi: VideoBrandViView = brandVi ?? {
+        workspacePath: effectiveWorkspace,
+        brandName: 'EvoWork',
+        slogan: '让每次会议都听得清',
+        ctaText: '扫码预约演示',
+        logoPath: '',
+        qrImagePath: '',
+        bgColor: '',
+        accentColor: '',
+        textColor: '',
+      };
+      const updatedVi: VideoBrandViView =
+        target === 'logo'
+          ? { ...currentVi, logoPath: asset.relativePath }
+          : { ...currentVi, qrImagePath: asset.relativePath };
+      setBrandVi(updatedVi);
+      if (asset.previewUrl) {
+        setBrandPreviewUrls((prev) => ({ ...prev, [target]: asset.previewUrl! }));
       }
-      updateShot(shot.id, { operationId: op.id });
-      await refreshOperations();
-      setNotice({
-        tone: 'info',
-        text:
-          op.status === 'completed'
-            ? `镜头 ${shot.id} 已生成并落盘，可直接参与 ¥0 本机合成。`
-            : `镜头 ${shot.id} 状态：${OP_STATUS_LABEL[op.status] ?? op.status}。`,
-      });
-    } catch (err) {
-      setNotice({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : '调用视频模型失败。',
-      });
-    } finally {
-      setBusyMessage('');
+      setComposeDirty(true);
+      setViewingVersionId(null);
+      if (ports.saveVideoBrandVi) {
+        const savedVi = await ports.saveVideoBrandVi({
+          ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
+          brandName: updatedVi.brandName,
+          slogan: updatedVi.slogan,
+          ctaText: updatedVi.ctaText,
+          logoPath: updatedVi.logoPath,
+          qrImagePath: updatedVi.qrImagePath,
+        });
+        setBrandVi(savedVi);
+      }
+      showToast(target === 'logo' ? '已更新品牌标志' : '已更新片尾二维码');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '上传品牌素材失败');
     }
   }
 
-  async function executeSynthesizeVoiceover() {
-    if (!project || !ports.studioSynthesizeVoiceover) return;
-    setConfirmTts(false);
-    setBusyMessage('正在合成商业中文旁白并精准对齐字幕…');
-    setNotice(null);
-    try {
-      const segments = project.subtitles.map((c) => c.text.trim()).filter(Boolean);
-      const res = await ports.studioSynthesizeVoiceover({
-        studioId: project.id,
-        ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
-        ...(segments.length > 0 ? { segments } : { script: project.scriptText }),
-        voice: project.ttsVoice,
-        speed: project.ttsSpeed,
-        confirmed: true,
-      });
-      persistProject(
-        { ...project, voiceoverRef: res.voiceoverRef, subtitles: res.subtitles },
-        true,
-      );
-      setNotice({
-        tone: 'info',
-        text: `商业旁白 v${res.version} 已生成（${res.segmentCount} 句 · ${res.totalDurationSec.toFixed(1)}s），字幕已毫秒对齐。`,
-      });
-    } catch (err) {
-      setNotice({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : '合成商业旁白失败。',
-      });
-    } finally {
-      setBusyMessage('');
-    }
-  }
-
-  async function handleSaveBrandVi(thenCompose = false) {
-    if (!brandVi || !ports.saveVideoBrandVi) return;
-    setBusyMessage('正在保存企业品牌 VI…');
+  async function persistBrandViFields(nextVi: VideoBrandViView) {
+    setBrandVi(nextVi);
+    setComposeDirty(true);
+    setViewingVersionId(null);
+    if (!ports.saveVideoBrandVi) return;
     try {
       const saved = await ports.saveVideoBrandVi({
         ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
-        brandName: brandVi.brandName,
-        slogan: brandVi.slogan,
-        ctaText: brandVi.ctaText,
-        logoPath: brandVi.logoPath,
-        qrImagePath: brandVi.qrImagePath,
-        bgColor: brandVi.bgColor,
-        accentColor: brandVi.accentColor,
-        textColor: brandVi.textColor,
+        brandName: nextVi.brandName,
+        slogan: nextVi.slogan,
+        ctaText: nextVi.ctaText,
+        logoPath: nextVi.logoPath,
+        qrImagePath: nextVi.qrImagePath,
       });
       setBrandVi(saved);
-      setNotice({ tone: 'info', text: '企业品牌 VI 已保存到工作区 .evowork/brand-vi.json。' });
-      if (thenCompose) {
-        await handleComposeLocal(saved);
-      }
-    } catch (err) {
-      setNotice({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : '保存品牌 VI 失败。',
-      });
-    } finally {
-      setBusyMessage('');
+    } catch {
+      // 保留本地表单状态
     }
   }
 
-  async function handleComposeLocal(overrideBrand?: VideoBrandViView) {
+  async function executeCompose(withVoiceSynthesis: boolean) {
     if (!project || !ports.studioComposeLocal) return;
-    const clipRefs = project.shots
+    const includedCompletedOps = project.shots
       .filter((s) => s.included)
-      .map((s) => {
-        const op = opByShot.get(s.id);
-        return op?.status === 'completed' ? op.id : null;
-      })
-      .filter((id): id is string => Boolean(id));
-    if (clipRefs.length === 0) {
-      setNotice({
-        tone: 'danger',
-        text: '请先生成并勾选至少 1 个已完成的镜头，再执行本机 FFmpeg 合成。',
-      });
+      .map((s) => shotOpsMap.get(s.id))
+      .filter((o): o is VideoOperationView => Boolean(o && o.status === 'completed'));
+
+    if (includedCompletedOps.length === 0) {
+      showToast('至少需要 1 个已完成且参与合成的镜头');
       return;
     }
-    const vi = overrideBrand ?? brandVi;
-    setBusyMessage('本机随包 FFmpeg 正在拼接合成与压制字幕（¥0）…');
-    setNotice(null);
+
+    setComposing(true);
+    setTtsConfirmOpen(false);
     try {
-      const op = await ports.studioComposeLocal({
+      let voiceoverRef = project.voiceEnabled !== false ? project.voiceoverRef : null;
+      let subtitles = project.subtitlesEnabled !== false ? project.subtitles : [];
+
+      if (withVoiceSynthesis && ports.studioSynthesizeVoiceover) {
+        const segments = project.shots
+          .filter((s) => s.included)
+          .map((s) => (s.narration ?? '').trim())
+          .filter(Boolean);
+        if (segments.length > 0) {
+          const vo = await ports.studioSynthesizeVoiceover({
+            studioId: project.id,
+            ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
+            segments,
+            voice: project.ttsVoice,
+            speed: project.ttsSpeed,
+            confirmed: true,
+          });
+          voiceoverRef = vo.voiceoverRef;
+          subtitles = vo.subtitles;
+          persistProject({ ...project, voiceoverRef, subtitles }, true);
+        }
+      }
+
+      if (brandVi && ports.saveVideoBrandVi) {
+        await ports.saveVideoBrandVi({
+          ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
+          brandName: brandVi.brandName,
+          slogan: brandVi.slogan,
+          ctaText: brandVi.ctaText,
+          logoPath: brandVi.logoPath,
+          qrImagePath: brandVi.qrImagePath,
+        });
+      }
+
+      const composeResolution: '720p' | '1080p' =
+        project.resolution === '720p' || project.resolution === '480p' ? '720p' : '1080p';
+
+      const composed = await ports.studioComposeLocal({
         studioId: project.id,
         ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
-        clipRefs,
+        clipRefs: includedCompletedOps.map((o) => o.id),
         aspectRatio: project.aspectRatio,
-        resolution: project.resolution,
-        title: `${project.title} (${project.aspectRatio})`,
-        subtitles: project.subtitles,
-        ...(project.voiceoverRef ? { voiceoverRef: project.voiceoverRef } : {}),
-        ...(project.bgmPath ? { bgmPath: project.bgmPath } : {}),
-        bgmDucking: project.bgmDucking,
-        ...(project.watermarkEnabled && vi?.logoPath ? { watermarkLogoPath: vi.logoPath } : {}),
-        ...(vi && (vi.brandName || vi.slogan || vi.ctaText || vi.logoPath)
-          ? {
-              outro: {
-                enabled: true,
-                brandName: vi.brandName || undefined,
-                slogan: vi.slogan || undefined,
-                ctaText: vi.ctaText || undefined,
-                logoPath: vi.logoPath || undefined,
-                qrImagePath: vi.qrImagePath || undefined,
-                bgColor: vi.bgColor || undefined,
-                accentColor: vi.accentColor || undefined,
-                textColor: vi.textColor || undefined,
-              },
-            }
+        resolution: composeResolution,
+        title: project.title,
+        ...(project.subtitlesEnabled !== false ? { subtitles } : { subtitles: [] }),
+        ...(voiceoverRef ? { voiceoverRef } : {}),
+        ...(project.bgmPath ? { bgmPath: project.bgmPath, bgmDucking: project.bgmDucking } : {}),
+        ...(project.watermarkEnabled && brandVi?.logoPath
+          ? { watermarkLogoPath: brandVi.logoPath }
           : {}),
+        outro: {
+          enabled: project.outroEnabled !== false,
+          ...(brandVi?.brandName ? { brandName: brandVi.brandName } : {}),
+          ...(brandVi?.slogan ? { slogan: brandVi.slogan } : {}),
+          ...(brandVi?.ctaText ? { ctaText: brandVi.ctaText } : {}),
+          ...(brandVi?.logoPath ? { logoPath: brandVi.logoPath } : {}),
+          ...(brandVi?.qrImagePath ? { qrImagePath: brandVi.qrImagePath } : {}),
+        },
       });
-      await refreshOperations();
-      setNotice({
-        tone: 'info',
-        text:
-          op.status === 'completed'
-            ? `本机合成完成（${op.shotId ?? '新版'} · ${op.aspectRatio} · 云端费用 ¥0）。`
-            : `本地合成失败：${op.errorCode ?? '请检查 FFmpeg 状态'}`,
-      });
-    } catch (err) {
-      setNotice({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : '本机合成失败。',
-      });
+
+      await refreshProjectOps(project.id);
+      if (composed.artifactId) ensureVideoUrl(composed.artifactId);
+      setComposeDirty(false);
+      setViewingVersionId(null);
+      setOpenSettingKey(null);
+      showToast('已在本机合成新版本（不收费）');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '本机合成失败，请检查 FFmpeg 与素材');
     } finally {
-      setBusyMessage('');
+      setComposing(false);
     }
   }
 
-  if (!project) {
-    return (
-      <section className="ew-vstudio" aria-label="视频工作室">
-        <p className="ew-settings-note" role="status">
-          正在准备视频工作室…
-        </p>
-      </section>
-    );
+  function handleClickCompose() {
+    if (!project || composing) return;
+    const needsTts =
+      project.voiceEnabled !== false &&
+      Boolean(settings?.ttsEnabled) &&
+      !project.voiceoverRef &&
+      Boolean(ports.studioSynthesizeVoiceover);
+
+    if (needsTts && !ttsSessionAuth) {
+      setTtsConfirmOpen(true);
+      return;
+    }
+    void executeCompose(needsTts);
   }
 
-  const scriptChars = project.scriptText.replace(/\s+/g, '').length;
-  const estSpeechSec = Math.max(1, Math.round((scriptChars * 0.21) / (project.ttsSpeed || 1)));
-  const isOutroSelected = selectedItemId === 'OUTRO';
-  const stageSubtitle = (() => {
-    if (isOutroSelected || !selectedShot) return '';
-    const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
-    return project.subtitles[idx]?.text ?? project.subtitles[0]?.text ?? '';
-  })();
+  async function handleSaveAs(artifactId: string | null | undefined, versionLabel: string) {
+    if (!artifactId) {
+      showToast('该版本尚未生成可导出的视频文件');
+      return;
+    }
+    if (ports.saveResultFileCopy) {
+      try {
+        await ports.saveResultFileCopy({ artifactId });
+        showToast(`已打开保存窗口 · ${versionLabel}`);
+        return;
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : '保存失败');
+        return;
+      }
+    }
+    if (onOpenArtifact) {
+      onOpenArtifact(artifactId);
+      return;
+    }
+    showToast(`已准备好导出 ${versionLabel}`);
+  }
 
-  return (
-    <section className="ew-vstudio" aria-label="视频工作室">
-      {/* 顶部多项目切换与操作栏 */}
-      <header className="ew-vstudio-topbar">
-        <div className="ew-vstudio-projects">
-          {projects.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="ew-vstudio-project-tab"
-              disabled={Boolean(busyMessage)}
-              data-active={p.id === project.id ? 'true' : 'false'}
-              onClick={() => {
-                setActiveId(p.id);
-                setSelectedItemId(p.shots[0]?.id ?? 'OUTRO');
-                setOptResult(null);
-              }}
-            >
-              {p.title}
-            </button>
-          ))}
-          <PillButton disabled={Boolean(busyMessage)} onClick={() => void handleCreateProject()}>
-            新建广告视频
-          </PillButton>
-        </div>
-        <div className="ew-vstudio-top-actions">
-          {availableVideoModels.length > 1 ? (
-            <InlineSelect
-              ariaLabel="视频生成模型"
-              value={activeVideoModel?.id ?? ''}
-              placeholder="选择视频模型"
-              options={availableVideoModels.map((m) => ({
-                id: m.id,
-                label: m.hasKey ? m.name : `${m.name}（未配密钥）`,
-              }))}
-              disabled={Boolean(busyMessage)}
-              onChange={(modelId) => persistProject({ ...project, modelId }, true)}
+  /* -------------------- 衍生视图数据 -------------------- */
+
+  const includedDoneShots = useMemo(
+    () =>
+      project
+        ? project.shots.filter((s) => s.included && shotOpsMap.get(s.id)?.status === 'completed')
+        : [],
+    [project, shotOpsMap],
+  );
+
+  const doneAllShots = useMemo(
+    () =>
+      project ? project.shots.filter((s) => shotOpsMap.get(s.id)?.status === 'completed') : [],
+    [project, shotOpsMap],
+  );
+
+  const staleShots = useMemo(
+    () =>
+      project
+        ? project.shots.filter(
+            (s) => Boolean(s.stale) && shotOpsMap.get(s.id)?.status === 'completed',
+          )
+        : [],
+    [project, shotOpsMap],
+  );
+
+  const hasUnknownShot = useMemo(
+    () =>
+      project
+        ? project.shots.some((s) => shotOpsMap.get(s.id)?.status === 'outcomeUnknown')
+        : false,
+    [project, shotOpsMap],
+  );
+
+  const estimatedReadSec = useMemo(() => {
+    if (!project) return 0;
+    const totalChars = project.shots
+      .map((s) => (s.narration ?? '').replace(/\s/g, ''))
+      .join('').length;
+    return Math.round((totalChars * 0.21) / (project.ttsSpeed || 1.05));
+  }, [project]);
+
+  const includedNarrationChars = useMemo(() => {
+    if (!project) return 0;
+    return project.shots
+      .filter((s) => s.included)
+      .map((s) => (s.narration ?? '').replace(/\s/g, ''))
+      .join('').length;
+  }, [project]);
+
+  const previewSegments = useMemo(() => {
+    if (!project) return [];
+    const list: { kind: 'shot' | 'end'; shot?: VideoStudioShotView; sec: number; label: string }[] =
+      includedDoneShots.map((s) => {
+        const idx = project.shots.findIndex((x) => x.id === s.id);
+        return { kind: 'shot', shot: s, sec: s.durationSec, label: `镜头 ${idx + 1}` };
+      });
+    if (project.outroEnabled !== false) {
+      list.push({ kind: 'end', sec: 3, label: '片尾' });
+    }
+    return list;
+  }, [includedDoneShots, project]);
+
+  const totalPreviewSec = useMemo(
+    () => previewSegments.reduce((acc, g) => acc + g.sec, 0),
+    [previewSegments],
+  );
+
+  const ttsVoiceOptions = useMemo(() => {
+    if (settings?.ttsVoices?.length) {
+      return settings.ttsVoices.map((v) => ({ id: v.id, name: v.name }));
+    }
+    return DEFAULT_TTS_VOICES;
+  }, [settings?.ttsVoices]);
+
+  const currentVoiceLabel = useMemo(() => {
+    if (!project || project.voiceEnabled === false) return '不配音';
+    if (settings && !settings.ttsEnabled) return '未启用（需在设置开启）';
+    return (
+      ttsVoiceOptions.find((v) => v.id === project.ttsVoice)?.name ?? project.ttsVoice ?? '默认女声'
+    );
+  }, [project, settings, ttsVoiceOptions]);
+
+  const brandName = brandVi?.brandName?.trim() || 'EvoWork';
+  const brandSlogan = brandVi?.slogan?.trim() || '让每次会议都听得清';
+  const brandCta = brandVi?.ctaText?.trim() || '扫码预约演示';
+
+  /* -------------------- 渲染：首页 -------------------- */
+
+  const renderHome = () => {
+    const isMultiline =
+      homeBrief
+        .trim()
+        .split(/\r?\n+/)
+        .filter((x) => x.trim()).length >= 2;
+    const supportedHomeRes =
+      homeModel?.supportedResolutions ?? (['480p', '720p', '1080p'] as const);
+
+    return (
+      <div className="ew-vs-scroll">
+        <section className="ew-vs-home">
+          <h1>想做一条什么视频？</h1>
+          <div className="ew-vs-composer">
+            <textarea
+              aria-label="视频需求"
+              placeholder="写下产品、卖点和给谁看；也可以直接粘贴多行现成脚本（每行一个镜头）"
+              value={homeBrief}
+              onChange={(e) => setHomeBrief(e.target.value)}
             />
-          ) : null}
-          <div className="ew-vstudio-segmented" role="group" aria-label="输出画幅">
-            {(['16:9', '9:16'] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                className="ew-vstudio-seg-btn"
-                data-active={project.aspectRatio === r ? 'true' : 'false'}
-                onClick={() => persistProject({ ...project, aspectRatio: r }, true)}
-              >
-                {r === '16:9' ? '16:9 横版' : '9:16 竖版'}
-              </button>
-            ))}
-          </div>
-          {onOpenSettings ? <PillButton onClick={onOpenSettings}>视频与配音设置</PillButton> : null}
-          <PillButton
-            variant="accent"
-            disabled={Boolean(busyMessage)}
-            onClick={() => void handleComposeLocal()}
-          >
-            一键本地合成 {project.aspectRatio}（¥0）
-          </PillButton>
-        </div>
-      </header>
-
-      {remaining ? (
-        <Banner
-          tone="info"
-          action={<PillButton onClick={() => void revoke()}>撤销连续授权</PillButton>}
-        >
-          本项目连续授权剩余 {remaining} 次
-        </Banner>
-      ) : null}
-      {unknown ? (
-        <Banner
-          tone="warning"
-          action={
-            <PillButton
-              onClick={() =>
-                void ports
-                  .acknowledgeVideoOutcome?.({ operationId: unknown.id })
-                  .then(refreshOperations)
-                  .catch(() => setNotice({ tone: 'danger', text: '确认失败，请重试。' }))
-              }
-            >
-              确认可能重复计费
-            </PillButton>
-          }
-        >
-          镜头 {unknown.shotId} 的结果未知，可能已计费。确认风险后才可生成新镜头。
-        </Banner>
-      ) : null}
-      {/* 状态提示 */}
-      {busyMessage ? (
-        <Banner tone="info">{busyMessage}</Banner>
-      ) : notice ? (
-        <Banner tone={notice.tone === 'danger' ? 'danger' : 'info'}>{notice.text}</Banner>
-      ) : null}
-      {settings && (!settings.enabled || !(activeVideoModel?.hasKey ?? settings.hasKey)) ? (
-        <Banner
-          tone="warning"
-          action={
-            onOpenSettings ? <PillButton onClick={onOpenSettings}>前往配置</PillButton> : undefined
-          }
-        >
-          云端视频生成（Seedance）尚未启用或缺少火山方舟密钥；你仍可先编写脚本、AI
-          优化并拆镜，生成镜头前再启用。
-        </Banner>
-      ) : null}
-
-      {/* 主两栏工作区：左（大舞台 + 分镜画布 + 版本记录） · 右（4步检视器） */}
-      <div className="ew-vstudio-body">
-        <div className="ew-vstudio-stage-col">
-          {/* 实时预览舞台 */}
-          <div className="ew-vstudio-card">
-            <div className="ew-vstudio-card-head">
-              <div>
-                <strong>实时预览舞台</strong>
-                <span className="ew-vstudio-meta">
-                  {isOutroSelected
-                    ? `品牌尾板 · ${project.aspectRatio}`
-                    : `${selectedShot?.id ?? 'S1'} ${selectedShot?.title ?? ''} · ${project.aspectRatio} · ${project.resolution}`}
-                </span>
-              </div>
-              <span className="ew-vstudio-meta">
-                FFmpeg：{settings?.ffmpegAvailable ? '随包已就绪（本地合成 ¥0）' : '未检测到'}
-              </span>
-            </div>
-
-            <div className="ew-vstudio-stage-well">
-              <div
-                className="ew-vstudio-stage-frame"
-                data-ratio={project.aspectRatio}
-                aria-label="视频预览画布"
-              >
-                {previewVideoUrl ? (
-                  <video
-                    className="ew-vstudio-stage-video"
-                    src={previewVideoUrl}
-                    poster={previewOp?.posterUrl ?? undefined}
-                    controls
-                    preload="metadata"
-                    playsInline
-                  />
-                ) : isOutroSelected ? (
-                  <div className="ew-vstudio-stage-outro">
-                    {brandPreviewUrls.logo ? (
-                      <img
-                        className="ew-vstudio-outro-logo"
-                        src={brandPreviewUrls.logo}
-                        alt="品牌 Logo 预览"
-                      />
-                    ) : null}
-                    <strong>{brandVi?.brandName || '企业品牌名称'}</strong>
-                    <p>{brandVi?.slogan || '在右侧「4. 品牌尾板」填写 Slogan 与 CTA'}</p>
-                    {brandVi?.ctaText ? (
-                      <span className="ew-vstudio-outro-cta">{brandVi.ctaText}</span>
-                    ) : null}
-                    {brandPreviewUrls.qr ? (
-                      <img
-                        className="ew-vstudio-outro-qr"
-                        src={brandPreviewUrls.qr}
-                        alt="片尾二维码预览"
-                      />
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="ew-vstudio-stage-mock">
-                    {selectedShot?.referencePreviewUrls[0] ? (
-                      <img
-                        className="ew-vstudio-stage-ref-img"
-                        src={selectedShot.referencePreviewUrls[0]}
-                        alt="镜头参考首帧预览"
-                      />
-                    ) : null}
-                    <strong>
-                      {selectedShot?.id} · {selectedShot?.title}
-                    </strong>
-                    <p>{selectedShot?.prompt}</p>
-                    {stageSubtitle ? (
-                      <div className="ew-vstudio-stage-sub" data-ratio={project.aspectRatio}>
-                        {stageSubtitle}
+            {homeDraftImages.length > 0 && (
+              <div className="ew-vs-tray">
+                <div className="ew-vs-files">
+                  {homeDraftImages.map((img) => (
+                    <div key={img.id} className="ew-vs-file">
+                      <div className="ew-vs-file-th">
+                        <img src={img.previewUrl} alt="" />
                       </div>
-                    ) : null}
+                      <span className="ew-vs-file-nm" title={img.name}>
+                        {img.name}
+                      </span>
+                      <button
+                        type="button"
+                        className="ew-vs-iconbtn"
+                        aria-label={`移除 ${img.name}`}
+                        onClick={() => handleRemoveHomeImage(img.id)}
+                      >
+                        {renderIcon('close')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="ew-vs-tools">
+              <input
+                ref={homeFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                hidden
+                aria-label="首页添加参考图片"
+                onChange={(e) => {
+                  void handlePickHomeImages(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                className="ew-vs-tool"
+                disabled={homeDraftImages.length >= MAX_REF_IMAGES}
+                title={
+                  homeDraftImages.length >= MAX_REF_IMAGES ? `最多 ${MAX_REF_IMAGES} 张` : undefined
+                }
+                onClick={() => homeFileInputRef.current?.click()}
+              >
+                {renderIcon('image')}
+                <span>
+                  添加图片
+                  {homeDraftImages.length ? ` (${homeDraftImages.length}/${MAX_REF_IMAGES})` : ''}
+                </span>
+              </button>
+
+              <select
+                className="ew-vs-pick"
+                aria-label="画幅"
+                value={homeRatio}
+                onChange={(e) => setHomeRatio(e.target.value as AspectRatio)}
+              >
+                <option value="16:9">横屏</option>
+                <option value="9:16">竖屏</option>
+              </select>
+
+              <select
+                className="ew-vs-pick"
+                aria-label="时长"
+                value={String(homeDur)}
+                onChange={(e) => setHomeDur(Number(e.target.value))}
+              >
+                {TARGET_DURATIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d} 秒
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="ew-vs-pick"
+                aria-label="风格"
+                value={homeStyle}
+                onChange={(e) =>
+                  setHomeStyle(e.target.value as VideoStudioProjectView['scriptStyle'])
+                }
+              >
+                <option value="hook">种草带货</option>
+                <option value="tech">新品发布</option>
+                <option value="b2b">解决方案</option>
+              </select>
+
+              {availableModels.length > 0 && (
+                <select
+                  className="ew-vs-pick"
+                  aria-label="视频模型"
+                  value={homeModel?.id ?? ''}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const nextModel = findModel(nextId);
+                    setHomeModelId(nextId);
+                    if (nextModel) {
+                      const fitted = fitResolution(nextModel.supportedResolutions, homeRes);
+                      setHomeTip(
+                        fitted === homeRes
+                          ? ''
+                          : `${nextModel.name} 不支持 ${homeRes}，已改为 ${fitted}。`,
+                      );
+                      setHomeRes(fitted);
+                    }
+                  }}
+                >
+                  {availableModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                className="ew-vs-pick"
+                aria-label="分辨率"
+                value={homeRes}
+                onChange={(e) => {
+                  setHomeRes(e.target.value as Resolution);
+                  setHomeTip('');
+                }}
+              >
+                {ALL_RESOLUTIONS.map((r) => {
+                  const ok = (supportedHomeRes as readonly string[]).includes(r);
+                  return (
+                    <option key={r} value={r} disabled={!ok}>
+                      {ok ? r : `${r}（不支持）`}
+                    </option>
+                  );
+                })}
+              </select>
+
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-primary"
+                disabled={!homeBrief.trim() || creatingScript}
+                onClick={() => void handleStartFromHome()}
+              >
+                {creatingScript
+                  ? isMultiline
+                    ? '正在整理分镜'
+                    : '正在写脚本'
+                  : isMultiline
+                    ? '导入为分镜'
+                    : '写脚本'}
+              </button>
+            </div>
+            {homeTip && (
+              <p className="ew-vs-tip" role="status">
+                {homeTip}
+              </p>
+            )}
+          </div>
+
+          {homeRatio === '9:16' && homeDraftImages.length > 0 && (
+            <p className="ew-vs-home-note">
+              提示：已选竖屏 9:16
+              且添加了图片，图生视频时画幅会跟随首帧图片；需要竖屏满屏请上传竖图。
+            </p>
+          )}
+
+          {!homeBrief && (
+            <div className="ew-vs-sugs">
+              <span>没想好？</span>
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                onClick={() => setHomeBrief(SAMPLE_BRIEF)}
+              >
+                用示例试一遍
+              </button>
+            </div>
+          )}
+        </section>
+
+        {projects.length > 0 && (
+          <section className="ew-vs-mine">
+            <h2>我的视频</h2>
+            <div className="ew-vs-vids">
+              {projects.map((p) => {
+                const summary = summarizeProjectCard(p, opsByProject[p.id] ?? []);
+                return (
+                  <article key={p.id} className="ew-vs-vid">
+                    <button
+                      type="button"
+                      className="ew-vs-vid-open"
+                      onClick={() => handleOpenProject(p)}
+                    >
+                      <div className="ew-vs-vid-cover">
+                        {summary.coverUrl ? (
+                          <img src={summary.coverUrl} alt="" />
+                        ) : (
+                          <span>还没有画面</span>
+                        )}
+                      </div>
+                      <strong>{p.title}</strong>
+                      <p>{summary.statusText}</p>
+                    </button>
+                    <button
+                      type="button"
+                      className="ew-vs-iconbtn ew-vs-vid-del"
+                      aria-label={`删除 ${p.title}`}
+                      title="删除"
+                      onClick={() => handleDeleteProject(p)}
+                    >
+                      {renderIcon('trash')}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  };
+
+  /* -------------------- 渲染：第 1 步 脚本 -------------------- */
+
+  const renderScriptStep = () => {
+    if (!project) return null;
+    return (
+      <div className="ew-vs-scroll">
+        <div className="ew-vs-page">
+          <div className="ew-vs-head">
+            <div>
+              <h1>确认脚本</h1>
+              <p>一段对应一个镜头。旁白会用来配音和做字幕。</p>
+            </div>
+            <div className="ew-vs-head-acts">
+              {prevNarrations && !rewritePreview && (
+                <button
+                  type="button"
+                  className="ew-vs-btn ew-vs-btn-sm"
+                  onClick={handleUndoRewrite}
+                >
+                  撤销上次改写
+                </button>
+              )}
+              <div className="ew-vs-menuwrap">
+                <button
+                  type="button"
+                  className="ew-vs-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={rewriteMenuOpen}
+                  disabled={Boolean(rewritePreview) || rewriting}
+                  onClick={() => setRewriteMenuOpen((v) => !v)}
+                >
+                  {rewriting ? 'AI 改写中…' : '让 AI 改旁白'}
+                </button>
+                {rewriteMenuOpen && (
+                  <div className="ew-vs-menu" role="menu">
+                    <button
+                      type="button"
+                      className="ew-vs-mitem"
+                      role="menuitem"
+                      onClick={() => void handleAiRewrite('hook')}
+                    >
+                      开头更抓人
+                    </button>
+                    <button
+                      type="button"
+                      className="ew-vs-mitem"
+                      role="menuitem"
+                      onClick={() => void handleAiRewrite('concise')}
+                    >
+                      缩短到 {project.targetDurationSec} 秒内
+                    </button>
+                    <button
+                      type="button"
+                      className="ew-vs-mitem"
+                      role="menuitem"
+                      onClick={() => void handleAiRewrite('spoken')}
+                    >
+                      更口语
+                    </button>
+                    <button
+                      type="button"
+                      className="ew-vs-mitem"
+                      role="menuitem"
+                      onClick={() => void handleAiRewrite('cta')}
+                    >
+                      突出价格
+                    </button>
+                    <div className="ew-vs-mcustom">
+                      <input
+                        type="text"
+                        aria-label="自定义改写要求"
+                        placeholder="自定义要求，如强调质保"
+                        value={customRewriteNote}
+                        onChange={(e) => setCustomRewriteNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && customRewriteNote.trim()) {
+                            e.preventDefault();
+                            void handleAiRewrite('hook', customRewriteNote);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="ew-vs-btn ew-vs-btn-sm"
+                        disabled={!customRewriteNote.trim()}
+                        onClick={() => void handleAiRewrite('hook', customRewriteNote)}
+                      >
+                        改
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
             </div>
           </div>
 
-          {/* 横向分镜画布 */}
-          <div className="ew-vstudio-card">
-            <div className="ew-vstudio-card-head">
+          {rewritePreview && (
+            <div className="ew-vs-compare" role="status">
+              <span>AI 按「{rewritePreview.label}」改好了，先对照一下。</span>
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                onClick={() => setRewritePreview(null)}
+              >
+                保留原来的
+              </button>
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                onClick={handleAcceptRewrite}
+              >
+                用新版本
+              </button>
+            </div>
+          )}
+
+          <div className="ew-vs-rows">
+            <div className="ew-vs-row ew-vs-row-th">
+              <div />
+              <div>旁白</div>
+              <div>画面</div>
+              <div />
+            </div>
+            {project.shots.map((shot, idx) => {
+              const candidate = rewritePreview?.lines[idx];
+              return (
+                <div key={shot.id} className="ew-vs-row">
+                  <div className="ew-vs-no ew-vs-num">{idx + 1}</div>
+                  <div>
+                    {candidate !== undefined ? (
+                      <>
+                        <p className="ew-vs-old">{shot.narration ?? ''}</p>
+                        <p className="ew-vs-new">{candidate}</p>
+                      </>
+                    ) : (
+                      <textarea
+                        className="ew-vs-area"
+                        aria-label={`第 ${idx + 1} 段旁白`}
+                        placeholder="这一段要说什么"
+                        value={shot.narration ?? ''}
+                        onChange={(e) =>
+                          updateShot(shot.id, { narration: e.target.value }, { resetVoice: true })
+                        }
+                      />
+                    )}
+                  </div>
+                  <textarea
+                    className="ew-vs-area"
+                    aria-label={`第 ${idx + 1} 段画面`}
+                    placeholder="这一段要看到什么"
+                    value={shot.prompt}
+                    onChange={(e) =>
+                      updateShot(shot.id, { prompt: e.target.value }, { markStaleIfDone: true })
+                    }
+                  />
+                  <div className="ew-vs-rowacts">
+                    <button
+                      type="button"
+                      className="ew-vs-iconbtn"
+                      disabled={idx === 0}
+                      aria-label={`第 ${idx + 1} 段上移`}
+                      title="上移"
+                      onClick={() => moveShot(idx, -1)}
+                    >
+                      {renderIcon('arrow-up')}
+                    </button>
+                    <button
+                      type="button"
+                      className="ew-vs-iconbtn"
+                      disabled={idx === project.shots.length - 1}
+                      aria-label={`第 ${idx + 1} 段下移`}
+                      title="下移"
+                      onClick={() => moveShot(idx, 1)}
+                    >
+                      {renderIcon('arrow-down')}
+                    </button>
+                    <button
+                      type="button"
+                      className="ew-vs-iconbtn"
+                      disabled={project.shots.length <= 1}
+                      aria-label={`删除第 ${idx + 1} 段`}
+                      title="删除"
+                      onClick={() => deleteShotRow(idx)}
+                    >
+                      {renderIcon('trash')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            className="ew-vs-btn ew-vs-btn-sm ew-vs-addrow"
+            onClick={addShotRow}
+          >
+            {renderIcon('plus')}
+            <span>添加一段</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  /* -------------------- 渲染：第 2 步 镜头 -------------------- */
+
+  const renderShotsStep = () => {
+    if (!project) return null;
+    const supportedProjectRes =
+      projectModel?.supportedResolutions ?? (['480p', '720p', '1080p'] as const);
+    const hasFailed = project.shots.some((s) => shotOpsMap.get(s.id)?.status === 'failed');
+    const subtitle = hasUnknownShot
+      ? '有镜头提交状态未知，已暂停新发付费任务。请先检查状态，避免重复扣费。'
+      : hasFailed
+        ? '有镜头没有成功。可以重试，或取消勾选“参与最终合成”先用已完成的继续。'
+        : doneAllShots.length === project.shots.length && project.shots.length > 0
+          ? '点播放按钮可立即预览单个镜头，点镜头卡片可单独微调，不影响其他镜头。'
+          : anyShotBusy
+            ? '每次最多同时生成 2 个，其余的会自动排队。不需要的可以随时取消。'
+            : '先看看画面描述，没问题就一起生成。点镜头可单独调整图片、时长和模型。';
+
+    const selectedOp = selectedShot ? shotOpsMap.get(selectedShot.id) : undefined;
+    const selectedBusy =
+      selectedShot !== null &&
+      (queuedShotIds.includes(selectedShot.id) ||
+        runningShotIds.includes(selectedShot.id) ||
+        ['submitting', 'queued', 'running', 'downloading'].includes(selectedOp?.status ?? ''));
+    const selectedModel = selectedShot ? shotModelOf(selectedShot) : null;
+    const selectedSupportedRes =
+      selectedModel?.supportedResolutions ?? (['480p', '720p', '1080p'] as const);
+    const selectedVideoUrl =
+      selectedOp?.status === 'completed' && selectedOp.artifactId
+        ? videoUrls[selectedOp.artifactId]
+        : undefined;
+
+    return (
+      <div className={`ew-vs-split ${selectedShot ? 'ew-vs-split-open' : ''}`}>
+        <div className="ew-vs-scroll">
+          <div className="ew-vs-page">
+            <div className="ew-vs-head">
               <div>
-                <strong>分镜画布（拖拽调整顺序 · 勾选参与合成）</strong>
-                <p className="ew-settings-note">
-                  无需返回对话框打字，点任意镜头上传参考图或单镜调用 Seedance。
-                </p>
+                <h1>生成镜头</h1>
+                <p>{subtitle}</p>
               </div>
-              <PillButton onClick={addNewShot}>新建镜头</PillButton>
+              {hasConfiguredModel && availableModels.length > 0 && (
+                <div className="ew-vs-head-acts">
+                  <select
+                    className="ew-vs-pick"
+                    aria-label="项目默认视频模型"
+                    value={projectModel?.id ?? ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      const nextModel = findModel(nextId);
+                      const fittedRes = nextModel
+                        ? fitResolution(nextModel.supportedResolutions, project.resolution)
+                        : project.resolution;
+                      persistProject({ ...project, modelId: nextId, resolution: fittedRes }, true);
+                      if (remainingAuthorized > 0) {
+                        void ports.revokeVideoAuthorization?.({ threadId: project.id });
+                        showToast('已切换项目默认模型，下次生成需重新确认');
+                      }
+                    }}
+                  >
+                    {availableModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    className="ew-vs-pick"
+                    aria-label="项目默认分辨率"
+                    value={project.resolution}
+                    onChange={(e) => {
+                      const nextRes = e.target.value as Resolution;
+                      persistProject(
+                        {
+                          ...project,
+                          resolution: nextRes,
+                          shots: project.shots.map((s) =>
+                            s.modelId ? s : { ...s, resolution: nextRes },
+                          ),
+                        },
+                        true,
+                      );
+                    }}
+                  >
+                    {ALL_RESOLUTIONS.map((r) => {
+                      const ok = (supportedProjectRes as readonly string[]).includes(r);
+                      return (
+                        <option key={r} value={r} disabled={!ok}>
+                          {ok ? r : `${r}（不支持）`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
             </div>
 
-            <div className="ew-vstudio-shots-grid">
+            {!hasConfiguredModel && (
+              <div className="ew-vs-banner">
+                <div>生成镜头需要先连接视频模型。脚本已经保存，配置完回来继续。</div>
+                {onOpenSettings && (
+                  <button type="button" className="ew-vs-btn ew-vs-btn-sm" onClick={onOpenSettings}>
+                    去连接视频模型
+                  </button>
+                )}
+              </div>
+            )}
+
+            {hasUnknownShot && (
+              <div className="ew-vs-banner">
+                <div>
+                  <strong>已阻止自动重发：</strong>
+                  检测到状态未知的镜头。请先检查状态查回原任务结果（零费用），避免重复扣费。
+                </div>
+                <button
+                  type="button"
+                  className="ew-vs-btn ew-vs-btn-sm"
+                  onClick={() => void handleCheckUnknownStatus()}
+                >
+                  一键检查状态
+                </button>
+              </div>
+            )}
+
+            <div className="ew-vs-shots" data-ratio={project.aspectRatio}>
               {project.shots.map((shot, idx) => {
-                const op = opByShot.get(shot.id);
-                const statusLabel = op ? (OP_STATUS_LABEL[op.status] ?? op.status) : '草稿';
-                const thumbUrl = op?.posterUrl ?? shot.referencePreviewUrls[0] ?? null;
+                const op = shotOpsMap.get(shot.id);
+                const isQueuedLocal = queuedShotIds.includes(shot.id);
+                const isRunningLocal = runningShotIds.includes(shot.id);
+                const status = isRunningLocal
+                  ? op?.status === 'queued'
+                    ? 'queued'
+                    : 'running'
+                  : isQueuedLocal
+                    ? 'queued'
+                    : (op?.status ?? 'draft');
+                const isDone = status === 'completed';
+                const isBusy =
+                  status === 'queued' ||
+                  status === 'running' ||
+                  status === 'submitting' ||
+                  status === 'downloading';
+                const isFailed = status === 'failed';
+                const isUnknown = status === 'outcomeUnknown';
+
                 return (
                   <article
                     key={shot.id}
-                    className="ew-vstudio-shot-card"
-                    data-selected={selectedItemId === shot.id ? 'true' : 'false'}
-                    draggable
-                    onDragStart={() => {
-                      dragShotId.current = shot.id;
-                    }}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => {
-                      if (dragShotId.current) reorderShots(dragShotId.current, shot.id);
-                      dragShotId.current = null;
-                    }}
-                    onClick={() => {
-                      setSelectedItemId(shot.id);
-                      setActiveTab('shot');
-                    }}
+                    className={`ew-vs-shot ${selectedShotId === shot.id ? 'ew-vs-shot-sel' : ''} ${
+                      !shot.included ? 'ew-vs-shot-excluded' : ''
+                    }`}
                   >
-                    <div className="ew-vstudio-shot-top">
-                      <label className="ew-vstudio-shot-check" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={shot.included}
-                          onChange={(e) => updateShot(shot.id, { included: e.target.checked })}
-                        />
-                        <span>{shot.id}</span>
-                      </label>
-                      <div className="ew-vstudio-move-btns" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          aria-label={`左移 ${shot.id}`}
-                          disabled={idx === 0}
-                          onClick={() => reorderShots(shot.id, project.shots[idx - 1]!.id)}
-                        >
-                          ←
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`右移 ${shot.id}`}
-                          disabled={idx === project.shots.length - 1}
-                          onClick={() => reorderShots(shot.id, project.shots[idx + 1]!.id)}
-                        >
-                          →
-                        </button>
-                      </div>
-                    </div>
+                    <div className="ew-vs-frame-wrap">
+                      <button
+                        type="button"
+                        className="ew-vs-frame"
+                        aria-label={`打开镜头 ${idx + 1}`}
+                        onClick={() => {
+                          setShotTip('');
+                          setDrawerAutoPlay(false);
+                          setSelectedShotId(shot.id);
+                        }}
+                      >
+                        {isDone && op?.posterUrl ? (
+                          <img src={op.posterUrl} alt="" className="ew-vs-frame-img" />
+                        ) : isDone ? (
+                          <span className="ew-vs-frame-desc">
+                            <b>已生成视频片段</b>
+                            <p>{shot.prompt}</p>
+                          </span>
+                        ) : (
+                          <>
+                            {(status === 'running' || status === 'submitting') && (
+                              <span className="ew-vs-runbar" />
+                            )}
+                            <span
+                              className={`ew-vs-frame-desc ${
+                                isFailed ? 'ew-vs-desc-bad' : isUnknown ? 'ew-vs-desc-warn' : ''
+                              }`}
+                            >
+                              {isFailed ? (
+                                <>
+                                  <b>服务商没有生成成功</b>
+                                  <span>可以直接重试，或改一下画面描述。</span>
+                                </>
+                              ) : isUnknown ? (
+                                <>
+                                  <b>无法确认是否已扣费</b>
+                                  <span>提交时连接中断。请先检查状态，避免重复生成。</span>
+                                </>
+                              ) : (
+                                <p>{shot.prompt || '还没有画面描述'}</p>
+                              )}
+                            </span>
+                          </>
+                        )}
+                      </button>
 
-                    <div className="ew-vstudio-shot-thumb">
-                      {thumbUrl ? (
-                        <img src={thumbUrl} alt={`${shot.id} 预览`} />
-                      ) : (
-                        <span>{shot.title}</span>
+                      {isDone && (
+                        <button
+                          type="button"
+                          className="ew-vs-playmark"
+                          aria-label={`播放镜头 ${idx + 1}`}
+                          title="播放这个镜头"
+                          onClick={() => {
+                            setShotTip('');
+                            setDrawerAutoPlay(true);
+                            setSelectedShotId(shot.id);
+                          }}
+                        >
+                          {renderIcon('play')}
+                        </button>
+                      )}
+
+                      {shot.referenceImageRefs.length > 0 && (
+                        <span className="ew-vs-badge-tr">
+                          参考图 {shot.referenceImageRefs.length}
+                        </span>
                       )}
                     </div>
 
-                    <div className="ew-vstudio-shot-foot">
-                      <span>
-                        {statusLabel} · {shot.durationSec}s
-                        {shot.referenceImageRefs.length > 0
-                          ? ` · 参考图 ${shot.referenceImageRefs.length}`
-                          : ''}
+                    <div className="ew-vs-cap">
+                      <strong>镜头 {idx + 1}</strong>
+                      {status === 'queued' && <span className="ew-vs-tag">排队中</span>}
+                      {(status === 'running' ||
+                        status === 'submitting' ||
+                        status === 'downloading') && (
+                        <span className="ew-vs-tag ew-vs-tag-run ew-vs-num">
+                          {status === 'downloading'
+                            ? '下载校验中'
+                            : `生成中，${formatElapsed(op?.submittedAt ?? op?.createdAt, nowTick)}`}
+                        </span>
+                      )}
+                      {isFailed && <span className="ew-vs-tag ew-vs-tag-bad">失败</span>}
+                      {isUnknown && <span className="ew-vs-tag ew-vs-tag-warn">状态未知</span>}
+                      {isDone && !shot.included && <span className="ew-vs-tag">不进成片</span>}
+                      {isDone && shot.included && shot.stale && (
+                        <span className="ew-vs-tag ew-vs-tag-warn">设置已改，画面还是旧的</span>
+                      )}
+                      {isDone && shot.included && !shot.stale && (
+                        <span className="ew-vs-tag ew-vs-tag-ok">已完成</span>
+                      )}
+
+                      <span className="ew-vs-cap-acts">
+                        {isBusy ? (
+                          <button
+                            type="button"
+                            className="ew-vs-link ew-vs-link-bad"
+                            onClick={() => void handleCancelShot(shot)}
+                          >
+                            取消
+                          </button>
+                        ) : isFailed ? (
+                          <>
+                            <button
+                              type="button"
+                              className="ew-vs-link"
+                              onClick={() => void requestGenerateShots([shot])}
+                            >
+                              重试
+                            </button>
+                            <button
+                              type="button"
+                              className="ew-vs-link"
+                              onClick={() => {
+                                setDrawerAutoPlay(false);
+                                setSelectedShotId(shot.id);
+                              }}
+                            >
+                              调整
+                            </button>
+                          </>
+                        ) : isUnknown ? (
+                          <>
+                            <button
+                              type="button"
+                              className="ew-vs-link"
+                              onClick={() => void handleCheckUnknownStatus()}
+                            >
+                              检查状态
+                            </button>
+                            <button
+                              type="button"
+                              className="ew-vs-link ew-vs-link-warn"
+                              onClick={() => setAckUnknownShotId(shot.id)}
+                            >
+                              仍要重发
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ew-vs-link"
+                            onClick={() => {
+                              setDrawerAutoPlay(false);
+                              setSelectedShotId(shot.id);
+                            }}
+                          >
+                            {isDone ? '调整' : '编辑'}
+                          </button>
+                        )}
                       </span>
-                      <button
-                        type="button"
-                        className="ew-vstudio-link-btn"
-                        disabled={Boolean(busyMessage || unknown)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedItemId(shot.id);
-                          setActiveTab('shot');
-                          requestShot(shot);
-                        }}
-                      >
-                        {op?.status === 'completed' ? '单镜重做' : '生成本镜'}
-                      </button>
                     </div>
+
+                    <p className="ew-vs-line">{shot.narration ?? ''}</p>
+
+                    {ackUnknownShotId === shot.id && isUnknown && (
+                      <div className="ew-vs-risk-box" role="alert">
+                        提交后断网，服务商可能已受理并计费。建议先核对账单，再决定是否重发。
+                        <div className="ew-vs-risk-acts">
+                          <button
+                            type="button"
+                            className="ew-vs-btn ew-vs-btn-sm"
+                            onClick={() => setAckUnknownShotId(null)}
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="button"
+                            className="ew-vs-btn ew-vs-btn-sm ew-vs-btn-danger"
+                            onClick={() => void handleForceResendUnknown(shot)}
+                          >
+                            确认风险并重发
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </article>
                 );
               })}
-
-              {/* 固定品牌尾板卡 */}
-              <article
-                className="ew-vstudio-shot-card"
-                data-selected={isOutroSelected ? 'true' : 'false'}
-                onClick={() => {
-                  setSelectedItemId('OUTRO');
-                  setActiveTab('brand');
-                }}
-              >
-                <div className="ew-vstudio-shot-top">
-                  <strong>品牌尾板</strong>
-                  <span className="ew-vstudio-meta">¥0</span>
-                </div>
-                <div className="ew-vstudio-shot-thumb">
-                  <span>{brandVi?.brandName || '点击配置企业 VI'}</span>
-                </div>
-                <div className="ew-vstudio-shot-foot">
-                  <span>本机渲染 · 零出网</span>
-                  <span className="ew-vstudio-link-btn">编辑 VI</span>
-                </div>
-              </article>
             </div>
-          </div>
-
-          {/* 本地成片版本列表 */}
-          <div className="ew-vstudio-card">
-            <div className="ew-vstudio-card-head">
-              <strong>成片版本历史（递增落盘 · 永不覆写旧版）</strong>
-              <span className="ew-vstudio-meta">共 {compositions.length} 版</span>
-            </div>
-            {compositions.length === 0 ? (
-              <p className="ew-settings-note">
-                尚未本地合成成片；生成镜头后点击右上角「一键本地合成（¥0）」即可输出 MP4。
-              </p>
-            ) : (
-              <div className="ew-vstudio-history">
-                {compositions.map((c) => (
-                  <div key={c.id} className="ew-vstudio-history-row">
-                    <span>
-                      <strong>render_{c.shotId ?? 'v1'}.mp4</strong> · {c.aspectRatio} ·{' '}
-                      {c.resolution} · {OP_STATUS_LABEL[c.status] ?? c.status}
-                    </span>
-                    {c.artifactId && onOpenArtifact ? (
-                      <PillButton onClick={() => onOpenArtifact(c.artifactId!)}>
-                        打开播放
-                      </PillButton>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
-        {/* 右侧 4 步检视器 */}
-        <aside className="ew-vstudio-inspector">
-          <div className="ew-vstudio-tabs" role="tablist" aria-label="视频制片步骤">
-            {(
-              [
-                ['script', '1. 脚本'],
-                ['shot', '2. 镜头'],
-                ['voice', '3. 旁白字幕'],
-                ['brand', '4. 品牌尾板'],
-              ] as const
-            ).map(([id, label]) => (
+        {selectedShot && (
+          <aside className="ew-vs-panel" aria-label={`镜头 ${selectedShotIndex + 1} 设置`}>
+            <header className="ew-vs-panel-head">
               <button
-                key={id}
                 type="button"
-                role="tab"
-                aria-selected={activeTab === id}
-                className="ew-vstudio-tab"
-                data-active={activeTab === id ? 'true' : 'false'}
-                onClick={() => setActiveTab(id)}
+                className="ew-vs-btn ew-vs-btn-sm ew-vs-back-mobile"
+                onClick={() => {
+                  setSelectedShotId(null);
+                  setDrawerAutoPlay(false);
+                }}
               >
-                {label}
+                {renderIcon('arrow-left')}
+                <span>镜头列表</span>
               </button>
-            ))}
-          </div>
+              <h2>镜头 {selectedShotIndex + 1}</h2>
+              <button
+                type="button"
+                className="ew-vs-iconbtn ew-vs-close-desktop"
+                aria-label="关闭"
+                onClick={() => {
+                  setSelectedShotId(null);
+                  setDrawerAutoPlay(false);
+                }}
+              >
+                {renderIcon('close')}
+              </button>
+            </header>
 
-          {/* Tab 1: 脚本 + AI 优化脚本 + 一键拆镜 */}
-          {activeTab === 'script' ? (
-            <div className="ew-vstudio-panel">
-              <label className="ew-field">
-                <span>广告项目名称</span>
-                <input
-                  aria-label="广告项目名称"
-                  value={project.title}
-                  onChange={(e) => persistProject({ ...project, title: e.target.value })}
-                />
-              </label>
-
-              <div className="ew-vstudio-grid-2">
-                <label className="ew-field">
-                  <span>广告风格</span>
-                  <select
-                    aria-label="广告风格"
-                    value={project.scriptStyle}
-                    onChange={(e) =>
-                      persistProject({
-                        ...project,
-                        scriptStyle: e.target.value as VideoStudioProjectView['scriptStyle'],
-                      })
-                    }
-                  >
-                    <option value="hook">电商种草 · 黄金3秒</option>
-                    <option value="tech">新品发布 · 科技感</option>
-                    <option value="b2b">B2B 痛点反转</option>
-                  </select>
-                </label>
-                <label className="ew-field">
-                  <span>目标时长</span>
-                  <select
-                    aria-label="目标时长"
-                    value={String(project.targetDurationSec)}
-                    onChange={(e) =>
-                      persistProject({ ...project, targetDurationSec: Number(e.target.value) })
-                    }
-                  >
-                    <option value="15">15 秒（3 镜）</option>
-                    <option value="20">20 秒（4 镜）</option>
-                  </select>
-                </label>
-              </div>
-
-              <label className="ew-field">
-                <span>
-                  完整广告脚本（{scriptChars} 字 · 约 {estSpeechSec} 秒口播）
-                </span>
-                <textarea
-                  aria-label="完整广告脚本"
-                  rows={6}
-                  value={project.scriptText}
-                  onChange={(e) => persistProject({ ...project, scriptText: e.target.value })}
-                  placeholder="直接输入或粘贴产品卖点与广告口播文案，每行一句…"
-                />
-              </label>
-
-              <div className="ew-vstudio-subbox">
-                <div className="ew-vstudio-card-head">
-                  <strong>AI 优化脚本（仅调对话模型，零视频费）</strong>
-                  {previousScript ? (
-                    <button
-                      type="button"
-                      className="ew-vstudio-link-btn"
-                      onClick={() => {
-                        persistProject({ ...project, scriptText: previousScript }, true);
-                        setPreviousScript(null);
-                      }}
-                    >
-                      撤回上一版
-                    </button>
-                  ) : null}
+            {selectedOp?.status === 'completed' && (
+              <div className="ew-vs-mini-player">
+                <div className="ew-vs-mini-screen" data-ratio={project.aspectRatio}>
+                  {selectedVideoUrl ? (
+                    <video
+                      key={selectedOp.artifactId ?? selectedOp.id}
+                      className="ew-vs-stage-video"
+                      src={selectedVideoUrl}
+                      poster={selectedOp.posterUrl ?? undefined}
+                      controls
+                      autoPlay={drawerAutoPlay}
+                      playsInline
+                    />
+                  ) : selectedOp.posterUrl ? (
+                    <img src={selectedOp.posterUrl} alt="" className="ew-vs-frame-img" />
+                  ) : (
+                    <div className="ew-vs-frame-desc">
+                      <b>视频已就绪</b>
+                    </div>
+                  )}
                 </div>
-                <div className="ew-vstudio-chips">
-                  {(
-                    [
-                      ['hook', '强化前3秒钩子'],
-                      ['concise', '精简控时'],
-                      ['spoken', '更口语化适合配音'],
-                      ['cta', '强化转化与价格'],
-                    ] as const
-                  ).map(([goal, label]) => (
-                    <button
-                      key={goal}
-                      type="button"
-                      className="ew-vstudio-chip"
-                      data-active={optGoal === goal ? 'true' : 'false'}
-                      onClick={() => setOptGoal(goal)}
-                    >
-                      {label}
-                    </button>
+                <p className="ew-vs-note">
+                  {selectedOp.resolution} · {selectedOp.durationSec} 秒 ·{' '}
+                  {selectedOp.generateAudio ? '含原片环境音' : '无声'}
+                </p>
+              </div>
+            )}
+
+            <label className="ew-vs-field">
+              <span>画面描述</span>
+              <textarea
+                className="ew-vs-area"
+                rows={4}
+                aria-label="镜头画面描述"
+                value={selectedShot.prompt}
+                onChange={(e) =>
+                  updateShot(selectedShot.id, { prompt: e.target.value }, { markStaleIfDone: true })
+                }
+              />
+            </label>
+
+            <div className="ew-vs-field">
+              <span>
+                图片（{selectedShot.referenceImageRefs.length} / {MAX_REF_IMAGES}）
+              </span>
+              {selectedShot.referenceImageRefs.length > 0 && (
+                <div className="ew-vs-files">
+                  {selectedShot.referenceImageNames.map((name, ri) => (
+                    <div key={`${name}_${ri}`} className="ew-vs-file">
+                      <div className="ew-vs-file-th">
+                        {selectedShot.referencePreviewUrls[ri] ? (
+                          <img src={selectedShot.referencePreviewUrls[ri]} alt="" />
+                        ) : (
+                          renderIcon('image')
+                        )}
+                      </div>
+                      <span className="ew-vs-file-nm" title={name}>
+                        {name}
+                      </span>
+                      <button
+                        type="button"
+                        className="ew-vs-iconbtn"
+                        aria-label={`移除 ${name}`}
+                        onClick={() => handleRemoveShotRef(ri)}
+                      >
+                        {renderIcon('close')}
+                      </button>
+                    </div>
                   ))}
                 </div>
-                <input
-                  aria-label="脚本优化补充要求"
-                  value={optCustomNote}
-                  onChange={(e) => setOptCustomNote(e.target.value)}
-                  placeholder="可选补充要求，例如：面向企业采购负责人、突出免费试用…"
-                />
-                <PillButton
-                  disabled={Boolean(busyMessage) || !project.scriptText.trim()}
-                  onClick={() => void handleOptimizeScript()}
-                >
-                  AI 优化当前脚本
-                </PillButton>
-              </div>
-
-              {optResult ? (
-                <div className="ew-vstudio-diff-box">
-                  <div className="ew-vstudio-card-head">
-                    <strong>AI 优化建议 · {optResult.badge}</strong>
-                    <span className="ew-vstudio-meta">{optResult.modelUsed}</span>
-                  </div>
-                  <pre className="ew-vstudio-diff-text">{optResult.optimizedScript}</pre>
-                  <ul className="ew-vstudio-diff-notes">
-                    {optResult.notes.map((n, i) => (
-                      <li key={i}>{n}</li>
-                    ))}
-                  </ul>
-                  <div className="ew-vstudio-actions-row">
-                    <PillButton
-                      variant="accent"
-                      onClick={() => {
-                        setPreviousScript(project.scriptText);
-                        persistProject({ ...project, scriptText: optResult.optimizedScript }, true);
-                        setOptResult(null);
-                      }}
-                    >
-                      采纳优化版
-                    </PillButton>
-                    <PillButton onClick={() => setOptResult(null)}>放弃</PillButton>
-                  </div>
-                </div>
-              ) : null}
-
-              <PillButton variant="accent" onClick={handleBreakdownScript}>
-                一键拆解到分镜画布并同步字幕
-              </PillButton>
-            </div>
-          ) : null}
-
-          {/* Tab 2: 单镜编辑、本地参考图上传与直调 Seedance */}
-          {activeTab === 'shot' && selectedShot ? (
-            <div className="ew-vstudio-panel">
-              <div className="ew-vstudio-card-head">
-                <strong>镜头 {selectedShot.id}</strong>
-                <span className="ew-vstudio-meta">
-                  {opByShot.get(selectedShot.id)
-                    ? OP_STATUS_LABEL[opByShot.get(selectedShot.id)!.status]
-                    : '草稿未生成'}
-                </span>
-              </div>
-
-              <label className="ew-field">
-                <span>镜头标题</span>
-                <input
-                  aria-label="镜头标题"
-                  value={selectedShot.title}
-                  onChange={(e) => updateShot(selectedShot.id, { title: e.target.value })}
-                />
-              </label>
-
-              <label className="ew-field">
-                <span>画面运镜提示词（传给 Seedance）</span>
-                <textarea
-                  aria-label="画面运镜提示词"
-                  rows={4}
-                  value={selectedShot.prompt}
-                  onChange={(e) => updateShot(selectedShot.id, { prompt: e.target.value })}
-                />
-              </label>
-
-              {/* 本地参考图上传（最多 4 张，用于 Seedance I2V 防变形） */}
-              <div className="ew-vstudio-subbox">
-                <div className="ew-vstudio-card-head">
-                  <strong>参考首帧 / 产品图（{selectedShot.referenceImageRefs.length} / 4）</strong>
-                  <label className="ew-vstudio-upload-btn">
-                    上传本地图片
-                    <input
-                      type="file"
-                      aria-label="上传镜头参考图片"
-                      accept="image/png,image/jpeg,image/webp"
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void handleUploadShotImage(file, selectedShot);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                </div>
-                <p className="ew-settings-note">
-                  可用产品实拍图生成视频。仅在授权范围内上传，新增参考图需另行确认。
-                </p>
-                {selectedShot.referenceImageNames.length > 0 ? (
-                  <div className="ew-vstudio-ref-list">
-                    {selectedShot.referenceImageNames.map((name, i) => (
-                      <div key={`${name}-${i}`} className="ew-vstudio-ref-item">
-                        {selectedShot.referencePreviewUrls[i] ? (
-                          <img src={selectedShot.referencePreviewUrls[i]} alt={name} />
-                        ) : null}
-                        <span>{name}</span>
-                        <button
-                          type="button"
-                          aria-label={`移除参考图 ${name}`}
-                          onClick={() =>
-                            updateShot(selectedShot.id, {
-                              referenceImageRefs: selectedShot.referenceImageRefs.filter(
-                                (_, idx) => idx !== i,
-                              ),
-                              referenceImageNames: selectedShot.referenceImageNames.filter(
-                                (_, idx) => idx !== i,
-                              ),
-                              referencePreviewUrls: selectedShot.referencePreviewUrls.filter(
-                                (_, idx) => idx !== i,
-                              ),
-                            })
-                          }
-                        >
-                          移除
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="ew-vstudio-grid-2">
-                <label className="ew-field">
-                  <span>分辨率</span>
-                  <select
-                    aria-label="镜头分辨率"
-                    value={selectedShot.resolution}
-                    onChange={(e) =>
-                      updateShot(selectedShot.id, {
-                        resolution: e.target.value as VideoStudioShotView['resolution'],
-                      })
-                    }
-                  >
-                    <option value="720p">720p</option>
-                    <option value="1080p">1080p</option>
-                  </select>
-                </label>
-                <label className="ew-field">
-                  <span>镜头时长</span>
-                  <select
-                    aria-label="镜头时长"
-                    value={String(selectedShot.durationSec)}
-                    onChange={(e) =>
-                      updateShot(selectedShot.id, { durationSec: Number(e.target.value) })
-                    }
-                  >
-                    <option value="4">4 秒</option>
-                    <option value="5">5 秒</option>
-                    <option value="8">8 秒</option>
-                    <option value="10">10 秒</option>
-                  </select>
-                </label>
-              </div>
-
-              <label className="ew-vstudio-toggle-row">
-                <span>开启 Seedance 原生环境音效</span>
-                <input
-                  type="checkbox"
-                  checked={selectedShot.generateAudio}
-                  onChange={(e) => updateShot(selectedShot.id, { generateAudio: e.target.checked })}
-                />
-              </label>
-
-              <PillButton
-                variant="accent"
-                disabled={Boolean(busyMessage || unknown) || !selectedShot.prompt.trim()}
-                onClick={() => requestShot(selectedShot)}
+              )}
+              <input
+                ref={shotFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                hidden
+                aria-label="上传镜头参考图片"
+                onChange={(e) => {
+                  void handleUploadShotImages(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                disabled={selectedShot.referenceImageRefs.length >= MAX_REF_IMAGES}
+                onClick={() => shotFileInputRef.current?.click()}
               >
-                调用 Seedance 生成 / 重做本镜
-              </PillButton>
+                {renderIcon('image')}
+                <span>添加图片</span>
+              </button>
+              <small role="status">
+                {shotTip || `加上图片，外观更不容易走样。最多 ${MAX_REF_IMAGES} 张。`}
+              </small>
+              {project.aspectRatio === '9:16' && selectedShot.referenceImageRefs.length > 0 && (
+                <small className="ew-vs-warn-text">
+                  当前为竖屏 9:16，横图作为首帧时画幅会跟随首帧图片；建议换竖图以免合成留边。
+                </small>
+              )}
             </div>
-          ) : null}
 
-          {/* Tab 3: 商业旁白 TTS + 字幕编辑 + BGM 上传与自动闪避 */}
-          {activeTab === 'voice' ? (
-            <div className="ew-vstudio-panel">
-              <div className="ew-vstudio-grid-2">
-                <label className="ew-field">
-                  <span>商业播音音色</span>
+            <label className="ew-vs-field">
+              <span>时长</span>
+              <select
+                aria-label="镜头时长"
+                value={String(selectedShot.durationSec)}
+                onChange={(e) =>
+                  updateShot(
+                    selectedShot.id,
+                    { durationSec: Number(e.target.value) },
+                    { markStaleIfDone: true },
+                  )
+                }
+              >
+                {SHOT_SECONDS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec} 秒
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="ew-vs-check">
+              <span>参与最终合成</span>
+              <input
+                type="checkbox"
+                checked={selectedShot.included}
+                onChange={(e) => updateShot(selectedShot.id, { included: e.target.checked })}
+              />
+            </label>
+
+            <details
+              className="ew-vs-more"
+              open={moreOpen}
+              onToggle={(e) => setMoreOpen((e.target as HTMLDetailsElement).open)}
+            >
+              <summary>更多设置</summary>
+              {availableModels.length > 0 && (
+                <label className="ew-vs-field">
+                  <span>视频模型</span>
                   <select
-                    aria-label="商业播音音色"
-                    value={project.ttsVoice}
-                    onChange={(e) => persistProject({ ...project, ttsVoice: e.target.value })}
+                    aria-label="单镜视频模型"
+                    value={selectedModel?.id ?? ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      const nextModel = findModel(nextId);
+                      const nextRes = nextModel
+                        ? fitResolution(nextModel.supportedResolutions, selectedShot.resolution)
+                        : selectedShot.resolution;
+                      updateShot(
+                        selectedShot.id,
+                        { modelId: nextId, resolution: nextRes },
+                        { markStaleIfDone: true },
+                      );
+                    }}
                   >
-                    {(
-                      settings?.ttsVoices ?? [
-                        {
-                          id: 'zh_female_shuangkuaisisi_moon_bigtts',
-                          name: '爽快思思（活力电商女声）',
-                          provider: 'volcengine',
-                        },
-                      ]
-                    ).map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
+                    {availableModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
                       </option>
                     ))}
                   </select>
                 </label>
-                <label className="ew-field">
-                  <span>语速（{project.ttsSpeed.toFixed(2)}x）</span>
-                  <input
-                    type="range"
-                    aria-label="配音语速"
-                    min="0.8"
-                    max="1.3"
-                    step="0.05"
-                    value={project.ttsSpeed}
-                    onChange={(e) =>
-                      persistProject({ ...project, ttsSpeed: Number(e.target.value) })
-                    }
-                  />
-                </label>
-              </div>
+              )}
 
-              <div className="ew-vstudio-subbox">
-                <div className="ew-vstudio-card-head">
-                  <strong>背景音乐（BGM，仅本机混音）</strong>
-                  <label className="ew-vstudio-upload-btn">
-                    上传音频
-                    <input
-                      type="file"
-                      aria-label="上传背景音乐"
-                      accept=".mp3,.m4a,.wav,.aac,audio/*"
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void handleUploadBgm(file);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                </div>
-                <p className="ew-settings-note">
-                  {project.bgmName ? `已选择：${project.bgmName}` : '未选择 BGM（可选）'}
-                </p>
-                <label className="ew-vstudio-toggle-row">
-                  <span>BGM 侧链自动闪避（旁白响起自动压低）</span>
-                  <input
-                    type="checkbox"
-                    checked={project.bgmDucking}
-                    onChange={(e) => persistProject({ ...project, bgmDucking: e.target.checked })}
-                  />
-                </label>
-              </div>
-
-              <div className="ew-vstudio-cue-list">
-                {project.subtitles.map((cue, idx) => (
-                  <div key={idx} className="ew-vstudio-cue-row">
-                    <span className="ew-vstudio-meta">
-                      第 {idx + 1} 句 · {cue.startSec.toFixed(2)}s → {cue.endSec.toFixed(2)}s
-                    </span>
-                    <input
-                      aria-label={`字幕第 ${idx + 1} 句`}
-                      value={cue.text}
-                      onChange={(e) => {
-                        const next = project.subtitles.map((c, i) =>
-                          i === idx ? { ...c, text: e.target.value } : c,
-                        );
-                        persistProject({ ...project, subtitles: next });
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <PillButton
-                variant="accent"
-                disabled={Boolean(busyMessage)}
-                onClick={() => setConfirmTts(true)}
-              >
-                生成商业旁白并毫秒对齐字幕（TTS）
-              </PillButton>
-            </div>
-          ) : null}
-
-          {/* Tab 4: 企业品牌尾板 VI + Logo/二维码本地上传 */}
-          {activeTab === 'brand' ? (
-            <div className="ew-vstudio-panel">
-              <p className="ew-settings-note">
-                保存至工作区 .evowork/brand-vi.json，仅本机 FFmpeg 合成使用，永不上传云端。
-              </p>
-
-              <label className="ew-field">
-                <span>公司 / 品牌名称</span>
-                <input
-                  aria-label="工作室品牌名称"
-                  value={brandVi?.brandName ?? ''}
+              <label className="ew-vs-field">
+                <span>分辨率</span>
+                <select
+                  aria-label="单镜分辨率"
+                  value={selectedShot.resolution}
                   onChange={(e) =>
-                    setBrandVi((prev) => ({
-                      workspacePath: prev?.workspacePath ?? effectiveWorkspace,
-                      brandName: e.target.value,
-                      slogan: prev?.slogan ?? '',
-                      ctaText: prev?.ctaText ?? '',
-                      logoPath: prev?.logoPath ?? '',
-                      qrImagePath: prev?.qrImagePath ?? '',
-                      bgColor: prev?.bgColor ?? '',
-                      accentColor: prev?.accentColor ?? '',
-                      textColor: prev?.textColor ?? '',
-                    }))
+                    updateShot(
+                      selectedShot.id,
+                      { resolution: e.target.value as Resolution },
+                      { markStaleIfDone: true },
+                    )
                   }
-                />
+                >
+                  {ALL_RESOLUTIONS.map((r) => {
+                    const ok = (selectedSupportedRes as readonly string[]).includes(r);
+                    return (
+                      <option key={r} value={r} disabled={!ok}>
+                        {ok ? r : `${r}（不支持）`}
+                      </option>
+                    );
+                  })}
+                </select>
+                <small>只改这个镜头，其他镜头沿用顶部默认设置。</small>
               </label>
 
-              <label className="ew-field">
-                <span>核心宣传语（Slogan）</span>
-                <input
-                  aria-label="工作室品牌宣传语"
-                  value={brandVi?.slogan ?? ''}
-                  onChange={(e) =>
-                    setBrandVi((prev) => ({
-                      workspacePath: prev?.workspacePath ?? effectiveWorkspace,
-                      brandName: prev?.brandName ?? '',
-                      slogan: e.target.value,
-                      ctaText: prev?.ctaText ?? '',
-                      logoPath: prev?.logoPath ?? '',
-                      qrImagePath: prev?.qrImagePath ?? '',
-                      bgColor: prev?.bgColor ?? '',
-                      accentColor: prev?.accentColor ?? '',
-                      textColor: prev?.textColor ?? '',
-                    }))
-                  }
-                />
-              </label>
-
-              <label className="ew-field">
-                <span>片尾价格 / 行动引导（CTA）</span>
-                <input
-                  aria-label="工作室片尾 CTA"
-                  value={brandVi?.ctaText ?? ''}
-                  onChange={(e) =>
-                    setBrandVi((prev) => ({
-                      workspacePath: prev?.workspacePath ?? effectiveWorkspace,
-                      brandName: prev?.brandName ?? '',
-                      slogan: prev?.slogan ?? '',
-                      ctaText: e.target.value,
-                      logoPath: prev?.logoPath ?? '',
-                      qrImagePath: prev?.qrImagePath ?? '',
-                      bgColor: prev?.bgColor ?? '',
-                      accentColor: prev?.accentColor ?? '',
-                      textColor: prev?.textColor ?? '',
-                    }))
-                  }
-                />
-              </label>
-
-              <div className="ew-vstudio-subbox">
-                <div className="ew-vstudio-card-head">
-                  <strong>品牌 Logo（正片水印 + 片尾展示）</strong>
-                  <label className="ew-vstudio-upload-btn">
-                    上传 Logo
-                    <input
-                      type="file"
-                      aria-label="上传品牌 Logo 图片"
-                      accept="image/png,image/jpeg,image/webp"
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void handleUploadBrandImage(file, 'logo');
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                </div>
-                <p className="ew-settings-note">{brandVi?.logoPath || '未上传 Logo'}</p>
-
-                <div className="ew-vstudio-card-head">
-                  <strong>片尾二维码（扫码转化）</strong>
-                  <label className="ew-vstudio-upload-btn">
-                    上传二维码
-                    <input
-                      type="file"
-                      aria-label="上传片尾二维码图片"
-                      accept="image/png,image/jpeg,image/webp"
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void handleUploadBrandImage(file, 'qr');
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                </div>
-                <p className="ew-settings-note">{brandVi?.qrImagePath || '未上传二维码'}</p>
-              </div>
-
-              <label className="ew-vstudio-toggle-row">
-                <span>正片右上角叠加品牌水印（尾板自动隐藏防重复）</span>
+              <label className="ew-vs-check">
+                <span>生成原片环境音</span>
                 <input
                   type="checkbox"
-                  checked={project.watermarkEnabled}
+                  checked={selectedShot.generateAudio}
                   onChange={(e) =>
-                    persistProject({ ...project, watermarkEnabled: e.target.checked })
+                    updateShot(
+                      selectedShot.id,
+                      { generateAudio: e.target.checked },
+                      { markStaleIfDone: true },
+                    )
                   }
                 />
               </label>
+            </details>
 
-              <div className="ew-vstudio-actions-row">
-                <PillButton
-                  disabled={Boolean(busyMessage)}
-                  onClick={() => void handleSaveBrandVi(false)}
-                >
-                  仅保存品牌 VI
-                </PillButton>
-                <PillButton
-                  variant="accent"
-                  disabled={Boolean(busyMessage)}
-                  onClick={() => void handleSaveBrandVi(true)}
-                >
-                  保存并 ¥0 重渲
-                </PillButton>
-              </div>
-            </div>
-          ) : null}
-        </aside>
-      </div>
-
-      {/* Seedance 镜头授权 */}
-      {confirmShot
-        ? (() => {
-            const confirmModel =
-              (confirmShot.modelId
-                ? availableVideoModels.find((m) => m.id === confirmShot.modelId)
-                : undefined) ?? activeVideoModel;
-            return (
-              <Dialog
-                title={`确认调用云端视频模型生成镜头 ${confirmShot.id}？`}
-                confirmLabel={authorizeBatch ? '确认连续授权并生成' : '确认本次上传与费用'}
-                onCancel={() => setConfirmShot(null)}
-                onConfirm={() => void executeGenerateShot(confirmShot, true)}
+            {selectedBusy ? (
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-wide ew-vs-btn-danger"
+                onClick={() => void handleCancelShot(selectedShot)}
               >
-                <p>
-                  {remaining === 0
-                    ? '本项目的连续授权次数已用完。'
-                    : remaining
-                      ? '本次镜头超出原授权范围。'
-                      : ''}
-                  模型：
-                  {confirmModel?.name ??
-                    confirmModel?.id ??
-                    settings?.model ??
-                    'doubao-seedance-2-5-260628'}{' '}
-                  · 规格：{confirmShot.resolution} · {project.aspectRatio} ·{' '}
-                  {confirmShot.durationSec}s · {confirmShot.generateAudio ? '含原生音效' : '无声'}
-                </p>
-                <p>
-                  本次上传镜头提示词
-                  {confirmShot.referenceImageNames.length > 0
-                    ? ` 与已选参考图（${confirmShot.referenceImageNames.join('、')}）`
-                    : '（无参考图）'}
-                  ；未选中的工作区文档、品牌 VI 与其他文件绝不上传。
-                </p>
-                <p>服务地址：{confirmModel?.baseUrl ?? settings?.baseUrl}</p>
-                <p>服务商按规格与时长计费，金额未知。每次提交均计次，结果未知不会自动重发。</p>
-                <label className="ew-vstudio-toggle-row">
-                  <span>本项目连续授权 10 次（含本次）</span>
-                  <input
-                    type="checkbox"
-                    checked={authorizeBatch}
-                    onChange={(e) => setAuthorizeBatch(e.target.checked)}
-                  />
-                </label>
-                <p>
-                  连续授权允许发送后续提示词并复用已选参考图。提高分辨率、延长时长、从无声改为有声或新增参考图需另行确认。可随时撤销，退出应用后失效。
-                  {remaining ? '单次确认占用一次，连续授权将替换原授权。' : ''}
-                </p>
-              </Dialog>
-            );
-          })()
-        : null}
+                取消正在生成的镜头
+              </button>
+            ) : selectedOp?.status === 'outcomeUnknown' ? (
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-wide"
+                onClick={() => void handleCheckUnknownStatus()}
+              >
+                检查这个镜头的状态
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-wide"
+                disabled={!hasConfiguredModel || !selectedShot.prompt.trim()}
+                onClick={() => void requestGenerateShots([selectedShot])}
+              >
+                {selectedOp?.status === 'completed'
+                  ? selectedShot.stale
+                    ? '按新设置重新生成'
+                    : '重新生成这个镜头'
+                  : '只生成这个镜头'}
+              </button>
+            )}
+          </aside>
+        )}
+      </div>
+    );
+  };
 
-      {/* K6 逐次费用确认弹窗：商业旁白 TTS */}
-      {confirmTts ? (
-        <Dialog
-          title="确认调用商业旁白配音（TTS）？"
-          confirmLabel="确认配音并对齐字幕"
-          onCancel={() => setConfirmTts(false)}
-          onConfirm={() => void executeSynthesizeVoiceover()}
+  /* -------------------- 渲染：第 3 步 成片 -------------------- */
+
+  const renderFinalStep = () => {
+    if (!project) return null;
+    const viewingOp = viewingVersionId
+      ? (composedOps.find((o) => o.id === viewingVersionId) ?? null)
+      : null;
+    const latestReadyOp = !composeDirty ? (composedOps[0] ?? null) : null;
+    const activeComposedOp = viewingOp ?? latestReadyOp;
+    const activeComposedUrl = activeComposedOp?.artifactId
+      ? videoUrls[activeComposedOp.artifactId]
+      : undefined;
+
+    const safeSegIdx = Math.min(activeSegIndex, Math.max(0, previewSegments.length - 1));
+    const currentSeg = previewSegments[safeSegIdx];
+    const segShotOp = currentSeg?.shot ? shotOpsMap.get(currentSeg.shot.id) : undefined;
+    const segShotUrl = segShotOp?.artifactId ? videoUrls[segShotOp.artifactId] : undefined;
+    const displayRatio = activeComposedOp?.aspectRatio ?? project.aspectRatio;
+
+    const isLatestDone = Boolean(composedOps[0] && !composeDirty);
+    const outroSummary = project.outroEnabled !== false ? brandName : '不加片尾';
+
+    return (
+      <div className="ew-vs-scroll">
+        <div className="ew-vs-page">
+          <div className="ew-vs-head">
+            <div>
+              <h1>{isLatestDone ? '视频做好了' : '合成视频'}</h1>
+              <p>
+                {isLatestDone
+                  ? '还想改就调整右边的设置，会另存为新版本，不覆写旧版本。'
+                  : '右边的设置都有默认值，可以直接在本机合成。'}
+              </p>
+            </div>
+          </div>
+
+          <div className="ew-vs-final">
+            <div>
+              {viewingOp && (
+                <div className="ew-vs-ver-banner">
+                  <span>
+                    正在回看{' '}
+                    <strong>版本 {composedOps.length - composedOps.indexOf(viewingOp)}</strong>（
+                    {ratioLabel(viewingOp.aspectRatio)}）
+                  </span>
+                  <button
+                    type="button"
+                    className="ew-vs-link"
+                    onClick={() => setViewingVersionId(null)}
+                  >
+                    回到当前预览
+                  </button>
+                </div>
+              )}
+
+              <div className="ew-vs-player">
+                <div className="ew-vs-screen" data-ratio={displayRatio}>
+                  {activeComposedOp ? (
+                    activeComposedUrl ? (
+                      <video
+                        className="ew-vs-stage-video"
+                        src={activeComposedUrl}
+                        poster={activeComposedOp.posterUrl ?? undefined}
+                        controls
+                        playsInline
+                      />
+                    ) : activeComposedOp.posterUrl ? (
+                      <img src={activeComposedOp.posterUrl} alt="" className="ew-vs-frame-img" />
+                    ) : (
+                      <div className="ew-vs-frame-desc">
+                        <b>成片已生成</b>
+                      </div>
+                    )
+                  ) : currentSeg?.kind === 'end' ? (
+                    <div className="ew-vs-outro">
+                      {brandPreviewUrls.logo ? (
+                        <img src={brandPreviewUrls.logo} alt="" className="ew-vs-outro-logo-img" />
+                      ) : brandVi?.logoPath ? (
+                        <span className="ew-vs-outro-logo">{brandName.slice(0, 2)}</span>
+                      ) : null}
+                      <b>{brandName}</b>
+                      <span>{brandSlogan}</span>
+                      {brandCta && <em>{brandCta}</em>}
+                      {brandPreviewUrls.qr ? (
+                        <img src={brandPreviewUrls.qr} alt="" className="ew-vs-outro-qr-img" />
+                      ) : brandVi?.qrImagePath ? (
+                        <span className="ew-vs-outro-qr-tag">已配置二维码</span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <>
+                      {segShotUrl ? (
+                        <video
+                          className="ew-vs-stage-video"
+                          src={segShotUrl}
+                          poster={segShotOp?.posterUrl ?? undefined}
+                          controls
+                          playsInline
+                        />
+                      ) : segShotOp?.posterUrl ? (
+                        <img src={segShotOp.posterUrl} alt="" className="ew-vs-frame-img" />
+                      ) : (
+                        <div className="ew-vs-frame-desc">
+                          <b>{currentSeg?.label ?? '镜头预览'}</b>
+                          <p>{currentSeg?.shot?.prompt ?? ''}</p>
+                        </div>
+                      )}
+                      {project.watermarkEnabled && (
+                        <span className="ew-vs-wm">
+                          <i />
+                          {brandName}
+                        </span>
+                      )}
+                      {project.subtitlesEnabled !== false &&
+                        currentSeg?.shot?.narration?.trim() && (
+                          <div className="ew-vs-sub">
+                            <span>{currentSeg.shot.narration}</span>
+                          </div>
+                        )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {!activeComposedOp && previewSegments.length > 0 && (
+                <div className="ew-vs-controls">
+                  <div className="ew-vs-segs">
+                    {previewSegments.map((seg, i) => (
+                      <button
+                        key={`${seg.label}_${i}`}
+                        type="button"
+                        className="ew-vs-seg"
+                        style={{ flexGrow: seg.sec }}
+                        aria-current={i === safeSegIdx ? 'true' : undefined}
+                        aria-label={seg.label}
+                        title={seg.label}
+                        onClick={() => setActiveSegIndex(i)}
+                      >
+                        <i>
+                          <u className={i <= safeSegIdx ? 'ew-vs-seg-filled' : ''} />
+                        </i>
+                        <span>
+                          {previewSegments.length > 7 && seg.kind === 'shot' ? i + 1 : seg.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="ew-vs-num ew-vs-note">{totalPreviewSec} 秒</span>
+                </div>
+              )}
+
+              <p className="ew-vs-note ew-vs-stage-hint">
+                {viewingOp
+                  ? '这是已合成的历史版本回放，包含当时的画幅、字幕与片尾。'
+                  : isLatestDone
+                    ? '可直接播放检查成片效果，或点击下方「另存为」导出 MP4。'
+                    : '现在是镜头预览，配音和背景音乐要本机合成后才能听到。'}
+              </p>
+
+              {composedOps.length > 0 && (
+                <section className="ew-vs-vers">
+                  <h2>版本（点按可回放对比）</h2>
+                  {composedOps.map((op, idx) => {
+                    const verNum = composedOps.length - idx;
+                    const isViewing =
+                      viewingVersionId === op.id ||
+                      (!viewingVersionId && !composeDirty && idx === 0);
+                    return (
+                      <div key={op.id} className={`ew-vs-ver ${isViewing ? 'ew-vs-ver-on' : ''}`}>
+                        <div className="ew-vs-ver-main">
+                          <strong>版本 {verNum}</strong>
+                          <span>
+                            {ratioLabel(op.aspectRatio)}，{op.durationSec} 秒，
+                            {formatTimeStamp(op.completedAt ?? op.createdAt)}
+                          </span>
+                        </div>
+                        <div className="ew-vs-ver-acts">
+                          <button
+                            type="button"
+                            className="ew-vs-btn ew-vs-btn-sm"
+                            onClick={() => {
+                              setViewingVersionId(viewingVersionId === op.id ? null : op.id);
+                              if (op.artifactId) ensureVideoUrl(op.artifactId);
+                            }}
+                          >
+                            {viewingVersionId === op.id ? '正在回看' : '回放'}
+                          </button>
+                          <button
+                            type="button"
+                            className="ew-vs-btn ew-vs-btn-sm"
+                            onClick={() => void handleSaveAs(op.artifactId, `版本 ${verNum}`)}
+                          >
+                            另存为
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+            </div>
+
+            <section className="ew-vs-opts">
+              <h2>设置</h2>
+
+              {/* 配音 */}
+              <details
+                className="ew-vs-opt"
+                open={openSettingKey === 'voice'}
+                onToggle={(e) => {
+                  if ((e.target as HTMLDetailsElement).open) setOpenSettingKey('voice');
+                  else if (openSettingKey === 'voice') setOpenSettingKey(null);
+                }}
+              >
+                <summary>
+                  <b>配音</b>
+                  <span>{currentVoiceLabel}</span>
+                  {renderIcon('chevron-right')}
+                </summary>
+                <div className="ew-vs-opt-in">
+                  <label className="ew-vs-check">
+                    <span>给视频配音</span>
+                    <input
+                      type="checkbox"
+                      checked={project.voiceEnabled !== false}
+                      onChange={(e) => {
+                        setComposeDirty(true);
+                        setViewingVersionId(null);
+                        persistProject({ ...project, voiceEnabled: e.target.checked });
+                      }}
+                    />
+                  </label>
+                  <label className="ew-vs-field">
+                    <span>声音</span>
+                    <select
+                      aria-label="配音声音"
+                      value={project.ttsVoice}
+                      onChange={(e) => {
+                        setComposeDirty(true);
+                        setViewingVersionId(null);
+                        persistProject({
+                          ...project,
+                          ttsVoice: e.target.value,
+                          voiceoverRef: null,
+                        });
+                      }}
+                    >
+                      {ttsVoiceOptions.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="ew-vs-field">
+                    <span>语速</span>
+                    <select
+                      aria-label="配音语速"
+                      value={String(project.ttsSpeed)}
+                      onChange={(e) => {
+                        setComposeDirty(true);
+                        setViewingVersionId(null);
+                        persistProject({
+                          ...project,
+                          ttsSpeed: Number(e.target.value),
+                          voiceoverRef: null,
+                        });
+                      }}
+                    >
+                      <option value="0.9">慢一点</option>
+                      <option value="1.05">正常</option>
+                      <option value="1.2">快一点</option>
+                    </select>
+                  </label>
+                  <p className="ew-vs-note">
+                    开启配音后，原片环境音会自动压低。旁白来自脚本。
+                    <button type="button" className="ew-vs-link" onClick={() => setView('script')}>
+                      去改脚本
+                    </button>
+                    {settings && !settings.ttsEnabled && onOpenSettings && (
+                      <>
+                        {' · '}
+                        <button type="button" className="ew-vs-link" onClick={onOpenSettings}>
+                          去设置启用配音
+                        </button>
+                      </>
+                    )}
+                  </p>
+                </div>
+              </details>
+
+              {/* 字幕 */}
+              <details
+                className="ew-vs-opt"
+                open={openSettingKey === 'sub'}
+                onToggle={(e) => {
+                  if ((e.target as HTMLDetailsElement).open) setOpenSettingKey('sub');
+                  else if (openSettingKey === 'sub') setOpenSettingKey(null);
+                }}
+              >
+                <summary>
+                  <b>字幕</b>
+                  <span>{project.subtitlesEnabled !== false ? '显示' : '不显示'}</span>
+                  {renderIcon('chevron-right')}
+                </summary>
+                <div className="ew-vs-opt-in">
+                  <label className="ew-vs-check">
+                    <span>显示字幕</span>
+                    <input
+                      type="checkbox"
+                      checked={project.subtitlesEnabled !== false}
+                      onChange={(e) => {
+                        setComposeDirty(true);
+                        setViewingVersionId(null);
+                        persistProject({ ...project, subtitlesEnabled: e.target.checked });
+                      }}
+                    />
+                  </label>
+                  <p className="ew-vs-note">
+                    字幕跟着旁白走，毫秒级自动对齐，竖屏自动避开底部遮挡区。
+                  </p>
+                </div>
+              </details>
+
+              {/* 音乐 */}
+              <details
+                className="ew-vs-opt"
+                open={openSettingKey === 'bgm'}
+                onToggle={(e) => {
+                  if ((e.target as HTMLDetailsElement).open) setOpenSettingKey('bgm');
+                  else if (openSettingKey === 'bgm') setOpenSettingKey(null);
+                }}
+              >
+                <summary>
+                  <b>音乐</b>
+                  <span>{project.bgmName || '无'}</span>
+                  {renderIcon('chevron-right')}
+                </summary>
+                <div className="ew-vs-opt-in">
+                  <input
+                    ref={bgmFileInputRef}
+                    type="file"
+                    accept="audio/mpeg,audio/mp4,audio/wav,audio/aac,.mp3,.m4a,.wav,.aac"
+                    hidden
+                    aria-label="选择背景音乐文件"
+                    onChange={(e) => {
+                      void handleUploadBgm(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  {project.bgmName ? (
+                    <>
+                      <div className="ew-vs-file">
+                        <span className="ew-vs-file-nm" title={project.bgmName}>
+                          {project.bgmName}
+                        </span>
+                        <button
+                          type="button"
+                          className="ew-vs-iconbtn"
+                          aria-label="移除音乐"
+                          onClick={() => {
+                            setComposeDirty(true);
+                            setViewingVersionId(null);
+                            persistProject({ ...project, bgmPath: '', bgmName: '' }, true);
+                          }}
+                        >
+                          {renderIcon('close')}
+                        </button>
+                      </div>
+                      <label className="ew-vs-check">
+                        <span>说话时自动压低音乐</span>
+                        <input
+                          type="checkbox"
+                          checked={project.bgmDucking}
+                          onChange={(e) => {
+                            setComposeDirty(true);
+                            setViewingVersionId(null);
+                            persistProject({ ...project, bgmDucking: e.target.checked });
+                          }}
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="ew-vs-btn ew-vs-btn-sm"
+                        onClick={() => bgmFileInputRef.current?.click()}
+                      >
+                        选择音频文件
+                      </button>
+                      <p className="ew-vs-note">本地混音，音乐文件不会上传云端。</p>
+                    </>
+                  )}
+                </div>
+              </details>
+
+              {/* 片尾 */}
+              <details
+                className="ew-vs-opt"
+                open={openSettingKey === 'end'}
+                onToggle={(e) => {
+                  const isOpen = (e.target as HTMLDetailsElement).open;
+                  if (isOpen) {
+                    setOpenSettingKey('end');
+                    if (
+                      project.outroEnabled !== false &&
+                      previewSegments.length > 0 &&
+                      !viewingOp
+                    ) {
+                      setActiveSegIndex(previewSegments.length - 1);
+                      setComposeDirty(true);
+                    }
+                  } else if (openSettingKey === 'end') {
+                    setOpenSettingKey(null);
+                  }
+                }}
+              >
+                <summary>
+                  <b>片尾</b>
+                  <span>{outroSummary}</span>
+                  {renderIcon('chevron-right')}
+                </summary>
+                <div className="ew-vs-opt-in">
+                  <label className="ew-vs-check">
+                    <span>在最后加 3 秒片尾</span>
+                    <input
+                      type="checkbox"
+                      checked={project.outroEnabled !== false}
+                      onChange={(e) => {
+                        setComposeDirty(true);
+                        setViewingVersionId(null);
+                        persistProject({ ...project, outroEnabled: e.target.checked });
+                      }}
+                    />
+                  </label>
+                  <label className="ew-vs-field">
+                    <span>品牌名</span>
+                    <input
+                      type="text"
+                      value={brandVi?.brandName ?? brandName}
+                      onChange={(e) =>
+                        void persistBrandViFields({
+                          workspacePath: effectiveWorkspace,
+                          brandName: e.target.value,
+                          slogan: brandVi?.slogan ?? brandSlogan,
+                          ctaText: brandVi?.ctaText ?? brandCta,
+                          logoPath: brandVi?.logoPath ?? '',
+                          qrImagePath: brandVi?.qrImagePath ?? '',
+                          bgColor: brandVi?.bgColor ?? '',
+                          accentColor: brandVi?.accentColor ?? '',
+                          textColor: brandVi?.textColor ?? '',
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="ew-vs-field">
+                    <span>宣传语</span>
+                    <input
+                      type="text"
+                      value={brandVi?.slogan ?? brandSlogan}
+                      onChange={(e) =>
+                        void persistBrandViFields({
+                          workspacePath: effectiveWorkspace,
+                          brandName: brandVi?.brandName ?? brandName,
+                          slogan: e.target.value,
+                          ctaText: brandVi?.ctaText ?? brandCta,
+                          logoPath: brandVi?.logoPath ?? '',
+                          qrImagePath: brandVi?.qrImagePath ?? '',
+                          bgColor: brandVi?.bgColor ?? '',
+                          accentColor: brandVi?.accentColor ?? '',
+                          textColor: brandVi?.textColor ?? '',
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="ew-vs-field">
+                    <span>引导语</span>
+                    <input
+                      type="text"
+                      value={brandVi?.ctaText ?? brandCta}
+                      onChange={(e) =>
+                        void persistBrandViFields({
+                          workspacePath: effectiveWorkspace,
+                          brandName: brandVi?.brandName ?? brandName,
+                          slogan: brandVi?.slogan ?? brandSlogan,
+                          ctaText: e.target.value,
+                          logoPath: brandVi?.logoPath ?? '',
+                          qrImagePath: brandVi?.qrImagePath ?? '',
+                          bgColor: brandVi?.bgColor ?? '',
+                          accentColor: brandVi?.accentColor ?? '',
+                          textColor: brandVi?.textColor ?? '',
+                        })
+                      }
+                    />
+                  </label>
+                  <div className="ew-vs-field">
+                    <span>标志和二维码</span>
+                    <input
+                      ref={logoFileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      hidden
+                      aria-label="上传品牌标志"
+                      onChange={(e) => {
+                        void handleUploadBrandImage(e.target.files?.[0], 'logo');
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      ref={qrFileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      hidden
+                      aria-label="上传片尾二维码"
+                      onChange={(e) => {
+                        void handleUploadBrandImage(e.target.files?.[0], 'qr');
+                        e.target.value = '';
+                      }}
+                    />
+                    <div className="ew-vs-btn-row">
+                      <button
+                        type="button"
+                        className="ew-vs-btn ew-vs-btn-sm"
+                        onClick={() => logoFileInputRef.current?.click()}
+                      >
+                        {brandVi?.logoPath ? '✓ 已添加标志' : '添加标志'}
+                      </button>
+                      <button
+                        type="button"
+                        className="ew-vs-btn ew-vs-btn-sm"
+                        onClick={() => qrFileInputRef.current?.click()}
+                      >
+                        {brandVi?.qrImagePath ? '✓ 已添加二维码' : '添加二维码'}
+                      </button>
+                    </div>
+                  </div>
+                  <label className="ew-vs-check">
+                    <span>在正片右上角显示标志</span>
+                    <input
+                      type="checkbox"
+                      checked={project.watermarkEnabled}
+                      onChange={(e) => {
+                        setComposeDirty(true);
+                        setViewingVersionId(null);
+                        persistProject({ ...project, watermarkEnabled: e.target.checked });
+                      }}
+                    />
+                  </label>
+                  <p className="ew-vs-note">
+                    保存在工作区「{workspaceName(effectiveWorkspace)}
+                    」，永不上传云端；下次做视频会自动带上。
+                  </p>
+                </div>
+              </details>
+
+              {/* 画幅 */}
+              <details
+                className="ew-vs-opt"
+                open={openSettingKey === 'out'}
+                onToggle={(e) => {
+                  if ((e.target as HTMLDetailsElement).open) setOpenSettingKey('out');
+                  else if (openSettingKey === 'out') setOpenSettingKey(null);
+                }}
+              >
+                <summary>
+                  <b>画幅</b>
+                  <span>{ratioLabel(project.aspectRatio)}</span>
+                  {renderIcon('chevron-right')}
+                </summary>
+                <div className="ew-vs-opt-in">
+                  <label className="ew-vs-field">
+                    <span>输出画幅</span>
+                    <select
+                      aria-label="输出画幅"
+                      value={project.aspectRatio}
+                      onChange={(e) => {
+                        setComposeDirty(true);
+                        setViewingVersionId(null);
+                        persistProject(
+                          { ...project, aspectRatio: e.target.value as AspectRatio },
+                          true,
+                        );
+                      }}
+                    >
+                      <option value="16:9">横屏 16:9</option>
+                      <option value="9:16">竖屏 9:16</option>
+                    </select>
+                    <small>切换画幅会在本机重新适配（¥0），想铺满需要按新画幅重生成镜头。</small>
+                  </label>
+                </div>
+              </details>
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* -------------------- 渲染：底部栏与内联确认 -------------------- */
+
+  const renderInlineConfirmBar = () => {
+    if (view !== 'final' || !ttsConfirmOpen || !project) return null;
+    const hostLabel = settings?.ttsBaseUrl
+      ? formatHost(settings.ttsBaseUrl)
+      : 'openspeech.bytedance.com';
+    return (
+      <div className="ew-vs-inline-confirm" role="region" aria-label="确认生成配音">
+        <div className="ew-vs-ic-body">
+          <strong>先生成中文配音，再本机合成（无需弹窗）</strong>
+          <p>
+            将发送 {includedDoneShots.length} 段旁白（共 {includedNarrationChars} 字）至配音服务（
+            {hostLabel}，本机钥匙串凭据），按字数计费。视频、产品图与品牌素材不会发送。
+          </p>
+          <label className="ew-vs-ic-chk">
+            <input
+              type="checkbox"
+              checked={ttsRememberChecked}
+              onChange={(e) => setTtsRememberChecked(e.target.checked)}
+            />
+            <span>本视频后续改旁白或换声音时不再重复确认</span>
+          </label>
+        </div>
+        <div className="ew-vs-ic-acts">
+          <button
+            type="button"
+            className="ew-vs-btn ew-vs-btn-sm"
+            onClick={() => setTtsConfirmOpen(false)}
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            className="ew-vs-btn ew-vs-btn-primary"
+            onClick={() => {
+              if (ttsRememberChecked) setTtsSessionAuth(true);
+              void executeCompose(true);
+            }}
+          >
+            确认配音并合成
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderFooter = () => {
+    if (!project) return null;
+
+    if (view === 'script') {
+      const hasEmpty = project.shots.some((s) => !(s.narration ?? '').trim() || !s.prompt.trim());
+      const overSec = estimatedReadSec - project.targetDurationSec;
+      return (
+        <footer className="ew-vs-foot">
+          <div className="ew-vs-hint ew-vs-num">
+            {hasEmpty ? (
+              <span className="ew-vs-warn-text">有空着的旁白或画面，补上后再继续。</span>
+            ) : overSec > 1 ? (
+              <>
+                <span className="ew-vs-warn-text">
+                  旁白约 {estimatedReadSec} 秒，比目标长 {overSec} 秒。
+                </span>
+                {!rewritePreview && (
+                  <button
+                    type="button"
+                    className="ew-vs-link"
+                    onClick={() => void handleAiRewrite('concise')}
+                  >
+                    让 AI 缩短
+                  </button>
+                )}
+              </>
+            ) : (
+              <span>
+                {project.shots.length} 段，旁白约 {estimatedReadSec} 秒
+              </span>
+            )}
+          </div>
+          <div className="ew-vs-acts">
+            <button
+              type="button"
+              className="ew-vs-btn ew-vs-btn-primary"
+              disabled={Boolean(rewritePreview) || hasEmpty}
+              onClick={() => setView('shots')}
+            >
+              下一步：镜头
+            </button>
+          </div>
+        </footer>
+      );
+    }
+
+    if (view === 'shots') {
+      const authPill =
+        remainingAuthorized > 0 ? (
+          <span className="ew-vs-auth-pill ew-vs-num">
+            已连续授权，剩 {remainingAuthorized} 镜
+            <button
+              type="button"
+              className="ew-vs-link"
+              onClick={() => void handleRevokeBatchAuth()}
+            >
+              撤销
+            </button>
+          </span>
+        ) : null;
+
+      if (!hasConfiguredModel) {
+        return (
+          <footer className="ew-vs-foot">
+            <div className="ew-vs-hint">还没有连接视频模型</div>
+            <div className="ew-vs-acts">
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-primary"
+                onClick={onOpenSettings}
+              >
+                去连接视频模型
+              </button>
+            </div>
+          </footer>
+        );
+      }
+
+      if (hasUnknownShot) {
+        return (
+          <footer className="ew-vs-foot">
+            <div className="ew-vs-hint">
+              <span className="ew-vs-warn-text">存在状态未知镜头，请先检查状态再继续生成</span>
+            </div>
+            <div className="ew-vs-acts">
+              {includedDoneShots.length > 0 && (
+                <button
+                  type="button"
+                  className="ew-vs-btn"
+                  onClick={() => {
+                    setSelectedShotId(null);
+                    setView('final');
+                  }}
+                >
+                  先用完成的 {includedDoneShots.length} 个
+                </button>
+              )}
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-primary"
+                onClick={() => void handleCheckUnknownStatus()}
+              >
+                检查状态
+              </button>
+            </div>
+          </footer>
+        );
+      }
+
+      if (anyShotBusy) {
+        return (
+          <footer className="ew-vs-foot">
+            <div className="ew-vs-hint ew-vs-num" role="status">
+              <span>
+                已完成 {doneAllShots.length} / {project.shots.length}
+                。可以先去做别的，关掉窗口也不会丢。
+              </span>
+              {authPill}
+            </div>
+            <div className="ew-vs-acts">
+              <button
+                type="button"
+                className="ew-vs-btn"
+                onClick={() => void handleCancelAllBusy()}
+              >
+                取消生成
+              </button>
+              <button type="button" className="ew-vs-btn ew-vs-btn-primary" disabled>
+                正在生成
+              </button>
+            </div>
+          </footer>
+        );
+      }
+
+      const pendingShots = project.shots.filter((s) => {
+        const st = shotOpsMap.get(s.id)?.status;
+        return !st || st === 'failed' || st === 'cancelled';
+      });
+      const failedCount = project.shots.filter(
+        (s) => shotOpsMap.get(s.id)?.status === 'failed',
+      ).length;
+
+      if (pendingShots.length === 0) {
+        return (
+          <footer className="ew-vs-foot">
+            <div className="ew-vs-hint ew-vs-num">
+              <span>
+                {staleShots.length > 0
+                  ? `${project.shots.length} 个镜头已完成，其中 ${staleShots.length} 个修改了设置`
+                  : `${project.shots.length} 个镜头都好了`}
+                {includedDoneShots.length < doneAllShots.length
+                  ? `（已选 ${includedDoneShots.length} 个进成片）`
+                  : ''}
+              </span>
+              {authPill}
+            </div>
+            <div className="ew-vs-acts">
+              {staleShots.length > 0 && (
+                <button
+                  type="button"
+                  className="ew-vs-btn"
+                  onClick={() => void requestGenerateShots(staleShots)}
+                >
+                  重生成修改的 {staleShots.length} 个
+                </button>
+              )}
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-primary"
+                disabled={includedDoneShots.length === 0}
+                onClick={() => {
+                  setSelectedShotId(null);
+                  setView('final');
+                }}
+              >
+                下一步：成片
+              </button>
+            </div>
+          </footer>
+        );
+      }
+
+      return (
+        <footer className="ew-vs-foot">
+          <div className="ew-vs-hint ew-vs-num">
+            <span>
+              {failedCount > 0
+                ? `${doneAllShots.length} 个完成，${failedCount} 个失败`
+                : doneAllShots.length > 0
+                  ? `已完成 ${doneAllShots.length} / ${project.shots.length}`
+                  : '首次生成会弹出 1 次确认，可顺便开启本视频连续授权'}
+            </span>
+            {authPill}
+          </div>
+          <div className="ew-vs-acts">
+            {includedDoneShots.length > 0 && (
+              <button
+                type="button"
+                className="ew-vs-btn"
+                onClick={() => {
+                  setSelectedShotId(null);
+                  setView('final');
+                }}
+              >
+                先用完成的 {includedDoneShots.length} 个
+              </button>
+            )}
+            <button
+              type="button"
+              className="ew-vs-btn ew-vs-btn-primary"
+              onClick={() => void requestGenerateShots(pendingShots)}
+            >
+              {failedCount === pendingShots.length
+                ? `重试 ${failedCount} 个镜头`
+                : `生成 ${pendingShots.length} 个镜头`}
+            </button>
+          </div>
+        </footer>
+      );
+    }
+
+    // 第 3 步底部栏
+    const ttsPill = ttsSessionAuth ? (
+      <span className="ew-vs-auth-pill">
+        配音已授权
+        <button
+          type="button"
+          className="ew-vs-link"
+          onClick={() => {
+            setTtsSessionAuth(false);
+            showToast('已撤销配音免确认授权');
+          }}
         >
-          <p>
-            音色：{project.ttsVoice} · 共 {project.subtitles.length} 句（约 {scriptChars} 字）· 语速{' '}
-            {project.ttsSpeed.toFixed(2)}x。
-          </p>
-          <p>
-            仅本次待播报台词出网，不上传本地文档或视频片段；生成后自动毫秒对齐字幕，不动已有视频镜头。
-          </p>
-        </Dialog>
-      ) : null}
+          撤销
+        </button>
+      </span>
+    ) : null;
+
+    if (composing) {
+      return (
+        <footer className="ew-vs-foot">
+          <div className="ew-vs-hint" role="status">
+            正在本机合成（FFmpeg，不收费）
+          </div>
+          <div className="ew-vs-acts">
+            <button type="button" className="ew-vs-btn ew-vs-btn-primary" disabled>
+              正在合成
+            </button>
+          </div>
+        </footer>
+      );
+    }
+
+    const latestOp = composedOps[0];
+    if (latestOp && !composeDirty) {
+      return (
+        <footer className="ew-vs-foot">
+          <div className="ew-vs-hint">
+            <span>
+              版本 {composedOps.length} 已保存在本机（工作区：{workspaceName(effectiveWorkspace)}）
+            </span>
+            {ttsPill}
+          </div>
+          <div className="ew-vs-acts">
+            <button
+              type="button"
+              className="ew-vs-btn ew-vs-btn-primary"
+              onClick={() => void handleSaveAs(latestOp.artifactId, `版本 ${composedOps.length}`)}
+            >
+              另存为
+            </button>
+          </div>
+        </footer>
+      );
+    }
+
+    const willNeedInlineTts =
+      project.voiceEnabled !== false &&
+      Boolean(settings?.ttsEnabled) &&
+      !project.voiceoverRef &&
+      !ttsSessionAuth;
+
+    return (
+      <footer className="ew-vs-foot">
+        <div className="ew-vs-hint">
+          <span>在本机合成，不收费{willNeedInlineTts ? '；配音会在上方内联确认' : ''}</span>
+          {ttsPill}
+        </div>
+        <div className="ew-vs-acts">
+          <button
+            type="button"
+            className="ew-vs-btn ew-vs-btn-primary"
+            disabled={ttsConfirmOpen || includedDoneShots.length === 0}
+            onClick={handleClickCompose}
+          >
+            {composedOps.length > 0 ? '合成新版本' : '合成视频'}
+          </button>
+        </div>
+      </footer>
+    );
+  };
+
+  /* -------------------- 渲染：唯一弹窗（K6 云端视频确认） -------------------- */
+
+  const renderConfirmDialog = () => {
+    if (!confirmBatchShots?.length || !project) return null;
+    const list = confirmBatchShots;
+    const refNames = [...new Set(list.flatMap((s) => s.referenceImageNames))];
+    const modelsUsed = [
+      ...new Set(list.map((s) => shotModelOf(s)).filter((m): m is ModelOption => Boolean(m))),
+    ];
+    const resolutions = [...new Set(list.map((s) => s.resolution))];
+    const specText =
+      resolutions.length > 1
+        ? resolutions
+            .map((r) => `${r} ${list.filter((s) => s.resolution === r).length} 个`)
+            .join('、')
+        : (resolutions[0] ?? project.resolution);
+    const totalSec = list.reduce((acc, s) => acc + s.durationSec, 0);
+    const withAudio = list.some((s) => s.generateAudio);
+    const title =
+      list.length > 1
+        ? `生成 ${list.length} 个镜头？`
+        : `生成镜头 ${project.shots.findIndex((s) => s.id === list[0]!.id) + 1}？`;
+
+    return (
+      <Dialog
+        title={title}
+        confirmLabel={batchAuthChecked ? '确认并生成（含连续授权）' : '确认并生成'}
+        onCancel={() => {
+          setConfirmBatchShots(null);
+          setConfirmReason(null);
+        }}
+        onConfirm={() => void handleConfirmBatchGenerate()}
+      >
+        {confirmReason && <p className="ew-vs-note ew-vs-warn-text">{confirmReason}</p>}
+        <dl className="ew-vs-dl">
+          <dt>发送内容</dt>
+          <dd>
+            {list.length} 段画面描述
+            {refNames.length > 0 ? `和 ${refNames.length} 张图片（${refNames.join('、')}）` : ''}。
+            <br />
+            <span className="ew-vs-note">本机 PRD、品牌 VI 与其他文件不会发送。</span>
+          </dd>
+          <dt>发送给</dt>
+          <dd>
+            {modelsUsed.map((m) => m.name).join('、') || settings?.model || '已配置视频模型'}
+            <br />
+            <span className="ew-vs-note">
+              {[...new Set(modelsUsed.map((m) => m.baseUrl))].join('、') || settings?.baseUrl} ·{' '}
+              {modelsUsed[0]
+                ? keySourceLabel(modelsUsed[0].keySource, modelsUsed[0].keyLast4)
+                : '本机钥匙串'}
+            </span>
+          </dd>
+          <dt>规格与费用</dt>
+          <dd>
+            {specText}，{ratioLabel(project.aspectRatio)}，共 {totalSec} 秒
+            {withAudio ? '（含环境音）' : '（无声）'}。
+            <br />
+            <span className="ew-vs-note">由服务商按规格和时长计费，这里无法预估金额。</span>
+          </dd>
+        </dl>
+
+        <label className="ew-vs-batch-opt">
+          <input
+            type="checkbox"
+            checked={batchAuthChecked}
+            onChange={(e) => setBatchAuthChecked(e.target.checked)}
+          />
+          <span>
+            <strong>本视频后续生成免再弹窗</strong>
+            （连续授权最多 10
+            个镜头，含本次；覆盖不超过本次的模型、分辨率与时长范围，随时可在底栏撤销）
+          </span>
+        </label>
+      </Dialog>
+    );
+  };
+
+  /* -------------------- 主容器 -------------------- */
+
+  const stepIndex = view === 'script' ? 0 : view === 'shots' ? 1 : view === 'final' ? 2 : -1;
+  const canOpenFinal = includedDoneShots.length > 0 || composedOps.length > 0;
+
+  return (
+    <section className="ew-vstudio" aria-label="视频工作室">
+      {view === 'home' ? (
+        renderHome()
+      ) : project ? (
+        <>
+          <header className="ew-vs-top">
+            <button
+              type="button"
+              className="ew-vs-iconbtn"
+              aria-label="返回视频工作室"
+              title="返回视频工作室"
+              onClick={() => {
+                setSelectedShotId(null);
+                setDrawerAutoPlay(false);
+                setTtsConfirmOpen(false);
+                setView('home');
+              }}
+            >
+              {renderIcon('arrow-left')}
+            </button>
+            <input
+              type="text"
+              className="ew-vs-title-input"
+              aria-label="视频名称"
+              value={project.title}
+              onChange={(e) => persistProject({ ...project, title: e.target.value })}
+            />
+            <span className="ew-vs-ws-pill" title={effectiveWorkspace ?? '默认工作区'}>
+              工作区：{workspaceName(effectiveWorkspace)}
+            </span>
+            <span className="ew-vs-saved">
+              {saveState === 'saving' ? '正在保存…' : '已自动保存'}
+            </span>
+          </header>
+
+          <nav className="ew-vs-steps" aria-label="制作步骤">
+            {(['脚本', '镜头', '成片'] as const).map((label, i) => {
+              const target: StudioViewMode = i === 0 ? 'script' : i === 1 ? 'shots' : 'final';
+              const enabled = i < 2 || canOpenFinal;
+              const isCurrent = i === stepIndex;
+              const isDone =
+                !isCurrent &&
+                (i < stepIndex ||
+                  (i === 1 &&
+                    doneAllShots.length === project.shots.length &&
+                    staleShots.length === 0) ||
+                  (i === 2 && composedOps.length > 0 && !composeDirty));
+              return (
+                <div key={label} className="ew-vs-step-item">
+                  {i > 0 && <i className="ew-vs-step-line" />}
+                  <button
+                    type="button"
+                    className={`ew-vs-step ${isDone ? 'ew-vs-step-done' : ''}`}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    disabled={!enabled}
+                    title={enabled ? undefined : '先生成至少 1 个镜头'}
+                    onClick={() => {
+                      setSelectedShotId(null);
+                      setDrawerAutoPlay(false);
+                      setTtsConfirmOpen(false);
+                      setView(target);
+                    }}
+                  >
+                    <b>{isDone ? renderIcon('check') : i + 1}</b>
+                    <span>{label}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
+
+          {view === 'script'
+            ? renderScriptStep()
+            : view === 'shots'
+              ? renderShotsStep()
+              : renderFinalStep()}
+
+          {renderInlineConfirmBar()}
+          {renderFooter()}
+        </>
+      ) : (
+        renderHome()
+      )}
+
+      {toast && (
+        <div className="ew-vs-toast" role="status">
+          <span>{toast.text}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.undo;
+                setToast(null);
+                if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+                fn?.();
+              }}
+            >
+              撤销
+            </button>
+          )}
+        </div>
+      )}
+
+      {renderConfirmDialog()}
     </section>
   );
 }

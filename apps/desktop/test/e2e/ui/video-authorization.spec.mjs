@@ -65,61 +65,110 @@ test('工作室连续授权按项目隔离，超出规格、用完和撤销后�
       shots: [
         {
           id: 'S1',
-          title: '产品特写',
+          title: '镜头 1',
+          narration: '产品展示',
           prompt: '产品缓慢旋转',
           resolution: '720p',
           durationSec: 5,
           generateAudio: false,
-          includeInCompose: true,
+          included: true,
           referenceImageRefs: [],
           referenceImageNames: [],
           referencePreviewUrls: [],
+          operationId: null,
+        },
+      ],
+    });
+    await window.evowork.saveVideoStudioProject({
+      title: '隔离项目',
+      workspacePath,
+      aspectRatio: '16:9',
+      resolution: '720p',
+      scriptText: '另一个产品',
+      scriptStyle: 'hook',
+      targetDurationSec: 5,
+      subtitles: [],
+      shots: [
+        {
+          id: 'S1',
+          title: '镜头 1',
+          narration: '另一个产品',
+          prompt: '桌面静态展示',
+          resolution: '720p',
+          durationSec: 5,
+          generateAudio: false,
+          included: true,
+          referenceImageRefs: [],
+          referenceImageNames: [],
+          referencePreviewUrls: [],
+          operationId: null,
         },
       ],
     });
   }, workspace);
+
   await page.getByRole('button', { name: '视频工作室', exact: true }).click();
-  const tab = page.getByRole('tab', { name: '2. 镜头' });
-  await tab.click();
-  const generate = page.getByRole('button', { name: '调用 Seedance 生成 / 重做本镜' });
-  const dialog = page.getByRole('dialog', { name: /确认调用云端视频模型/ });
-  const batch = dialog.getByRole('checkbox', { name: /本项目连续授权 10 次/ });
-  await generate.click();
-  await expect(batch).not.toBeChecked();
+  await page.locator('.ew-vs-vid-open', { hasText: '授权测试' }).click();
+  await expect(page.getByRole('heading', { name: '生成镜头' })).toBeVisible();
+
+  await page.getByRole('button', { name: '打开镜头 1' }).click();
+  const drawer = page.getByRole('complementary', { name: '镜头 1 设置' });
+  const dialog = page.getByRole('dialog');
+  const batch = dialog.getByRole('checkbox');
+
+  await drawer.getByRole('button', { name: '只生成这个镜头' }).click();
+  await expect(dialog).toBeVisible();
+  await expect(batch).toBeChecked();
   expect(await posts()).toBe(0);
-  await batch.check();
-  await dialog.getByText('确认连续授权并生成').click();
-  await expect(page.getByText('本项目连续授权剩余 9 次')).toBeVisible();
-  await page.getByLabel('镜头时长').selectOption('8');
-  await generate.click();
+  await dialog.getByRole('button', { name: '确认并生成（含连续授权）' }).click();
+  await expect(page.getByText(/已连续授权，剩 9 镜/)).toBeVisible();
+
+  // 超出时长范围 → 重新确认
+  await drawer.getByLabel('镜头时长').selectOption('8');
+  await drawer.getByRole('button', { name: '按新设置重新生成' }).click();
   await expect(dialog).toContainText('超出原授权范围');
-  await dialog.getByText('取消').click();
+  await dialog.getByRole('button', { name: '取消' }).click();
   expect(await posts()).toBe(1);
-  await page.getByLabel('镜头时长').selectOption('5');
-  await page.getByRole('button', { name: '新建广告视频' }).click();
-  await tab.click();
-  await generate.click();
-  await expect(batch).not.toBeChecked();
-  await dialog.getByText('取消').click();
-  await page.getByRole('button', { name: '授权测试', exact: true }).click();
-  await tab.click();
-  await expect(page.getByText('本项目连续授权剩余 9 次')).toBeVisible();
+  await drawer.getByLabel('镜头时长').selectOption('5');
+
+  // 切到另一个项目 → 授权隔离，必须重新确认
+  await page.getByRole('button', { name: '返回视频工作室' }).click();
+  await page.locator('.ew-vs-vid-open', { hasText: '隔离项目' }).click();
+  await page.getByRole('button', { name: '打开镜头 1' }).click();
+  await drawer.getByRole('button', { name: '只生成这个镜头' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '取消' }).click();
+
+  // 回到「授权测试」继续复用剩余 9 次（零弹窗）
+  await page.getByRole('button', { name: '返回视频工作室' }).click();
+  await page.locator('.ew-vs-vid-open', { hasText: '授权测试' }).click();
+  // 已完成镜头会落到成片页，切回步骤「镜头」
+  await page
+    .getByRole('navigation', { name: '制作步骤' })
+    .getByRole('button', { name: '镜头' })
+    .click();
+  await expect(page.getByText(/已连续授权，剩 9 镜/)).toBeVisible();
+  await page.getByRole('button', { name: '打开镜头 1' }).click();
+
   for (let i = 2; i <= 10; i++) {
-    await generate.click();
+    await drawer.getByRole('button', { name: /重新生成/ }).click();
     await expect.poll(posts).toBe(i);
-    await expect(generate).toBeEnabled();
+    await expect(drawer.getByRole('button', { name: /重新生成/ })).toBeEnabled();
   }
-  await generate.click();
+
+  // 第 11 次：次数用完重新弹出确认
+  await drawer.getByRole('button', { name: /重新生成/ }).click();
   await expect(dialog).toContainText('连续授权次数已用完');
   expect(await posts()).toBe(10);
-  await batch.check();
   await page.screenshot({ path: testInfo.outputPath('video-renewal.png') });
-  await dialog.getByText('确认连续授权并生成').click();
-  await expect(page.getByText('本项目连续授权剩余 9 次')).toBeVisible();
-  await page.getByRole('button', { name: '撤销连续授权' }).click();
-  await expect(page.getByText(/已撤销连续授权/)).toBeVisible();
-  await generate.click();
-  await expect(batch).not.toBeChecked();
-  await dialog.getByText('取消').click();
+  await dialog.getByRole('button', { name: '确认并生成（含连续授权）' }).click();
+  await expect(page.getByText(/已连续授权，剩 9 镜/)).toBeVisible();
+
+  // 撤销连续授权后再次点击必须弹窗
+  await page.locator('.ew-vs-auth-pill').getByRole('button', { name: '撤销' }).click();
+  await expect(page.getByText('已撤销本视频连续授权')).toBeVisible();
+  await drawer.getByRole('button', { name: /重新生成/ }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '取消' }).click();
   expect(await posts()).toBe(11);
 });

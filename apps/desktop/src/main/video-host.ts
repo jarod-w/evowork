@@ -1217,6 +1217,9 @@ export function createVideoHost(options: VideoHostOptions) {
           fileSizeBytes: o.file_size_bytes,
           errorCode: o.error_code,
           submitted: o.submitted_at !== null,
+          createdAt: o.created_at,
+          submittedAt: o.submitted_at,
+          completedAt: o.completed_at,
         };
       });
     },
@@ -1294,6 +1297,9 @@ export function createVideoHost(options: VideoHostOptions) {
         shots: input.shots,
         subtitles: input.subtitles,
         voiceoverRef: input.voiceoverRef ?? null,
+        voiceEnabled: input.voiceEnabled ?? existing?.voiceEnabled ?? true,
+        subtitlesEnabled: input.subtitlesEnabled ?? existing?.subtitlesEnabled ?? true,
+        outroEnabled: input.outroEnabled ?? existing?.outroEnabled ?? true,
         ttsVoice: input.ttsVoice ?? readConfig().ttsVoice,
         ttsSpeed: input.ttsSpeed ?? 1.05,
         bgmPath: input.bgmPath ?? '',
@@ -1565,14 +1571,19 @@ export function createVideoHost(options: VideoHostOptions) {
         body: JSON.stringify({
           model: modelId,
           instructions: systemPrompt,
-          input: [{ role: 'user', content: [{ type: 'input_text', text: userPrompt }] }],
+          input: [
+            { type: 'message', role: 'user', content: [{ type: 'input_text', text: userPrompt }] },
+          ],
           stream: true,
         }),
         signal: AbortSignal.timeout(45_000),
         redirect: 'error',
       });
       if (!response.ok) {
-        throw new Error(`对话模型优化脚本失败（HTTP ${response.status}），请检查模型配置。`);
+        const errBody = (await response.text().catch(() => '')).slice(0, 200);
+        throw new Error(
+          `对话模型优化脚本失败（HTTP ${response.status}）${errBody ? `：${errBody}` : '，请检查模型配置。'}`,
+        );
       }
       const rawSse = await response.text();
       let assembled = '';
