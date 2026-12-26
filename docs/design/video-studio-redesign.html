@@ -8,12 +8,12 @@
 :root {
   --bg-app:#f9f9f9; --bg-canvas:#fff; --bg-surface:#fff; --bg-sunken:#f3f3f3; --bg-hover:#ededed; --bg-active:#dfdfdf;
   --bg-inverse:#0d0d0d; --bg-scrim:rgb(13 13 13 / 45%);
-  --text-primary:#0d0d0d; --text-secondary:#414141; --text-tertiary:#8f8f8f; --text-inverse:#fff;
+  --text-primary:#0d0d0d; --text-secondary:#414141; --text-tertiary:#8f8f8f; --text-placeholder:#6f6f6f; --text-inverse:#fff;
   --border-subtle:rgb(13 13 13 / 8%); --border-default:rgb(13 13 13 / 12%); --border-strong:rgb(13 13 13 / 14%);
-  --accent:#2FA37A; --accent-weak:#E8F5EE; --accent-strong:#1B6B4F;
+  --accent:#2FA37A; --accent-weak:#E8F5EE; --accent-strong:#1B6B4F; --accent-hover:#165a42; --outro-bg:#16352b;
   --info-text:#014A8F; --info-weak:#E8F1FA; --warning-text:#923b0f; --warning-weak:#F8EDE6;
   --danger-text:#9A1F1C; --danger-weak:#FBECEA; --focus-ring:#0169cc;
-  --r-sm:6px; --r-md:8px; --r-lg:12px; --r-xl:16px; --r-full:999px;
+  --r-xs:4px; --r-sm:6px; --r-md:8px; --r-lg:12px; --r-xl:16px; --r-full:999px;
   --shadow-lg:0 3px 8px rgb(0 0 0 / 6%),0 0 20px rgb(0 0 0 / 5%);
   --shadow-composer:0 0 0 1px rgb(0 0 0 / 4%),0 2px 8px rgb(0 0 0 / 4%),0 4px 40px 8px rgb(0 0 0 / 2%);
   --ease:cubic-bezier(.19,1,.22,1);
@@ -37,7 +37,7 @@ svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.
 .app { display:grid; grid-template-columns:240px minmax(0,1fr); min-height:0; }
 .app.collapsed { grid-template-columns:minmax(0,1fr); }
 .app.collapsed .side { display:none; }
-.side { background:var(--bg-app); border-right:1px solid var(--border-subtle); display:flex; flex-direction:column; min-height:0; overflow:auto; padding:0 8px 12px; font:500 13px/18px inherit; font-family:inherit; }
+.side { background:var(--bg-app); border-right:1px solid var(--border-subtle); display:flex; flex-direction:column; min-height:0; overflow:auto; padding:0 8px 12px; font-size:13px; line-height:18px; font-weight:500; }
 .brand { height:44px; display:flex; align-items:center; gap:8px; padding:0 8px; font-weight:600; font-size:14px; flex:none; }
 .brand button { margin-left:auto; }
 .nav { display:flex; align-items:center; gap:8px; width:100%; padding:6px 8px; border-radius:var(--r-md); color:var(--text-secondary); font-size:13px; line-height:18px; margin-bottom:2px; }
@@ -45,7 +45,7 @@ svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.
 .nav span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .side small { display:block; font-size:12px; line-height:16px; color:var(--text-tertiary); padding:16px 8px 6px; font-weight:400; }
 
-.main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.main { display:flex; flex-direction:column; min-width:0; min-height:0; position:relative; }
 .top { min-height:44px; flex:none; display:flex; align-items:center; gap:8px; padding:0 140px 0 16px; position:relative; }
 .win { position:absolute; right:0; top:0; height:44px; width:132px; display:grid; grid-template-columns:repeat(3,1fr); place-items:center; color:var(--text-secondary); }
 .win svg { width:12px; height:12px; }
@@ -54,6 +54,7 @@ svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.
 .iconbtn:disabled { color:var(--text-tertiary); opacity:.6; }
 .title-input { border:1px solid transparent; background:transparent; border-radius:var(--r-sm); padding:4px 8px; font-weight:600; min-width:0; width:240px; text-overflow:ellipsis; }
 .title-input:hover { background:var(--bg-sunken); }
+.ws-pill { font-size:12px; line-height:16px; color:var(--text-secondary); background:var(--bg-sunken); padding:2px 8px; border-radius:var(--r-full); white-space:nowrap; }
 .saved { font-size:12px; color:var(--text-secondary); margin-left:auto; white-space:nowrap; }
 
 /* 步骤条 */
@@ -68,25 +69,45 @@ svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.
 
 .scroll { flex:1; min-height:0; overflow:auto; }
 .page { max-width:1040px; margin:0 auto; padding:24px 24px 32px; }
-.head { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:20px; }
+.head { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:20px; flex-wrap:wrap; }
 .head h1 { font-size:20px; line-height:28px; font-weight:600; text-wrap:balance; }
 .head p { color:var(--text-secondary); margin-top:4px; }
+.head-acts { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 
 /* 按钮 */
 .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:36px; padding:0 16px; border-radius:var(--r-full); border:1px solid var(--border-default); background:var(--bg-surface); font-weight:500; white-space:nowrap; transition:background 150ms; }
 .btn:hover:not(:disabled) { background:var(--bg-hover); }
 .btn.sm { min-height:28px; padding:0 12px; font-size:13px; }
 .btn.primary { background:var(--accent-strong); border-color:var(--accent-strong); color:var(--text-inverse); min-height:40px; padding:0 20px; }
-.btn.primary:hover:not(:disabled) { background:#165a42; }
+.btn.primary:hover:not(:disabled) { background:var(--accent-hover); }
+.btn.danger { border-color:var(--danger-weak); background:var(--danger-weak); color:var(--danger-text); }
+.btn.danger:hover:not(:disabled) { background:#f5dad6; }
 .btn:disabled { background:var(--bg-sunken) !important; border-color:transparent !important; color:var(--text-secondary) !important; opacity:.6; }
 .link { color:var(--info-text); font-weight:500; }
 .link:hover { text-decoration:underline; }
+.link.warn { color:var(--warning-text); }
+.link.bad { color:var(--danger-text); }
+
+/* 内联确认条（替代多余弹窗） */
+.inline-confirm { flex:none; border-top:1px solid var(--border-subtle); background:var(--info-weak); padding:12px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.inline-confirm .ic-body { flex:1; min-width:260px; font-size:13px; line-height:20px; }
+.inline-confirm .ic-body strong { display:block; color:var(--text-primary); margin-bottom:2px; }
+.inline-confirm .ic-body p { color:var(--text-secondary); }
+.inline-confirm .ic-chk { display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; color:var(--text-primary); cursor:pointer; }
+.inline-confirm .ic-chk input { width:15px; height:15px; accent-color:var(--accent-strong); margin:0; }
+.inline-confirm .ic-acts { display:flex; align-items:center; gap:8px; flex:none; }
 
 /* 底部操作栏 */
 .foot { flex:none; border-top:1px solid var(--border-subtle); background:var(--bg-surface); padding:12px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
-.foot .hint { color:var(--text-secondary); font-size:13px; min-width:0; }
+.foot .hint { color:var(--text-secondary); font-size:13px; min-width:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .foot .warn { color:var(--warning-text); }
-.foot .acts { display:flex; gap:8px; flex:none; }
+.foot .acts { display:flex; gap:8px; flex:none; flex-wrap:wrap; }
+.auth-pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; background:var(--accent-weak); color:var(--accent-strong); padding:2px 8px; border-radius:var(--r-full); }
+
+/* 轻量提示条（替代保存/删除/取消等无必要弹窗） */
+.toast { position:absolute; left:50%; bottom:72px; transform:translateX(-50%); z-index:150; background:var(--bg-inverse); color:var(--text-inverse); padding:8px 16px; border-radius:var(--r-full); box-shadow:var(--shadow-lg); display:flex; align-items:center; gap:12px; font-size:13px; max-width:min(560px,calc(100% - 32px)); }
+.toast button { color:#8fe0bf; font-weight:600; white-space:nowrap; }
+.toast button:hover { text-decoration:underline; }
 
 /* 首页 */
 .home { max-width:768px; margin:0 auto; padding:clamp(24px,9vh,88px) 24px 40px; }
@@ -94,7 +115,7 @@ svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.
 .composer { background:var(--bg-surface); border-radius:var(--r-xl); box-shadow:var(--shadow-composer); border:1px solid var(--border-strong); }
 .composer:focus-within { border-color:var(--focus-ring); }
 .composer textarea { display:block; width:100%; min-height:96px; resize:none; border:0; outline:0; background:none; padding:16px 16px 8px; font-size:16px; line-height:24px; }
-textarea::placeholder,input::placeholder { color:#6f6f6f; }
+textarea::placeholder,input::placeholder { color:var(--text-placeholder); }
 .tray { padding:0 16px 8px; }
 .files { display:flex; flex-wrap:wrap; gap:8px; }
 .files + .btn { margin-top:8px; }
@@ -104,15 +125,16 @@ textarea::placeholder,input::placeholder { color:#6f6f6f; }
   background:var(--bg-sunken) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23414141' stroke-width='1.5'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center; }
 .pick:hover { background-color:var(--bg-hover); }
 .tool { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:var(--r-full); font-size:13px; font-weight:500; }
-.tool:hover:not(:disabled) { background:var(--bg-hover); } .tool:disabled { color:var(--text-tertiary); }
+.tool:hover:not(:disabled) { background:var(--bg-hover); }
+.tool:disabled { color:var(--text-tertiary); }
 .tip { padding:0 16px 12px; font-size:13px; line-height:18px; color:var(--text-secondary); }
-.file { display:inline-flex; align-items:center; gap:8px; background:var(--bg-sunken); border-radius:var(--r-md); padding:4px 4px 4px 4px; font-size:13px; }
-.file { max-width:100%; }
+.file { display:inline-flex; align-items:center; gap:8px; background:var(--bg-sunken); border-radius:var(--r-md); padding:4px; font-size:13px; max-width:100%; }
 .file .th { width:32px; height:32px; border-radius:var(--r-sm); overflow:hidden; flex:none; }
 .file .th img { width:100%; height:100%; object-fit:cover; display:block; }
 .file .nm { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .file .iconbtn { width:24px; height:24px; }
 .sugs { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; margin-top:16px; min-height:32px; font-size:13px; color:var(--text-secondary); }
+.home-note { text-align:center; font-size:12px; color:var(--warning-text); margin-top:8px; }
 .mine { max-width:1040px; margin:0 auto; padding:0 24px 40px; }
 .mine h2 { font-size:18px; line-height:24px; font-weight:600; margin-bottom:12px; }
 .vids { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
@@ -122,22 +144,24 @@ textarea::placeholder,input::placeholder { color:#6f6f6f; }
 .vid strong { display:block; font-weight:600; padding-right:32px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vid > button:first-child:hover strong { text-decoration:underline; }
 .vid p { color:var(--text-secondary); font-size:13px; }
-.vid .iconbtn { position:absolute; right:0; bottom:14px; }
+.vid .iconbtn { position:absolute; right:0; bottom:12px; }
 
 /* 脚本 */
 .menuwrap { position:relative; }
-.menu { position:absolute; right:0; top:calc(100% + 6px); width:240px; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:var(--r-lg); box-shadow:var(--shadow-lg); padding:6px; z-index:100; }
-.menu button { display:block; width:100%; padding:8px; border-radius:var(--r-sm); font-size:13px; line-height:18px; }
-.menu button:hover { background:var(--bg-hover); }
+.menu { position:absolute; right:0; top:calc(100% + 6px); width:264px; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:var(--r-lg); box-shadow:var(--shadow-lg); padding:6px; z-index:100; }
+.menu button.mitem { display:block; width:100%; padding:8px; border-radius:var(--r-sm); font-size:13px; line-height:18px; }
+.menu button.mitem:hover { background:var(--bg-hover); }
+.menu .mcustom { display:flex; gap:6px; padding:8px 4px 4px; margin-top:4px; border-top:1px solid var(--border-subtle); }
+.menu .mcustom input { flex:1; min-width:0; border:1px solid var(--border-default); border-radius:var(--r-sm); padding:4px 8px; font-size:13px; }
 .rows { border-top:1px solid var(--border-subtle); }
-.row { display:grid; grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 88px; gap:16px; padding:16px 0; border-bottom:1px solid var(--border-subtle); align-items:start; }
+.row { display:grid; grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 100px; gap:16px; padding:16px 0; border-bottom:1px solid var(--border-subtle); align-items:start; }
 .row.th { padding:8px 0; font-size:13px; font-weight:500; color:var(--text-secondary); border:0; }
 .row .no { font-weight:600; padding-top:8px; }
 .area,.field input[type=text],.field select { width:100%; border:1px solid var(--border-default); background:var(--bg-surface); border-radius:var(--r-md); padding:8px 12px; }
 .area { resize:vertical; min-height:80px; display:block; field-sizing:content; }
 .old { text-decoration:line-through; color:var(--text-secondary); font-size:13px; margin-bottom:6px; }
 .new { background:var(--accent-weak); border-radius:var(--r-md); padding:8px 12px; }
-.rowacts { display:flex; justify-content:flex-end; }
+.rowacts { display:flex; justify-content:flex-end; gap:2px; }
 .rowacts .iconbtn { width:28px; }
 .compare { display:flex; align-items:center; gap:8px; background:var(--info-weak); color:var(--info-text); border-radius:var(--r-lg); padding:8px 8px 8px 16px; margin-bottom:16px; flex-wrap:wrap; }
 .compare span { flex:1; min-width:200px; }
@@ -146,22 +170,27 @@ textarea::placeholder,input::placeholder { color:#6f6f6f; }
 
 /* 镜头 */
 .split { display:grid; grid-template-columns:minmax(0,1fr); height:100%; }
-.split.open { grid-template-columns:minmax(0,1fr) 344px; }
+.split.open { grid-template-columns:minmax(0,1fr) 360px; }
 .split > .scroll { height:100%; }
 .shots { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:20px 16px; }
 .shots[data-r="9:16"] { grid-template-columns:repeat(auto-fill,minmax(176px,208px)); }
-.shot .frame { width:100%; position:relative; display:block; aspect-ratio:16/9; border-radius:var(--r-lg); overflow:hidden; background:var(--bg-sunken); border:1px solid var(--border-subtle); }
+.shot.excluded .frame-wrap { opacity:.52; }
+.frame-wrap { position:relative; border-radius:var(--r-lg); overflow:hidden; background:var(--bg-sunken); border:1px solid var(--border-subtle); }
+.shot.sel .frame-wrap { outline:2px solid var(--accent-strong); outline-offset:2px; }
+.shot .frame { width:100%; position:relative; display:block; aspect-ratio:16/9; }
 .shots[data-r="9:16"] .frame { aspect-ratio:9/16; }
-.shot.sel .frame { outline:2px solid var(--accent-strong); outline-offset:2px; }
-.shot .frame:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
-.frame .desc { position:absolute; inset:0; padding:16px; display:flex; flex-direction:column; justify-content:center; gap:8px; color:var(--text-secondary); font-size:13px; line-height:18px; }
+.shot .frame:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
+.frame .desc { position:absolute; inset:0; padding:16px; display:flex; flex-direction:column; justify-content:center; gap:6px; color:var(--text-secondary); font-size:13px; line-height:18px; }
 .frame .desc p { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .frame .desc b { font-weight:600; color:var(--text-primary); }
 .frame .desc.bad b { color:var(--danger-text); }
-.frame .playmark { position:absolute; left:12px; bottom:12px; width:32px; height:32px; border-radius:50%; background:rgb(13 13 13 / 72%); color:#fff; display:grid; place-items:center; }
-.shot .cap { display:flex; align-items:center; gap:8px; margin-top:8px; }
+.frame .desc.warn b { color:var(--warning-text); }
+.frame-wrap .playmark { position:absolute; left:12px; bottom:12px; width:32px; height:32px; border-radius:50%; background:rgb(13 13 13 / 74%); color:#fff; display:grid; place-items:center; z-index:2; transition:transform 120ms, background 120ms; }
+.frame-wrap .playmark:hover { background:var(--bg-inverse); transform:scale(1.06); }
+.frame-wrap .badge-tr { position:absolute; right:8px; top:8px; font-size:11px; line-height:16px; padding:2px 6px; border-radius:var(--r-xs); background:rgb(13 13 13 / 68%); color:#fff; pointer-events:none; }
+.shot .cap { display:flex; align-items:center; gap:6px; margin-top:8px; flex-wrap:wrap; }
 .shot .cap strong { font-weight:600; }
-.shot .cap .link { margin-left:auto; font-size:13px; }
+.shot .cap .cap-acts { margin-left:auto; display:flex; align-items:center; gap:10px; font-size:13px; }
 .shot .line { color:var(--text-secondary); font-size:13px; line-height:18px; margin-top:2px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .tag { font-size:12px; line-height:16px; padding:2px 8px; border-radius:var(--r-full); background:var(--bg-sunken); color:var(--text-secondary); }
 .tag.ok { background:var(--accent-weak); color:var(--accent-strong); }
@@ -170,20 +199,34 @@ textarea::placeholder,input::placeholder { color:#6f6f6f; }
 .tag.warn { background:var(--warning-weak); color:var(--warning-text); }
 .runbar { height:2px; width:40%; background:var(--focus-ring); position:absolute; top:0; left:0; animation:slide 1.6s infinite var(--ease); }
 @keyframes slide { from { transform:translateX(-100%); } to { transform:translateX(260%); } }
+.risk-box { margin-top:8px; padding:10px 12px; border-radius:var(--r-md); background:var(--warning-weak); color:var(--warning-text); font-size:12px; line-height:18px; }
+.risk-box .risk-acts { display:flex; gap:8px; margin-top:8px; }
+
+/* 右侧镜头抽屉 + 单镜播放器 */
 .panel { border-left:1px solid var(--border-subtle); overflow:auto; padding:16px 20px 24px; background:var(--bg-surface); min-height:0; }
-.panel header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.panel header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:16px; }
 .panel h2 { font-size:18px; line-height:24px; font-weight:600; }
+.panel .back-mobile { display:none; }
+.mini-player { margin-bottom:16px; }
+.mini-screen { position:relative; border-radius:var(--r-lg); overflow:hidden; aspect-ratio:16/9; background:var(--bg-sunken); border:1px solid var(--border-subtle); }
+.mini-screen[data-r="9:16"] { width:168px; margin:0 auto; aspect-ratio:9/16; }
+.mini-screen .mini-sub { position:absolute; left:6%; right:6%; bottom:8%; text-align:center; font-size:12px; line-height:18px; }
+.mini-screen .mini-sub span { background:rgb(13 13 13 / 72%); color:#fff; padding:2px 6px; border-radius:var(--r-xs); box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+.mini-ctrl { display:flex; align-items:center; gap:8px; margin-top:8px; }
+.mini-bar { flex:1; height:6px; border-radius:3px; background:var(--bg-active); overflow:hidden; }
+.mini-bar i { display:block; height:100%; background:var(--accent-strong); }
 .field { display:block; margin-bottom:16px; }
 .field > span { display:block; font-size:13px; line-height:18px; font-weight:500; margin-bottom:6px; }
 .field small,.note { font-size:12px; line-height:18px; color:var(--text-secondary); }
 .field small { display:block; margin-top:6px; }
+.field small.warn { color:var(--warning-text); }
 details.more { border-top:1px solid var(--border-subtle); padding-top:12px; margin-bottom:16px; }
 details.more summary { cursor:pointer; font-size:13px; font-weight:500; margin-bottom:12px; }
 .check { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:6px 0; }
 .check input { width:18px; height:18px; accent-color:var(--accent-strong); flex:none; }
 .panel .btn.wide { width:100%; }
-.banner { display:flex; align-items:center; gap:16px; background:var(--warning-weak); color:var(--warning-text); border-radius:var(--r-lg); padding:12px 12px 12px 16px; margin-bottom:20px; }
-.banner div { flex:1; }
+.banner { display:flex; align-items:center; justify-content:space-between; gap:16px; background:var(--warning-weak); color:var(--warning-text); border-radius:var(--r-lg); padding:12px 16px; margin-bottom:20px; flex-wrap:wrap; }
+.banner div { flex:1; min-width:220px; font-size:13px; line-height:20px; }
 
 /* 成片 */
 .final { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:32px; align-items:start; }
@@ -192,10 +235,15 @@ details.more summary { cursor:pointer; font-size:13px; font-weight:500; margin-b
 .screen[data-r="9:16"] { width:auto; height:min(480px,52vh); aspect-ratio:9/16; }
 .screen .sub { position:absolute; left:6%; right:6%; bottom:7%; text-align:center; text-wrap:balance; }
 .screen[data-r="9:16"] .sub { bottom:18%; }
-.screen .sub span { display:inline; background:rgb(13 13 13 / 72%); color:#fff; padding:2px 8px; border-radius:4px; box-decoration-break:clone; -webkit-box-decoration-break:clone; font-size:14px; line-height:26px; }
-.outro { position:absolute; inset:0; background:#16352b; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:8px; padding:16px; }
-.outro b { font-size:24px; line-height:32px; font-weight:600; }
-.outro em { font-style:normal; background:#fff; color:#16352b; font-weight:600; padding:6px 16px; border-radius:var(--r-full); margin-top:8px; font-size:13px; }
+.screen .sub span { display:inline; background:rgb(13 13 13 / 72%); color:#fff; padding:2px 8px; border-radius:var(--r-xs); box-decoration-break:clone; -webkit-box-decoration-break:clone; font-size:14px; line-height:26px; }
+.screen .wm { position:absolute; right:12px; top:12px; display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:var(--r-sm); background:rgb(13 13 13 / 52%); color:#fff; font-size:12px; font-weight:600; }
+.screen .wm i { width:14px; height:14px; border-radius:3px; background:var(--accent); display:inline-block; }
+.outro { position:absolute; inset:0; background:var(--outro-bg); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:8px; padding:16px; }
+.outro .o-logo { width:36px; height:36px; border-radius:var(--r-md); background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:700; font-size:14px; }
+.outro b { font-size:22px; line-height:30px; font-weight:600; }
+.outro em { font-style:normal; background:#fff; color:var(--outro-bg); font-weight:600; padding:6px 16px; border-radius:var(--r-full); margin-top:4px; font-size:13px; }
+.outro .o-qr { width:56px; height:56px; border-radius:var(--r-sm); background:#fff; padding:4px; margin-top:4px; display:grid; place-items:center; }
+.ver-banner { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--info-weak); color:var(--info-text); border-radius:var(--r-md); padding:6px 12px; margin-bottom:8px; font-size:13px; }
 .controls { display:flex; align-items:center; gap:12px; margin-top:12px; }
 .segs { flex:1; display:flex; gap:4px; }
 .seg { flex:var(--w) 1 0; min-width:0; white-space:nowrap; font-size:12px; line-height:16px; color:var(--text-secondary); }
@@ -204,9 +252,11 @@ details.more summary { cursor:pointer; font-size:13px; font-weight:500; margin-b
 .seg[aria-current] { color:var(--text-primary); font-weight:600; }
 .vers { margin-top:24px; }
 .vers h2,.opts h2 { font-size:18px; line-height:24px; font-weight:600; margin-bottom:8px; }
-.ver { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--border-subtle); }
+.ver { display:flex; align-items:center; gap:12px; padding:10px 8px; border-top:1px solid var(--border-subtle); border-radius:var(--r-md); }
+.ver.on { background:var(--bg-sunken); }
+.ver .ver-main { flex:1; min-width:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .ver span { color:var(--text-secondary); font-size:13px; }
-.ver .btn { margin-left:auto; }
+.ver .ver-acts { display:flex; align-items:center; gap:6px; flex:none; }
 .opt { border-top:1px solid var(--border-subtle); }
 .opt summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:12px; padding:12px 4px; border-radius:var(--r-sm); }
 .opt summary::-webkit-details-marker { display:none; }
@@ -218,12 +268,14 @@ details.more summary { cursor:pointer; font-size:13px; font-weight:500; margin-b
 .opt .in { padding:4px 4px 12px; }
 .opt:last-of-type { border-bottom:1px solid var(--border-subtle); }
 
-/* 确认弹窗 */
-dialog { border:0; border-radius:var(--r-xl); padding:24px; width:min(480px,calc(100vw - 32px)); color:inherit; box-shadow:var(--shadow-lg); }
+/* 唯一弹窗：云端镜头生成 K6 确认 */
+dialog { border:0; border-radius:var(--r-xl); padding:24px; width:min(500px,calc(100vw - 32px)); color:inherit; box-shadow:var(--shadow-lg); }
 dialog::backdrop { background:var(--bg-scrim); }
 dialog h2 { font-size:18px; line-height:24px; font-weight:600; margin-bottom:16px; }
-dl { margin:0 0 20px; display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px 12px; }
+dl { margin:0 0 16px; display:grid; grid-template-columns:76px minmax(0,1fr); gap:8px 12px; font-size:13px; line-height:20px; }
 dt { color:var(--text-secondary); } dd { margin:0; }
+.batch-opt { display:flex; align-items:flex-start; gap:8px; padding:10px 12px; border-radius:var(--r-md); background:var(--bg-sunken); margin-bottom:20px; font-size:13px; line-height:19px; cursor:pointer; }
+.batch-opt input { width:16px; height:16px; margin-top:2px; accent-color:var(--accent-strong); flex:none; }
 .dacts { display:flex; justify-content:flex-end; gap:8px; }
 
 /* 原型工具条（不属于产品界面） */
@@ -233,18 +285,19 @@ dt { color:var(--text-secondary); } dd { margin:0; }
 .proto button:hover { background:rgb(255 255 255 / 14%); }
 .proto button[aria-pressed=true] { background:#fff; color:#0d0d0d; font-weight:600; }
 .proto #noteBtn { margin-left:auto; border:1px solid rgb(255 255 255 / 35%); }
-.notes { position:fixed; right:16px; bottom:120px; width:min(380px,calc(100vw - 32px)); max-height:calc(100vh - 176px); overflow:auto; background:var(--bg-surface); border:1px solid var(--border-default); border-radius:var(--r-lg); box-shadow:var(--shadow-lg); padding:16px 20px; z-index:200; font-size:13px; line-height:20px; }
+.notes { position:fixed; right:16px; bottom:56px; width:min(400px,calc(100vw - 32px)); max-height:calc(100vh - 112px); overflow:auto; background:var(--bg-surface); border:1px solid var(--border-default); border-radius:var(--r-lg); box-shadow:var(--shadow-lg); padding:16px 20px; z-index:200; font-size:13px; line-height:20px; }
 .notes h2 { font-size:14px; line-height:20px; font-weight:600; margin-bottom:8px; }
 .notes ul { margin:0 0 16px; padding-left:18px; } .notes li { margin-bottom:6px; }
 .notes table { width:100%; border-collapse:collapse; } .notes td { border-top:1px solid var(--border-subtle); padding:6px 0; vertical-align:top; } .notes td:first-child { width:46%; padding-right:12px; color:var(--text-secondary); }
 
-@media (max-width:1100px) { .final { grid-template-columns:minmax(0,1fr) 304px; gap:24px; } .split.open { grid-template-columns:minmax(0,1fr) 312px; } }
+@media (max-width:1100px) { .final { grid-template-columns:minmax(0,1fr) 304px; gap:24px; } .split.open { grid-template-columns:minmax(0,1fr) 320px; } }
 @media (max-width:760px) {
   .app:not(.collapsed) { grid-template-columns:minmax(0,1fr); } .app:not(.collapsed) .side { position:fixed; inset:0 auto 40px 0; width:260px; z-index:200; box-shadow:var(--shadow-lg); }
   .vids { grid-template-columns:minmax(0,1fr); } .final { grid-template-columns:minmax(0,1fr); }
   .split.open { grid-template-columns:minmax(0,1fr); } .split.open > .scroll { display:none; } .panel { border-left:0; }
+  .panel .back-mobile { display:inline-flex; } .panel .close-desktop { display:none; }
   .row { grid-template-columns:24px minmax(0,1fr); gap:8px 12px; } .row.th { display:none; } .row > :nth-child(n+3) { grid-column:2; }
-  .page { padding:16px; } .steps { gap:4px; } .steps i { width:12px; } .saved { display:none; }
+  .page { padding:16px; } .steps { gap:4px; } .steps i { width:12px; } .saved,.ws-pill { display:none; }
   .head { flex-direction:column; align-items:flex-start; } .menu { right:auto; left:0; } .foot { padding:12px 16px; flex-wrap:wrap; } .foot .acts { margin-left:auto; }
 }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
@@ -268,6 +321,10 @@ dt { color:var(--text-secondary); } dd { margin:0; }
     <rect x="128" y="62" width="64" height="58" rx="18" fill="#1f4538"/><path d="M128 82h64" stroke="#14322a" stroke-width="2"/><circle cx="160" cy="92" r="2.5" fill="#8fe0bf"/>
     <path d="M112 98h96v66H112z" fill="#46515d"/><path d="M112 98h96" stroke="#5f6b78" stroke-width="3"/>
   </symbol>
+  <symbol id="qr" viewBox="0 0 40 40">
+    <rect width="40" height="40" fill="#fff"/>
+    <path d="M4 4h10v10H4zm2 2v6h6V6zm2 2h2v2H8zm18-4h10v10H26zm2 2v6h6V6zm2 2h2v2h-2zM4 26h10v10H4zm2 2v6h6v-6zm2 2h2v2H8zm10-12h4v4h-4zm6 0h4v4h-4zm-6 6h4v4h-4zm8 2h6v4h-6zm-2 6h4v4h-4zm6 0h4v4h-4zm-10-18h4v4h-4z" fill="#0d0d0d"/>
+  </symbol>
 </svg>
 
 <div class="app" id="app">
@@ -288,7 +345,7 @@ dt { color:var(--text-secondary); } dd { margin:0; }
 
 <div class="proto" role="toolbar" aria-label="原型工具条">
   <span>原型，内容为固定示例</span>
-  <button data-jump="home">首页</button><button data-jump="script">1 脚本</button><button data-jump="shots">2 镜头</button><button data-jump="running">生成中</button><button data-jump="failed">有失败</button><button data-jump="nomodel">未配置模型</button><button data-jump="final">3 成片</button><button data-jump="done">已出片</button>
+  <button data-jump="home">首页</button><button data-jump="script">1 脚本</button><button data-jump="shots">2 镜头</button><button data-jump="running">生成中</button><button data-jump="failed">有失败</button><button data-jump="unknown">状态未知</button><button data-jump="nomodel">未配置模型</button><button data-jump="final">3 成片</button><button data-jump="done">已出片</button>
   <button id="noteBtn" data-act="notes" aria-expanded="false">设计说明</button>
 </div>
 <aside class="notes" id="notes" hidden></aside>
@@ -298,27 +355,28 @@ dt { color:var(--text-secondary); } dd { margin:0; }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="x-side" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></symbol>
   <symbol id="x-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
-  <symbol id="x-video" viewBox="0 0 16 16"><rect x="1.5" y="4" width="9" height="8" rx="2"/><path d="m10.500 7 4-2v6l-4-2"/></symbol>
-  <symbol id="x-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.500V8l2.500 1.500"/></symbol>
+  <symbol id="x-video" viewBox="0 0 16 16"><rect x="1.5" y="4" width="9" height="8" rx="2"/><path d="m10.5 7 4-2v6l-4-2"/></symbol>
+  <symbol id="x-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></symbol>
   <symbol id="x-grid" viewBox="0 0 16 16"><path d="m8 2 6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3"/></symbol>
-  <symbol id="x-user" viewBox="0 0 16 16"><circle cx="8" cy="5.500" r="2.500"/><path d="M3 13.500c.5-3 2.500-4 5-4s4.500 1 5 4"/></symbol>
-  <symbol id="x-book" viewBox="0 0 16 16"><path d="M8 4c-1.500-1-3.500-1-6-1v9c2.500 0 4.500 0 6 1 1.500-1 3.500-1 6-1V3c-2.500 0-4.500 0-6 1zM8 4v9"/></symbol>
-  <symbol id="x-folder" viewBox="0 0 16 16"><path d="M2 12.500v-9h4l1.500 2H14v7z"/></symbol>
+  <symbol id="x-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.5-3 2.5-4 5-4s4.5 1 5 4"/></symbol>
+  <symbol id="x-book" viewBox="0 0 16 16"><path d="M8 4c-1.5-1-3.5-1-6-1v9c2.5 0 4.5 0 6 1 1.5-1 3.5-1 6-1V3c-2.5 0-4.5 0-6 1zM8 4v9"/></symbol>
+  <symbol id="x-folder" viewBox="0 0 16 16"><path d="M2 12.5v-9h4l1.5 2H14v7z"/></symbol>
   <symbol id="x-back" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol>
   <symbol id="x-right" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
   <symbol id="x-up" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></symbol>
-  <symbol id="x-trash" viewBox="0 0 16 16"><path d="M2.500 4h11M6 4V2.500h4V4M4 4l.6 9.500h6.800L12 4"/></symbol>
+  <symbol id="x-down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></symbol>
+  <symbol id="x-trash" viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4"/></symbol>
   <symbol id="x-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
-  <symbol id="x-check" viewBox="0 0 16 16"><path d="m3.500 8.500 3 3 6-7"/></symbol>
-  <symbol id="x-img" viewBox="0 0 16 16"><rect x="2" y="2.500" width="12" height="11" rx="2"/><path d="m3 12 3.500-4 2.500 2.500 1.500-1.500 3 3"/><circle cx="10.500" cy="6" r="1"/></symbol>
+  <symbol id="x-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></symbol>
+  <symbol id="x-img" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="m3 12 3.5-4 2.5 2.5 1.5-1.5 3 3"/><circle cx="10.5" cy="6" r="1"/></symbol>
   <symbol id="x-play" viewBox="0 0 16 16"><path d="M5 3v10l8-5z" fill="currentColor"/></symbol>
-  <symbol id="x-pause" viewBox="0 0 16 16"><path d="M5.500 3.500v9M10.500 3.500v9"/></symbol>
+  <symbol id="x-pause" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></symbol>
 </svg>
 
 <script>
 const $ = (s, r = document) => r.querySelector(s);
 const ic = (n) => `<svg class="i" aria-hidden="true"><use href="#x-${n}"/></svg>`;
-const sc = (n) => `<svg width="100%" height="100%" style="display:block" aria-hidden="true"><use href="#sc${n}" width="100%" height="100%"/></svg>`;
+const sc = (n) => `<svg width="100%" height="100%" style="display:block" aria-hidden="true"><use href="#sc${n % 3}" width="100%" height="100%"/></svg>`;
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 
 const SAMPLE = 'EvoPod Air 新品首发。99.2% 智能会议降噪，充一次用一周，首发价 ¥299。给经常在开放工位开会的企业用户看，最后引导扫码预约演示。';
@@ -345,7 +403,7 @@ const SECS = Array.from({ length:12 }, (_, i) => i + 4); // 单个镜头 4–15 
 function draft(dur, refs) {
   const n = Math.round(dur / 5), base = LINES.map(([say, see], i) => ({ say, see, art:i, k:i }));
   const mid = n < 3 ? [] : [base[1], ...EXTRA.slice(0, n - 3).map(([say, see, art]) => ({ say, see, art }))];
-  return [base[0], ...mid, base[2]].map((s, i) => ({ id:i + 1, ...s, sec:5, refs:[...refs], st:'draft', t:0, stale:false }));
+  return [base[0], ...mid, base[2]].map((s, i) => ({ id:i + 1, ...s, sec:5, refs:[...refs], audio:true, include:true, st:'draft', t:0, stale:false }));
 }
 const REWRITE = {
   hook: ['开会太吵，客户听不清？打开 EvoPod Air，马上安静。', '99.2% 智能降噪，键盘声、人声一键过滤。', '充一次用一周，首发价 ¥299，扫码预约演示。'],
@@ -355,71 +413,108 @@ const REWRITE = {
 };
 // 分辨率范围与 services/gateway/src/videos.ts 一致；目前没有模型支持 4K
 const MODELS = {
-  '2.5': { n:'Seedance 2.5', r:['480p', '720p', '1080p'] },
-  '2.6': { n:'Seedance 2.6', r:['720p', '1080p'] },
-  '2.6f': { n:'Seedance 2.6 Flash', r:['720p', '1080p'] },
+  '2.5': { n:'Seedance 2.5', host:'ark.cn-beijing.volces.com', cred:'本机钥匙串 BYOK (****8f2a)', r:['480p', '720p', '1080p'], transport:'原生直传，不经过第三方图床' },
+  '2.6': { n:'Seedance 2.6', host:'ark.cn-beijing.volces.com', cred:'本机钥匙串 BYOK (****8f2a)', r:['720p', '1080p'], transport:'原生直传，不经过第三方图床' },
+  '2.6f': { n:'Seedance 2.6 Flash', host:'ark.cn-beijing.volces.com', cred:'本机钥匙串 BYOK (****8f2a)', r:['720p', '1080p'], transport:'原生直传，不经过第三方图床' },
 };
 const RES = ['480p', '720p', '1080p', '4K'];
+const RES_RANK = { '480p':1, '720p':2, '1080p':3, '4K':4 };
 const modelOpts = () => Object.entries(MODELS).map(([k, m]) => [k, m.n]);
 const resOpts = (m) => RES.map((r) => MODELS[m].r.includes(r) ? [r, r] : [r, `${r}（此模型不支持）`, true]);
-const fitRes = (m, r) => MODELS[m].r.includes(r) ? r : MODELS[m].r[0];
+const fitRes = (m, r) => MODELS[m].r.includes(r) ? r : MODELS[m].r[MODELS[m].r.length - 1];
 const mOf = (s) => s.model || S.model;
 const rOf = (s) => s.res || S.res;
 // 每个镜头最多 4 张参考图，与 services/gateway/src/videos.ts 的 multiReferenceImages 一致
 const MAX_IMG = 4;
 const DEMO_IMGS = [{ n:'EvoPod-Air-正面.png', art:0 }, { n:'EvoPod-Air-口袋.png', art:2 }];
-let S, timer = null, playT = null;
+
+let S, timer = null, playT = null, shotPlayT = null, toastT = null, toastState = null;
 let videos = [
   { t:'EvoPod Air 新品首发', s:'下一步：生成 3 个镜头', go:'shots', c:null },
   { t:'EvoPod Air 办公场景篇', s:'1 个镜头生成失败，需要处理', go:'failed', c:1 },
   { t:'EvoPod Air 限时首发价', s:'已出片，横屏 18 秒', go:'done', c:2 },
 ];
+
 function fresh() {
-  return { view:'home', title:'EvoPod Air 新品首发', brief:'', imgs:[], ratio:'16:9', dur:15, style:'hook', model:'2.5', res:'1080p', tip:'', max:0, sel:null, menu:false, rw:null, hasModel:true,
+  return {
+    view:'home', title:'EvoPod Air 新品首发', workspace:'jarod', brief:'', imgs:[],
+    ratio:'16:9', dur:15, style:'hook', model:'2.5', res:'1080p', tip:'',
+    max:0, sel:null, more:false, shotPlaying:false, shotPos:0,
+    menu:false, rw:null, prevSay:null, customRw:'',
+    hasModel:true, ackUnknownIdx:null,
+    auth:{ shotsLeft:0, models:[], maxResRank:0, maxSec:0, audio:false },
+    ttsAuth:false, ttsConfirm:false,
     shots: draft(15, DEMO_IMGS),
-    voice:{ on:true, name:'爽快思思，活力女声', speed:'1.05', ready:false }, sub:true, bgm:'', out:'16:9',
-    end:{ on:true, name:'EvoWork 智造科技', slogan:'让每次会议都听得清', cta:'扫码预约演示', logo:false, qr:false }, mark:true,
-    vers:[], dirty:true, pos:0, playing:false, open:null };
+    voice:{ on:true, name:'爽快思思，活力女声', speed:'1.05', ready:false }, sub:true, bgm:'', bgmDuck:true, out:'16:9',
+    end:{ on:true, name:'EvoWork 智造科技', slogan:'让每次会议都听得清', cta:'扫码预约演示', logo:true, qr:false }, mark:true,
+    vers:[], viewVer:null, dirty:true, pos:0, playing:false, open:null,
+  };
 }
-const done = () => S.shots.filter((s) => s.st === 'done');
+
+const doneAll = () => S.shots.filter((s) => s.st === 'done');
+const includedDone = () => S.shots.filter((s) => s.st === 'done' && s.include);
+const staleList = () => S.shots.map((s, i) => [s, i]).filter(([s]) => s.st === 'done' && s.stale).map(([, i]) => i);
+const hasUnknown = () => S.shots.some((s) => s.st === 'unknown');
+const charCount = () => S.shots.filter((s) => s.include).map((s) => s.say).join('').replace(/\s/g, '').length;
 const secs = () => Math.round(S.shots.map((s) => s.say).join('').replace(/\s/g, '').length * 0.21 / 1.05);
 const isMobileR = (r) => r === '9:16';
 const rName = (r) => isMobileR(r) ? '竖屏 9:16' : '横屏 16:9';
 const sel = (key, val, opts, cls = 'pick', label = '') => `<select class="${cls}" data-set="${key}" aria-label="${label}">${opts.map(([v, t, off]) => `<option value="${v}" ${off ? 'disabled' : ''} ${String(v) === String(val) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
 const files = (list, act) => `<div class="files">${list.map((o, i) => `<div class="file"><div class="th">${o.url ? `<img src="${o.url}" alt=""/>` : sc(o.art)}</div><span class="nm" title="${esc(o.n)}">${esc(o.n)}</span><button class="iconbtn" data-act="${act}" data-i="${i}" aria-label="移除 ${esc(o.n)}" title="移除">${ic('close')}</button></div>`).join('')}</div>`;
-const addImg = (list, cls) => `<button class="${cls}" data-act="addimg" ${list.length >= MAX_IMG ? `disabled title="最多 ${MAX_IMG} 张"` : ''}>${ic('img')}添加图片</button>`;
+const addImg = (list, cls) => `<button class="${cls}" data-act="addimg" ${list.length >= MAX_IMG ? `disabled title="最多 ${MAX_IMG} 张"` : ''}>${ic('img')}添加图片${list.length ? ` (${list.length}/${MAX_IMG})` : ''}</button>`;
+
+function showToast(text, undoFn = null) {
+  clearTimeout(toastT);
+  toastState = { text, undo: undoFn };
+  renderToast();
+  toastT = setTimeout(() => { toastState = null; renderToast(); }, undoFn ? 6000 : 3200);
+}
+function renderToast() {
+  const host = $('#toastHost');
+  if (!host) return;
+  host.innerHTML = toastState ? `<div class="toast" role="status"><span>${esc(toastState.text)}</span>${toastState.undo ? `<button data-act="toastUndo">撤销</button>` : ''}</div>` : '';
+}
 
 /* ---------- 渲染 ---------- */
-const WIN = `<div class="win" aria-hidden="true"><svg class="i" viewBox="0 0 12 12"><path d="M1 6h10"/></svg><svg class="i" viewBox="0 0 12 12"><rect x="1.500" y="1.500" width="9" height="9"/></svg><svg class="i" viewBox="0 0 12 12"><path d="m1.500 1.500 9 9M10.500 1.500l-9 9"/></svg></div>`;
+const WIN = `<div class="win" aria-hidden="true"><svg class="i" viewBox="0 0 12 12"><path d="M1 6h10"/></svg><svg class="i" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9"/></svg><svg class="i" viewBox="0 0 12 12"><path d="m1.5 1.5 9 9M10.5 1.5l-9 9"/></svg></div>`;
 const expand = () => $('#app').classList.contains('collapsed') ? `<button class="iconbtn" data-act="side" aria-label="展开侧边栏" title="展开侧边栏">${ic('side')}</button>` : '';
 
 function render() {
   const m = $('#main');
-  if (S.view === 'home') m.innerHTML = `<div class="top">${expand()}${WIN}</div><div class="scroll">${home()}</div>`;
-  else {
+  if (S.view === 'home') {
+    m.innerHTML = `<div class="top">${expand()}${WIN}</div><div class="scroll">${home()}</div><div id="toastHost"></div>`;
+  } else {
     const idx = ['script', 'shots', 'final'].indexOf(S.view);
     const names = ['脚本', '镜头', '成片'];
     m.innerHTML = `<div class="top">${expand()}<button class="iconbtn" data-act="home" aria-label="返回视频工作室" title="返回视频工作室">${ic('back')}</button>
-      <input class="title-input" data-in="title" aria-label="视频名称" value="${esc(S.title)}"/><span class="saved">已自动保存</span>${WIN}</div>
+      <input class="title-input" data-in="title" aria-label="视频名称" value="${esc(S.title)}"/>
+      <span class="ws-pill" title="项目与品牌片尾保存在该工作区">工作区：${esc(S.workspace)}</span>
+      <span class="saved">已自动保存</span>${WIN}</div>
       <nav class="steps" aria-label="制作步骤">${names.map((n, i) => {
-        const ok = i <= S.max && (i < 2 || done().length > 0), fin = i < idx || (i === 2 && S.vers.length && !S.dirty) || (i === 1 && done().length === S.shots.length);
+        const ok = i <= S.max && (i < 2 || includedDone().length > 0);
+        const fin = i < idx || (i === 2 && S.vers.length && !S.dirty) || (i === 1 && doneAll().length === S.shots.length && staleList().length === 0);
         return `${i ? '<i></i>' : ''}<button class="step ${fin && i !== idx ? 'done' : ''}" data-step="${i}" ${i === idx ? 'aria-current="step"' : ''} ${ok ? '' : 'disabled title="先完成前一步"'}><b>${fin && i !== idx ? ic('check') : i + 1}</b>${n}</button>`;
       }).join('')}</nav>
       ${S.view === 'script' ? `<div class="scroll">${script()}</div>` : S.view === 'shots' ? `<div style="flex:1;min-height:0" id="shotsWrap">${shots()}</div>` : `<div class="scroll">${final()}</div>`}
-      <footer class="foot" id="foot">${foot()}</footer>`;
+      ${inlineConfirmBar()}
+      <footer class="foot" id="foot">${foot()}</footer>
+      <div id="toastHost"></div>`;
   }
-  notes(); syncBar();
+  renderToast(); notes(); syncBar();
 }
+
 function syncBar() {
   const st = S.shots.map((s) => s.st);
-  const k = S.view === 'shots' ? (!S.hasModel ? 'nomodel' : st.some((x) => x === 'queued' || x === 'running') ? 'running' : st.includes('failed') ? 'failed' : 'shots')
+  const k = S.view === 'shots'
+    ? (!S.hasModel ? 'nomodel' : st.includes('unknown') ? 'unknown' : st.some((x) => x === 'queued' || x === 'running') ? 'running' : st.includes('failed') ? 'failed' : 'shots')
     : S.view === 'final' ? (S.vers.length && !S.dirty ? 'done' : 'final') : S.view;
   document.querySelectorAll('.proto [data-jump]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.jump === k));
 }
 
 function home() {
+  const isMultiline = S.brief.trim().split(/\n+/).filter((x) => x.trim()).length >= 2;
   return `<section class="home"><h1>想做一条什么视频？</h1>
-    <div class="composer"><textarea data-in="brief" id="brief" aria-label="视频需求" placeholder="写下产品、卖点和给谁看，也可以直接粘贴现成的脚本">${esc(S.brief)}</textarea>
+    <div class="composer"><textarea data-in="brief" id="brief" aria-label="视频需求" placeholder="写下产品、卖点和给谁看；也可以直接粘贴多行现成脚本（每行一个镜头）">${esc(S.brief)}</textarea>
       ${S.imgs.length ? `<div class="tray">${files(S.imgs, 'delimg')}</div>` : ''}
       <div class="tools">${addImg(S.imgs, 'tool')}
         ${sel('ratio', S.ratio, [['16:9', '横屏'], ['9:16', '竖屏']], 'pick', '画幅')}
@@ -427,7 +522,9 @@ function home() {
         ${sel('style', S.style, [['hook', '种草带货'], ['tech', '新品发布'], ['b2b', '解决方案']], 'pick', '风格')}
         ${sel('model', S.model, modelOpts(), 'pick', '视频模型')}
         ${sel('res', S.res, resOpts(S.model), 'pick', '分辨率')}
-        <button class="btn primary" id="go" data-act="write" ${S.brief.trim() ? '' : 'disabled title="先写一句视频需求"'}>写脚本</button></div>${S.tip ? `<p class="tip" role="status">${S.tip}</p>` : ''}</div>
+        <button class="btn primary" id="go" data-act="write" ${S.brief.trim() ? '' : 'disabled title="先写一句视频需求"'}>${isMultiline ? '导入为分镜' : '写脚本'}</button></div>
+      ${S.tip ? `<p class="tip" role="status">${esc(S.tip)}</p>` : ''}</div>
+    ${isMobileR(S.ratio) && S.imgs.length ? '<p class="home-note">提示：已选竖屏 9:16 且添加了图片，图生视频时画幅会跟随首帧图片；需要竖屏满屏请上传竖图。</p>' : ''}
     <div class="sugs" id="sugs" ${S.brief ? 'hidden' : ''}>没想好？<button class="btn sm" data-act="sample">用示例试一遍</button></div>
   </section>
   ${videos.length ? `<section class="mine"><h2>我的视频</h2><div class="vids">${videos.map((v, i) => `<article class="vid"><button data-jump="${v.go}" data-title="${esc(v.t)}"><div class="cover">${v.c === null ? '还没有画面' : sc(v.c)}</div><strong>${esc(v.t)}</strong><p>${v.s}</p></button><button class="iconbtn" data-act="delvid" data-i="${i}" aria-label="删除 ${esc(v.t)}" title="删除">${ic('trash')}</button></article>`).join('')}</div></section>` : ''}`;
@@ -435,138 +532,362 @@ function home() {
 
 function script() {
   return `<div class="page"><div class="head"><div><h1>确认脚本</h1><p>一段对应一个镜头。旁白会用来配音和做字幕。</p></div>
-    <div class="menuwrap"><button class="btn" data-act="menu" aria-haspopup="menu" aria-expanded="${S.menu}" ${S.rw ? 'disabled' : ''}>让 AI 改旁白</button>
-      ${S.menu ? `<div class="menu" role="menu"><button role="menuitem" data-rw="hook">开头更抓人</button><button role="menuitem" data-rw="short">缩短到 ${S.dur} 秒内</button><button role="menuitem" data-rw="spoken">更口语</button><button role="menuitem" data-rw="price">突出价格</button></div>` : ''}</div></div>
-    ${S.rw ? `<div class="compare" role="status"><span>AI 改好了，先对照一下。</span><button class="btn sm" data-act="rwno">保留原来的</button><button class="btn sm" data-act="rwyes">用新版本</button></div>` : ''}
+    <div class="head-acts">
+      ${S.prevSay && !S.rw ? `<button class="btn sm" data-act="undoRw">撤销上次改写</button>` : ''}
+      <div class="menuwrap"><button class="btn" data-act="menu" aria-haspopup="menu" aria-expanded="${S.menu}" ${S.rw ? 'disabled' : ''}>让 AI 改旁白</button>
+        ${S.menu ? `<div class="menu" role="menu">
+          <button class="mitem" role="menuitem" data-rw="hook">开头更抓人</button>
+          <button class="mitem" role="menuitem" data-rw="short">缩短到 ${S.dur} 秒内</button>
+          <button class="mitem" role="menuitem" data-rw="spoken">更口语</button>
+          <button class="mitem" role="menuitem" data-rw="price">突出价格</button>
+          <div class="mcustom"><input type="text" data-in="customRw" value="${esc(S.customRw)}" placeholder="自定义要求，如强调质保" aria-label="自定义改写要求"/><button class="btn sm" data-act="rwCustom">改</button></div>
+        </div>` : ''}</div>
+    </div></div>
+    ${S.rw ? `<div class="compare" role="status"><span>AI 按「${esc(S.rw.label)}」改好了，先对照一下。</span><button class="btn sm" data-act="rwno">保留原来的</button><button class="btn sm" data-act="rwyes">用新版本</button></div>` : ''}
     <div class="rows"><div class="row th"><div></div><div>旁白</div><div>画面</div><div></div></div>
-    ${S.shots.map((s, i) => { const n = S.rw && REWRITE[S.rw][s.k]; return `<div class="row"><div class="no num">${i + 1}</div>
+    ${S.shots.map((s, i) => {
+      const n = S.rw && S.rw.lines[i];
+      return `<div class="row"><div class="no num">${i + 1}</div>
       <div>${n ? `<p class="old">${esc(s.say)}</p><p class="new">${esc(n)}</p>` : `<textarea class="area" data-in="say" data-i="${i}" aria-label="第 ${i + 1} 段旁白" placeholder="这一段要说什么">${esc(s.say)}</textarea>`}</div>
       <textarea class="area" data-in="see" data-i="${i}" aria-label="第 ${i + 1} 段画面" placeholder="这一段要看到什么">${esc(s.see)}</textarea>
-      <div class="rowacts"><button class="iconbtn" data-act="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="第 ${i + 1} 段上移" title="上移">${ic('up')}</button><button class="iconbtn" data-act="delrow" data-i="${i}" ${S.shots.length > 1 ? '' : 'disabled'} aria-label="删除第 ${i + 1} 段" title="删除">${ic('trash')}</button></div></div>`; }).join('')}</div>
+      <div class="rowacts">
+        <button class="iconbtn" data-act="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="第 ${i + 1} 段上移" title="上移">${ic('up')}</button>
+        <button class="iconbtn" data-act="down" data-i="${i}" ${i < S.shots.length - 1 ? '' : 'disabled'} aria-label="第 ${i + 1} 段下移" title="下移">${ic('down')}</button>
+        <button class="iconbtn" data-act="delrow" data-i="${i}" ${S.shots.length > 1 ? '' : 'disabled'} aria-label="删除第 ${i + 1} 段" title="删除">${ic('trash')}</button>
+      </div></div>`;
+    }).join('')}</div>
     <button class="btn sm addrow" data-act="addrow">${ic('plus')}添加一段</button></div>`;
 }
 
 function card(s, i) {
   const t = `${Math.floor(s.t / 60) ? Math.floor(s.t / 60) + ' 分 ' : ''}${s.t % 60} 秒`;
-  const tag = { draft:'', queued:'<span class="tag">排队中</span>', running:`<span class="tag run num">生成中，已用 ${t}</span>`, failed:'<span class="tag bad">失败</span>', done: s.stale ? '<span class="tag warn">设置已改，画面还是旧的</span>' : '<span class="tag ok">已完成</span>' }[s.st];
-  const act = s.st === 'failed' ? `<button class="link" data-act="gen1" data-i="${i}">重试</button>` : s.st === 'draft' || s.st === 'done' ? `<button class="link" data-act="edit" data-i="${i}">${s.st === 'done' ? '调整' : '编辑'}</button>` : '';
-  return `<article class="shot ${S.sel === i ? 'sel' : ''}"><button class="frame" data-act="edit" data-i="${i}" aria-label="打开镜头 ${i + 1}">
-    ${s.st === 'done' ? `${sc(s.art)}<span class="playmark">${ic('play')}</span>` : `${s.st === 'running' ? '<span class="runbar"></span>' : ''}<span class="desc ${s.st === 'failed' ? 'bad' : ''}">${s.st === 'failed' ? '<b>服务商没有生成成功</b><span>可以直接重试，或改一下画面描述。</span>' : `<p>${esc(s.see) || '还没有画面描述'}</p>`}</span>`}</button>
-    <div class="cap"><strong>镜头 ${i + 1}</strong>${tag}${act}</div><p class="line">${esc(s.say)}</p></article>`;
-}
-function shots() {
-  const s = S.sel === null ? null : S.shots[S.sel], i = S.sel;
-  return `<div class="split ${s ? 'open' : ''}"><div class="scroll"><div class="page"><div class="head"><div><h1>生成镜头</h1><p>${S.shots.some((x) => x.st === 'failed') ? '有镜头没有成功。可以重试，也可以先用已完成的继续。' : done().length === S.shots.length ? '不满意的镜头可以单独调整，不影响其他镜头。' : S.shots.some((x) => x.st === 'queued' || x.st === 'running') ? '每次最多同时生成 2 个，其余的会自动排队。' : '先看看画面描述，没问题就一起生成。点镜头可以单独调整。'}</p></div></div>
-    ${S.hasModel ? '' : `<div class="banner"><div>生成镜头需要先连接视频模型。脚本已经保存，配置完回来继续。</div></div>`}
-    <div class="shots" id="grid" data-r="${S.ratio}">${S.shots.map(card).join('')}</div></div></div>
-    ${s ? `<aside class="panel" aria-label="镜头 ${i + 1} 设置"><header><h2>镜头 ${i + 1}</h2><button class="iconbtn" data-act="close" aria-label="关闭">${ic('close')}</button></header>
-      <label class="field"><span>画面描述</span><textarea class="area" rows="5" data-in="see" data-i="${i}">${esc(s.see)}</textarea></label>
-      <div class="field"><span>图片</span>${s.refs.length ? files(s.refs, 'delref') : ''}${addImg(s.refs, 'btn sm')}<small role="status">${S.tip || `加上图片，外观更不容易走样。最多 ${MAX_IMG} 张。`}</small></div>
-      <label class="field"><span>时长</span>${sel('sec', s.sec, SECS.map((d) => [d, `${d} 秒`]), '', '时长')}</label>
-      <details class="more" ${S.more ? 'open' : ''}><summary>更多设置</summary><label class="field"><span>视频模型</span>${sel('smodel', mOf(s), modelOpts(), '', '视频模型')}</label>
-      <label class="field"><span>分辨率</span>${sel('sres', rOf(s), resOpts(mOf(s)), '', '分辨率')}<small>只改这个镜头，其他镜头不变。</small></label><label class="check">生成环境音<input type="checkbox" checked/></label></details>
-      <button class="btn wide" data-act="gen1" data-i="${i}" ${!S.hasModel || ['queued', 'running'].includes(s.st) ? 'disabled' : ''}>${s.st === 'done' ? '重新生成这个镜头' : '只生成这个镜头'}</button></aside>` : ''}</div>`;
+  const tag = {
+    draft:'', queued:'<span class="tag">排队中</span>', running:`<span class="tag run num">生成中，已用 ${t}</span>`,
+    failed:'<span class="tag bad">失败</span>', unknown:'<span class="tag warn">状态未知</span>',
+    done: !s.include ? '<span class="tag">不进成片</span>' : s.stale ? '<span class="tag warn">设置已改，画面还是旧的</span>' : '<span class="tag ok">已完成</span>',
+  }[s.st];
+  const acts = [];
+  if (s.st === 'running' || s.st === 'queued') acts.push(`<button class="link bad" data-act="cancelShot" data-i="${i}">取消</button>`);
+  else if (s.st === 'failed') acts.push(`<button class="link" data-act="gen1" data-i="${i}">重试</button>`, `<button class="link" data-act="edit" data-i="${i}">调整</button>`);
+  else if (s.st === 'unknown') acts.push(`<button class="link" data-act="checkUnknown" data-i="${i}">检查状态</button>`, `<button class="link warn" data-act="askAckUnknown" data-i="${i}">仍要重发</button>`);
+  else acts.push(`<button class="link" data-act="edit" data-i="${i}">${s.st === 'done' ? '调整' : '编辑'}</button>`);
+
+  const riskHtml = S.ackUnknownIdx === i && s.st === 'unknown' ? `<div class="risk-box" role="alert">提交后断网，服务商可能已受理并计费。建议先点“检查状态”或核对账单，再决定是否重发。<div class="risk-acts"><button class="btn sm" data-act="closeAck">取消</button><button class="btn sm danger" data-act="forceResend" data-i="${i}">确认风险并重发</button></div></div>` : '';
+
+  return `<article class="shot ${S.sel === i ? 'sel' : ''} ${!s.include ? 'excluded' : ''}">
+    <div class="frame-wrap">
+      <button class="frame" data-act="edit" data-i="${i}" aria-label="打开镜头 ${i + 1}">
+        ${s.st === 'done'
+          ? `${sc(s.art)}`
+          : `${s.st === 'running' ? '<span class="runbar"></span>' : ''}<span class="desc ${s.st === 'failed' ? 'bad' : s.st === 'unknown' ? 'warn' : ''}">${s.st === 'failed'
+            ? '<b>服务商没有生成成功</b><span>可以直接重试，或改一下画面描述。</span>'
+            : s.st === 'unknown'
+            ? '<b>无法确认是否已扣费</b><span>提交时连接中断。请先检查状态，避免重复生成。</span>'
+            : `<p>${esc(s.see) || '还没有画面描述'}</p>`}</span>`}
+      </button>
+      ${s.st === 'done' ? `<button class="playmark" data-act="playshot" data-i="${i}" aria-label="播放镜头 ${i + 1}" title="播放这个镜头">${ic('play')}</button>` : ''}
+      ${s.refs.length ? `<span class="badge-tr">参考图 ${s.refs.length}</span>` : ''}
+    </div>
+    <div class="cap"><strong>镜头 ${i + 1}</strong>${tag}<span class="cap-acts">${acts.join('')}</span></div>
+    <p class="line">${esc(s.say)}</p>${riskHtml}</article>`;
 }
 
-const segs = () => [...done().map((s) => ({ k:'shot', s, sec:s.sec, n:`镜头 ${S.shots.indexOf(s) + 1}` })), ...(S.end.on ? [{ k:'end', sec:3, n:'片尾' }] : [])];
-const total = () => segs().reduce((a, b) => a + b.sec, 0);
-function at() { let p = S.pos; const g = segs(); for (let i = 0; i < g.length; i++) { if (p < g[i].sec) return [i, p / g[i].sec]; p -= g[i].sec; } return [g.length - 1, 1]; }
-function screen() {
-  const [i] = at(), g = segs()[i]; if (!g) return '';
-  return g.k === 'end' ? `<div class="outro"><b>${esc(S.end.name)}</b><span>${esc(S.end.slogan)}</span>${S.end.cta ? `<em>${esc(S.end.cta)}</em>` : ''}</div>` : `${sc(g.s.art)}${S.sub ? `<div class="sub"><span>${esc(g.s.say)}</span></div>` : ''}`;
+function shots() {
+  const s = S.sel === null ? null : S.shots[S.sel], i = S.sel;
+  const busy = S.shots.some((x) => ['queued', 'running'].includes(x.st));
+  const subtitle = hasUnknown()
+    ? '有镜头提交状态未知，已暂停新发付费任务。请先检查状态，避免重复扣费。'
+    : S.shots.some((x) => x.st === 'failed')
+    ? '有镜头没有成功。可以重试，或取消勾选“参与最终合成”先用已完成的继续。'
+    : doneAll().length === S.shots.length
+    ? '点播放按钮可立即预览单个镜头，点镜头卡片可单独微调，不影响其他镜头。'
+    : busy ? '每次最多同时生成 2 个，其余的会自动排队。不需要的可以随时取消。'
+    : '先看看画面描述，没问题就一起生成。点镜头可单独调整参考图、时长和模型。';
+
+  return `<div class="split ${s ? 'open' : ''}"><div class="scroll"><div class="page">
+    <div class="head"><div><h1>生成镜头</h1><p>${subtitle}</p></div>
+      ${S.hasModel ? `<div class="head-acts">
+        ${sel('model', S.model, modelOpts(), 'pick', '项目默认视频模型')}
+        ${sel('res', S.res, resOpts(S.model), 'pick', '项目默认分辨率')}
+      </div>` : ''}</div>
+    ${S.hasModel ? '' : `<div class="banner"><div>生成镜头需要先连接视频模型。脚本已经保存，配置完会自动回到这一页。</div><button class="btn sm" data-act="config">模拟已配置模型</button></div>`}
+    ${hasUnknown() ? `<div class="banner"><div><strong>已阻止自动重发：</strong>检测到状态未知的镜头。请点击“检查状态”查回原任务结果（零费用）。</div><button class="btn sm" data-act="checkAllUnknown">一键检查状态</button></div>` : ''}
+    <div class="shots" id="grid" data-r="${S.ratio}">${S.shots.map(card).join('')}</div></div></div>
+    ${s ? `<aside class="panel" aria-label="镜头 ${i + 1} 设置">
+      <header>
+        <button class="btn sm back-mobile" data-act="close">${ic('back')}镜头列表</button>
+        <h2>镜头 ${i + 1}</h2>
+        <button class="iconbtn close-desktop" data-act="close" aria-label="关闭">${ic('close')}</button>
+      </header>
+      ${s.st === 'done' ? `<div class="mini-player">
+        <div class="mini-screen" data-r="${S.ratio}">${sc(s.art)}<div class="mini-sub"><span>${esc(s.say)}</span></div></div>
+        <div class="mini-ctrl">
+          <button class="iconbtn" data-act="toggleShotPlay" aria-label="${S.shotPlaying ? '暂停' : '播放'}">${ic(S.shotPlaying ? 'pause' : 'play')}</button>
+          <div class="mini-bar"><i id="miniProg" style="width:${Math.min(100, (S.shotPos / s.sec) * 100)}%"></i></div>
+          <span class="num note">${s.sec} 秒${s.audio ? ' · 含环境音' : ' · 无声'}</span>
+        </div></div>` : ''}
+      <label class="field"><span>画面描述</span><textarea class="area" rows="4" data-in="see" data-i="${i}">${esc(s.see)}</textarea></label>
+      <div class="field"><span>图片</span>
+        ${s.refs.length ? files(s.refs, 'delref') : ''}${addImg(s.refs, 'btn sm')}
+        <small role="status">${esc(S.tip || `加上图片，外观更不容易走样。最多 ${MAX_IMG} 张。`)}</small>
+        ${isMobileR(S.ratio) && s.refs.length ? '<small class="warn">当前为竖屏 9:16，横图作为首帧时画幅会跟随首帧图片；建议换竖图以免合成留边。</small>' : ''}
+      </div>
+      <label class="field"><span>时长</span>${sel('sec', s.sec, SECS.map((d) => [d, `${d} 秒`]), '', '时长')}</label>
+      <label class="check">参与最终合成<input type="checkbox" data-chk="include" ${s.include ? 'checked' : ''}/></label>
+      <details class="more" ${S.more ? 'open' : ''}><summary>更多设置</summary>
+        <label class="field"><span>视频模型</span>${sel('smodel', mOf(s), modelOpts(), '', '视频模型')}</label>
+        <label class="field"><span>分辨率</span>${sel('sres', rOf(s), resOpts(mOf(s)), '', '分辨率')}<small>只改这个镜头，其他镜头沿用顶部默认设置。</small></label>
+        <label class="check">生成原片环境音<input type="checkbox" data-chk="shotAudio" ${s.audio ? 'checked' : ''}/></label>
+      </details>
+      ${['queued', 'running'].includes(s.st)
+        ? `<button class="btn wide danger" data-act="cancelShot" data-i="${i}">取消正在生成的镜头</button>`
+        : s.st === 'unknown'
+        ? `<button class="btn wide" data-act="checkUnknown" data-i="${i}">检查这个镜头的状态</button>`
+        : `<button class="btn wide" data-act="gen1" data-i="${i}" ${!S.hasModel || !s.see.trim() ? 'disabled' : ''}>${s.st === 'done' ? (s.stale ? '按新设置重新生成' : '重新生成这个镜头') : '只生成这个镜头'}</button>`}
+    </aside>` : ''}</div>`;
 }
-const segHtml = () => { const [c, f] = at(); return segs().map((g, i) => `<button class="seg" style="--w:${g.sec}" data-seg="${i}" aria-label="${g.n}" title="${g.n}" ${i === c ? 'aria-current="true"' : ''}><i><u style="width:${i < c ? 100 : i === c ? f * 100 : 0}%"></u></i>${segs().length > 7 && g.k === 'shot' ? i + 1 : g.n}</button>`).join(''); };
+
+function activeSnapshot() {
+  if (S.viewVer !== null) {
+    const v = S.vers.find((x) => x.n === S.viewVer);
+    if (v) return v;
+  }
+  return { n:null, out:S.out, sub:S.sub, end:S.end, mark:S.mark, shots:includedDone() };
+}
+const segs = () => {
+  const snap = activeSnapshot();
+  const list = snap.shots || includedDone();
+  return [...list.map((s) => ({ k:'shot', s, sec:s.sec, n:`镜头 ${S.shots.indexOf(s) >= 0 ? S.shots.indexOf(s) + 1 : s.id}` })), ...(snap.end.on ? [{ k:'end', sec:3, n:'片尾' }] : [])];
+};
+const total = () => segs().reduce((a, b) => a + b.sec, 0);
+function at() { let p = S.pos; const g = segs(); for (let i = 0; i < g.length; i++) { if (p < g[i].sec) return [i, p / g[i].sec]; p -= g[i].sec; } return [Math.max(0, g.length - 1), 1]; }
+function screen() {
+  const snap = activeSnapshot(), [i] = at(), g = segs()[i]; if (!g) return '';
+  if (g.k === 'end') {
+    const e = snap.end;
+    return `<div class="outro">${e.logo ? '<span class="o-logo">EW</span>' : ''}<b>${esc(e.name)}</b><span>${esc(e.slogan)}</span>${e.cta ? `<em>${esc(e.cta)}</em>` : ''}${e.qr ? '<div class="o-qr"><svg width="48" height="48" aria-hidden="true"><use href="#qr"/></svg></div>' : ''}</div>`;
+  }
+  return `${sc(g.s.art)}${snap.mark ? `<span class="wm"><i></i>${esc(snap.end.name)}</span>` : ''}${snap.sub ? `<div class="sub"><span>${esc(g.s.say)}</span></div>` : ''}`;
+}
+const segHtml = () => { const [c, f] = at(), gs = segs(); return gs.map((g, i) => `<button class="seg" style="--w:${g.sec}" data-seg="${i}" aria-label="${g.n}" title="${g.n}" ${i === c ? 'aria-current="true"' : ''}><i><u style="width:${i < c ? 100 : i === c ? f * 100 : 0}%"></u></i>${gs.length > 7 && g.k === 'shot' ? i + 1 : g.n}</button>`).join(''); };
 const opt = (k, name, sum, body) => `<details class="opt" data-opt="${k}" ${S.open === k ? 'open' : ''}><summary><b>${name}</b><span data-sum="${k}">${sum}</span>${ic('right')}</summary><div class="in">${body}</div></details>`;
 const sums = { voice:() => S.voice.on ? S.voice.name : '不配音', sub:() => S.sub ? '显示' : '不显示', bgm:() => S.bgm || '无', end:() => S.end.on ? S.end.name : '不加片尾', out:() => rName(S.out) };
+
 function final() {
   const chk = (k, v, t) => `<label class="check">${t}<input type="checkbox" data-chk="${k}" ${v ? 'checked' : ''}/></label>`;
   const txt = (k, v, t) => `<label class="field"><span>${t}</span><input type="text" data-in="${k}" value="${esc(v)}"/></label>`;
   const latest = S.vers[0] && !S.dirty;
-  return `<div class="page"><div class="head"><div><h1>${latest ? '视频做好了' : '合成视频'}</h1><p>${latest ? '还想改就调整右边的设置，会另存为新版本。' : '右边的设置都有默认值，可以直接合成。'}</p></div></div>
-    <div class="final"><div><div class="player"><div class="screen" id="screen" data-r="${S.out}">${screen()}</div></div>
+  const snap = activeSnapshot();
+  return `<div class="page"><div class="head"><div><h1>${latest ? '视频做好了' : '合成视频'}</h1><p>${latest ? '还想改就调整右边的设置，会另存为新版本，不覆写旧版本。' : '右边的设置都有默认值，可以直接在本机合成。'}</p></div></div>
+    <div class="final"><div>
+      ${S.viewVer !== null ? `<div class="ver-banner"><span>正在回看 <strong>版本 ${S.viewVer}</strong>（${rName(snap.out)}）</span><button class="link" data-act="backLatest">回到当前预览</button></div>` : ''}
+      <div class="player"><div class="screen" id="screen" data-r="${snap.out}">${screen()}</div></div>
       <div class="controls"><button class="iconbtn" data-act="play" aria-label="${S.playing ? '暂停' : '播放'}">${ic(S.playing ? 'pause' : 'play')}</button><div class="segs" id="segs">${segHtml()}</div><span class="num note">${total()} 秒</span></div>
-      ${latest ? '' : '<p class="note" style="margin-top:8px">现在是镜头预览，配音和音乐要合成后才能听到。</p>'}
-      ${S.vers.length ? `<section class="vers"><h2>版本</h2>${S.vers.map((v) => `<div class="ver"><strong>版本 ${v.n}</strong><span>${v.d}</span><button class="btn sm" data-act="save">另存为</button></div>`).join('')}</section>` : ''}</div>
+      ${latest && S.viewVer === null ? '' : S.viewVer !== null ? '<p class="note" style="margin-top:8px">这是已合成的历史版本回放，包含当时的画幅、字幕与片尾。</p>' : '<p class="note" style="margin-top:8px">现在是镜头预览，配音和音乐要合成后才能听到。</p>'}
+      ${S.vers.length ? `<section class="vers"><h2>版本（点按可回放对比）</h2>${S.vers.map((v) => `<div class="ver ${S.viewVer === v.n ? 'on' : ''}">
+        <div class="ver-main"><strong>版本 ${v.n}</strong><span>${v.d}</span></div>
+        <div class="ver-acts">
+          <button class="btn sm" data-act="viewVer" data-n="${v.n}">${S.viewVer === v.n ? '正在回看' : '回放'}</button>
+          <button class="btn sm" data-act="save" data-n="${v.n}">另存为</button>
+        </div></div>`).join('')}</section>` : ''}</div>
     <section class="opts"><h2>设置</h2>
-      ${opt('voice', '配音', sums.voice(), `${chk('voice', S.voice.on, '给视频配音')}<label class="field"><span>声音</span>${sel('vname', S.voice.name, ['爽快思思，活力女声', '温暖阿虎，科技男声', '灿灿，清亮女声'].map((x) => [x, x]), '', '声音')}</label><label class="field"><span>语速</span>${sel('speed', S.voice.speed, [['0.9', '慢一点'], ['1.05', '正常'], ['1.2', '快一点']], '', '语速')}</label><p class="note">配音内容就是脚本里的旁白。<button class="link" data-step="0">去改脚本</button></p>`)}
-      ${opt('sub', '字幕', sums.sub(), `${chk('sub', S.sub, '显示字幕')}<p class="note">字幕跟着旁白走，时间自动对齐。</p>`)}
-      ${opt('bgm', '音乐', sums.bgm(), S.bgm ? `<div class="file">&nbsp;${S.bgm}<button class="iconbtn" data-act="bgm" aria-label="移除音乐">${ic('close')}</button></div><p class="note" style="margin-top:8px">有人说话时音乐会自动变小。</p>` : '<button class="btn sm" data-act="bgm">选择音频文件</button>')}
-      ${opt('end', '片尾', sums.end(), `${chk('end', S.end.on, '在最后加 3 秒片尾')}${txt('e_name', S.end.name, '品牌名')}${txt('e_slogan', S.end.slogan, '宣传语')}${txt('e_cta', S.end.cta, '引导语')}<div class="field"><span>标志和二维码</span><button class="btn sm" data-act="logo">${S.end.logo ? '已添加标志' : '添加标志'}</button> <button class="btn sm" data-act="qr">${S.end.qr ? '已添加二维码' : '添加二维码'}</button></div>${chk('mark', S.mark, '在画面右上角显示标志')}<p class="note">下次做视频会自动带上这套片尾。</p>`)}
-      ${opt('out', '画幅', sums.out(), `<label class="field"><span>输出画幅</span>${sel('out', S.out, [['16:9', '横屏 16:9'], ['9:16', '竖屏 9:16']], '', '输出画幅')}<small>镜头是按${rName(S.ratio)}生成的。换成别的画幅会有黑边，想铺满需要重新生成镜头。</small></label>`)}
+      ${opt('voice', '配音', sums.voice(), `${chk('voice', S.voice.on, '给视频配音')}<label class="field"><span>声音</span>${sel('vname', S.voice.name, ['爽快思思，活力女声', '温暖阿虎，科技男声', '灿灿，清亮女声'].map((x) => [x, x]), '', '声音')}</label><label class="field"><span>语速</span>${sel('speed', S.voice.speed, [['0.9', '慢一点'], ['1.05', '正常'], ['1.2', '快一点']], '', '语速')}</label><p class="note">开启配音后，原片环境音会自动压低。旁白来自脚本。<button class="link" data-step="0">去改脚本</button></p>`)}
+      ${opt('sub', '字幕', sums.sub(), `${chk('sub', S.sub, '显示字幕')}<p class="note">字幕跟着旁白走，毫秒级自动对齐，竖屏自动避开底部遮挡区。</p>`)}
+      ${opt('bgm', '音乐', sums.bgm(), S.bgm ? `<div class="file"><span class="nm">&nbsp;${S.bgm}</span><button class="iconbtn" data-act="bgm" aria-label="移除音乐">${ic('close')}</button></div>${chk('bgmDuck', S.bgmDuck, '说话时自动压低音乐')}` : '<button class="btn sm" data-act="bgm">选择音频文件</button><p class="note" style="margin-top:8px">本地混音，音乐文件不会上传云端。</p>')}
+      ${opt('end', '片尾', sums.end(), `${chk('end', S.end.on, '在最后加 3 秒片尾')}${txt('e_name', S.end.name, '品牌名')}${txt('e_slogan', S.end.slogan, '宣传语')}${txt('e_cta', S.end.cta, '引导语')}<div class="field"><span>标志和二维码</span><button class="btn sm" data-act="logo">${S.end.logo ? '✓ 已添加标志' : '添加标志'}</button> <button class="btn sm" data-act="qr">${S.end.qr ? '✓ 已添加二维码' : '添加二维码'}</button></div>${chk('mark', S.mark, '在正片右上角显示标志')}<p class="note">保存在工作区「${esc(S.workspace)}」，永不上传云端；下次做视频会自动带上。</p>`)}
+      ${opt('out', '画幅', sums.out(), `<label class="field"><span>输出画幅</span>${sel('out', S.out, [['16:9', '横屏 16:9'], ['9:16', '竖屏 9:16']], '', '输出画幅')}<small>镜头是按${rName(S.ratio)}生成的。换成别的画幅会本机重新适配（¥0），想铺满需要重新生成镜头。</small></label>`)}
     </section></div></div>`;
 }
 
+function inlineConfirmBar() {
+  if (S.view === 'final' && S.ttsConfirm) {
+    const chars = charCount();
+    return `<div class="inline-confirm" role="region" aria-label="确认生成配音">
+      <div class="ic-body">
+        <strong>先生成中文配音，再本机合成（无需弹窗）</strong>
+        <p>将发送 ${includedDone().length} 段旁白（共 ${chars} 字）至火山豆包语音（openspeech.bytedance.com，本机钥匙串 BYOK），按字数计费。视频、产品图与品牌素材不会发送。</p>
+        <label class="ic-chk"><input type="checkbox" id="ttsRemember" checked/>本视频后续改旁白或换声音时不再重复确认</label>
+      </div>
+      <div class="ic-acts">
+        <button class="btn sm" data-act="cancelTtsConfirm">取消</button>
+        <button class="btn primary" data-act="confirmTtsCompose">确认配音并合成</button>
+      </div>
+    </div>`;
+  }
+  return '';
+}
+
 function foot() {
-  const n = S.shots.length, d = done().length;
+  const n = S.shots.length, d = doneAll().length, incD = includedDone().length, stale = staleList();
   if (S.view === 'script') {
     const t = secs(), over = t - S.dur, empty = S.shots.some((s) => !s.say.trim() || !s.see.trim());
-    return `<div class="hint num">${empty ? '<span class="warn">有空着的旁白或画面，补上后再继续。</span>' : over > 1 ? `<span class="warn">旁白约 ${t} 秒，比目标长 ${over} 秒。</span> ${S.rw ? '' : '<button class="link" data-rw="short">让 AI 缩短</button>'}` : `${n} 段，旁白约 ${t} 秒`}</div><div class="acts"><button class="btn primary" data-act="toShots" ${S.rw || empty ? 'disabled' : ''} ${S.rw ? 'title="先决定用哪个版本"' : ''}>下一步：镜头</button></div>`;
+    return `<div class="hint num">${empty ? '<span class="warn">有空着的旁白或画面，补上后再继续。</span>' : over > 1 ? `<span class="warn">旁白约 ${t} 秒，比目标长 ${over} 秒。</span> ${S.rw ? '' : '<button class="link" data-rw="short">让 AI 缩短</button>'}` : `${n} 段，旁白约 ${t} 秒`}</div>
+      <div class="acts"><button class="btn primary" data-act="toShots" ${S.rw || empty ? 'disabled' : ''} ${S.rw ? 'title="先决定用哪个版本"' : ''}>下一步：镜头</button></div>`;
   }
   if (S.view === 'shots') {
-    const busy = S.shots.some((s) => ['queued', 'running'].includes(s.st)), fail = S.shots.filter((s) => s.st === 'failed').length, left = S.shots.filter((s) => ['draft', 'failed'].includes(s.st)).length;
+    const busy = S.shots.some((s) => ['queued', 'running'].includes(s.st));
+    const fail = S.shots.filter((s) => s.st === 'failed').length;
+    const left = S.shots.filter((s) => ['draft', 'failed'].includes(s.st)).length;
+    const authTag = S.auth.shotsLeft > 0 ? `<span class="auth-pill num">已连续授权，剩 ${S.auth.shotsLeft} 镜 <button class="link" data-act="revokeAuth" style="font-size:12px">撤销</button></span>` : '';
+
     if (!S.hasModel) return `<div class="hint">还没有连接视频模型</div><div class="acts"><button class="btn primary" data-act="config">去连接视频模型</button></div>`;
-    if (busy) return `<div class="hint num" role="status">已完成 ${d} / ${n}。可以先去做别的，关掉窗口也不会丢。</div><div class="acts"><button class="btn primary" disabled>正在生成</button></div>`;
-    if (!left) return `<div class="hint">${n} 个镜头都好了</div><div class="acts"><button class="btn primary" data-act="toFinal">下一步：成片</button></div>`;
-    return `<div class="hint num">${fail ? `${d} 个完成，${fail} 个失败` : d ? `已完成 ${d} / ${n}` : '生成会产生费用，提交前会让你确认'}</div><div class="acts">${d ? `<button class="btn" data-act="toFinal">先用完成的 ${d} 个</button>` : ''}<button class="btn primary" data-act="genall">${fail === left ? `重试 ${fail} 个镜头` : `生成 ${left} 个镜头`}</button></div>`;
+    if (hasUnknown()) return `<div class="hint"><span class="warn">存在状态未知镜头，请先检查状态再继续生成</span></div><div class="acts">${incD ? `<button class="btn" data-act="toFinal">先用完成的 ${incD} 个</button>` : ''}<button class="btn primary" data-act="checkAllUnknown">检查状态</button></div>`;
+    if (busy) return `<div class="hint num" role="status"><span>已完成 ${d} / ${n}。可以先去做别的，关掉窗口也不会丢。</span>${authTag}</div><div class="acts"><button class="btn" data-act="cancelAll">取消生成</button><button class="btn primary" disabled>正在生成</button></div>`;
+    if (!left) {
+      return `<div class="hint num"><span>${stale.length ? `${n} 个镜头已完成，其中 ${stale.length} 个修改了设置` : `${n} 个镜头都好了`}${incD < d ? `（已选 ${incD} 个进成片）` : ''}</span>${authTag}</div>
+        <div class="acts">${stale.length ? `<button class="btn" data-act="genstale">重生成修改的 ${stale.length} 个</button>` : ''}<button class="btn primary" data-act="toFinal" ${incD ? '' : 'disabled title="至少勾选 1 个镜头参与成片"'}>下一步：成片</button></div>`;
+    }
+    return `<div class="hint num"><span>${fail ? `${d} 个完成，${fail} 个失败` : d ? `已完成 ${d} / ${n}` : '首次生成会弹出 1 次确认，可顺便开启本视频连续授权'}</span>${authTag}</div>
+      <div class="acts">${incD ? `<button class="btn" data-act="toFinal">先用完成的 ${incD} 个</button>` : ''}<button class="btn primary" data-act="genall">${fail === left ? `重试 ${fail} 个镜头` : `生成 ${left} 个镜头`}</button></div>`;
   }
-  return S.vers.length && !S.dirty ? `<div class="hint">版本 ${S.vers[0].n} 已保存在本机</div><div class="acts"><button class="btn primary" data-act="save">另存为</button></div>`
-    : `<div class="hint">在本机合成，不收费${S.voice.on && !S.voice.ready ? '；配音会单独确认' : ''}</div><div class="acts"><button class="btn primary" data-act="compose">${S.vers.length ? '合成新版本' : '合成视频'}</button></div>`;
+  const ttsTag = S.ttsAuth ? `<span class="auth-pill">配音已授权 <button class="link" data-act="revokeTts" style="font-size:12px">撤销</button></span>` : '';
+  return S.vers.length && !S.dirty
+    ? `<div class="hint"><span>版本 ${S.vers[0].n} 已保存在本机（工作区：${esc(S.workspace)}）</span>${ttsTag}</div><div class="acts"><button class="btn primary" data-act="save" data-n="${S.vers[0].n}">另存为</button></div>`
+    : `<div class="hint"><span>在本机合成，不收费${S.voice.on && !S.voice.ready && !S.ttsAuth ? '；配音会在上方内联确认' : ''}</span>${ttsTag}</div><div class="acts"><button class="btn primary" data-act="compose" ${S.ttsConfirm ? 'disabled' : ''}>${S.vers.length ? '合成新版本' : '合成视频'}</button></div>`;
 }
 const refoot = () => { const f = $('#foot'); if (f) f.innerHTML = foot(); };
 
 /* ---------- 说明 ---------- */
 const NOTES = {
-  home:['进来只回答一个问题，不再直接落进装满示例的编辑器。', '画幅、时长、风格、模型、分辨率都有默认值，不选也能继续。', '时长从 10 秒到 60 秒，大约每 5 秒一个镜头。时长越长镜头越多，费用也越高，提交前会列出镜头数和总秒数。', '可以一次选多张图片，每个镜头最多带 4 张。写完脚本后所有镜头都带上，个别镜头可以在第 2 步增减。', '模型和分辨率在这里定一次，所有镜头都沿用；个别镜头可以在第 2 步单独改。', '模型不支持的分辨率会置灰。目前接入的模型都不支持 4K。', '每条视频写明做到哪一步，点开就回到那一步。'],
-  script:['一段旁白就是一个镜头，写完即分好镜，不再需要“一键拆解”。', 'AI 改写收进一个菜单，先对照再决定用不用。', '旁白超时会直接提示，并给出处理办法。'],
-  shots:['没有画面时显示描述文字，不再放一大块黑屏。', '参数只在点开某个镜头后出现，少用的放进“更多设置”。', '底部只有一个主按钮，会随进度变成生成、重试或下一步。'],
-  final:['配音、字幕、音乐、片尾、画幅都有默认值，收成一行一项。', '有可用镜头才能进入这一步，不会再出现点了才报错的合成按钮。', '出片后主按钮变成“另存为”，改过设置再变回合成。'],
+  home:['进来只回答一个问题，画幅、时长（10–60 秒）、风格、模型、分辨率都有默认值，不选也能继续。', '支持粘贴多行现成脚本直接导入分镜；一次可添加最多 4 张本地图片。', '模型不支持的分辨率（如 4K）会置灰；删除视频改为底部撤销条，不再弹窗。'],
+  script:['一段旁白就是一个镜头，写完即分好镜；支持上移/下移排序。', 'AI 改写支持自定义要求，先对照再采纳，采纳后也可一键撤销。', '旁白超时直接提示并给出“让 AI 缩短”快捷操作。'],
+  shots:['整条流程最多只弹 1 次 K6 确认窗（默认可勾选连续授权 10 镜，后续重生成免弹窗，随时可撤销）。', '已生成镜头支持直接播放预览；支持每镜 1–4 张参考图、参与成片开关、在途取消与“状态未知”防重复扣费恢复。', '顶部切换项目默认模型与分辨率，单个镜头也可在“更多设置”里单独覆盖。'],
+  final:['配音确认改为底部内联确认条（非弹窗），支持本视频免重复确认。', '版本历史支持直接点击回放对比；标志、二维码、正片右上角水印均在舞台实时预览。', '另存为不再弹占位弹窗，全链路将弹窗压缩到最少。'],
 };
-const MAP = [['顶部项目标签', '首页“我的视频”'], ['1. 脚本、AI 优化、拆解分镜', '第 1 步'], ['分镜画布、2. 镜头', '第 2 步'], ['3. 旁白字幕、4. 品牌尾板', '第 3 步的设置'], ['右上角一键本地合成', '第 3 步主按钮'], ['实时预览舞台、版本历史', '第 3 步左侧'], ['视频与配音设置', '缺配置时在第 2 步引导，平时在系统设置里']];
-function notes() { $('#notes').innerHTML = `<h2>这一页为什么这样改</h2><ul>${NOTES[S.view].map((x) => `<li>${x}</li>`).join('')}</ul><h2>原来的功能去哪了</h2><table>${MAP.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`; }
+const MAP = [['删除视频 / 另存为 / 取消生成', '去掉弹窗，改为底部轻提示（删除支持撤销）'], ['反复弹出的单镜生成确认', '1 次 K6 确认 + 10 镜连续授权（可随时撤销）'], ['配音确认弹窗', '改为成片页底部内联确认条'], ['镜头预览与多图/单镜覆写', '卡片直达播放 + 抽屉内嵌播放器 + 最多 4 张本地图片 + 单镜模型/分辨率覆写'], ['状态未知与在途取消', '卡片与底栏直接查状态/取消，防重复扣费'], ['版本对比', '第 3 步“版本”列表支持点击回放历史版本']];
+function notes() { $('#notes').innerHTML = `<h2>这一页为什么这样改</h2><ul>${NOTES[S.view].map((x) => `<li>${x}</li>`).join('')}</ul><h2>补齐与减弹窗设计</h2><table>${MAP.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`; }
 
-/* ---------- 弹窗 ---------- */
-let onOk = null;
-function ask(title, body, ok, fn) {
-  onOk = fn; $('#dlg').innerHTML = `<h2 id="dlgT">${title}</h2>${body}<div class="dacts"><button class="btn" data-act="no">取消</button><button class="btn primary" data-act="yes">${ok}</button></div>`; $('#dlg').showModal();
+/* ---------- 唯一弹窗：云端视频生成 K6 确认 ---------- */
+let pendingGenIds = null;
+function authCovers(ids) {
+  if (S.auth.shotsLeft < ids.length) return false;
+  const list = ids.map((i) => S.shots[i]);
+  if (list.some((s) => !S.auth.models.includes(mOf(s)))) return false;
+  if (list.some((s) => (RES_RANK[rOf(s)] || 3) > S.auth.maxResRank)) return false;
+  if (list.some((s) => s.sec > S.auth.maxSec)) return false;
+  if (list.some((s) => s.audio) && !S.auth.audio) return false;
+  return true;
 }
-const dl = (o) => `<dl>${o.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
-function askGen(ids) {
-  const list = ids.map((i) => S.shots[i]), refs = [...new Set(list.flatMap((s) => s.refs))];
-  const uniq = (fn) => [...new Set(list.map(fn))], rs = uniq(rOf);
+
+function requestGen(ids, bypassUnknownCheck = false) {
+  if (!ids.length) return;
+  if (!bypassUnknownCheck && hasUnknown()) {
+    showToast('存在状态未知镜头，请先检查状态再发起新生成');
+    return;
+  }
+  if (authCovers(ids)) {
+    S.auth.shotsLeft -= ids.length;
+    showToast(`已使用连续授权开始生成 ${ids.length} 个镜头（剩 ${S.auth.shotsLeft} 镜）`);
+    run(ids);
+    return;
+  }
+  const list = ids.map((i) => S.shots[i]);
+  const uniq = (fn) => [...new Set(list.map(fn))];
+  const refs = [...new Set(list.flatMap((s) => s.refs.map((o) => o.n)))];
+  const ms = uniq(mOf), rs = uniq(rOf);
   const spec = rs.length > 1 ? rs.map((r) => `${r} ${list.filter((s) => rOf(s) === r).length} 个`).join('、') : rs[0];
-  ask(ids.length > 1 ? `生成 ${ids.length} 个镜头？` : `生成镜头 ${ids[0] + 1}？`, dl([['发送内容', `${list.length} 段画面描述${refs.length ? `和 ${refs.length} 张图片（${refs.map((o) => esc(o.n)).join('、')}）` : ''}。其他文件不会发送。`], ['发送给', `火山方舟 ${uniq((s) => MODELS[mOf(s)].n).join('、')}<br/><span class="note">ark.cn-beijing.volces.com</span>`], ['规格', `${spec}，${rName(S.ratio)}，共 ${list.reduce((a, s) => a + s.sec, 0)} 秒`], ['费用', '由火山方舟按规格和时长计费，这里无法预估金额。']]), '确认并生成', () => run(ids));
+  const hosts = uniq((s) => MODELS[mOf(s)].host).join('、');
+  const creds = uniq((s) => MODELS[mOf(s)].cred).join('、');
+  const transports = uniq((s) => MODELS[mOf(s)].transport).join('；');
+  const totalSec = list.reduce((a, s) => a + s.sec, 0);
+  const withAudio = list.some((s) => s.audio);
+  pendingGenIds = ids;
+  $('#dlg').innerHTML = `<h2 id="dlgT">${ids.length > 1 ? `生成 ${ids.length} 个镜头？` : `生成镜头 ${ids[0] + 1}？`}</h2>
+    <dl>
+      <dt>发送内容</dt><dd>${list.length} 段画面描述${refs.length ? `和 ${refs.length} 张图片（${refs.map(esc).join('、')}）` : ''}。<br/><span class="note">本机 PRD、品牌 VI 与其他文件不会发送。</span></dd>
+      <dt>发送给</dt><dd>火山方舟 ${ms.map((k) => esc(MODELS[k].n)).join('、')}<br/><span class="note">${esc(hosts)} · ${esc(creds)}</span></dd>
+      <dt>传输方式</dt><dd><span class="note">${esc(transports)}</span></dd>
+      <dt>规格与费用</dt><dd>${spec}，${rName(S.ratio)}，共 ${totalSec} 秒${withAudio ? '（含环境音）' : '（无声）'}。<br/><span class="note">由服务商按规格和时长计费，这里无法预估金额。</span></dd>
+    </dl>
+    <label class="batch-opt"><input type="checkbox" id="batchAuthChk" checked/><span><strong>本视频后续生成免再弹窗</strong>（连续授权最多 10 个镜头，含本次；覆盖不超过本次的模型、分辨率与时长范围，随时可在底栏撤销）</span></label>
+    <div class="dacts"><button class="btn" data-act="no">取消</button><button class="btn primary" data-act="yesGen">确认并生成</button></div>`;
+  $('#dlg').showModal();
 }
 
 /* ---------- 模拟 ---------- */
-const stop = () => { clearInterval(timer); clearInterval(playT); timer = playT = null; };
-function run(ids) {
-  ids.forEach((i) => Object.assign(S.shots[i], { st:'queued', t:0, stale:false })); S.dirty = true; S.sel = null; render(); clearInterval(timer);
+const stop = () => { clearInterval(timer); clearInterval(playT); clearInterval(shotPlayT); timer = playT = shotPlayT = null; };
+function run(ids, resume = false) {
+  if (!resume) ids.forEach((i) => Object.assign(S.shots[i], { st:'queued', t:0, stale:false }));
+  S.dirty = true; S.ackUnknownIdx = null;
+  if (S.sel !== null && ids.includes(S.sel)) { S.shotPlaying = false; clearInterval(shotPlayT); }
+  render(); clearInterval(timer);
   timer = setInterval(() => {
     S.shots.forEach((s) => { if (s.st === 'running') { s.t += 13; if (s.t > 100 + (s.id % 4) * 14) s.st = 'done'; } });
-    while (S.shots.filter((s) => s.st === 'running').length < 2) { const q = S.shots.find((s) => s.st === 'queued'); if (!q) break; q.st = 'running'; }
-    if (!S.shots.some((s) => ['queued', 'running'].includes(s.st))) { clearInterval(timer); timer = null; if (S.view === 'shots') render(); return; }
-    const g = $('#grid'); if (g) g.innerHTML = S.shots.map(card).join(''); refoot();
+    while (S.shots.filter((s) => s.st === 'running').length < 2) {
+      const q = S.shots.find((s) => s.st === 'queued'); if (!q) break; q.st = 'running';
+    }
+    if (!S.shots.some((s) => ['queued', 'running'].includes(s.st))) {
+      clearInterval(timer); timer = null; if (S.view === 'shots') render(); return;
+    }
+    const g = $('#grid'); if (g) g.innerHTML = S.shots.map(card).join('');
+    refoot();
   }, 450);
 }
-function compose() {
-  $('#foot').innerHTML = '<div class="hint" role="status">正在本机合成</div><div class="acts"><button class="btn primary" disabled>正在合成</button></div>';
-  setTimeout(() => { if (S.view !== 'final') return; S.vers.unshift({ n:S.vers.length + 1, d:`${rName(S.out)}，${total()} 秒，刚刚` }); S.dirty = false; S.pos = 0; S.open = null; render(); }, 1100);
+
+function toggleMiniPlay(forceStart = false) {
+  const s = S.sel !== null ? S.shots[S.sel] : null;
+  if (!s || s.st !== 'done') return;
+  S.shotPlaying = forceStart ? true : !S.shotPlaying;
+  clearInterval(shotPlayT);
+  if (S.shotPlaying) {
+    if (S.shotPos >= s.sec) S.shotPos = 0;
+    shotPlayT = setInterval(() => {
+      S.shotPos += 0.15;
+      if (S.shotPos >= s.sec) { S.shotPos = 0; S.shotPlaying = false; clearInterval(shotPlayT); render(); return; }
+      const bar = $('#miniProg');
+      if (bar) bar.style.width = `${Math.min(100, (S.shotPos / s.sec) * 100)}%`;
+      else clearInterval(shotPlayT);
+    }, 150);
+  }
+  render();
 }
+
+function compose() {
+  S.ttsConfirm = false;
+  $('#foot').innerHTML = '<div class="hint" role="status">正在本机合成（FFmpeg，不收费）</div><div class="acts"><button class="btn primary" disabled>正在合成</button></div>';
+  setTimeout(() => {
+    if (S.view !== 'final') return;
+    const n = S.vers.length + 1;
+    S.vers.unshift({
+      n, d:`${rName(S.out)}，${total()} 秒，刚刚`,
+      out:S.out, sub:S.sub, mark:S.mark, end:{ ...S.end }, shots:[...includedDone()],
+    });
+    S.dirty = false; S.viewVer = null; S.pos = 0; S.open = null;
+    render();
+    showToast(`版本 ${n} 已在本机合成完成`);
+  }, 900);
+}
+
 function jump(k, title) {
   stop(); S = fresh(); if (title) S.title = title;
   const all = (st) => S.shots.forEach((s) => { s.st = st; });
   if (k === 'home') S.view = 'home';
-  if (k === 'script') { S.view = 'script'; }
-  if (['shots', 'running', 'failed', 'nomodel'].includes(k)) { S.view = 'shots'; S.max = 1; }
+  if (k === 'script') S.view = 'script';
+  if (['shots', 'running', 'failed', 'unknown', 'nomodel'].includes(k)) { S.view = 'shots'; S.max = 1; }
   if (k === 'nomodel') S.hasModel = false;
   if (k === 'failed') { all('done'); S.shots[1].st = 'failed'; S.max = 2; }
+  if (k === 'unknown') { all('done'); S.shots[1].st = 'unknown'; S.max = 2; }
   if (k === 'final' || k === 'done') { all('done'); S.view = 'final'; S.max = 2; }
-  if (k === 'done') { S.voice.ready = true; S.vers = [{ n:1, d:'横屏 16:9，18 秒，今天 11:42' }]; S.dirty = false; }
-  if (k === 'running') run([0, 1, 2]); else render();
+  if (k === 'done') {
+    S.voice.ready = true; S.ttsAuth = true;
+    S.vers = [
+      { n:2, d:'横屏 16:9，18 秒，今天 11:42', out:'16:9', sub:true, mark:true, end:{ ...S.end }, shots:[...S.shots] },
+      { n:1, d:'竖屏 9:16，18 秒，今天 11:20', out:'9:16', sub:true, mark:false, end:{ ...S.end, cta:'立即体验' }, shots:[...S.shots] },
+    ];
+    S.dirty = false;
+  }
+  if (k === 'running') { S.auth = { shotsLeft:7, models:[S.model], maxResRank:3, maxSec:15, audio:true }; run([0, 1, 2]); }
+  else render();
   history.replaceState(null, '', '#' + k);
 }
-const changed = () => { S.dirty = true; };
-function refreshFinal() { const p = $('#screen'); if (p) { p.innerHTML = screen(); $('#segs').innerHTML = segHtml(); } Object.keys(sums).forEach((k) => { const e = $(`[data-sum="${k}"]`); if (e) e.textContent = sums[k](); }); refoot(); }
+
+const changed = () => { S.dirty = true; S.viewVer = null; };
+function refreshFinal() {
+  const p = $('#screen');
+  if (p) { p.dataset.r = activeSnapshot().out; p.innerHTML = screen(); $('#segs').innerHTML = segHtml(); }
+  Object.keys(sums).forEach((k) => { const e = $(`[data-sum="${k}"]`); if (e) e.textContent = sums[k](); });
+  refoot();
+}
 
 const ACT = {
   side() { $('#app').classList.toggle('collapsed'); render(); },
@@ -576,76 +897,241 @@ const ACT = {
   delimg(b) { S.imgs.splice(+b.dataset.i, 1); S.tip = ''; render(); },
   delref(b) { const s = S.shots[S.sel]; s.refs.splice(+b.dataset.i, 1); if (s.st === 'done') s.stale = true; S.tip = ''; render(); },
   sample() { S.brief = SAMPLE; S.imgs = [...DEMO_IMGS]; S.tip = ''; render(); $('#brief').focus(); },
-  write(b) { b.disabled = true; b.textContent = '正在写脚本'; const keep = S; setTimeout(() => { if (S !== keep) return; S.shots = draft(+S.dur, S.imgs); S.tip = ''; S.out = S.ratio; S.view = 'script'; render(); }, 900); },
-  delvid(b) { const i = +b.dataset.i; ask(`删除“${esc(videos[i].t)}”？`, '<p style="margin-bottom:20px">脚本和未导出的镜头会一起删除。已另存的视频不受影响。</p>', '删除', () => { videos.splice(i, 1); render(); }); },
-  menu() { S.menu = !S.menu; render(); if (S.menu) $('.menu button').focus(); },
+  write(b) {
+    const rawLines = S.brief.trim().split(/\n+/).map((x) => x.trim()).filter(Boolean);
+    b.disabled = true; b.textContent = rawLines.length >= 2 ? '正在整理分镜' : '正在写脚本';
+    const keep = S;
+    setTimeout(() => {
+      if (S !== keep) return;
+      if (rawLines.length >= 2) {
+        S.shots = rawLines.map((say, i) => ({ id:i + 1, art:i % 3, say, see:`围绕「${say.slice(0, 12)}」的实拍产品画面，自然光缓推。`, sec:5, refs:[...S.imgs], audio:true, include:true, st:'draft', t:0, stale:false }));
+      } else {
+        S.shots = draft(+S.dur, S.imgs);
+      }
+      S.tip = ''; S.out = S.ratio; S.view = 'script'; render();
+    }, 650);
+  },
+  delvid(b) {
+    const i = +b.dataset.i, removed = videos.splice(i, 1)[0];
+    render();
+    showToast(`已删除「${removed.t}」`, () => { videos.splice(i, 0, removed); render(); });
+  },
+  toastUndo() { const fn = toastState?.undo; toastState = null; clearTimeout(toastT); fn && fn(); },
+  menu() { S.menu = !S.menu; render(); if (S.menu) $('.menu button.mitem')?.focus(); },
+  rwCustom() {
+    const req = S.customRw.trim(); if (!req) return;
+    S.menu = false;
+    S.rw = { label:req, lines:S.shots.map((s) => `${s.say.replace(/[。！]$/, '')}（${req}）。`) };
+    S.customRw = ''; render();
+  },
   rwno() { S.rw = null; render(); },
-  rwyes() { S.shots.forEach((s) => { s.say = REWRITE[S.rw][s.k] || s.say; }); S.rw = null; S.voice.ready = false; changed(); render(); },
+  rwyes() {
+    S.prevSay = S.shots.map((s) => s.say);
+    S.shots.forEach((s, i) => { s.say = S.rw.lines[i] || s.say; });
+    S.rw = null; S.voice.ready = false; changed(); render();
+    showToast('已应用 AI 改写，随时可点击上方“撤销上次改写”');
+  },
+  undoRw() {
+    if (!S.prevSay) return;
+    S.shots.forEach((s, i) => { if (S.prevSay[i] !== undefined) s.say = S.prevSay[i]; });
+    S.prevSay = null; S.voice.ready = false; changed(); render();
+    showToast('已恢复改写前的旁白');
+  },
   up(b) { const i = +b.dataset.i; [S.shots[i - 1], S.shots[i]] = [S.shots[i], S.shots[i - 1]]; changed(); render(); },
+  down(b) { const i = +b.dataset.i; [S.shots[i + 1], S.shots[i]] = [S.shots[i], S.shots[i + 1]]; changed(); render(); },
   delrow(b) { S.shots.splice(+b.dataset.i, 1); S.rw = null; changed(); render(); },
-  addrow() { S.shots.push({ id:Date.now() % 100, art:0, say:'', see:'', sec:5, refs:[], st:'draft', t:0 }); render(); const a = document.querySelectorAll('[data-in="say"]'); a[a.length - 1]?.focus(); },
+  addrow() { S.shots.push({ id:Date.now() % 1000, art:S.shots.length % 3, say:'', see:'', sec:5, refs:[], audio:true, include:true, st:'draft', t:0, stale:false }); render(); const a = document.querySelectorAll('[data-in="say"]'); a[a.length - 1]?.focus(); },
   toShots() { S.view = 'shots'; S.max = Math.max(S.max, 1); render(); },
-  toFinal() { S.view = 'final'; S.max = 2; S.sel = null; S.pos = 0; render(); },
-  edit(b) { S.tip = ''; S.sel = +b.dataset.i; render(); },
-  close() { S.sel = null; render(); },
-  gen1(b) { askGen([+b.dataset.i]); },
-  genall() { askGen(S.shots.map((s, i) => [s, i]).filter(([s]) => ['draft', 'failed'].includes(s.st)).map(([, i]) => i)); },
-  config() { ask('连接视频模型', '<p style="margin-bottom:20px">这里会打开系统设置里的“视频模型”。配置好后自动回到这一页。</p>', '模拟已配置', () => { S.hasModel = true; render(); }); },
-  play() { S.playing = !S.playing; clearInterval(playT); if (S.playing) { if (S.pos >= total()) S.pos = 0; playT = setInterval(() => { S.pos += 0.2; if (S.pos >= total()) { S.pos = 0; S.playing = false; clearInterval(playT); render(); return; } if ($('#screen')) { $('#screen').innerHTML = screen(); $('#segs').innerHTML = segHtml(); } else clearInterval(playT); }, 200); } render(); },
+  toFinal() { S.view = 'final'; S.max = 2; S.sel = null; S.shotPlaying = false; clearInterval(shotPlayT); S.pos = 0; render(); },
+  edit(b) { S.tip = ''; S.sel = +b.dataset.i; S.shotPlaying = false; S.shotPos = 0; clearInterval(shotPlayT); render(); },
+  playshot(b) { S.tip = ''; S.sel = +b.dataset.i; S.shotPos = 0; toggleMiniPlay(true); },
+  toggleShotPlay() { toggleMiniPlay(); },
+  close() { S.sel = null; S.shotPlaying = false; clearInterval(shotPlayT); render(); },
+  gen1(b) { requestGen([+b.dataset.i]); },
+  genall() { requestGen(S.shots.map((s, i) => [s, i]).filter(([s]) => ['draft', 'failed'].includes(s.st)).map(([, i]) => i)); },
+  genstale() { requestGen(staleList()); },
+  cancelShot(b) {
+    const i = +b.dataset.i;
+    S.shots[i].st = 'draft'; S.shots[i].t = 0;
+    if (!S.shots.some((s) => ['queued', 'running'].includes(s.st))) { clearInterval(timer); timer = null; }
+    render();
+    showToast(`已请求取消镜头 ${i + 1}（不能保证服务商免除已产生费用）`);
+  },
+  cancelAll() {
+    S.shots.forEach((s) => { if (['queued', 'running'].includes(s.st)) { s.st = 'draft'; s.t = 0; } });
+    clearInterval(timer); timer = null; render();
+    showToast('已请求取消在途任务（不能保证服务商免除已产生费用）');
+  },
+  checkUnknown(b) {
+    const i = +b.dataset.i;
+    S.shots[i].st = 'running'; S.shots[i].t = 68; S.ackUnknownIdx = null;
+    showToast(`已查回镜头 ${i + 1} 的原任务状态，继续追踪（未重复扣费）`);
+    run([i], true);
+  },
+  checkAllUnknown() {
+    const ids = S.shots.map((s, i) => [s, i]).filter(([s]) => s.st === 'unknown').map(([, i]) => i);
+    ids.forEach((i) => { S.shots[i].st = 'running'; S.shots[i].t = 68; });
+    S.ackUnknownIdx = null;
+    showToast('已查回原任务状态，继续追踪（未重复扣费）');
+    run(ids, true);
+  },
+  askAckUnknown(b) { S.ackUnknownIdx = +b.dataset.i; render(); },
+  closeAck() { S.ackUnknownIdx = null; render(); },
+  forceResend(b) { const i = +b.dataset.i; S.ackUnknownIdx = null; requestGen([i], true); },
+  revokeAuth() { S.auth = { shotsLeft:0, models:[], maxResRank:0, maxSec:0, audio:false }; render(); showToast('已撤销本视频连续授权'); },
+  revokeTts() { S.ttsAuth = false; render(); showToast('已撤销配音免确认授权'); },
+  config() { S.hasModel = true; render(); showToast('已模拟连接火山方舟 Seedance 2.5，脚本已保留'); },
+  play() {
+    S.playing = !S.playing; clearInterval(playT);
+    if (S.playing) {
+      if (S.pos >= total()) S.pos = 0;
+      playT = setInterval(() => {
+        S.pos += 0.2;
+        if (S.pos >= total()) { S.pos = 0; S.playing = false; clearInterval(playT); render(); return; }
+        if ($('#screen')) { $('#screen').innerHTML = screen(); $('#segs').innerHTML = segHtml(); }
+        else clearInterval(playT);
+      }, 200);
+    }
+    render();
+  },
+  viewVer(b) { const n = +b.dataset.n; S.viewVer = S.viewVer === n ? null : n; S.pos = 0; S.playing = false; clearInterval(playT); render(); },
+  backLatest() { S.viewVer = null; S.pos = 0; render(); },
   bgm() { S.bgm = S.bgm ? '' : '轻快商务.mp3'; changed(); render(); },
   logo() { S.end.logo = !S.end.logo; changed(); render(); },
   qr() { S.end.qr = !S.end.qr; changed(); render(); },
-  save() { ask('另存为', '<p style="margin-bottom:20px">这里会打开系统的保存窗口，由用户选择位置。</p>', '知道了', () => {}); },
-  compose() { if (S.voice.on && !S.voice.ready) ask('先生成配音？', dl([['发送内容', `${S.shots.length} 段旁白文字。视频和其他文件不会发送。`], ['发送给', '火山豆包语音'], ['声音', S.voice.name], ['费用', '由服务商按字数计费，这里无法预估金额。']]), '确认并合成', () => { S.voice.ready = true; compose(); }); else compose(); },
-  no() { $('#dlg').close(); },
-  yes() { const f = onOk; $('#dlg').close(); f && f(); },
+  save(b) { showToast(`已打开系统保存窗口 · ${S.title}_版本${b.dataset.n || 1}.mp4`); },
+  compose() {
+    if (S.voice.on && !S.voice.ready && !S.ttsAuth) { S.ttsConfirm = true; render(); }
+    else { S.voice.ready = true; compose(); }
+  },
+  cancelTtsConfirm() { S.ttsConfirm = false; render(); },
+  confirmTtsCompose() {
+    if ($('#ttsRemember')?.checked) S.ttsAuth = true;
+    S.voice.ready = true; S.ttsConfirm = false; compose();
+  },
+  no() { $('#dlg').close(); pendingGenIds = null; },
+  yesGen() {
+    const ids = pendingGenIds || [];
+    const batch = $('#batchAuthChk')?.checked;
+    $('#dlg').close(); pendingGenIds = null;
+    if (batch) {
+      const list = ids.map((i) => S.shots[i]);
+      S.auth = {
+        shotsLeft:Math.max(0, 10 - ids.length),
+        models:[...new Set(list.map(mOf))],
+        maxResRank:Math.max(...list.map((s) => RES_RANK[rOf(s)] || 3)),
+        maxSec:Math.max(10, ...list.map((s) => s.sec)),
+        audio:list.some((s) => s.audio),
+      };
+    }
+    run(ids);
+  },
 };
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (S.menu && !e.target.closest('.menuwrap')) { S.menu = false; if (!b) render(); }
   if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.jump) return jump(d.jump, d.title);
-  if (d.rw) { S.menu = false; S.rw = d.rw; return render(); }
-  if (d.step) { S.view = ['script', 'shots', 'final'][d.step]; S.sel = null; return render(); }
+  if (d.rw) {
+    S.menu = false;
+    const labels = { hook:'开头更抓人', short:`缩短到 ${S.dur} 秒内`, spoken:'更口语', price:'突出价格' };
+    S.rw = { label:labels[d.rw], lines:S.shots.map((s) => (s.k !== undefined && REWRITE[d.rw][s.k]) || `${s.say.replace(/[。！]$/, '')}，更精炼表达。`) };
+    return render();
+  }
+  if (d.step) { S.view = ['script', 'shots', 'final'][d.step]; S.sel = null; S.shotPlaying = false; clearInterval(shotPlayT); S.ttsConfirm = false; return render(); }
   if (d.seg) { S.pos = segs().slice(0, +d.seg).reduce((a, g) => a + g.sec, 0) + 0.01; return refreshFinal(); }
   if (d.act) ACT[d.act](b);
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#dlg').open) { if (S.menu) { S.menu = false; render(); $('[data-act=menu]').focus(); } else if (S.sel !== null) ACT.close(); } });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.dataset.in === 'customRw') { e.preventDefault(); ACT.rwCustom(); return; }
+  if (e.key === 'Escape' && !$('#dlg').open) {
+    if (S.menu) { S.menu = false; render(); $('[data-act=menu]')?.focus(); }
+    else if (S.ttsConfirm) { S.ttsConfirm = false; render(); }
+    else if (S.sel !== null) ACT.close();
+  }
+});
+
 document.addEventListener('input', (e) => {
   const k = e.target.dataset.in, v = e.target.value; if (!k) return;
   if (k === 'title') S.title = v;
-  if (k === 'brief') { S.brief = v; $('#go').disabled = !v.trim(); $('#sugs').hidden = !!v; }
+  if (k === 'customRw') S.customRw = v;
+  if (k === 'brief') {
+    S.brief = v;
+    const go = $('#go'), lines = v.trim().split(/\n+/).filter((x) => x.trim()).length;
+    if (go) { go.disabled = !v.trim(); go.textContent = lines >= 2 ? '导入为分镜' : '写脚本'; }
+    if ($('#sugs')) $('#sugs').hidden = !!v;
+  }
   if (k === 'say') { S.shots[e.target.dataset.i].say = v; S.voice.ready = false; changed(); refoot(); }
-  if (k === 'see') { const s = S.shots[e.target.dataset.i]; s.see = v; if (s.st === 'done') s.stale = true; const g = $('#grid'); if (g) g.innerHTML = S.shots.map(card).join(''); refoot(); }
+  if (k === 'see') {
+    const s = S.shots[e.target.dataset.i]; s.see = v;
+    if (s.st === 'done') s.stale = true;
+    const g = $('#grid'); if (g) g.innerHTML = S.shots.map(card).join('');
+    const btn = $('.panel [data-act="gen1"]'); if (btn) btn.disabled = !S.hasModel || !v.trim();
+    refoot();
+  }
   if (k.startsWith('e_')) { S.end[k.slice(2)] = v; changed(); refreshFinal(); }
 });
+
 $('#pick').addEventListener('change', (e) => {
   const s = S.view === 'home' ? null : S.shots[S.sel], list = s ? s.refs : S.imgs, got = [...e.target.files]; if (!got.length) return;
   const room = MAX_IMG - list.length;
   list.push(...got.slice(0, room).map((x) => ({ n:x.name, url:URL.createObjectURL(x) })));
   S.tip = got.length > room ? `最多 ${MAX_IMG} 张图片，多选的 ${got.length - room} 张没有添加。` : '';
-  if (s && s.st === 'done') s.stale = true; render();
+  if (s && s.st === 'done') s.stale = true;
+  render();
 });
+
 document.addEventListener('change', (e) => {
   const { set, chk } = e.target.dataset, v = e.target.value;
-  if (set === 'ratio' || set === 'dur' || set === 'style') S[set] = v;
-  if (set === 'res') { S.res = v; S.tip = ''; }
-  if (set === 'model') { const r = fitRes(v, S.res); S.tip = r === S.res ? '' : `${MODELS[v].n} 不支持 ${S.res}，已改为 ${r}。`; S.model = v; S.res = r; }
-  if (set === 'model' || set === 'res') { render(); $(`[data-set=${set}]`).focus(); }
-  if (set === 'smodel' || set === 'sres') {
-    const s = S.shots[S.sel]; if (set === 'smodel') { s.res = fitRes(v, rOf(s)); s.model = v; } else s.res = v;
-    if (s.st === 'done') s.stale = true; S.more = true; render(); $(`[data-set=${set}]`).focus();
+  if (set === 'ratio' || set === 'dur' || set === 'style') { S[set] = v; if (S.view === 'home') render(); }
+  if (set === 'res') { S.res = v; S.tip = ''; render(); $(`[data-set=${set}]`)?.focus(); }
+  if (set === 'model') {
+    const r = fitRes(v, S.res);
+    S.tip = r === S.res ? '' : `${MODELS[v].n} 不支持 ${S.res}，已改为 ${r}。`;
+    S.model = v; S.res = r;
+    if (S.auth.shotsLeft > 0 && !S.auth.models.includes(v)) {
+      S.auth = { shotsLeft:0, models:[], maxResRank:0, maxSec:0, audio:false };
+      showToast('已切换视频模型，下次生成需重新确认');
+    }
+    render(); $(`[data-set=${set}]`)?.focus();
   }
-  if (set === 'sec') { const s = S.shots[S.sel]; s.sec = +v; if (s.st === 'done') s.stale = true; $('#grid').innerHTML = S.shots.map(card).join(''); }
+  if (set === 'smodel' || set === 'sres') {
+    const s = S.shots[S.sel];
+    if (set === 'smodel') { s.res = fitRes(v, rOf(s)); s.model = v; } else s.res = v;
+    if (s.st === 'done') s.stale = true; S.more = true;
+    render(); $(`[data-set=${set}]`)?.focus();
+  }
+  if (set === 'sec') { const s = S.shots[S.sel]; s.sec = +v; if (s.st === 'done') s.stale = true; render(); }
   if (set === 'vname') { S.voice.name = v; S.voice.ready = false; changed(); refreshFinal(); }
   if (set === 'speed') { S.voice.speed = v; S.voice.ready = false; changed(); refreshFinal(); }
-  if (set === 'out') { S.out = v; changed(); $('#screen').dataset.r = v; refreshFinal(); }
-  if (chk) { const on = e.target.checked; if (chk === 'voice') S.voice.on = on; if (chk === 'sub') S.sub = on; if (chk === 'end') { S.end.on = on; S.pos = 0; } if (chk === 'mark') S.mark = on; changed(); refreshFinal(); }
+  if (set === 'out') { S.out = v; changed(); refreshFinal(); }
+  if (chk) {
+    const on = e.target.checked;
+    if (chk === 'include') { S.shots[S.sel].include = on; changed(); render(); return; }
+    if (chk === 'shotAudio') { S.shots[S.sel].audio = on; if (S.shots[S.sel].st === 'done') S.shots[S.sel].stale = true; render(); return; }
+    if (chk === 'voice') S.voice.on = on;
+    if (chk === 'sub') S.sub = on;
+    if (chk === 'bgmDuck') S.bgmDuck = on;
+    if (chk === 'end') { S.end.on = on; S.pos = 0; }
+    if (chk === 'mark') S.mark = on;
+    changed(); refreshFinal();
+  }
 });
-document.addEventListener('toggle', (e) => { const k = e.target.dataset?.opt; if (!k) return; if (e.target.open) { S.open = k; document.querySelectorAll('.opt').forEach((o) => { if (o !== e.target) o.open = false; }); if (k === 'end' && S.end.on && !S.playing) { S.pos = total() - 2.99; refreshFinal(); } } else if (S.open === k) S.open = null; }, true);
+
+document.addEventListener('toggle', (e) => {
+  const k = e.target.dataset?.opt; if (!k) return;
+  if (e.target.open) {
+    S.open = k;
+    document.querySelectorAll('.opt').forEach((o) => { if (o !== e.target) o.open = false; });
+    if (k === 'end' && S.end.on && !S.playing && S.viewVer === null) { S.pos = total() - 2.99; refreshFinal(); }
+  } else if (S.open === k) S.open = null;
+}, true);
+
 if (innerWidth < 1100) $('#app').classList.add('collapsed');
-jump(['home', 'script', 'shots', 'running', 'failed', 'nomodel', 'final', 'done'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
+jump(['home', 'script', 'shots', 'running', 'failed', 'unknown', 'nomodel', 'final', 'done'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
 </script>
 </body>
 </html>
