@@ -10,6 +10,7 @@ import {
   auditActionLabel,
   formatTime,
   formatTokens,
+  modelKindOf,
   who,
   type AdminUsage,
   type IdentityAuditView,
@@ -66,6 +67,16 @@ export function AdminOverview(props: { readonly onGo: (path: string) => void }) 
           ? Math.ceil((data.pack.expiresAt * 1000 - Date.now()) / 86_400_000)
           : 0;
         const todo = exhausted.length > 0 || data.reach.stale.length > 0;
+        const textCount = data.models.filter((m) => modelKindOf(m) === 'text').length;
+        const imageCount = data.models.filter((m) => modelKindOf(m) === 'image').length;
+        const videoCount = data.models.filter((m) => modelKindOf(m) === 'video').length;
+        const hasMediaModels = imageCount > 0 || videoCount > 0;
+        const modelSummary =
+          data.models.length === 0
+            ? '还没有配置'
+            : hasMediaModels
+              ? `对话 ${textCount} · 生图 ${imageCount} · 生视频 ${videoCount}`
+              : data.models.map((m) => m.displayName).join(' · ');
         return (
           <>
             <div className="ew-stats">
@@ -82,11 +93,7 @@ export function AdminOverview(props: { readonly onGo: (path: string) => void }) 
               <div className="ew-stat">
                 <span className="ew-muted">默认模型</span>
                 <span className="ew-stat-value">{data.models.length}</span>
-                <span className="ew-micro">
-                  {data.models.length === 0
-                    ? '还没有配置'
-                    : data.models.map((m) => m.displayName).join(' · ')}
-                </span>
+                <span className="ew-micro">{modelSummary}</span>
               </div>
               <div className="ew-stat">
                 <span className="ew-muted">策略包</span>

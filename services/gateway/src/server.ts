@@ -33,8 +33,18 @@ import { randomUUID } from 'node:crypto';
 import { auditSegments } from './audit-stream.js';
 import { AuditError, type ConversationAudit } from './conversation-audit.js';
 import type { CapabilityLookup } from './capabilities.js';
-import { handleImageHttp, type ImageProviderConfig } from './images.js';
-import { handleVideoHttp, type VideoProviderConfig } from './videos.js';
+import {
+  handleImageHttp,
+  normalizeArkImageModelAlias,
+  type HostedImageModelSpec,
+  type ImageProviderConfig,
+} from './images.js';
+import {
+  handleVideoHttp,
+  normalizeArkVideoModelAlias,
+  type HostedVideoModelSpec,
+  type VideoProviderConfig,
+} from './videos.js';
 import { handleTtsHttp, type TtsProviderConfig } from './tts.js';
 import {
   mergeCatalog,
@@ -43,7 +53,14 @@ import {
   toCatalogEntry,
   type ModelCatalogResponse,
 } from './catalog.js';
-import { forwardHosted, hostedModelsUrl } from './forward.js';
+import {
+  forwardHosted,
+  hostedImageModelsUrl,
+  hostedImageOperationsUrl,
+  hostedModelsUrl,
+  hostedVideoModelsUrl,
+  hostedVideoOperationsUrl,
+} from './forward.js';
 import type { ResolvedModel } from './layers.js';
 import { ModelNotConfiguredError, runPipeline, type PipelineDeps } from './pipeline.js';
 import {
@@ -79,7 +96,13 @@ export interface ServerOptions extends PipelineDeps {
       }) => void)
     | undefined;
   readonly imageProvider?: ImageProviderConfig | undefined;
+  readonly hostedImageModels?: readonly HostedImageModelSpec[] | undefined;
+  readonly imageDenied?: boolean | undefined;
+  readonly imageDisabledModelIds?: readonly string[] | undefined;
   readonly videoProvider?: VideoProviderConfig | undefined;
+  readonly hostedVideoModels?: readonly HostedVideoModelSpec[] | undefined;
+  readonly videoDenied?: boolean | undefined;
+  readonly videoDisabledModelIds?: readonly string[] | undefined;
   readonly ttsProvider?: TtsProviderConfig | undefined;
   /**
    * **收窄成合并层的结果**（`layers.ts`）：目录端点必须透出 `credentialSource`
@@ -283,7 +306,7 @@ export function createGatewayServer(options: ServerOptions): Server {
         unauthorized(res);
         return;
       }
-      await handleImageHttp(req, res, options.imageProvider);
+      await routeImageHttp(req, res, url);
       return;
     }
 
@@ -300,7 +323,7 @@ export function createGatewayServer(options: ServerOptions): Server {
         unauthorized(res);
         return;
       }
-      await handleVideoHttp(req, res, url.pathname, options.videoProvider);
+      await routeVideoHttp(req, res, url);
       return;
     }
 
@@ -359,6 +382,385 @@ export function createGatewayServer(options: ServerOptions): Server {
   function forwardReady(): boolean {
     const fwd = options.hostedForward;
     return Boolean(fwd && fwd.accessJwt !== '' && fwd.upstreamBaseUrl !== '');
+  }
+
+  function mediaJsonError(
+    res: ServerResponse,
+    status: number,
+    code: string,
+    outcomeUnknown = false,
+  ): void {
+    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ error: { code, outcomeUnknown } }));
+  }
+
+  function hasAnyLocalImage(): boolean {
+    const cfg = options.imageProvider;
+    if (!cfg) return false;
+    return Boolean(cfg.apiKey) || Boolean(cfg.profiles?.some((p) => p.apiKey.length > 0));
+  }
+
+  function hasLocalImageFor(modelId?: string): boolean {
+    const cfg = options.imageProvider;
+    if (!cfg || !modelId?.trim()) return false;
+    const raw = modelId.trim();
+    const alias = normalizeArkImageModelAlias(raw);
+    if (cfg.profiles?.length) {
+      const matched = cfg.profiles.find(
+        (p) =>
+          p.id === raw ||
+          p.id === alias ||
+          p.upstreamModel === raw ||
+          (p.provider === 'ark-seedream' && p.upstreamModel === alias),
+      );
+      if (matched) return matched.apiKey.length > 0;
+    }
+    return Boolean(cfg.apiKey);
+  }
+
+  function findHostedImage(modelId?: string): HostedImageModelSpec | undefined {
+    const list = options.hostedImageModels;
+    if (!list?.length || !modelId?.trim()) return undefined;
+    const raw = modelId.trim();
+    const alias = normalizeArkImageModelAlias(raw);
+    return (
+      list.find((m) => m.id === raw || m.id === alias) ??
+      list.find((m) => m.upstreamModel === raw || m.upstreamModel === alias)
+    );
+  }
+
+  function hasAnyLocalVideo(): boolean {
+    const cfg = options.videoProvider;
+    if (!cfg) return false;
+    return Boolean(cfg.apiKey) || Boolean(cfg.profiles?.some((p) => p.apiKey.length > 0));
+  }
+
+  function hasLocalVideoFor(modelId?: string): boolean {
+    const cfg = options.videoProvider;
+    if (!cfg || !modelId?.trim()) return false;
+    const raw = modelId.trim();
+    const alias = normalizeArkVideoModelAlias(raw);
+    if (cfg.profiles?.length) {
+      const matched = cfg.profiles.find(
+        (p) =>
+          p.id === raw || p.id === alias || p.upstreamModel === raw || p.upstreamModel === alias,
+      );
+      if (matched) return matched.apiKey.length > 0;
+    }
+    return Boolean(cfg.apiKey);
+  }
+
+  function findHostedVideo(modelId?: string): HostedVideoModelSpec | undefined {
+    const list = options.hostedVideoModels;
+    if (!list?.length || !modelId?.trim()) return undefined;
+    const raw = modelId.trim();
+    const alias = normalizeArkVideoModelAlias(raw);
+    return (
+      list.find((m) => m.id === raw || m.id === alias) ??
+      list.find((m) => m.upstreamModel === raw || m.upstreamModel === alias)
+    );
+  }
+
+  async function forwardHostedMedia(
+    req: IncomingMessage,
+    res: ServerResponse,
+    targetUrl: string,
+    method: 'GET' | 'POST' | 'DELETE',
+    prefix: 'IMAGE' | 'VIDEO',
+    rawBody?: string,
+    outcomeUnknownOnNetwork = false,
+  ): Promise<void> {
+    const fwd = options.hostedForward;
+    if (!fwd || !forwardReady()) {
+      mediaJsonError(res, 403, `${prefix}_NOT_CONFIGURED`, false);
+      return;
+    }
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    req.once('aborted', onAbort);
+    res.once('close', onClose);
+    try {
+      const fetchImpl = fwd.fetchImpl ?? fetch;
+      const upstream = await fetchImpl(targetUrl, {
+        method,
+        redirect: 'error',
+        headers: {
+          authorization: `Bearer ${fwd.accessJwt}`,
+          ...(rawBody !== undefined ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(rawBody !== undefined ? { body: rawBody } : {}),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(310_000)]),
+      });
+      if (controller.signal.aborted || res.destroyed) {
+        await upstream.body?.cancel().catch(() => undefined);
+        return;
+      }
+      const contentType = upstream.headers.get('content-type') ?? 'application/json';
+      const contentLength = upstream.headers.get('content-length');
+      res.writeHead(upstream.status, {
+        'content-type': contentType,
+        'cache-control': 'no-store',
+        ...(contentLength ? { 'content-length': contentLength } : {}),
+      });
+      if (upstream.body) {
+        const reader = upstream.body.getReader();
+        try {
+          for (;;) {
+            if (controller.signal.aborted || res.destroyed) break;
+            const next = await reader.read();
+            if (next.done) break;
+            if (next.value) res.write(Buffer.from(next.value));
+          }
+        } finally {
+          void reader.cancel().catch(() => undefined);
+          reader.releaseLock();
+        }
+      }
+      if (!res.writableEnded) res.end();
+    } catch (err) {
+      if (controller.signal.aborted || res.destroyed) return;
+      logger?.error('gateway.forward.failed', errorFields(err));
+      if (!res.headersSent) {
+        mediaJsonError(
+          res,
+          502,
+          outcomeUnknownOnNetwork ? `${prefix}_OUTCOME_UNKNOWN` : `${prefix}_GATEWAY_FAILED`,
+          outcomeUnknownOnNetwork,
+        );
+      } else {
+        res.end();
+      }
+    } finally {
+      req.removeListener('aborted', onAbort);
+      res.removeListener('close', onClose);
+    }
+  }
+
+  async function routeImageHttp(
+    req: IncomingMessage,
+    res: ServerResponse,
+    url: URL,
+  ): Promise<void> {
+    const hostedList = options.hostedImageModels ?? [];
+    const denied = Boolean(options.imageDenied || options.imageProvider?.denied);
+    const disabledIds = options.imageDisabledModelIds ?? options.imageProvider?.disabledModelIds;
+
+    if (hostedList.length === 0) {
+      await handleImageHttp(req, res, options.imageProvider);
+      return;
+    }
+
+    if (denied) {
+      mediaJsonError(res, 403, 'IMAGE_POLICY_DENIED', false);
+      return;
+    }
+
+    if (req.method === 'GET') {
+      const modelId = url.searchParams.get('modelId')?.trim() || undefined;
+      if (modelId) {
+        const hosted = findHostedImage(modelId);
+        if (hosted && !hasLocalImageFor(modelId)) {
+          if (disabledIds?.includes(hosted.id) || disabledIds?.includes(hosted.upstreamModel)) {
+            mediaJsonError(res, 403, 'IMAGE_POLICY_DENIED', false);
+            return;
+          }
+          const target = new URL(
+            hostedImageModelsUrl(options.hostedForward?.upstreamBaseUrl ?? 'http://invalid'),
+          );
+          target.searchParams.set('modelId', hosted.id);
+          await forwardHostedMedia(req, res, target.href, 'GET', 'IMAGE');
+          return;
+        }
+        await handleImageHttp(req, res, options.imageProvider);
+        return;
+      }
+      if (!hasAnyLocalImage() && forwardReady()) {
+        await forwardHostedMedia(
+          req,
+          res,
+          hostedImageModelsUrl(options.hostedForward!.upstreamBaseUrl),
+          'GET',
+          'IMAGE',
+        );
+        return;
+      }
+      await handleImageHttp(req, res, options.imageProvider);
+      return;
+    }
+
+    let raw: string;
+    try {
+      raw = await readBody(req, 15 * 1024 * 1024);
+    } catch (err) {
+      if (err instanceof BodyTooLargeError) {
+        mediaJsonError(res, 400, 'IMAGE_REQUEST_TOO_LARGE', false);
+        return;
+      }
+      if (req.aborted || res.destroyed) return;
+      throw err;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      mediaJsonError(res, 400, 'IMAGE_REQUEST_INVALID', false);
+      return;
+    }
+    const requestedModel =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? typeof (parsed as Record<string, unknown>).model === 'string'
+          ? String((parsed as Record<string, unknown>).model)
+          : undefined
+        : undefined;
+    const hosted = findHostedImage(requestedModel);
+    if (hosted && !hasLocalImageFor(requestedModel)) {
+      if (disabledIds?.includes(hosted.id) || disabledIds?.includes(hosted.upstreamModel)) {
+        mediaJsonError(res, 403, 'IMAGE_POLICY_DENIED', false);
+        return;
+      }
+      await forwardHostedMedia(
+        req,
+        res,
+        hostedImageOperationsUrl(options.hostedForward?.upstreamBaseUrl ?? 'http://invalid'),
+        'POST',
+        'IMAGE',
+        raw,
+        true,
+      );
+      return;
+    }
+    await handleImageHttp(req, res, options.imageProvider, parsed);
+  }
+
+  async function routeVideoHttp(
+    req: IncomingMessage,
+    res: ServerResponse,
+    url: URL,
+  ): Promise<void> {
+    const hostedList = options.hostedVideoModels ?? [];
+    if (hostedList.length === 0 || url.pathname.startsWith('/v1/evowork/video-assets')) {
+      await handleVideoHttp(req, res, url.pathname, options.videoProvider);
+      return;
+    }
+
+    const denied = Boolean(options.videoDenied || options.videoProvider?.denied);
+    const disabledIds = options.videoDisabledModelIds ?? options.videoProvider?.disabledModelIds;
+    if (denied) {
+      mediaJsonError(res, 403, 'VIDEO_POLICY_DENIED', false);
+      return;
+    }
+
+    const modelId = url.searchParams.get('modelId')?.trim() || undefined;
+    const baseUrl = url.searchParams.get('baseUrl')?.trim() || undefined;
+
+    if (req.method === 'GET' && url.pathname === '/v1/evowork/video-models') {
+      if (modelId) {
+        const hosted = findHostedVideo(modelId);
+        if (hosted && (baseUrl === 'hosted' || !hasLocalVideoFor(modelId))) {
+          if (disabledIds?.includes(hosted.id) || disabledIds?.includes(hosted.upstreamModel)) {
+            mediaJsonError(res, 403, 'VIDEO_POLICY_DENIED', false);
+            return;
+          }
+          const target = new URL(
+            hostedVideoModelsUrl(options.hostedForward?.upstreamBaseUrl ?? 'http://invalid'),
+          );
+          target.searchParams.set('modelId', hosted.id);
+          await forwardHostedMedia(req, res, target.href, 'GET', 'VIDEO');
+          return;
+        }
+        await handleVideoHttp(req, res, url.pathname, options.videoProvider);
+        return;
+      }
+      if (!hasAnyLocalVideo() && forwardReady()) {
+        await forwardHostedMedia(
+          req,
+          res,
+          hostedVideoModelsUrl(options.hostedForward!.upstreamBaseUrl),
+          'GET',
+          'VIDEO',
+        );
+        return;
+      }
+      await handleVideoHttp(req, res, url.pathname, options.videoProvider);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/evowork/video-operations') {
+      let raw: string;
+      try {
+        raw = await readBody(req, 16 * 1024 * 1024);
+      } catch (err) {
+        if (err instanceof BodyTooLargeError) {
+          mediaJsonError(res, 400, 'VIDEO_REQUEST_TOO_LARGE', false);
+          return;
+        }
+        if (req.aborted || res.destroyed) return;
+        throw err;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        mediaJsonError(res, 400, 'VIDEO_REQUEST_INVALID', false);
+        return;
+      }
+      const requestedModel =
+        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? typeof (parsed as Record<string, unknown>).model === 'string'
+            ? String((parsed as Record<string, unknown>).model)
+            : undefined
+          : undefined;
+      const hosted = findHostedVideo(requestedModel);
+      if (hosted && !hasLocalVideoFor(requestedModel)) {
+        if (disabledIds?.includes(hosted.id) || disabledIds?.includes(hosted.upstreamModel)) {
+          mediaJsonError(res, 403, 'VIDEO_POLICY_DENIED', false);
+          return;
+        }
+        await forwardHostedMedia(
+          req,
+          res,
+          hostedVideoOperationsUrl(options.hostedForward?.upstreamBaseUrl ?? 'http://invalid'),
+          'POST',
+          'VIDEO',
+          raw,
+          true,
+        );
+        return;
+      }
+      await handleVideoHttp(req, res, url.pathname, options.videoProvider, parsed);
+      return;
+    }
+
+    if (url.pathname.startsWith('/v1/evowork/video-operations/')) {
+      const hosted = findHostedVideo(modelId);
+      const useHosted =
+        baseUrl === 'hosted' ||
+        (hosted !== undefined && !hasLocalVideoFor(modelId)) ||
+        (!hasAnyLocalVideo() && hostedList.length > 0);
+      if (useHosted) {
+        const suffix = url.pathname.slice('/v1/evowork/video-operations'.length);
+        const target = new URL(
+          hostedVideoOperationsUrl(
+            options.hostedForward?.upstreamBaseUrl ?? 'http://invalid',
+            suffix,
+          ),
+        );
+        if (hosted?.id ?? modelId) target.searchParams.set('modelId', hosted?.id ?? modelId!);
+        await forwardHostedMedia(
+          req,
+          res,
+          target.href,
+          req.method === 'DELETE' ? 'DELETE' : 'GET',
+          'VIDEO',
+        );
+        return;
+      }
+    }
+
+    await handleVideoHttp(req, res, url.pathname, options.videoProvider);
   }
 
   async function catalogEntries(): Promise<ModelCatalogResponse['data']> {

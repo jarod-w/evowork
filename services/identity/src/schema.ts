@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS hosted_models (
   provider TEXT NOT NULL,
   upstream_model TEXT NOT NULL,
   adapter TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'text',
   base_url TEXT NOT NULL,
   api_key_enc TEXT NOT NULL,
   created_at INTEGER NOT NULL,

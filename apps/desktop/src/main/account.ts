@@ -14,11 +14,21 @@ import { join } from 'node:path';
 
 import {
   ACCESS_JWT_ENV,
+  encodeHostedImageModels,
+  encodeHostedVideoModels,
   encodeTenantModels,
+  HOSTED_IMAGE_MODELS_ENV,
+  HOSTED_VIDEO_MODELS_ENV,
+  IMAGE_PROVIDERS,
   PROTOCOL_ADAPTERS,
   TENANT_MODELS_ENV,
   UPSTREAM_BASE_URL_ENV,
+  VIDEO_PROVIDERS,
+  type HostedImageModelSpec,
+  type HostedVideoModelSpec,
+  type ImageProviderKind,
   type ModelRegistryEntry,
+  type VideoProviderKind,
 } from '@evowork/gateway';
 import { codeChallengeS256, generateCodeVerifier, parseAccessClaims } from '@evowork/account';
 import type { Logger } from '@evowork/logging';
@@ -79,6 +89,8 @@ export interface AccountSession {
   decorate(): AccountDecoration;
   /** 注入本机网关子进程。未登录时是空对象 —— 调用方不得据此出网 */
   gatewayInject(): NodeJS.ProcessEnv;
+  hostedImageModels(): readonly HostedImageModelSpec[];
+  hostedVideoModels(): readonly HostedVideoModelSpec[];
   startLogin(page?: 'signin' | 'signup'): Promise<{ ok: boolean; refused?: string }>;
   logout(): Promise<void>;
   listDevices(): Promise<readonly DeviceView[]>;
@@ -134,6 +146,10 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
   let accessJwt: string | undefined;
   let role: 'member' | 'admin' | undefined;
   let tenantModelsJson: string | undefined;
+  let hostedImages: HostedImageModelSpec[] = [];
+  let hostedVideos: HostedVideoModelSpec[] = [];
+  let hostedImagesJson: string | undefined;
+  let hostedVideosJson: string | undefined;
   let devices: DeviceView[] = [];
   let quotaUsed: number | undefined;
   let quotaLimit: number | undefined;
@@ -169,6 +185,10 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     expiresAt = 0;
     role = undefined;
     tenantModelsJson = undefined;
+    hostedImages = [];
+    hostedVideos = [];
+    hostedImagesJson = undefined;
+    hostedVideosJson = undefined;
     devices = [];
     quotaUsed = undefined;
     quotaLimit = undefined;
@@ -289,6 +309,10 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
   async function refreshCatalog(): Promise<void> {
     if (!accessJwt || !deps.identityOrigin) {
       tenantModelsJson = undefined;
+      hostedImages = [];
+      hostedVideos = [];
+      hostedImagesJson = undefined;
+      hostedVideosJson = undefined;
       return;
     }
     const expected = generation;
@@ -298,6 +322,10 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     if (expected !== generation || disposed) return;
     if (!res.ok) {
       tenantModelsJson = undefined;
+      hostedImages = [];
+      hostedVideos = [];
+      hostedImagesJson = undefined;
+      hostedVideosJson = undefined;
       return;
     }
     const body = (await res.json()) as {
@@ -324,16 +352,53 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
       sensitiveProtection = undefined;
     }
     const specs: ModelRegistryEntry[] = [];
+    const nextImages: HostedImageModelSpec[] = [];
+    const nextVideos: HostedVideoModelSpec[] = [];
     for (const item of body.data ?? []) {
-      const provider = PROTOCOL_ADAPTERS.find((p) => p === item.provider);
-      const id = typeof item.id === 'string' ? item.id : '';
-      const upstreamModel = typeof item.upstreamModel === 'string' ? item.upstreamModel : '';
-      if (!provider || !id || !upstreamModel) continue;
+      const id = typeof item.id === 'string' ? item.id.trim() : '';
+      const upstreamModel = typeof item.upstreamModel === 'string' ? item.upstreamModel.trim() : '';
+      if (!id || !upstreamModel) continue;
+      const displayName =
+        typeof item.displayName === 'string' && item.displayName.trim()
+          ? item.displayName.trim()
+          : id;
+      const rawProvider = typeof item.provider === 'string' ? item.provider.trim() : '';
+      const rawKind = typeof item.kind === 'string' ? item.kind.trim() : '';
+      const inferredKind =
+        rawKind === 'text' || rawKind === 'image' || rawKind === 'video'
+          ? rawKind
+          : IMAGE_PROVIDERS.includes(rawProvider as ImageProviderKind)
+            ? 'image'
+            : VIDEO_PROVIDERS.includes(rawProvider as VideoProviderKind)
+              ? 'video'
+              : 'text';
+      if (inferredKind === 'image') {
+        if (!IMAGE_PROVIDERS.includes(rawProvider as ImageProviderKind)) continue;
+        nextImages.push({
+          id,
+          name: displayName,
+          provider: rawProvider as ImageProviderKind,
+          upstreamModel,
+        });
+        continue;
+      }
+      if (inferredKind === 'video') {
+        if (!VIDEO_PROVIDERS.includes(rawProvider as VideoProviderKind)) continue;
+        nextVideos.push({
+          id,
+          name: displayName,
+          provider: rawProvider as VideoProviderKind,
+          upstreamModel,
+        });
+        continue;
+      }
+      const provider = PROTOCOL_ADAPTERS.find((p) => p === rawProvider);
+      if (!provider) continue;
       specs.push({
         id,
         provider,
         upstreamModel,
-        displayName: typeof item.displayName === 'string' ? item.displayName : id,
+        displayName,
         tier: 'standard',
         verified: false,
         unverified: [],
@@ -351,6 +416,10 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     }
     if (expected !== generation || disposed) return;
     tenantModelsJson = specs.length > 0 ? encodeTenantModels(specs) : undefined;
+    hostedImages = nextImages;
+    hostedVideos = nextVideos;
+    hostedImagesJson = nextImages.length > 0 ? encodeHostedImageModels(nextImages) : undefined;
+    hostedVideosJson = nextVideos.length > 0 ? encodeHostedVideoModels(nextVideos) : undefined;
     const quotaRes = await identityFetch('/v1/quota', {
       headers: { authorization: `Bearer ${accessJwt}` },
     });
@@ -448,8 +517,14 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
         [ACCESS_JWT_ENV]: accessJwt,
         [UPSTREAM_BASE_URL_ENV]: deps.identityOrigin,
         ...(tenantModelsJson ? { [TENANT_MODELS_ENV]: tenantModelsJson } : {}),
+        ...(hostedImagesJson ? { [HOSTED_IMAGE_MODELS_ENV]: hostedImagesJson } : {}),
+        ...(hostedVideosJson ? { [HOSTED_VIDEO_MODELS_ENV]: hostedVideosJson } : {}),
       };
     },
+
+    hostedImageModels: () => (accessJwt && expiresAt > now() ? [...hostedImages] : []),
+
+    hostedVideoModels: () => (accessJwt && expiresAt > now() ? [...hostedVideos] : []),
 
     async startLogin(page = 'signin') {
       if (disposed || pendingLogin)

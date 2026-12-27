@@ -1884,7 +1884,8 @@ export interface ConfiguredImageModelView {
   upstreamModel: string;
   baseUrl: string;
   hasKey: boolean;
-  keySource: 'dedicated' | 'shared-ark' | 'none';
+  keySource: 'dedicated' | 'shared-ark' | 'hosted' | 'none';
+  credentialSource?: 'byok' | 'hosted' | undefined;
   keyLast4?: string | undefined;
 }
 
@@ -1955,7 +1956,8 @@ export interface ConfiguredVideoModelView {
   upstreamModel: string;
   baseUrl: string;
   hasKey: boolean;
-  keySource: 'dedicated' | 'shared-ark' | 'none';
+  keySource: 'dedicated' | 'shared-ark' | 'hosted' | 'none';
+  credentialSource?: 'byok' | 'hosted' | undefined;
   keyLast4?: string | undefined;
 }
 
@@ -1972,7 +1974,7 @@ export interface VideoSettingsView {
   model: string;
   baseUrl: string;
   hasKey: boolean;
-  keySource: 'dedicated' | 'shared-ark' | 'none';
+  keySource: 'dedicated' | 'shared-ark' | 'hosted' | 'none';
   ffmpegAvailable?: boolean | undefined;
   ffmpegSource?: 'env' | 'bundled' | 'system' | 'none' | undefined;
   ttsEnabled?: boolean | undefined;

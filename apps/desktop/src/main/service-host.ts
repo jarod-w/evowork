@@ -1675,6 +1675,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     adapter: () => adapter,
     vault: modelAccess.accountVault,
     secretBackend: modelAccess.secretBackend,
+    hostedModels: () => account.hostedImageModels(),
     keyPresent: () => !!modelAccess.env().ARK_API_KEY,
     envValue: (name) => modelAccess.env()[name],
     sharedKeyChanged: () => videoHost.sharedKeyChanged(),
@@ -1727,6 +1728,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     adapter: () => adapter,
     vault: modelAccess.accountVault,
     secretBackend: modelAccess.secretBackend,
+    hostedModels: () => account.hostedVideoModels(),
     envValue: (name) => modelAccess.env()[name],
     keySources: () => {
       const current = modelAccess.env();
@@ -3849,6 +3851,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       startLogin: async (input) => {
         const result = await account.startLogin(input?.signup === true ? 'signup' : 'signin');
         if (result.ok) {
+          imageHost.syncHosted();
+          videoHost.syncHosted();
           await refreshPolicy();
           await restartGateway();
         }
@@ -3856,6 +3860,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       },
       logout: async () => {
         await account.logout();
+        imageHost.syncHosted();
+        videoHost.syncHosted();
         await restartGateway();
         return { ok: true };
       },
@@ -3919,6 +3925,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
        */
       await account.restore();
       if (stopping) return;
+      imageHost.syncHosted();
+      videoHost.syncHosted();
       await refreshPolicy();
       if (stopping) return;
       gatewayRuntimeEnv = composeGatewayEnv();

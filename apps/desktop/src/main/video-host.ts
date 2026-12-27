@@ -30,6 +30,7 @@ import {
   validateVideoModelProfile,
   videoBaseUrl,
   videoModelId,
+  type HostedVideoModelSpec,
   type TtsSynthesizeResponse,
   type VideoModelProfileSpec,
   type VideoPollResponse,
@@ -120,6 +121,7 @@ export interface VideoHostOptions {
   adapter: () => Adapter;
   vault: AccountVault;
   secretBackend: string;
+  hostedModels?: (() => readonly HostedVideoModelSpec[]) | undefined;
   keySources?: (() => { dedicated: boolean; sharedArk: boolean }) | undefined;
   envValue?: ((name: string) => string | undefined) | undefined;
   gateway: () => { baseUrl: string; token?: string };
@@ -168,6 +170,31 @@ export function createVideoHost(options: VideoHostOptions) {
     return 'none';
   };
 
+  const HOSTED_BASE_SENTINEL = 'hosted';
+  const HOSTED_KEY_ENV = '__EVOWORK_HOSTED__';
+
+  const hostedProfiles = (
+    localProfiles: readonly VideoModelProfileSpec[],
+  ): VideoModelProfileSpec[] => {
+    const localIds = new Set(localProfiles.map((p) => p.id));
+    const out: VideoModelProfileSpec[] = [];
+    for (const item of options.hostedModels?.() ?? []) {
+      if (localIds.has(item.id)) continue;
+      out.push({
+        id: item.id,
+        name: item.name,
+        provider: item.provider,
+        upstreamModel: item.upstreamModel,
+        baseUrl: HOSTED_BASE_SENTINEL,
+        keyEnv: HOSTED_KEY_ENV,
+      });
+    }
+    return out;
+  };
+
+  const isHostedProfile = (profile: VideoModelProfileSpec): boolean =>
+    profile.keyEnv === HOSTED_KEY_ENV;
+
   const resolveProfileKey = (
     profile: VideoModelProfileSpec,
   ): {
@@ -176,6 +203,13 @@ export function createVideoHost(options: VideoHostOptions) {
     effectiveKeyEnv: string;
     last4?: string | undefined;
   } => {
+    if (profile.keyEnv === HOSTED_KEY_ENV) {
+      return {
+        hasKey: true,
+        keySource: 'hosted',
+        effectiveKeyEnv: HOSTED_KEY_ENV,
+      };
+    }
     if (profile.keyEnv === 'ARK_VIDEO_API_KEY') {
       const legacy = resolveKeySource();
       if (legacy === 'dedicated') {
@@ -219,9 +253,10 @@ export function createVideoHost(options: VideoHostOptions) {
     const raw = readMeta(options.store.db, 'video.settings');
     if (!raw) {
       const ttsMode = ttsProviderMode(undefined);
+      const hosted = hostedProfiles([]);
       return {
-        enabled: false,
-        defaultModelId: '',
+        enabled: hosted.length > 0,
+        defaultModelId: hosted[0]?.id ?? '',
         profiles: [],
         ttsEnabled: false,
         ttsMode,
@@ -258,18 +293,19 @@ export function createVideoHost(options: VideoHostOptions) {
           ),
         );
       }
+      const allProfiles = [...profiles, ...hostedProfiles(profiles)];
       const requestedDefault =
         typeof saved.defaultModelId === 'string'
           ? saved.defaultModelId
           : typeof saved.model === 'string'
             ? normalizeArkVideoModelAlias(saved.model)
-            : (profiles[0]?.id ?? '');
+            : (allProfiles[0]?.id ?? '');
       const defaultProfile =
-        profiles.find((p) => p.id === requestedDefault) ??
-        profiles.find((p) => p.upstreamModel === requestedDefault) ??
-        profiles[0];
+        allProfiles.find((p) => p.id === requestedDefault) ??
+        allProfiles.find((p) => p.upstreamModel === requestedDefault) ??
+        allProfiles[0];
       return {
-        enabled: profiles.some((p) => resolveProfileKey(p).hasKey),
+        enabled: allProfiles.some((p) => resolveProfileKey(p).hasKey),
         defaultModelId: defaultProfile?.id ?? '',
         profiles,
         ttsEnabled: saved.ttsEnabled === true,
@@ -286,9 +322,10 @@ export function createVideoHost(options: VideoHostOptions) {
       };
     } catch {
       const ttsMode = ttsProviderMode(undefined);
+      const hosted = hostedProfiles([]);
       return {
-        enabled: false,
-        defaultModelId: '',
+        enabled: hosted.length > 0,
+        defaultModelId: hosted[0]?.id ?? '',
         profiles: [],
         ttsEnabled: false,
         ttsMode,
@@ -299,9 +336,15 @@ export function createVideoHost(options: VideoHostOptions) {
     }
   };
 
+  const allProfilesOf = (cfg: StoredVideoConfig): readonly VideoModelProfileSpec[] => [
+    ...cfg.profiles,
+    ...hostedProfiles(cfg.profiles),
+  ];
+
   const persistConfig = (cfg: StoredVideoConfig): void => {
-    const active = cfg.profiles.find((p) => p.id === cfg.defaultModelId) ?? cfg.profiles[0];
-    const effectiveEnabled = cfg.profiles.some((p) => resolveProfileKey(p).hasKey);
+    const all = allProfilesOf(cfg);
+    const active = all.find((p) => p.id === cfg.defaultModelId) ?? all[0];
+    const effectiveEnabled = all.some((p) => resolveProfileKey(p).hasKey);
     writeMeta(
       options.store.db,
       'video.settings',
@@ -310,7 +353,7 @@ export function createVideoHost(options: VideoHostOptions) {
         defaultModelId: active?.id ?? '',
         profiles: cfg.profiles,
         model: active?.id ?? '',
-        baseUrl: active?.baseUrl ?? VIDEO_API_BASE,
+        baseUrl: active && !isHostedProfile(active) ? active.baseUrl : VIDEO_API_BASE,
         ttsEnabled: cfg.ttsEnabled,
         ttsMode: cfg.ttsMode,
         ttsBaseUrl: cfg.ttsBaseUrl,
@@ -320,20 +363,22 @@ export function createVideoHost(options: VideoHostOptions) {
     );
   };
 
-  const activeProfile = (cfg = readConfig()): VideoModelProfileSpec | undefined =>
-    cfg.profiles.find((p) => p.id === cfg.defaultModelId) ?? cfg.profiles[0];
+  const activeProfile = (cfg = readConfig()): VideoModelProfileSpec | undefined => {
+    const all = allProfilesOf(cfg);
+    return all.find((p) => p.id === cfg.defaultModelId) ?? all[0];
+  };
 
   const findProfile = (modelId?: string, cfg = readConfig()): VideoModelProfileSpec | undefined => {
     if (!modelId?.trim()) return activeProfile(cfg);
     const raw = modelId.trim();
     const alias = normalizeArkVideoModelAlias(raw);
-    return cfg.profiles.find(
+    return allProfilesOf(cfg).find(
       (p) => p.id === raw || p.id === alias || p.upstreamModel === raw || p.upstreamModel === alias,
     );
   };
 
   const anyConfiguredHasKey = (cfg = readConfig()): boolean =>
-    cfg.profiles.some((p) => resolveProfileKey(p).hasKey);
+    allProfilesOf(cfg).some((p) => resolveProfileKey(p).hasKey);
 
   const isActive = (cfg = readConfig()): boolean => anyConfiguredHasKey(cfg) && !options.denied();
 
@@ -348,7 +393,20 @@ export function createVideoHost(options: VideoHostOptions) {
     const sharedArkLast4 = secretLast4(sharedArkVal);
     const ffmpeg = service.ffmpegStatus();
     const ttsDedicatedKey = Boolean(readSecretValue('VIDEO_TTS_API_KEY'));
-    const configuredModels: ConfiguredVideoModelView[] = cfg.profiles.map((p) => {
+    const allProfiles = allProfilesOf(cfg);
+    const configuredModels: ConfiguredVideoModelView[] = allProfiles.map((p) => {
+      if (isHostedProfile(p)) {
+        return {
+          id: p.id,
+          name: p.name,
+          provider: p.provider,
+          upstreamModel: p.upstreamModel,
+          baseUrl: HOSTED_BASE_SENTINEL,
+          hasKey: true,
+          keySource: 'hosted',
+          credentialSource: 'hosted',
+        };
+      }
       const k = resolveProfileKey(p);
       return {
         id: p.id,
@@ -358,6 +416,7 @@ export function createVideoHost(options: VideoHostOptions) {
         baseUrl: p.baseUrl,
         hasKey: k.hasKey,
         keySource: k.keySource,
+        credentialSource: 'byok',
         ...(k.last4 ? { keyLast4: k.last4 } : {}),
       };
     });
@@ -365,7 +424,7 @@ export function createVideoHost(options: VideoHostOptions) {
       id: m.id,
       name: m.name,
     }));
-    for (const p of cfg.profiles) {
+    for (const p of allProfiles) {
       if (!mergedModels.some((m) => m.id === p.id)) {
         mergedModels.push({ id: p.id, name: p.name });
       }
@@ -383,7 +442,7 @@ export function createVideoHost(options: VideoHostOptions) {
       ttsBaseUrl: cfg.ttsBaseUrl,
       ttsVoice: cfg.ttsVoice,
       ttsAppId: cfg.ttsAppId,
-      ttsHasKey: ttsDedicatedKey || anyConfiguredHasKey(cfg),
+      ttsHasKey: ttsDedicatedKey || cfg.profiles.some((p) => resolveProfileKey(p).hasKey),
       ttsVoices: TTS_VOICES.map((v) => ({ id: v.id, name: v.name, provider: v.provider })),
       models: mergedModels,
       configuredModels,
@@ -398,7 +457,7 @@ export function createVideoHost(options: VideoHostOptions) {
     const cfg = readConfig();
     const localCompose = context.model === 'local-ffmpeg';
     const voiceoverTts = context.model === 'video-tts' && cfg.ttsEnabled && !options.denied();
-    const matchedProfile = cfg.profiles.some(
+    const matchedProfile = allProfilesOf(cfg).some(
       (p) => p.id === context.model && p.baseUrl === context.baseUrl && resolveProfileKey(p).hasKey,
     );
 
@@ -889,13 +948,14 @@ export function createVideoHost(options: VideoHostOptions) {
     env() {
       const cfg = readConfig();
       const active = activeProfile(cfg);
+      const localActive = active && !isHostedProfile(active) ? active : cfg.profiles[0];
       const ttsKey = readSecretValue('VIDEO_TTS_API_KEY');
       const envProfiles = cfg.profiles.map((p) => ({
         ...p,
         keyEnv: resolveProfileKey(p).effectiveKeyEnv,
       }));
       return {
-        VIDEO_BASE_URL: active?.baseUrl ?? VIDEO_API_BASE,
+        VIDEO_BASE_URL: localActive?.baseUrl ?? VIDEO_API_BASE,
         [VIDEO_CONFIGS_ENV]: encodeVideoModelProfiles(envProfiles),
         EVOWORK_DISABLE_VIDEO_GENERATION: isActive(cfg) ? '0' : '1',
         EVOWORK_ENABLE_VIDEO_TTS: cfg.ttsEnabled && !options.denied() ? '1' : '0',
@@ -904,6 +964,9 @@ export function createVideoHost(options: VideoHostOptions) {
         ...(cfg.ttsAppId ? { VIDEO_TTS_APP_ID: cfg.ttsAppId } : {}),
         ...(ttsKey ? { VIDEO_TTS_API_KEY: ttsKey } : {}),
       };
+    },
+    syncHosted() {
+      options.configure(isActive());
     },
     view,
     async verify(modelId?: string) {
@@ -942,7 +1005,6 @@ export function createVideoHost(options: VideoHostOptions) {
     async save(input: SaveVideoSettingsInput) {
       const prev = readConfig();
       const prevActive = activeProfile(prev);
-      const baseUrl = videoBaseUrl(input.baseUrl);
       const ttsMode = ttsProviderMode(input.ttsMode ?? prev.ttsMode);
       const resolvedTtsUrl = ttsBaseUrl(
         input.ttsBaseUrl !== undefined ? input.ttsBaseUrl : prev.ttsBaseUrl,
@@ -965,16 +1027,40 @@ export function createVideoHost(options: VideoHostOptions) {
         Boolean(input.clearTtsKey);
 
       const matchedExisting = findProfile(input.model, prev);
-      const switchingOnlyToExisting =
+      const switchingToHosted =
         matchedExisting !== undefined &&
+        isHostedProfile(matchedExisting) &&
         !input.apiKey &&
-        !input.clearKey &&
-        matchedExisting.baseUrl === baseUrl;
+        !input.clearKey;
 
       if (input.ttsApiKey && !options.vault.set('VIDEO_TTS_API_KEY', input.ttsApiKey.trim())) {
         throw new Error('系统密钥库不可用，配音密钥未保存。');
       }
       if (input.clearTtsKey) options.vault.remove('VIDEO_TTS_API_KEY');
+
+      if (switchingToHosted) {
+        persistConfig({
+          enabled: anyConfiguredHasKey(prev),
+          defaultModelId: matchedExisting.id,
+          profiles: prev.profiles,
+          ttsEnabled: resolvedTtsEnabled,
+          ttsMode,
+          ttsBaseUrl: resolvedTtsUrl,
+          ttsVoice: resolvedTtsVoice,
+          ttsAppId: resolvedTtsAppId,
+        });
+        options.configure(isActive());
+        if (ttsChanged) await options.restartGateway();
+        return view();
+      }
+
+      const baseUrl = videoBaseUrl(input.baseUrl);
+      const switchingOnlyToExisting =
+        matchedExisting !== undefined &&
+        !isHostedProfile(matchedExisting) &&
+        !input.apiKey &&
+        !input.clearKey &&
+        matchedExisting.baseUrl === baseUrl;
 
       const ttsOnlyWithEmptyProfiles =
         prev.profiles.length === 0 && !input.model.trim() && !input.apiKey && !input.clearKey;
@@ -1082,6 +1168,13 @@ export function createVideoHost(options: VideoHostOptions) {
     },
     async upsertModel(input: UpsertVideoModelInput) {
       const prev = readConfig();
+      if (
+        input.id &&
+        !prev.profiles.some((p) => p.id === input.id) &&
+        hostedProfiles(prev.profiles).some((p) => p.id === input.id)
+      ) {
+        throw new Error('云端托管的视频模型由管理员在账号后台配置，无法在本地编辑。');
+      }
       const existing = input.id ? prev.profiles.find((p) => p.id === input.id) : undefined;
       if (existing && service.busy(existing.id)) {
         throw new Error('该视频模型有正在进行的生成任务，请先等待完成或取消后再修改。');
@@ -1159,6 +1252,12 @@ export function createVideoHost(options: VideoHostOptions) {
     },
     async deleteModel(id: string) {
       const prev = readConfig();
+      if (
+        !prev.profiles.some((p) => p.id === id) &&
+        hostedProfiles(prev.profiles).some((p) => p.id === id)
+      ) {
+        throw new Error('云端托管的视频模型由管理员在账号后台配置，无法在本地删除。');
+      }
       const target = prev.profiles.find((p) => p.id === id);
       if (!target) throw new Error('未找到要删除的视频模型配置。');
       if (service.busy(target.id)) {

@@ -136,7 +136,8 @@ export function ImageSettings({
     const canReuseArk =
       provider === 'ark-seedream' &&
       Boolean(
-        saved?.sharedArkAvailable || models.some((m) => m.provider === 'ark-seedream' && m.hasKey),
+        saved?.sharedArkAvailable ||
+        models.some((m) => m.provider === 'ark-seedream' && m.hasKey && m.keySource !== 'hosted'),
       );
     setRevealKey(false);
     setProfileEditor({
@@ -156,7 +157,8 @@ export function ImageSettings({
   function openEditProfile(item: ConfiguredImageModelView) {
     const models = saved ? resolveConfiguredImageModels(saved) : [];
     const otherArkExists = models.some(
-      (m) => m.id !== item.id && m.provider === 'ark-seedream' && m.hasKey,
+      (m) =>
+        m.id !== item.id && m.provider === 'ark-seedream' && m.hasKey && m.keySource !== 'hosted',
     );
     setRevealKey(false);
     setProfileEditor({
@@ -266,7 +268,8 @@ export function ImageSettings({
   const models = resolveConfiguredImageModels(saved);
   const hasActiveModel = models.some((m) => m.hasKey) && saved.enabled !== false;
   const sharedArkAvailable = Boolean(
-    saved.sharedArkAvailable || models.some((m) => m.provider === 'ark-seedream' && m.hasKey),
+    saved.sharedArkAvailable ||
+    models.some((m) => m.provider === 'ark-seedream' && m.hasKey && m.keySource !== 'hosted'),
   );
   const sharedArkLast4 =
     saved.sharedArkKeyLast4 ??
@@ -339,6 +342,7 @@ export function ImageSettings({
           <ul className="ew-settings-model-list">
             {models.map((item) => {
               const isDefault = item.id === saved.model;
+              const isHosted = item.keySource === 'hosted' || item.credentialSource === 'hosted';
               return (
                 <li key={item.id} className="ew-settings-model-row">
                   <span className="ew-settings-model-icon" aria-hidden="true">
@@ -350,11 +354,14 @@ export function ImageSettings({
                         {item.name}
                       </span>
                       {isDefault ? <Badge variant="info">默认</Badge> : null}
+                      {isHosted ? <Badge variant="neutral">云端托管</Badge> : null}
                     </div>
                     <span className="ew-settings-model-meta">
                       {IMAGE_PROVIDER_LABEL[item.provider]} · {item.upstreamModel}
                     </span>
-                    {item.hasKey ? (
+                    {isHosted ? (
+                      <span className="ew-settings-model-meta">组织云端托管（无需本地密钥）</span>
+                    ) : item.hasKey ? (
                       <span className="ew-settings-model-meta">
                         {item.keySource === 'shared-ark' ? '复用 Ark 密钥' : '独立密钥'}
                         {item.keyLast4 ? `（****${item.keyLast4}）` : ''}
@@ -392,7 +399,7 @@ export function ImageSettings({
                         }
                       />
                     ) : null}
-                    {canEdit ? (
+                    {canEdit && !isHosted ? (
                       <IconButton
                         label={`编辑 ${item.name}`}
                         icon={renderIcon('pencil')}
@@ -400,7 +407,7 @@ export function ImageSettings({
                         onClick={() => openEditProfile(item)}
                       />
                     ) : null}
-                    {ports.deleteImageModel ? (
+                    {ports.deleteImageModel && !isHosted ? (
                       <IconButton
                         label={`删除 ${item.name}`}
                         icon={renderIcon('trash')}

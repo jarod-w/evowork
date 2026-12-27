@@ -59,13 +59,36 @@ export interface PkceQuery {
   readonly deviceId: string;
 }
 
+export type ModelKind = 'text' | 'image' | 'video';
+
 export interface PublicModel {
   readonly id: string;
   readonly displayName: string;
   readonly provider: string;
   readonly upstreamModel: string;
   readonly adapter: string;
+  readonly kind?: ModelKind | undefined;
   readonly credentialSource: 'hosted';
+}
+
+export function modelKindOf(model: Pick<PublicModel, 'kind' | 'provider'>): ModelKind {
+  if (model.kind === 'text' || model.kind === 'image' || model.kind === 'video') {
+    return model.kind;
+  }
+  if (model.provider === 'ark-seedream' || model.provider === 'openai-images') return 'image';
+  if (model.provider === 'ark-seedance') return 'video';
+  return 'text';
+}
+
+export function modelKindLabel(kind: ModelKind): string {
+  switch (kind) {
+    case 'image':
+      return '生图模型';
+    case 'video':
+      return '生视频模型';
+    default:
+      return '文本对话';
+  }
 }
 
 export interface AdminMember {

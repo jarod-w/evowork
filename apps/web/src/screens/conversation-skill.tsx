@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { type PublicModel } from '../api.js';
+import { modelKindOf, type PublicModel } from '../api.js';
 import { ConversationContext } from './conversation-source.js';
 import { Banner, Button, Checkbox, Field } from '../components.js';
 import { useAction } from '../use-async.js';
@@ -96,11 +96,12 @@ export function ConversationSkill(props: {
   source: string;
 }) {
   const source = useContext(ConversationContext);
+  const textModels = props.models.filter((m) => modelKindOf(m) === 'text');
   const [open, setOpen] = useState(false);
   const [material, setMaterial] = useState(() => redact(props.source));
   const [confirmed, setConfirmed] = useState(false);
   const [selected, setSelected] = useState('');
-  const model = selected || props.models[0]?.id;
+  const model = selected || textModels[0]?.id;
   const [draft, setDraft] = useState<Draft>();
   const [invalid, setInvalid] = useState(false);
   const action = useAction();
@@ -205,7 +206,7 @@ export function ConversationSkill(props: {
               setConfirmed(false);
             }}
           >
-            {props.models.map((m) => (
+            {textModels.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.displayName} · {m.id}
               </option>

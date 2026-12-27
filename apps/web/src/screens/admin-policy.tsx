@@ -21,6 +21,8 @@ import {
   daysUntil,
   formatDay,
   formatTime,
+  modelKindLabel,
+  modelKindOf,
   who,
   type IdentityAuditView,
   type PolicyPackView,
@@ -530,19 +532,26 @@ export function IssueWizard(props: {
               <p className="ew-muted">还没有配置默认模型，没有可停用的。</p>
             ) : (
               <div className="ew-actions">
-                {props.models.map((model) => (
-                  <Checkbox
-                    key={model.id}
-                    label={model.displayName}
-                    checked={draft.disabledModels.includes(model.id)}
-                    onChange={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        disabledModels: toggle(d.disabledModels, model.id),
-                      }))
-                    }
-                  />
-                ))}
+                {props.models.map((model) => {
+                  const kind = modelKindOf(model);
+                  return (
+                    <Checkbox
+                      key={model.id}
+                      label={
+                        kind === 'text'
+                          ? model.displayName
+                          : `${model.displayName}（${modelKindLabel(kind)}）`
+                      }
+                      checked={draft.disabledModels.includes(model.id)}
+                      onChange={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          disabledModels: toggle(d.disabledModels, model.id),
+                        }))
+                      }
+                    />
+                  );
+                })}
               </div>
             )}
           </fieldset>

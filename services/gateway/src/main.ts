@@ -34,13 +34,17 @@ import type { ProviderConfig } from './providers/types.js';
 import { createGatewayServer } from './server.js';
 import { configuredAudit } from './audit-kafka.js';
 import {
+  HOSTED_IMAGE_MODELS_ENV,
   IMAGE_API_BASE,
   IMAGE_CONFIGS_ENV,
+  parseHostedImageModels,
   parseImageModelProfiles,
   type ResolvedImageModelProfile,
 } from './images.js';
 import {
   createEphemeralVideoAssetStore,
+  HOSTED_VIDEO_MODELS_ENV,
+  parseHostedVideoModels,
   parseVideoModelProfiles,
   VIDEO_API_BASE,
   VIDEO_CONFIGS_ENV,
@@ -224,6 +228,12 @@ export function main(): void {
       itemCount: imageProfilesParsed.dropped,
     });
   }
+  const hostedImageParsed = parseHostedImageModels(env(HOSTED_IMAGE_MODELS_ENV));
+  if (hostedImageParsed.dropped > 0) {
+    logger.warn('gateway.boot.tenant_models_dropped', {
+      itemCount: hostedImageParsed.dropped,
+    });
+  }
   const resolvedImageProfiles: ResolvedImageModelProfile[] = imageProfilesParsed.specs.map(
     (spec) => ({
       ...spec,
@@ -234,6 +244,12 @@ export function main(): void {
   if (videoProfilesParsed.dropped > 0) {
     logger.warn('gateway.boot.custom_models_dropped', {
       itemCount: videoProfilesParsed.dropped,
+    });
+  }
+  const hostedVideoParsed = parseHostedVideoModels(env(HOSTED_VIDEO_MODELS_ENV));
+  if (hostedVideoParsed.dropped > 0) {
+    logger.warn('gateway.boot.tenant_models_dropped', {
+      itemCount: hostedVideoParsed.dropped,
     });
   }
   const resolvedVideoProfiles: ResolvedVideoModelProfile[] = videoProfilesParsed.specs.map(
@@ -310,6 +326,13 @@ export function main(): void {
       }
     },
     requireHostedRoute: Boolean(env('EVOWORK_AUDIT_DESKTOP_TENANT')),
+    ...(hostedImageParsed.specs.length > 0
+      ? {
+          hostedImageModels: hostedImageParsed.specs,
+          imageDenied: env('EVOWORK_DISABLE_IMAGE_GENERATION') === '1' || policy.malformed,
+          imageDisabledModelIds: policy.disabledModelIds,
+        }
+      : {}),
     ...(hasImageProvider
       ? {
           imageProvider: {
@@ -319,6 +342,13 @@ export function main(): void {
             disabledModelIds: policy.disabledModelIds,
             ...(resolvedImageProfiles.length > 0 ? { profiles: resolvedImageProfiles } : {}),
           },
+        }
+      : {}),
+    ...(hostedVideoParsed.specs.length > 0
+      ? {
+          hostedVideoModels: hostedVideoParsed.specs,
+          videoDenied: env('EVOWORK_DISABLE_VIDEO_GENERATION') === '1' || policy.malformed,
+          videoDisabledModelIds: policy.disabledModelIds,
         }
       : {}),
     ...(hasVideoProvider

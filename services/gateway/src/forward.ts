@@ -53,6 +53,22 @@ export function hostedModelsUrl(upstreamBaseUrl: string): string {
   return hostedEndpoint(upstreamBaseUrl, 'evowork/models');
 }
 
+export function hostedImageModelsUrl(upstreamBaseUrl: string): string {
+  return hostedEndpoint(upstreamBaseUrl, 'evowork/image-models');
+}
+
+export function hostedImageOperationsUrl(upstreamBaseUrl: string): string {
+  return hostedEndpoint(upstreamBaseUrl, 'evowork/image-operations');
+}
+
+export function hostedVideoModelsUrl(upstreamBaseUrl: string): string {
+  return hostedEndpoint(upstreamBaseUrl, 'evowork/video-models');
+}
+
+export function hostedVideoOperationsUrl(upstreamBaseUrl: string, suffix = ''): string {
+  return hostedEndpoint(upstreamBaseUrl, `evowork/video-operations${suffix}`);
+}
+
 export async function forwardHosted(req: ForwardRequest): Promise<ForwardResult> {
   const started = Date.now();
   const fetchImpl = req.fetchImpl ?? fetch;

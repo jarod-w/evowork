@@ -36,7 +36,14 @@ import {
   responsesTargetUrl,
   responsesToChatRequest,
 } from './chat-adapter.js';
-import { IdentityError, type Identity, type InviteCodeRedeemUndo } from './service.js';
+import {
+  IdentityError,
+  inferHostedModelKind,
+  type HostedModelKind,
+  type Identity,
+  type InviteCodeRedeemUndo,
+} from './service.js';
+import { handleHostedImageHttp, handleHostedVideoHttp } from './media-proxy.js';
 import { gatewayHeaders, prepareSkillRequest } from './conversation-skill.js';
 import { newId } from './ids.js';
 import { MailDeliveryError, withMailDelivery } from './mailer.js';
@@ -100,6 +107,9 @@ export interface IdentityServerOptions {
   /** 读取上游 4xx/5xx 错误体的上限时间（默认 15s，防慢流占死并发槽位）。 */
   readonly errorBodyTimeoutMs?: number | undefined;
 }
+
+const IMAGE_PROVIDERS = new Set(['ark-seedream', 'openai-images']);
+const VIDEO_PROVIDERS = new Set(['ark-seedance']);
 
 const DEFAULT_MAX_CONCURRENT_RESPONSES = 8;
 
@@ -1007,6 +1017,35 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       return;
     }
 
+    if (
+      (req.method === 'GET' && path === '/v1/evowork/image-models') ||
+      (req.method === 'POST' && path === '/v1/evowork/image-operations')
+    ) {
+      await handleHostedImageHttp(req, res, path, {
+        identity,
+        actor,
+        allowPrivateUpstreams,
+        dnsResolve: options.dnsResolve,
+        logger,
+      });
+      return;
+    }
+
+    if (
+      path === '/v1/evowork/video-models' ||
+      path === '/v1/evowork/video-operations' ||
+      path.startsWith('/v1/evowork/video-operations/')
+    ) {
+      await handleHostedVideoHttp(req, res, path, {
+        identity,
+        actor,
+        allowPrivateUpstreams,
+        dnsResolve: options.dnsResolve,
+        logger,
+      });
+      return;
+    }
+
     if (path.startsWith('/v1/admin/')) {
       const me = identity.me(actor.sub);
       if (me.role !== 'admin') {
@@ -1048,13 +1087,15 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         const query = await readJson(req, extract ? 128 * 1024 : 8192);
         const model = str(query.model) ?? '';
         const material = str(query.material) ?? '';
+        const extractModel = model ? identity.hostedModelConfig(actor.tenant, model) : undefined;
         if (
           extract &&
           (query.confirmed !== true ||
             !material.trim() ||
             material.length > 30000 ||
             !model ||
-            !identity.hostedModelConfig(actor.tenant, model))
+            !extractModel ||
+            extractModel.kind !== 'text')
         ) {
           json(res, 400, {
             error: { code: 'invalid-material', message: '请确认提炼授权、材料长度和可用模型。' },
@@ -1201,6 +1242,16 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       const up = identity.hostedModelConfig(actor.tenant, model);
       if (!up) {
         writeResponsesError(req, res, 404, 'not-found', '没有这个模型');
+        return;
+      }
+      if (up.kind !== 'text') {
+        writeResponsesError(
+          req,
+          res,
+          400,
+          'bad-request',
+          '该模型不是文本对话模型，不能用于对话请求。',
+        );
         return;
       }
       const provider = up.provider || 'private';
@@ -1599,6 +1650,11 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
       const adapter = str(body.adapter) ?? provider;
       const baseUrl = str(body.baseUrl);
       const apiKey = str(body.apiKey);
+      const rawKind = str(body.kind);
+      if (rawKind && rawKind !== 'text' && rawKind !== 'image' && rawKind !== 'video') {
+        json(res, 400, { error: { message: '不支持的模型类型。', code: 'bad-request' } });
+        return;
+      }
       if (
         !modelId ||
         !displayName ||
@@ -1609,6 +1665,34 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
         !apiKey
       ) {
         json(res, 400, { error: { message: '默认模型字段不完整', code: 'bad-request' } });
+        return;
+      }
+      const kind: HostedModelKind =
+        rawKind === 'text' || rawKind === 'image' || rawKind === 'video'
+          ? rawKind
+          : inferHostedModelKind(provider);
+      if (kind === 'image' && !IMAGE_PROVIDERS.has(provider)) {
+        json(res, 400, {
+          error: {
+            message: '生图模型暂仅支持 ark-seedream 或 openai-images 协议。',
+            code: 'bad-request',
+          },
+        });
+        return;
+      }
+      if (kind === 'video' && !VIDEO_PROVIDERS.has(provider)) {
+        json(res, 400, {
+          error: { message: '生视频模型暂仅支持 ark-seedance 协议。', code: 'bad-request' },
+        });
+        return;
+      }
+      if (kind === 'text' && (IMAGE_PROVIDERS.has(provider) || VIDEO_PROVIDERS.has(provider))) {
+        json(res, 400, {
+          error: {
+            message: '该协议仅适用于生图或生视频模型，请切换模型类型。',
+            code: 'bad-request',
+          },
+        });
         return;
       }
       if (provider === 'openai' && baseUrl !== OPENAI_BASE_URL) {
@@ -1630,6 +1714,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           provider,
           upstreamModel,
           adapter,
+          kind,
           baseUrl,
           apiKey,
         }),

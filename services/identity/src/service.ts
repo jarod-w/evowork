@@ -2102,12 +2102,14 @@ export function createIdentity(deps: IdentityDeps) {
         provider: string;
         upstreamModel: string;
         adapter: string;
+        kind?: HostedModelKind | undefined;
         baseUrl: string;
         apiKey: string;
       },
     ): { id: string } {
       const actor = membership(actorId);
       if (actor?.role !== 'admin') throw new IdentityError('forbidden', '只有管理员能配默认模型。');
+      const kind: HostedModelKind = input.kind ?? inferHostedModelKind(input.provider);
       const existing = deps.db
         .prepare(`SELECT id FROM hosted_models WHERE tenant_id = ? AND model_id = ?`)
         .get(actor.tenant_id, input.modelId) as { id: string } | undefined;
@@ -2121,7 +2123,7 @@ export function createIdentity(deps: IdentityDeps) {
       if (existing) {
         deps.db
           .prepare(
-            `UPDATE hosted_models SET display_name = ?, provider = ?, upstream_model = ?, adapter = ?, base_url = ?, api_key_enc = ?
+            `UPDATE hosted_models SET display_name = ?, provider = ?, upstream_model = ?, adapter = ?, kind = ?, base_url = ?, api_key_enc = ?
            WHERE id = ?`,
           )
           .run(
@@ -2129,6 +2131,7 @@ export function createIdentity(deps: IdentityDeps) {
             input.provider,
             input.upstreamModel,
             input.adapter,
+            kind,
             input.baseUrl,
             enc,
             existing.id,
@@ -2139,8 +2142,8 @@ export function createIdentity(deps: IdentityDeps) {
       const id = newId('mdl');
       deps.db
         .prepare(
-          `INSERT INTO hosted_models (id, tenant_id, model_id, display_name, provider, upstream_model, adapter, base_url, api_key_enc, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO hosted_models (id, tenant_id, model_id, display_name, provider, upstream_model, adapter, kind, base_url, api_key_enc, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -2150,6 +2153,7 @@ export function createIdentity(deps: IdentityDeps) {
           input.provider,
           input.upstreamModel,
           input.adapter,
+          kind,
           input.baseUrl,
           enc,
           now(),
@@ -2162,7 +2166,7 @@ export function createIdentity(deps: IdentityDeps) {
     publicCatalog(tenantId: string): readonly PublicModel[] {
       const rows = deps.db
         .prepare(
-          `SELECT model_id, display_name, provider, upstream_model, adapter FROM hosted_models WHERE tenant_id = ?`,
+          `SELECT model_id, display_name, provider, upstream_model, adapter, kind FROM hosted_models WHERE tenant_id = ?`,
         )
         .all(tenantId) as {
         model_id: string;
@@ -2170,6 +2174,7 @@ export function createIdentity(deps: IdentityDeps) {
         provider: string;
         upstream_model: string;
         adapter: string;
+        kind?: string | null;
       }[];
       return rows.map((row) => ({
         id: row.model_id,
@@ -2177,6 +2182,7 @@ export function createIdentity(deps: IdentityDeps) {
         provider: row.provider,
         upstreamModel: row.upstream_model,
         adapter: row.adapter,
+        kind: normalizeHostedModelKind(row.kind, row.provider),
         credentialSource: 'hosted',
         layer: 'tenant',
       }));
@@ -2196,41 +2202,71 @@ export function createIdentity(deps: IdentityDeps) {
       return { baseUrl: row.base_url, apiKey: decryptSecret(deps.masterKey, row.api_key_enc) };
     },
 
-    /** 云端 `/v1/responses` 转发内部读取完整模型元信息（含 upstreamModel 与 adapter）。 */
-    hostedModelConfig(
-      tenantId: string,
-      modelId: string,
-    ):
-      | {
-          readonly baseUrl: string;
-          readonly apiKey: string;
-          readonly provider: string;
-          readonly upstreamModel: string;
-          readonly adapter: string;
-        }
-      | undefined {
+    /** 云端转发内部读取完整模型元信息（含 upstreamModel、adapter 与 kind）。 */
+    hostedModelConfig(tenantId: string, modelId: string): HostedModelConfig | undefined {
       const row = deps.db
         .prepare(
-          `SELECT base_url, api_key_enc, provider, upstream_model, adapter
+          `SELECT model_id, display_name, base_url, api_key_enc, provider, upstream_model, adapter, kind
            FROM hosted_models WHERE tenant_id = ? AND model_id = ?`,
         )
         .get(tenantId, modelId) as
         | {
+            model_id: string;
+            display_name: string;
             base_url: string;
             api_key_enc: string;
             provider: string;
             upstream_model: string;
             adapter: string;
+            kind?: string | null;
           }
         | undefined;
       if (!row) return undefined;
       return {
+        modelId: row.model_id,
+        displayName: row.display_name,
         baseUrl: row.base_url,
         apiKey: decryptSecret(deps.masterKey, row.api_key_enc),
         provider: row.provider,
         upstreamModel: row.upstream_model,
         adapter: row.adapter,
+        kind: normalizeHostedModelKind(row.kind, row.provider),
       };
+    },
+
+    /** 云端媒体转发内部按类型列出租户托管模型。绝不向客户端直接返回。 */
+    listHostedModelsByKind(tenantId: string, kind: HostedModelKind): readonly HostedModelConfig[] {
+      const rows = deps.db
+        .prepare(
+          `SELECT model_id, display_name, base_url, api_key_enc, provider, upstream_model, adapter, kind
+           FROM hosted_models WHERE tenant_id = ?`,
+        )
+        .all(tenantId) as {
+        model_id: string;
+        display_name: string;
+        base_url: string;
+        api_key_enc: string;
+        provider: string;
+        upstream_model: string;
+        adapter: string;
+        kind?: string | null;
+      }[];
+      const matched: HostedModelConfig[] = [];
+      for (const row of rows) {
+        const resolvedKind = normalizeHostedModelKind(row.kind, row.provider);
+        if (resolvedKind !== kind) continue;
+        matched.push({
+          modelId: row.model_id,
+          displayName: row.display_name,
+          baseUrl: row.base_url,
+          apiKey: decryptSecret(deps.masterKey, row.api_key_enc),
+          provider: row.provider,
+          upstreamModel: row.upstream_model,
+          adapter: row.adapter,
+          kind: resolvedKind,
+        });
+      }
+      return matched;
     },
 
     deleteHostedModel(actorId: string, modelId: string): void {
@@ -3192,6 +3228,34 @@ export interface TenantSettings {
   readonly warnAdmin: boolean;
 }
 
+export type HostedModelKind = 'text' | 'image' | 'video';
+
+export function inferHostedModelKind(provider: string): HostedModelKind {
+  if (provider === 'ark-seedream' || provider === 'openai-images') return 'image';
+  if (provider === 'ark-seedance') return 'video';
+  return 'text';
+}
+
+export function normalizeHostedModelKind(
+  kind: string | null | undefined,
+  provider: string,
+): HostedModelKind {
+  if (kind === 'text' || kind === 'image' || kind === 'video') return kind;
+  return inferHostedModelKind(provider);
+}
+
+/** 云端转发内部模型配置（含解密密钥，绝不进入客户端契约）。 */
+export interface HostedModelConfig {
+  readonly modelId: string;
+  readonly displayName: string;
+  readonly baseUrl: string;
+  readonly apiKey: string;
+  readonly provider: string;
+  readonly upstreamModel: string;
+  readonly adapter: string;
+  readonly kind: HostedModelKind;
+}
+
 /** 客户端目录条目。类型上没有 apiKey / baseUrl。 */
 export interface PublicModel {
   readonly id: string;
@@ -3199,6 +3263,7 @@ export interface PublicModel {
   readonly provider: string;
   readonly upstreamModel: string;
   readonly adapter: string;
+  readonly kind: HostedModelKind;
   readonly credentialSource: 'hosted';
   readonly layer: 'tenant';
 }

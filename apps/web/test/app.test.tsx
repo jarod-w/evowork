@@ -1064,3 +1064,181 @@ describe('功能修复回归', () => {
     });
   });
 });
+
+describe('生图与生视频模型管理', () => {
+  it('支持切换模型类型为生图模型与生视频模型，自动预填地址、推荐型号并提交 kind', async () => {
+    writeSession(ADMIN_SESSION);
+    const fetchMock = mockApi({
+      '/v1/admin/models': { id: 'mdl_media', models: [] },
+      '/v1/admin/models/probe': {
+        ok: true,
+        models: ['doubao-1-5-pro', 'doubao-seedream-5-0-flash-260915'],
+      },
+    });
+    render(<App initialPath="/admin/models" />);
+    fireEvent.click(await screen.findByText('添加模型'));
+
+    // 切到生图模型：默认选中 ark-seedream 并预填火山方舟地址
+    fireEvent.change(screen.getByLabelText('模型类型'), { target: { value: 'image' } });
+    expect((screen.getByLabelText('协议适配类型') as HTMLSelectElement).value).toBe('ark-seedream');
+    expect((screen.getByLabelText('上游 base_url') as HTMLInputElement).value).toBe(
+      'https://ark.cn-beijing.volces.com/api/v3',
+    );
+
+    // 切到 openai-images 时自动切到 OpenAI 地址
+    fireEvent.change(screen.getByLabelText('协议适配类型'), {
+      target: { value: 'openai-images' },
+    });
+    expect((screen.getByLabelText('上游 base_url') as HTMLInputElement).value).toBe(
+      'https://api.openai.com/v1',
+    );
+
+    // 切回 ark-seedream，点测试连接并勾选生图模型保存
+    fireEvent.change(screen.getByLabelText('协议适配类型'), {
+      target: { value: 'ark-seedream' },
+    });
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'ark-key-1' } });
+    fireEvent.click(screen.getByText('测试连接'));
+    await screen.findByText(/拉到 2 个模型/);
+
+    // 生图模型应排在清单最前
+    const checkboxes = screen.getAllByRole('checkbox');
+    expect(checkboxes[0]?.closest('label')?.textContent).toContain(
+      'doubao-seedream-5-0-flash-260915',
+    );
+    fireEvent.click(screen.getByLabelText('doubao-seedream-5-0-flash-260915'));
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(
+        ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+      );
+      expect(post).toBeTruthy();
+      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
+        modelId: 'doubao-seedream-5-0-flash-260915',
+        provider: 'ark-seedream',
+        adapter: 'ark-seedream',
+        kind: 'image',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+      });
+    });
+
+    // 再添加一个生视频模型（点击推荐型号快速填入）
+    fireEvent.click(screen.getAllByRole('button', { name: '添加模型' })[0]!);
+    fireEvent.change(screen.getByLabelText('模型类型'), { target: { value: 'video' } });
+    expect((screen.getByLabelText('协议适配类型') as HTMLSelectElement).value).toBe('ark-seedance');
+    fireEvent.change(screen.getByLabelText('上游 API 密钥'), { target: { value: 'ark-key-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Seedance 2.5' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存模型' }));
+
+    await waitFor(() => {
+      const posts = fetchMock.mock.calls
+        .filter(
+          ([url, init]) => String(url).endsWith('/v1/admin/models') && init?.method === 'POST',
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+      expect(posts[1]).toMatchObject({
+        modelId: 'doubao-seedance-2-5-260628',
+        provider: 'ark-seedance',
+        adapter: 'ark-seedance',
+        kind: 'video',
+      });
+    });
+  });
+
+  it('列表页支持按文本对话 / 生图模型 / 生视频模型分类筛选并展示类型徽标', async () => {
+    writeSession(ADMIN_SESSION);
+    mockApi({
+      '/v1/admin/models': {
+        models: [
+          {
+            id: 'deepseek-chat',
+            displayName: 'DeepSeek 对话',
+            provider: 'deepseek',
+            upstreamModel: 'deepseek-chat',
+            adapter: 'deepseek',
+            kind: 'text',
+            credentialSource: 'hosted',
+          },
+          {
+            id: 'doubao-seedream-5-0-flash-260915',
+            displayName: 'Seedream 生图',
+            provider: 'ark-seedream',
+            upstreamModel: 'doubao-seedream-5-0-flash-260915',
+            adapter: 'ark-seedream',
+            kind: 'image',
+            credentialSource: 'hosted',
+          },
+          {
+            id: 'doubao-seedance-2-5-260628',
+            displayName: 'Seedance 视频',
+            provider: 'ark-seedance',
+            upstreamModel: 'doubao-seedance-2-5-260628',
+            adapter: 'ark-seedance',
+            kind: 'video',
+            credentialSource: 'hosted',
+          },
+        ],
+      },
+    });
+    render(<App initialPath="/admin/models" />);
+
+    expect(await screen.findByText('DeepSeek 对话')).toBeTruthy();
+    expect(screen.getByText('Seedream 生图')).toBeTruthy();
+    expect(screen.getByText('Seedance 视频')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '生图模型（1）' }));
+    expect(screen.getByText('Seedream 生图')).toBeTruthy();
+    expect(screen.queryByText('DeepSeek 对话')).toBeNull();
+    expect(screen.queryByText('Seedance 视频')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '生视频模型（1）' }));
+    expect(screen.getByText('Seedance 视频')).toBeTruthy();
+    expect(screen.queryByText('Seedream 生图')).toBeNull();
+  });
+
+  it('策略签发向导对生图/生视频模型标注类型，方便管理员区分停用范围', async () => {
+    writeSession(ADMIN_SESSION);
+    mockApi({
+      '/v1/admin/policy-pack': { current: null, history: [] },
+      '/v1/admin/policy-pack/reach': { total: 1, pulled: 1, stale: [] },
+      '/v1/admin/audit': { events: [] },
+      '/v1/admin/models': {
+        models: [
+          {
+            id: 'deepseek-chat',
+            displayName: 'DeepSeek 对话',
+            provider: 'deepseek',
+            upstreamModel: 'deepseek-chat',
+            adapter: 'deepseek',
+            kind: 'text',
+            credentialSource: 'hosted',
+          },
+          {
+            id: 'seedream-5',
+            displayName: 'Seedream 5.0',
+            provider: 'ark-seedream',
+            upstreamModel: 'doubao-seedream-5-0-flash-260915',
+            adapter: 'ark-seedream',
+            kind: 'image',
+            credentialSource: 'hosted',
+          },
+          {
+            id: 'seedance-2-5',
+            displayName: 'Seedance 2.5',
+            provider: 'ark-seedance',
+            upstreamModel: 'doubao-seedance-2-5-260628',
+            adapter: 'ark-seedance',
+            kind: 'video',
+            credentialSource: 'hosted',
+          },
+        ],
+      },
+    });
+    render(<App initialPath="/admin/policy" />);
+    fireEvent.click(await screen.findByRole('button', { name: '签发策略包' }));
+    expect(await screen.findByLabelText('DeepSeek 对话')).toBeTruthy();
+    expect(screen.getByLabelText('Seedream 5.0（生图模型）')).toBeTruthy();
+    expect(screen.getByLabelText('Seedance 2.5（生视频模型）')).toBeTruthy();
+  });
+});

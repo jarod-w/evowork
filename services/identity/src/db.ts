@@ -48,6 +48,9 @@ export function migrateIdentityDb(db: SqliteLike): void {
     db.exec(`ALTER TABLE devices ADD COLUMN policy_pack_id TEXT`);
     db.exec(`ALTER TABLE devices ADD COLUMN policy_pulled_at INTEGER`);
   }
+  if (hasTable(db, 'hosted_models') && !hasColumn(db, 'hosted_models', 'kind')) {
+    db.exec(`ALTER TABLE hosted_models ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'`);
+  }
   migrateDevicesCompositePk(db);
   migratePolicyPacks(db);
   db.exec(
@@ -107,6 +110,13 @@ function migratePolicyPacks(db: SqliteLike): void {
   if (!hasColumn(db, 'policy_packs', 'revoked_at')) {
     db.exec(`ALTER TABLE policy_packs ADD COLUMN revoked_at INTEGER`);
   }
+}
+
+function hasTable(db: SqliteLike, table: string): boolean {
+  const row = db
+    .prepare(`SELECT 1 AS hit FROM sqlite_master WHERE type = 'table' AND name = ?`)
+    .get(table) as { hit: number } | undefined;
+  return row !== undefined;
 }
 
 function hasColumn(db: SqliteLike, table: string, column: string): boolean {

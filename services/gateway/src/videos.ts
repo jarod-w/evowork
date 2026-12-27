@@ -8,12 +8,20 @@ export const VIDEO_ASSET_MAX_BYTES = 10 * 1024 * 1024;
 export const VIDEO_ASSET_DEFAULT_TTL_MS = 20 * 60 * 1000;
 export const VIDEO_ASSET_MAX_TTL_MS = 60 * 60 * 1000;
 export const VIDEO_CONFIGS_ENV = 'EVOWORK_VIDEO_MODELS';
+export const HOSTED_VIDEO_MODELS_ENV = 'EVOWORK_HOSTED_VIDEO_MODELS';
 export const VIDEO_KEY_ENV_PREFIX = 'EVOWORK_VIDEO_KEY_';
 export const VIDEO_PROVIDERS = ['ark-seedance'] as const;
 export type VideoProviderKind = (typeof VIDEO_PROVIDERS)[number];
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_PROMPT_CHARS = 8000;
 const MAX_REF_IMAGES = 4;
+
+export interface HostedVideoModelSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: VideoProviderKind;
+  readonly upstreamModel: string;
+}
 
 export interface VideoModelProfileSpec {
   readonly id: string;
@@ -303,6 +311,55 @@ export function validateVideoModelProfile(input: {
     baseUrl,
     keyEnv,
   };
+}
+
+export function encodeHostedVideoModels(specs: readonly HostedVideoModelSpec[]): string {
+  return JSON.stringify(specs);
+}
+
+export function parseHostedVideoModels(raw: string | undefined): {
+  readonly specs: readonly HostedVideoModelSpec[];
+  readonly dropped: number;
+} {
+  if (!raw || !raw.trim()) return { specs: [], dropped: 0 };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { specs: [], dropped: 1 };
+  }
+  if (!Array.isArray(parsed)) return { specs: [], dropped: 1 };
+  const specs: HostedVideoModelSpec[] = [];
+  const seen = new Set<string>();
+  let dropped = 0;
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      dropped += 1;
+      continue;
+    }
+    const o = item as Record<string, unknown>;
+    const id = typeof o.id === 'string' ? o.id.trim() : '';
+    const provider = o.provider;
+    const rawUpstream = typeof o.upstreamModel === 'string' ? o.upstreamModel.trim() : '';
+    if (
+      !id ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(id) ||
+      typeof provider !== 'string' ||
+      !VIDEO_PROVIDERS.includes(provider as VideoProviderKind) ||
+      !rawUpstream ||
+      rawUpstream.length > 128 ||
+      seen.has(id)
+    ) {
+      dropped += 1;
+      continue;
+    }
+    const upstreamModel = normalizeArkVideoModelAlias(rawUpstream);
+    const name =
+      typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 80) : upstreamModel;
+    seen.add(id);
+    specs.push({ id, name, provider: provider as VideoProviderKind, upstreamModel });
+  }
+  return { specs, dropped };
 }
 
 export function encodeVideoModelProfiles(specs: readonly VideoModelProfileSpec[]): string {
@@ -868,6 +925,7 @@ export async function handleVideoHttp(
   res: ServerResponse,
   pathname: string,
   config?: VideoProviderConfig,
+  preparsedBody?: unknown,
 ): Promise<void> {
   const json = (status: number, body: unknown) => {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -1060,7 +1118,8 @@ export async function handleVideoHttp(
 
     // 3. 创建异步视频任务
     if (req.method === 'POST' && pathname === '/v1/evowork/video-operations') {
-      const body = await readJsonBody(req, 16 * 1024 * 1024);
+      const body =
+        preparsedBody !== undefined ? preparsedBody : await readJsonBody(req, 16 * 1024 * 1024);
       json(200, await submitVideoOperation(activeConfig, body, controller.signal));
       return;
     }

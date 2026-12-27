@@ -27,6 +27,8 @@ export {
   type AdminSensitiveStats,
   type AdminUsage,
   type AdminUsageMember,
+  type HostedModelConfig,
+  type HostedModelKind,
   type Identity,
   type IdentityAuditAction,
   type IdentityAuditRow,

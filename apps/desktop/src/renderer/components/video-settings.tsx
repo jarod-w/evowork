@@ -495,6 +495,7 @@ export function VideoSettings({
           <ul className="ew-settings-model-list">
             {models.map((item) => {
               const isDefault = item.id === saved.model;
+              const isHosted = item.keySource === 'hosted' || item.credentialSource === 'hosted';
               return (
                 <li key={item.id} className="ew-settings-model-row">
                   <span className="ew-settings-model-icon" aria-hidden="true">
@@ -506,11 +507,14 @@ export function VideoSettings({
                         {item.name}
                       </span>
                       {isDefault ? <Badge variant="info">默认</Badge> : null}
+                      {isHosted ? <Badge variant="neutral">云端托管</Badge> : null}
                     </div>
                     <span className="ew-settings-model-meta">
                       {VIDEO_PROVIDER_LABEL[item.provider]} · {item.upstreamModel}
                     </span>
-                    {item.hasKey ? (
+                    {isHosted ? (
+                      <span className="ew-settings-model-meta">组织云端托管（无需本地密钥）</span>
+                    ) : item.hasKey ? (
                       <span className="ew-settings-model-meta">
                         {item.keySource === 'shared-ark' ? '复用 Ark 密钥' : '独立密钥'}
                         {item.keyLast4 ? `（****${item.keyLast4}）` : ''}
@@ -548,7 +552,7 @@ export function VideoSettings({
                         }
                       />
                     ) : null}
-                    {canEdit ? (
+                    {canEdit && !isHosted ? (
                       <IconButton
                         label={`编辑 ${item.name}`}
                         icon={renderIcon('pencil')}
@@ -556,7 +560,7 @@ export function VideoSettings({
                         onClick={() => openEditProfile(item)}
                       />
                     ) : null}
-                    {ports.deleteVideoModel ? (
+                    {ports.deleteVideoModel && !isHosted ? (
                       <IconButton
                         label={`删除 ${item.name}`}
                         icon={renderIcon('trash')}

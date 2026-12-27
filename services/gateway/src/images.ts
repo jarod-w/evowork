@@ -8,11 +8,19 @@ export const IMAGE_API_BASE = 'https://ark.cn-beijing.volces.com/api/v3/';
 export const OPENAI_IMAGE_API_BASE = 'https://api.openai.com/v1/';
 export const IMAGE_MAX_BYTES = 32 * 1024 * 1024;
 export const IMAGE_CONFIGS_ENV = 'EVOWORK_IMAGE_MODELS';
+export const HOSTED_IMAGE_MODELS_ENV = 'EVOWORK_HOSTED_IMAGE_MODELS';
 export const IMAGE_KEY_ENV_PREFIX = 'EVOWORK_IMAGE_KEY_';
 export const IMAGE_PROVIDERS = ['ark-seedream', 'openai-images'] as const;
 export type ImageProviderKind = (typeof IMAGE_PROVIDERS)[number];
 const RETIRED_IMAGE_MODELS = new Set(['Doubao-Seedream-5.0-lite', 'doubao-seedream-5-0-260128']);
 const MAX_JSON = Math.ceil((IMAGE_MAX_BYTES * 4) / 3) + 1024 * 1024;
+
+export interface HostedImageModelSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: ImageProviderKind;
+  readonly upstreamModel: string;
+}
 
 export interface ImageModelProfileSpec {
   readonly id: string;
@@ -129,6 +137,54 @@ export function validateImageModelProfile(input: {
     baseUrl,
     keyEnv,
   };
+}
+export function encodeHostedImageModels(specs: readonly HostedImageModelSpec[]): string {
+  return JSON.stringify(specs);
+}
+export function parseHostedImageModels(raw: string | undefined): {
+  readonly specs: readonly HostedImageModelSpec[];
+  readonly dropped: number;
+} {
+  if (!raw || !raw.trim()) return { specs: [], dropped: 0 };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { specs: [], dropped: 1 };
+  }
+  if (!Array.isArray(parsed)) return { specs: [], dropped: 1 };
+  const specs: HostedImageModelSpec[] = [];
+  const seen = new Set<string>();
+  let dropped = 0;
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      dropped += 1;
+      continue;
+    }
+    const o = item as Record<string, unknown>;
+    const id = typeof o.id === 'string' ? o.id.trim() : '';
+    const provider = o.provider;
+    const rawUpstream = typeof o.upstreamModel === 'string' ? o.upstreamModel.trim() : '';
+    if (
+      !id ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(id) ||
+      typeof provider !== 'string' ||
+      !IMAGE_PROVIDERS.includes(provider as ImageProviderKind) ||
+      !rawUpstream ||
+      rawUpstream.length > 128 ||
+      seen.has(id)
+    ) {
+      dropped += 1;
+      continue;
+    }
+    const upstreamModel =
+      provider === 'ark-seedream' ? normalizeArkImageModelAlias(rawUpstream) : rawUpstream;
+    const name =
+      typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 80) : upstreamModel;
+    seen.add(id);
+    specs.push({ id, name, provider: provider as ImageProviderKind, upstreamModel });
+  }
+  return { specs, dropped };
 }
 export function encodeImageModelProfiles(specs: readonly ImageModelProfileSpec[]): string {
   return JSON.stringify(specs);
@@ -413,6 +469,7 @@ export async function handleImageHttp(
   req: IncomingMessage,
   res: ServerResponse,
   config?: ImageProviderConfig,
+  preparsedBody?: unknown,
 ): Promise<void> {
   const json = (status: number, body: unknown) => {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -551,17 +608,21 @@ export async function handleImageHttp(
     if (!res.writableEnded) controller.abort();
   });
   try {
-    for await (const part of req) {
-      const bytes = part as Buffer;
-      size += bytes.length;
-      if (size > 15 * 1024 * 1024) throw new ImageApiError('IMAGE_REQUEST_TOO_LARGE');
-      parts.push(bytes);
-    }
     let body: unknown;
-    try {
-      body = JSON.parse(Buffer.concat(parts).toString('utf8'));
-    } catch {
-      throw new ImageApiError('IMAGE_REQUEST_INVALID');
+    if (preparsedBody !== undefined) {
+      body = preparsedBody;
+    } else {
+      for await (const part of req) {
+        const bytes = part as Buffer;
+        size += bytes.length;
+        if (size > 15 * 1024 * 1024) throw new ImageApiError('IMAGE_REQUEST_TOO_LARGE');
+        parts.push(bytes);
+      }
+      try {
+        body = JSON.parse(Buffer.concat(parts).toString('utf8'));
+      } catch {
+        throw new ImageApiError('IMAGE_REQUEST_INVALID');
+      }
     }
     json(200, await generateImage(activeConfig, body, controller.signal));
   } catch (e) {
