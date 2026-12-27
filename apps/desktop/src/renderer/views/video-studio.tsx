@@ -54,7 +54,7 @@ interface ModelOption {
   readonly upstreamModel: string;
   readonly baseUrl: string;
   readonly hasKey: boolean;
-  readonly keySource: 'dedicated' | 'shared-ark' | 'none';
+  readonly keySource: 'dedicated' | 'shared-ark' | 'hosted' | 'none';
   readonly keyLast4?: string | undefined;
   readonly supportedResolutions: readonly Resolution[];
 }
@@ -138,12 +138,14 @@ function workspaceName(path: string | null | undefined): string {
 
 function keySourceLabel(source: ModelOption['keySource'], last4?: string): string {
   const suffix = last4 ? ` (****${last4})` : '';
+  if (source === 'hosted') return '组织云端托管（无需本地密钥）';
   if (source === 'shared-ark') return `复用共享火山方舟密钥${suffix}`;
   if (source === 'dedicated') return `本机钥匙串 BYOK${suffix}`;
   return '未配置密钥';
 }
 
 function formatHost(url: string): string {
+  if (url === 'hosted') return '组织云端托管网关';
   try {
     return new URL(url).host || url;
   } catch {
@@ -3846,7 +3848,13 @@ export function VideoStudioView({
             {modelsUsed.map((m) => m.name).join('、') || settings?.model || '已配置视频模型'}
             <br />
             <span className="ew-vs-note">
-              {[...new Set(modelsUsed.map((m) => m.baseUrl))].join('、') || settings?.baseUrl} ·{' '}
+              {[
+                ...new Set(
+                  modelsUsed.map((m) => (m.baseUrl === 'hosted' ? '组织云端托管网关' : m.baseUrl)),
+                ),
+              ].join('、') ||
+                (settings?.baseUrl === 'hosted' ? '组织云端托管网关' : settings?.baseUrl)}{' '}
+              ·{' '}
               {modelsUsed[0]
                 ? keySourceLabel(modelsUsed[0].keySource, modelsUsed[0].keyLast4)
                 : '本机钥匙串'}

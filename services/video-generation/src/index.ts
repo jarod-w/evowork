@@ -791,7 +791,7 @@ export function createVideoService(options: VideoServiceOptions) {
                 : '',
             `生成视频 · ${resolution} · ${aspectRatio} · ${durationSec} 秒 · ${generateAudio ? '含原生音效' : '无声'}`,
             '模型：' + model,
-            '服务地址：' + baseUrl,
+            '服务地址：' + (baseUrl === 'hosted' ? '组织云端托管网关' : baseUrl),
             refs.length
               ? '将上传参考图：' + refs.map((r) => basename(r.path)).join('、')
               : '本次不上传参考图。',

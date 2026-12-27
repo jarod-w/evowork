@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -12,6 +12,7 @@ import { generateEs256KeyPair, signAccessToken } from '@evowork/account';
 import { createAccountSession, REFRESH_SECRET, type AccountVault } from '../src/main/account.js';
 import { ImageSettings } from '../src/renderer/components/image-settings.js';
 import { VideoSettings } from '../src/renderer/components/video-settings.js';
+import { VideoStudioView } from '../src/renderer/views/video-studio.js';
 
 afterEach(cleanup);
 
@@ -208,5 +209,79 @@ describe('桌面端托管生图与生视频模型同步与展示', () => {
     expect(screen.queryByLabelText('删除 Seedream 5.0')).toBeNull();
     expect(screen.queryByLabelText('编辑 Seedance 2.5')).toBeNull();
     expect(screen.queryByLabelText('删除 Seedance 2.5')).toBeNull();
+  });
+
+  it('视频工作室使用云端托管视频模型时在确认弹窗显示组织云端托管网关而非原始 hosted 标识', async () => {
+    const project = {
+      id: 'studio_hosted_1',
+      title: '托管模型测试项目',
+      workspacePath: '/tmp/ws',
+      aspectRatio: '16:9' as const,
+      resolution: '1080p' as const,
+      modelId: 'hosted-seedance',
+      scriptText: '镜头一开场展示产品。',
+      voiceEnabled: false,
+      voiceId: '',
+      subtitlesEnabled: false,
+      outroEnabled: false,
+      updatedAt: Date.now(),
+      shots: [
+        {
+          id: 'S1',
+          title: '镜头 1',
+          narration: '镜头一开场展示产品。',
+          prompt: '产品特写缓慢推进，柔和自然光。',
+          modelId: 'hosted-seedance',
+          resolution: '1080p' as const,
+          durationSec: 5,
+          generateAudio: true,
+          included: true,
+          stale: false,
+          referenceImageRefs: [],
+          referenceImageNames: [],
+          referencePreviewUrls: [],
+          operationId: null,
+        },
+      ],
+      subtitles: [],
+    };
+    render(
+      <VideoStudioView
+        workspacePath="/tmp/ws"
+        ports={{
+          getVideoSettings: async () => ({
+            enabled: true,
+            model: 'hosted-seedance',
+            baseUrl: 'hosted',
+            hasKey: true,
+            keySource: 'hosted',
+            models: [{ id: 'hosted-seedance', name: 'Seedance 2.5' }],
+            configuredModels: [
+              {
+                id: 'hosted-seedance',
+                name: 'Seedance 2.5',
+                provider: 'ark-seedance',
+                upstreamModel: 'doubao-seedance-2-5-260628',
+                baseUrl: 'hosted',
+                hasKey: true,
+                keySource: 'hosted',
+                credentialSource: 'hosted',
+              },
+            ],
+            secretBackend: 'keychain',
+          }),
+          listVideoStudioProjects: async () => [project],
+          getVideoOperations: async () => [],
+          saveVideoStudioProject: async () => project,
+          listVideoStudioAssets: async () => [],
+        }}
+      />,
+    );
+
+    fireEvent.click(await screen.findByText('托管模型测试项目'));
+    fireEvent.click(await screen.findByRole('button', { name: '生成 1 个镜头' }));
+
+    expect(await screen.findByText(/组织云端托管网关/)).toBeTruthy();
+    expect(screen.getByText(/组织云端托管（无需本地密钥）/)).toBeTruthy();
   });
 });

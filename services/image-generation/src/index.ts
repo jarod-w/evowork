@@ -327,7 +327,7 @@ export function createImageService(options: ImageServiceOptions) {
           grant && !remaining ? '本任务的连续授权次数已用完。' : '',
           reference ? '编辑一张 AI 图片' : '生成一张 AI 图片',
           '模型：' + model,
-          '服务地址：' + baseUrl,
+          '服务地址：' + (baseUrl === 'hosted' ? '组织云端托管网关' : baseUrl),
           '使用自备密钥，服务商按次计费，金额未知。已提交的请求均计次，包括结果未知的请求。',
           remaining
             ? '这张本地图片需要单独确认上传。本次将占用剩余 ' + remaining + ' 次中的 1 次。'

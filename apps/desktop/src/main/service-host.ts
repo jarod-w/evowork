@@ -1515,9 +1515,11 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   });
   const fromKernel = readGatewayBaseUrl(options.paths.kernelHome, baseEnv);
   const gatewayBaseUrl = isLocalGateway(fromKernel) ? fromKernel : DEFAULT_GATEWAY_BASE_URL;
+  const hostedSync: { run?: () => void } = {};
   const account = createAccountSession({
     onSessionChanged: async () => {
       if (stopping) return;
+      hostedSync.run?.();
       gateway?.updateAccessToken?.(account.accessToken() ?? '');
     },
     ...originsFromEnv(baseEnv, options.configDir),
@@ -1799,6 +1801,10 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         taskId: threadId,
       } satisfies RendererEvent),
   });
+  hostedSync.run = () => {
+    imageHost.syncHosted();
+    videoHost.syncHosted();
+  };
   const fileHost = createFileHost({
     directory: join(options.paths.home, 'file-revisions'),
     store,

@@ -436,7 +436,7 @@ export function ImageSettings({
       <div className="ew-settings-callout">
         <p className="ew-settings-callout-title">计费与授权说明</p>
         <p className="ew-settings-note">
-          使用自备密钥，服务商按次计费，金额未知。每次调用前需单次确认，或在当前任务内连续授权最多
+          自备密钥由服务商按次计费，云端托管模型经组织网关转发并受组织配额管理。每次调用前需单次确认，或在当前任务内连续授权最多
           10 次。用完后再次询问，可在最近的图片操作记录中随时撤销，退出应用后授权失效。
         </p>
       </div>
