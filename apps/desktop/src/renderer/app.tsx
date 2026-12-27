@@ -24,6 +24,8 @@ import type {
   StudioComposeLocalInput,
   StudioOptimizeScriptInput,
   StudioOptimizeScriptResult,
+  StudioPlanScriptInput,
+  StudioPlanScriptResult,
 } from '../shared/ipc.js';
 import { VideoStudioView } from './views/video-studio.js';
 import { ComputerUsePip } from './components/computer-use-pip.js';
@@ -237,6 +239,7 @@ export interface EvoworkBridge
   ): Promise<StudioSynthesizeVoiceoverResult>;
   studioComposeLocal?(input: StudioComposeLocalInput): Promise<VideoOperationView>;
   studioOptimizeScript?(input: StudioOptimizeScriptInput): Promise<StudioOptimizeScriptResult>;
+  studioPlanScript?(input: StudioPlanScriptInput): Promise<StudioPlanScriptResult>;
   getVideoOperations?(input: { threadId: string }): Promise<VideoOperationView[]>;
   recoverVideoOperations?(): Promise<void>;
   acknowledgeVideoOutcome?(input: { operationId: string }): Promise<void>;

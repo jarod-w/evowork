@@ -19,6 +19,7 @@ import type {
   StudioComposeLocalInput,
   StudioGenerateShotInput,
   StudioOptimizeScriptInput,
+  StudioPlanScriptInput,
   StudioSynthesizeVoiceoverInput,
   UpsertImageModelInput,
   UpsertVideoModelInput,
@@ -2026,6 +2027,12 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async studioOptimizeScript(input: StudioOptimizeScriptInput) {
       if (!options.videoGeneration) throw new Error('视频服务不可用。');
       return options.videoGeneration.studioOptimizeScript(input);
+    },
+    async studioPlanScript(input: StudioPlanScriptInput) {
+      if (!options.videoGeneration) throw new Error('视频服务不可用。');
+      const fallback = options.environments?.workingDirectory().path ?? null;
+      const cwd = input.workspacePath?.trim() || fallback;
+      return options.videoGeneration.studioPlanScript(cwd, input);
     },
     async getVideoOperations(input: { threadId: string }) {
       return options.videoGeneration?.list(input.threadId) ?? [];

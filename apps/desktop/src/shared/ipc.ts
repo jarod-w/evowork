@@ -2065,12 +2065,33 @@ export interface SaveVideoBrandViInput {
   textColor?: string | undefined;
 }
 
+export interface VideoStudioEntityView {
+  id: string;
+  name: string;
+  appearance: string;
+  voice: string;
+}
+export interface VideoStudioAssetMappingView {
+  tag: string;
+  fileName: string;
+  relativePath?: string | undefined;
+  previewUrl?: string | null | undefined;
+  referenceRef?: string | null | undefined;
+  binding: string;
+  note: string;
+}
+
 /** 视频工作室（方案 B：侧栏独立一级视图）分镜画布数据结构。 */
 export interface VideoStudioShotView {
   id: string;
   title: string;
   narration?: string | undefined;
   prompt: string;
+  shotSize?: string | undefined;
+  camera?: string | undefined;
+  speaker?: string | undefined;
+  lipSync?: 'lip' | 'voiceover' | 'none' | undefined;
+  refTag?: string | undefined;
   modelId?: string | undefined;
   resolution: '480p' | '720p' | '1080p';
   durationSec: number;
@@ -2094,8 +2115,16 @@ export interface VideoStudioProjectView {
   modelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
   resolution: '480p' | '720p' | '1080p';
+  brief?: string | undefined;
+  direction?: string | undefined;
+  beauty?: string | undefined;
+  bgmMood?: string | undefined;
+  transition?: string | undefined;
+  sceneContinuity?: string | undefined;
+  entities?: readonly VideoStudioEntityView[] | undefined;
+  assetMappings?: readonly VideoStudioAssetMappingView[] | undefined;
   scriptText: string;
-  scriptStyle: 'hook' | 'tech' | 'b2b';
+  scriptStyle: 'drama' | 'hook' | 'tech' | 'b2b';
   targetDurationSec: number;
   shots: readonly VideoStudioShotView[];
   subtitles: readonly VideoStudioSubtitleCue[];
@@ -2118,8 +2147,16 @@ export interface SaveVideoStudioProjectInput {
   modelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
   resolution: '480p' | '720p' | '1080p';
+  brief?: string | undefined;
+  direction?: string | undefined;
+  beauty?: string | undefined;
+  bgmMood?: string | undefined;
+  transition?: string | undefined;
+  sceneContinuity?: string | undefined;
+  entities?: readonly VideoStudioEntityView[] | undefined;
+  assetMappings?: readonly VideoStudioAssetMappingView[] | undefined;
   scriptText: string;
-  scriptStyle: 'hook' | 'tech' | 'b2b';
+  scriptStyle: 'drama' | 'hook' | 'tech' | 'b2b';
   targetDurationSec: number;
   shots: readonly VideoStudioShotView[];
   subtitles: readonly VideoStudioSubtitleCue[];
@@ -2213,7 +2250,7 @@ export interface StudioComposeLocalInput {
 export interface StudioOptimizeScriptInput {
   script: string;
   goal: 'hook' | 'concise' | 'spoken' | 'cta';
-  style: 'hook' | 'tech' | 'b2b';
+  style: 'drama' | 'hook' | 'tech' | 'b2b';
   targetDurationSec: number;
   customNote?: string | undefined;
   modelId?: string | undefined;
@@ -2223,6 +2260,67 @@ export interface StudioOptimizeScriptResult {
   badge: string;
   notes: readonly string[];
   modelUsed: string;
+}
+export interface StudioPlanScriptShotResult {
+  id: string;
+  title: string;
+  durationSec: number;
+  shotSize: string;
+  camera: string;
+  prompt: string;
+  speaker: string;
+  narration: string;
+  lipSync: 'lip' | 'voiceover' | 'none';
+  refTag?: string | undefined;
+}
+export interface StudioPlanScriptInput {
+  workspacePath?: string | undefined;
+  brief: string;
+  targetDurationSec: number;
+  aspectRatio: '16:9' | '9:16' | '1:1';
+  style: 'drama' | 'hook' | 'tech' | 'b2b';
+  direction?: string | undefined;
+  modelId?: string | undefined;
+  mode?: 'plan' | 'enrich-all' | 'enrich-shot' | undefined;
+  targetShotId?: string | undefined;
+  referenceImages?:
+    | readonly {
+        readonly tag: string;
+        readonly fileName: string;
+        readonly relativePath?: string | undefined;
+      }[]
+    | undefined;
+  existingEntities?: readonly VideoStudioEntityView[] | undefined;
+  existingShots?:
+    | readonly {
+        readonly id: string;
+        readonly durationSec: number;
+        readonly shotSize?: string | undefined;
+        readonly camera?: string | undefined;
+        readonly prompt: string;
+        readonly speaker?: string | undefined;
+        readonly narration?: string | undefined;
+        readonly lipSync?: 'lip' | 'voiceover' | 'none' | undefined;
+        readonly refTag?: string | undefined;
+      }[]
+    | undefined;
+}
+export interface StudioPlanScriptResult {
+  title: string;
+  direction: string;
+  beauty: string;
+  bgmMood: string;
+  transition: string;
+  sceneContinuity: string;
+  visionUsed: boolean;
+  modelUsed: string;
+  assetBindings: readonly {
+    readonly tag: string;
+    readonly binding: string;
+    readonly note: string;
+  }[];
+  entities: readonly VideoStudioEntityView[];
+  shots: readonly StudioPlanScriptShotResult[];
 }
 
 export interface CommunicationSendInput {

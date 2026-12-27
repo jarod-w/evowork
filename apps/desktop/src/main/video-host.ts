@@ -1,6 +1,6 @@
 /** 视频工具只接收不透明引用；真实任务身份来自适配层正在执行的 MCP item（设计 29）。 */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, extname, join, relative, sep } from 'node:path';
 import {
@@ -49,6 +49,9 @@ import type {
   StudioGenerateShotInput,
   StudioOptimizeScriptInput,
   StudioOptimizeScriptResult,
+  StudioPlanScriptInput,
+  StudioPlanScriptResult,
+  StudioPlanScriptShotResult,
   StudioSynthesizeVoiceoverInput,
   StudioSynthesizeVoiceoverResult,
   UpsertVideoModelInput,
@@ -57,6 +60,7 @@ import type {
   VideoOperationView,
   VideoSettingsView,
   VideoStudioAssetView,
+  VideoStudioEntityView,
   VideoStudioProjectView,
 } from '../shared/ipc.js';
 
@@ -1390,6 +1394,46 @@ export function createVideoHost(options: VideoHostOptions) {
             : {}),
         aspectRatio: input.aspectRatio,
         resolution: input.resolution,
+        ...(input.brief !== undefined
+          ? { brief: input.brief }
+          : existing?.brief !== undefined
+            ? { brief: existing.brief }
+            : {}),
+        ...(input.direction !== undefined
+          ? { direction: input.direction }
+          : existing?.direction !== undefined
+            ? { direction: existing.direction }
+            : {}),
+        ...(input.beauty !== undefined
+          ? { beauty: input.beauty }
+          : existing?.beauty !== undefined
+            ? { beauty: existing.beauty }
+            : {}),
+        ...(input.bgmMood !== undefined
+          ? { bgmMood: input.bgmMood }
+          : existing?.bgmMood !== undefined
+            ? { bgmMood: existing.bgmMood }
+            : {}),
+        ...(input.transition !== undefined
+          ? { transition: input.transition }
+          : existing?.transition !== undefined
+            ? { transition: existing.transition }
+            : {}),
+        ...(input.sceneContinuity !== undefined
+          ? { sceneContinuity: input.sceneContinuity }
+          : existing?.sceneContinuity !== undefined
+            ? { sceneContinuity: existing.sceneContinuity }
+            : {}),
+        ...(input.entities !== undefined
+          ? { entities: input.entities }
+          : existing?.entities !== undefined
+            ? { entities: existing.entities }
+            : {}),
+        ...(input.assetMappings !== undefined
+          ? { assetMappings: input.assetMappings }
+          : existing?.assetMappings !== undefined
+            ? { assetMappings: existing.assetMappings }
+            : {}),
         scriptText: input.scriptText,
         scriptStyle: input.scriptStyle,
         targetDurationSec: input.targetDurationSec,
@@ -1645,6 +1689,7 @@ export function createVideoHost(options: VideoHostOptions) {
         cta: '强化价格锚点、信任背书与片尾扫码转化号召',
       };
       const styleLabel: Record<StudioOptimizeScriptInput['style'], string> = {
+        drama: '剧情与情景短剧自然对话',
         hook: '电商信息流爆款种草',
         tech: '科技新品发布会克制高级感',
         b2b: 'B2B 企业解决方案痛点反转',
@@ -1751,6 +1796,318 @@ export function createVideoHost(options: VideoHostOptions) {
           ? parsed.badge.trim().slice(0, 24)
           : 'AI 优化版';
       return { optimizedScript, badge, notes, modelUsed: modelId };
+    },
+    async studioPlanScript(
+      cwd: string | null,
+      input: StudioPlanScriptInput,
+    ): Promise<StudioPlanScriptResult> {
+      const brief = input.brief.trim();
+      if (!brief || brief.length > 3000) {
+        throw new Error('创作需求不能为空，且需控制在 3000 字以内。');
+      }
+      const modelId = input.modelId?.trim() || (await options.defaultChatModel?.());
+      if (!modelId) {
+        throw new Error('尚未配置可用对话模型，请先到「设置 → 模型」配置后再使用 AI 导演策划。');
+      }
+      const mode = input.mode ?? 'plan';
+      const styleLabel: Record<StudioPlanScriptInput['style'], string> = {
+        drama: '剧情 · 情景短剧',
+        hook: '电商信息流爆款种草',
+        tech: '科技新品发布会实拍',
+        b2b: 'B2B 企业解决方案故事',
+      };
+
+      const imageParts: Array<{ type: 'input_image'; image_url: string }> = [];
+      const refSummaries: string[] = [];
+      const realRoot = cwd && existsSync(cwd) ? realpathSync(cwd) : null;
+      for (const ref of (input.referenceImages ?? []).slice(0, 4)) {
+        refSummaries.push(`${ref.tag}（文件名：${ref.fileName}）`);
+        if (realRoot && ref.relativePath) {
+          try {
+            const candidate = join(realRoot, ref.relativePath);
+            if (existsSync(candidate)) {
+              const realFile = realpathSync(candidate);
+              const rel = relative(realRoot, realFile);
+              if (rel && !rel.startsWith('..') && !rel.startsWith(sep)) {
+                const raw = readFileSync(realFile);
+                if (raw.length > 0 && raw.length <= 4 * 1024 * 1024) {
+                  const ext = extname(realFile).toLowerCase();
+                  const mime =
+                    ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+                  imageParts.push({
+                    type: 'input_image',
+                    image_url: `data:${mime};base64,${raw.toString('base64')}`,
+                  });
+                }
+              }
+            }
+          } catch {
+            // 忽略单张不可读参考图，不阻塞脚本策划
+          }
+        }
+      }
+
+      const targetShotCount = Math.max(
+        3,
+        Math.min(8, Math.round((input.targetDurationSec || 20) / 5)),
+      );
+      const systemPrompt =
+        '你是资深影视与商业短视频导演兼分镜师。请根据用户需求（及可能附带的参考图），输出严格合法的 JSON 对象（不要输出 Markdown 代码块，不要输出额外解释）：\n' +
+        '{\n' +
+        '  "title": "简短项目名(18字内)",\n' +
+        '  "direction": "例如 智能匹配（剧情 · 情景短剧） 或 智能匹配（产品 · 科技新品首发）",\n' +
+        '  "beauty": "真实 | 商业精修 | 电影胶片 | 自然轻美颜",\n' +
+        '  "bgmMood": "建议的背景音乐情绪与乐器",\n' +
+        '  "transition": "硬切 | 自然叠化 | 动作承接切",\n' +
+        '  "sceneContinuity": "全片场景空间、光线、色彩质感、拍摄风格、画幅与总时长的连续性总描述",\n' +
+        '  "assetBindings": [{"tag":"Image1","binding":"人物B · 自动 或 产品主体 · 自动","note":"补充参考图，按文中引用它的要求使用，不采用图中的文字。"}],\n' +
+        '  "entities": [{"id":"ent_1","name":"人物A 或 产品主体","appearance":"极其细腻的外貌、发型、服饰、配饰或产品材质/颜色/指示灯锁定描述，用于跨镜头一致性","voice":"音色、性别/年龄感与语气"}],\n' +
+        '  "shots": [{"id":"S1","title":"镜头 1","durationSec":4,"shotSize":"特写|近景|中近景|中景|全景","camera":"具体机位与运镜，如正面平视机位/机位稍向人物A倾斜/侧面缓推","prompt":"高密度导演级画面动作、微表情、道具互动、服装细节与环境光线衔接描述（不含台词）","speaker":"说话人名称如人物A/人物B/旁白","narration":"自然简洁的台词或旁白（若纯画面留空）","lipSync":"lip|voiceover|none","refTag":"若本镜需参考上传图片则填 Image1，否则空字符串"}]\n' +
+        '}\n' +
+        '硬性要求：\n' +
+        '1. 若附带参考图，必须仔细观察图中人物外貌/发型/服饰/帽饰/耳饰或产品外观细节，精准写入 entities.appearance，并在 assetBindings 中写明绑定对象且强调不采用图中文字。\n' +
+        '2. 每个分镜 durationSec 为 4-10 的整数，所有分镜时长之和贴近目标时长。\n' +
+        '3. 明确区分出镜说话（lipSync="lip"，口型与台词对位）与画外音/旁白（lipSync="voiceover"，不对口型）。\n' +
+        '4. 画面描述必须具体到景别、机位、动作、道具、背景与光线衔接，拒绝空洞套话。';
+
+      const existingSummary =
+        mode !== 'plan' && input.existingShots?.length
+          ? `\n当前已有主体：${JSON.stringify(input.existingEntities ?? [])}\n当前已有分镜：${JSON.stringify(input.existingShots)}\n` +
+            (mode === 'enrich-shot' && input.targetShotId
+              ? `本次只需重点丰富 id=${input.targetShotId} 这一镜的运镜、动作、表情、道具与光线细节，其他分镜保持原样返回。`
+              : '本次请在保持原有故事线与时长的基础上，全面丰富全部镜头的景别、机位、微动作、材质与光线衔接细节。')
+          : '';
+
+      const userText =
+        `创作需求：${brief}\n` +
+        `倾向方向：${input.direction?.trim() || styleLabel[input.style]}\n` +
+        `画幅与目标时长：${input.aspectRatio}，约 ${input.targetDurationSec} 秒（建议 ${targetShotCount} 个镜头）\n` +
+        (refSummaries.length > 0
+          ? `已上传参考图：${refSummaries.join('、')}\n`
+          : '未上传参考图。\n') +
+        existingSummary;
+
+      const gateway = options.gateway();
+      const callGateway = async (withImages: boolean): Promise<string> => {
+        const content: Array<Record<string, unknown>> = [{ type: 'input_text', text: userText }];
+        if (withImages) {
+          for (const img of imageParts) content.push(img);
+        }
+        const response = await fetch(new URL('responses', gateway.baseUrl.replace(/\/?$/, '/')), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(gateway.token ? { Authorization: 'Bearer ' + gateway.token } : {}),
+          },
+          body: JSON.stringify({
+            model: modelId,
+            instructions: systemPrompt,
+            input: [{ type: 'message', role: 'user', content }],
+            stream: true,
+          }),
+          signal: AbortSignal.timeout(60_000),
+          redirect: 'error',
+        });
+        if (!response.ok) {
+          const errBody = (await response.text().catch(() => '')).slice(0, 240);
+          const err = new Error(
+            `对话模型策划导演脚本失败（HTTP ${response.status}）${errBody ? `：${errBody}` : ''}`,
+          );
+          (err as Error & { status?: number }).status = response.status;
+          throw err;
+        }
+        const rawSse = await response.text();
+        let assembled = '';
+        let failedMessage = '';
+        for (const line of rawSse.split(/\r?\n/)) {
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const evt = JSON.parse(payload) as {
+              type?: string;
+              delta?: string;
+              text?: string;
+              response?: { error?: { message?: string } };
+            };
+            if (evt.type === 'response.output_text.delta' && typeof evt.delta === 'string') {
+              assembled += evt.delta;
+            } else if (
+              evt.type === 'response.output_text.done' &&
+              typeof evt.text === 'string' &&
+              !assembled
+            ) {
+              assembled = evt.text;
+            } else if (evt.type === 'response.failed' && evt.response?.error?.message) {
+              failedMessage = evt.response.error.message;
+            }
+          } catch {
+            // 忽略非 JSON 行
+          }
+        }
+        if (!assembled && failedMessage) {
+          throw new Error(failedMessage);
+        }
+        return assembled;
+      };
+
+      let visionUsed = imageParts.length > 0;
+      let rawText: string;
+      if (imageParts.length > 0) {
+        try {
+          rawText = await callGateway(true);
+        } catch {
+          // 当前对话模型不支持视觉输入时，自动降级为纯文本策划，不阻断用户创作
+          visionUsed = false;
+          rawText = await callGateway(false);
+        }
+      } else {
+        rawText = await callGateway(false);
+      }
+
+      const cleaned = rawText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        parsed = JSON.parse(cleaned) as Record<string, unknown>;
+      } catch {
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        if (match) {
+          try {
+            parsed = JSON.parse(match[0]) as Record<string, unknown>;
+          } catch {
+            parsed = null;
+          }
+        }
+      }
+      if (!parsed || !Array.isArray(parsed.shots) || parsed.shots.length === 0) {
+        throw new Error('对话模型未返回结构化导演分镜，请重试或更换模型。');
+      }
+
+      const entities: VideoStudioEntityView[] = Array.isArray(parsed.entities)
+        ? parsed.entities
+            .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object'))
+            .slice(0, 6)
+            .map((e, idx) => ({
+              id: typeof e.id === 'string' && e.id.trim() ? e.id.trim() : `ent_${idx + 1}`,
+              name:
+                typeof e.name === 'string' && e.name.trim()
+                  ? e.name.trim().slice(0, 24)
+                  : `主体 ${idx + 1}`,
+              appearance:
+                typeof e.appearance === 'string' && e.appearance.trim()
+                  ? e.appearance.trim().slice(0, 400)
+                  : '智能匹配 · 保持跨镜头外观与服饰细节一致',
+              voice:
+                typeof e.voice === 'string' && e.voice.trim()
+                  ? e.voice.trim().slice(0, 160)
+                  : '智能匹配 · 自然清晰人声',
+            }))
+        : [];
+
+      const assetBindings = (input.referenceImages ?? []).map((ref, idx) => {
+        const matched = Array.isArray(parsed?.assetBindings)
+          ? (parsed.assetBindings as Record<string, unknown>[]).find(
+              (b) => b && typeof b === 'object' && b.tag === ref.tag,
+            )
+          : undefined;
+        return {
+          tag: ref.tag,
+          binding:
+            typeof matched?.binding === 'string' && matched.binding.trim()
+              ? matched.binding.trim().slice(0, 32)
+              : idx === 0 && entities[0]
+                ? `${entities[0].name} · 自动`
+                : '参考素材 · 自动',
+          note:
+            typeof matched?.note === 'string' && matched.note.trim()
+              ? matched.note.trim().slice(0, 160)
+              : '补充参考图，按文中引用它的要求使用，不采用图中的文字。',
+        };
+      });
+
+      const validTags = new Set((input.referenceImages ?? []).map((r) => r.tag));
+      const shots: StudioPlanScriptShotResult[] = (parsed.shots as unknown[])
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+        .slice(0, 12)
+        .map((s, idx) => {
+          const rawDur = Number(s.durationSec);
+          const durationSec = Number.isFinite(rawDur)
+            ? Math.max(4, Math.min(15, Math.round(rawDur)))
+            : 5;
+          const rawLip = s.lipSync;
+          const lipSync: 'lip' | 'voiceover' | 'none' =
+            rawLip === 'lip' || rawLip === 'voiceover' || rawLip === 'none'
+              ? rawLip
+              : typeof s.narration === 'string' && s.narration.trim()
+                ? 'voiceover'
+                : 'none';
+          const rawTag = typeof s.refTag === 'string' ? s.refTag.trim() : '';
+          return {
+            id: typeof s.id === 'string' && s.id.trim() ? s.id.trim() : `S${idx + 1}`,
+            title:
+              typeof s.title === 'string' && s.title.trim() ? s.title.trim() : `镜头 ${idx + 1}`,
+            durationSec,
+            shotSize:
+              typeof s.shotSize === 'string' && s.shotSize.trim() ? s.shotSize.trim() : '中近景',
+            camera:
+              typeof s.camera === 'string' && s.camera.trim() ? s.camera.trim() : '正面平视机位',
+            prompt:
+              typeof s.prompt === 'string' && s.prompt.trim()
+                ? s.prompt.trim().slice(0, 1000)
+                : `围绕「${brief.slice(0, 18)}」的实拍画面，自然光线，平稳运镜。`,
+            speaker:
+              typeof s.speaker === 'string' && s.speaker.trim()
+                ? s.speaker.trim().slice(0, 24)
+                : entities[0]?.name || '旁白',
+            narration: typeof s.narration === 'string' ? s.narration.trim().slice(0, 300) : '',
+            lipSync,
+            ...(rawTag && validTags.has(rawTag) ? { refTag: rawTag } : {}),
+          };
+        });
+
+      const title =
+        typeof parsed.title === 'string' && parsed.title.trim()
+          ? parsed.title.trim().slice(0, 28)
+          : brief
+              .split(/[。！？!?\n]/)[0]
+              ?.trim()
+              .slice(0, 22) || '新视频脚本';
+      const direction =
+        typeof parsed.direction === 'string' && parsed.direction.trim()
+          ? parsed.direction.trim().slice(0, 40)
+          : `智能匹配（${styleLabel[input.style]}）`;
+      const beauty =
+        typeof parsed.beauty === 'string' && parsed.beauty.trim() ? parsed.beauty.trim() : '真实';
+      const bgmMood =
+        typeof parsed.bgmMood === 'string' && parsed.bgmMood.trim()
+          ? parsed.bgmMood.trim().slice(0, 60)
+          : '智能匹配';
+      const transition =
+        typeof parsed.transition === 'string' && parsed.transition.trim()
+          ? parsed.transition.trim().slice(0, 20)
+          : '硬切';
+      const sceneContinuity =
+        typeof parsed.sceneContinuity === 'string' && parsed.sceneContinuity.trim()
+          ? parsed.sceneContinuity.trim().slice(0, 600)
+          : `${input.aspectRatio === '9:16' ? '9:16竖屏' : '16:9横屏'}真实彩色实拍，自然光线，画面风格前后连贯。`;
+
+      return {
+        title,
+        direction,
+        beauty,
+        bgmMood,
+        transition,
+        sceneContinuity,
+        visionUsed,
+        modelUsed: modelId,
+        assetBindings,
+        entities,
+        shots,
+      };
     },
     recover: () => service.recover(),
     acknowledge(operationId: string) {

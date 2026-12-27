@@ -5,6 +5,8 @@ import { VideoStudioView } from '../src/renderer/views/video-studio.js';
 import type {
   SaveVideoStudioProjectInput,
   StudioGenerateShotInput,
+  StudioPlanScriptInput,
+  StudioPlanScriptResult,
   VideoOperationView,
   VideoStudioProjectView,
 } from '../src/shared/ipc.js';
@@ -523,5 +525,210 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
     await waitFor(() =>
       expect(revokeVideoAuthorization).toHaveBeenCalledWith({ threadId: project.id }),
     );
+  });
+
+  it('导演级脚本工作室：调用两段式 AI 导演策划、实时联动生成目标，并在第 2 步拼装总纲提示词提交', async () => {
+    const planResult: StudioPlanScriptResult = {
+      title: '母子出行 · 候机短剧',
+      direction: '智能匹配（剧情 · 情景短剧）',
+      beauty: '真实',
+      bgmMood: '轻快温暖原声',
+      transition: '硬切',
+      sceneContinuity: '机场候机大厅蓝色联排座椅，高挑落地窗透入白天自然天光',
+      visionUsed: true,
+      modelUsed: 'deepseek-chat',
+      assetBindings: [
+        {
+          tag: 'Image1',
+          binding: '人物B',
+          note: '补充参考图，按文中引用它的要求使用，不采用图中的文字。',
+        },
+      ],
+      entities: [
+        {
+          id: 'E1',
+          name: '人物A',
+          appearance: '年轻男性，黑色短发，浅灰色连帽卫衣，头戴红色圣诞帽',
+          voice: '少年感青年男声，轻松随性',
+        },
+        {
+          id: 'E2',
+          name: '人物B',
+          appearance: '中年女性，深色长发，深藏青色针织开衫，佩戴珍珠耳钉',
+          voice: '温柔亲切中年女声',
+        },
+      ],
+      shots: [
+        {
+          durationSec: 4,
+          shotSize: '中近景',
+          camera: '正面平视机位',
+          prompt: '候机厅蓝色座椅上，人物A与人物B紧挨坐着看向镜头，两人戴着红色圣诞帽',
+          speaker: '人物B',
+          narration: '你看，我们这帽子还挺有气氛吧？',
+          lipSync: 'lip',
+          refTag: 'Image1',
+        },
+        {
+          durationSec: 5,
+          shotSize: '特写',
+          camera: '低角度平视',
+          prompt: '人物A的手提起随身包放到膝上，圣诞帽白绒边入画',
+          speaker: '人物B',
+          narration: '证件和登机牌都在我这儿，你别乱跑。',
+          lipSync: 'voiceover',
+        },
+      ],
+    };
+
+    const studioPlanScript = vi.fn(async (input: StudioPlanScriptInput) => {
+      if (input.mode === 'enrich-shot') {
+        return {
+          ...planResult,
+          shots: planResult.shots.map((s, idx) =>
+            idx === 0
+              ? {
+                  ...s,
+                  prompt: `${s.prompt}，自然日光勾勒帽檐白绒纹理与温暖笑意`,
+                }
+              : s,
+          ),
+        };
+      }
+      return planResult;
+    });
+
+    const importVideoStudioAsset = vi.fn(async () => ({
+      id: 'asset_img1',
+      kind: 'image' as const,
+      fileName: 'mom-son.png',
+      relativePath: '.evowork/video-studio/mom-son.png',
+      previewUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      referenceRef: 'vref_img1',
+      fileSizeBytes: 256,
+    }));
+
+    const studioGenerateShot = vi.fn(async (_input: StudioGenerateShotInput) => ({
+      id: 'vid_dir_1',
+      callId: 'c_dir_1',
+      operationKind: 'i2v' as const,
+      status: 'completed' as const,
+      model: 'doubao-seedance-2-5-260628',
+      providerTaskId: 'task_dir_1',
+      shotId: 'S1',
+      resolution: '1080p',
+      aspectRatio: '16:9',
+      durationSec: 4,
+      generateAudio: true,
+      artifactId: 'art_dir_1',
+      fileSizeBytes: 1024,
+      errorCode: null,
+      submitted: true,
+    }));
+
+    render(
+      <VideoStudioView
+        workspacePath="/workspace/demo"
+        defaultChatModelId="deepseek-chat"
+        ports={{
+          getVideoSettings: async () => ({
+            enabled: true,
+            model: 'doubao-seedance-2-5-260628',
+            baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+            hasKey: true,
+            keySource: 'shared-ark',
+            ffmpegAvailable: true,
+            ffmpegSource: 'bundled',
+            models: [{ id: 'doubao-seedance-2-5-260628', name: 'Seedance 2.5' }],
+            secretBackend: 'keychain',
+          }),
+          listVideoStudioProjects: async () => [],
+          saveVideoStudioProject: makeSaveProject(sampleProject()),
+          getVideoOperations: async () => [],
+          importVideoStudioAsset,
+          studioPlanScript,
+          studioGenerateShot,
+        }}
+      />,
+    );
+
+    // 首页点击「母子出行短剧示例」并上传参考图
+    fireEvent.click(await screen.findByText('母子出行短剧示例'));
+    const homeInput = screen.getByLabelText('首页添加参考图片') as HTMLInputElement;
+    const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'mom-son.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(homeInput, { target: { files: [pngFile] } });
+    expect(await screen.findByText('mom-son.png')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('写脚本'));
+
+    await waitFor(() =>
+      expect(studioPlanScript).toHaveBeenCalledWith(
+        expect.objectContaining({
+          brief: '帮我生成一个母子出行的视频',
+          style: 'drama',
+          mode: 'plan',
+          referenceImages: [
+            expect.objectContaining({
+              tag: 'Image1',
+              fileName: 'mom-son.png',
+            }),
+          ],
+        }),
+      ),
+    );
+
+    // 验证左右双栏：左侧 4 步进度 + 锁定主体，右侧生成目标 + 时间线切点
+    expect(await screen.findByText('创作信息')).toBeTruthy();
+    expect(await screen.findByText('等待您确认')).toBeTruthy();
+    expect(screen.getByText('视觉识别')).toBeTruthy();
+    expect(screen.getByText(/镜头切换时点：4秒（硬切）/)).toBeTruthy();
+    expect(screen.getByLabelText('生成目标总纲').textContent).toContain('人物B为中年女性');
+
+    // 行内修改主体外观 → 右侧「生成目标」实时联动
+    fireEvent.change(screen.getByLabelText('人物B 形象'), {
+      target: { value: '中年女性，身穿酒红色羊绒大衣，佩戴珍珠耳钉' },
+    });
+    expect(screen.getByLabelText('生成目标总纲').textContent).toContain('酒红色羊绒大衣');
+
+    // 展开第 1 镜行内细节编辑器（零弹窗），修改时长为 6 秒 → 切点实时变为 6秒
+    fireEvent.click(screen.getAllByText('编辑细节')[0]!);
+    fireEvent.change(screen.getByLabelText('第 1 段时长'), { target: { value: '6' } });
+    expect(screen.getByText(/镜头切换时点：6秒（硬切）/)).toBeTruthy();
+
+    // 单镜「✨ 丰富」调用 enrich-shot
+    fireEvent.click(screen.getAllByText('✨ 丰富')[0]!);
+    await waitFor(() =>
+      expect(studioPlanScript).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'enrich-shot',
+          targetShotId: 'S1',
+        }),
+      ),
+    );
+
+    // 切到第 2 步「镜头」，验证 K6 弹窗展示总纲，且提交的 prompt 包含总纲与镜头景别/口型标注
+    fireEvent.click(screen.getByText('下一步：镜头'));
+    expect(await screen.findByText('生成镜头')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('打开镜头 1'));
+    fireEvent.click(await screen.findByText('只生成这个镜头'));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/1 份全局一致性总纲（锁定 2 个主体）/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('确认并生成（含连续授权）'));
+
+    await waitFor(() =>
+      expect(studioGenerateShot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          shotId: 'S1',
+          confirmed: true,
+          prompt: expect.stringContaining('酒红色羊绒大衣'),
+        }),
+      ),
+    );
+    const submittedPrompt = studioGenerateShot.mock.calls[0]?.[0]?.prompt ?? '';
+    expect(submittedPrompt).toContain('中近景');
+    expect(submittedPrompt).toContain('口型与台词对位');
   });
 });

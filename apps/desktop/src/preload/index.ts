@@ -84,6 +84,7 @@ export const RENDERER_ACTIONS = Object.freeze([
   'studioSynthesizeVoiceover',
   'studioComposeLocal',
   'studioOptimizeScript',
+  'studioPlanScript',
   'getVideoOperations',
   'recoverVideoOperations',
   'acknowledgeVideoOutcome',

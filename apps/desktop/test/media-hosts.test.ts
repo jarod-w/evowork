@@ -1,3 +1,6 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openStore } from '@evowork/store';
 import type { Adapter } from '@evowork/kernel-adapter';
@@ -193,5 +196,139 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
     expect(afterClear.configuredModels).toHaveLength(0);
     expect(afterClear.enabled).toBe(false);
     expect(configuredStates.at(-1)).toBe(false);
+  });
+
+  it('studioPlanScript 支持看图识人并在模型不支持图片时自动回退纯文本，且 saveStudioProject 持久化导演字段', async () => {
+    const store = openStore({ path: ':memory:' });
+    const { map, vault } = createMemoryVault();
+    const host: VideoHost = createVideoHost({
+      store,
+      adapter: () => fakeAdapter,
+      vault,
+      secretBackend: 'keychain',
+      envValue: (name) => map.get(name),
+      gateway: () => ({ baseUrl: 'http://127.0.0.1:8787/v1' }),
+      denied: () => false,
+      configure: () => undefined,
+      restartGateway: async () => undefined,
+    });
+    closables.push(host);
+
+    const tmpWs = mkdtempSync(join(tmpdir(), 'evowork-director-test-'));
+    try {
+      const relImg = '.evowork/video-studio/ref.png';
+      mkdirSync(join(tmpWs, '.evowork/video-studio'), { recursive: true });
+      writeFileSync(join(tmpWs, relImg), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]));
+
+      const fetchBodies: string[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+        const bodyStr = typeof init?.body === 'string' ? init.body : '';
+        fetchBodies.push(bodyStr);
+        if (fetchBodies.length === 1) {
+          return new Response('model does not support input_image', { status: 400 });
+        }
+        const planJson = JSON.stringify({
+          title: '母子机场出行',
+          direction: '智能匹配（剧情 · 情景短剧）',
+          beauty: '真实',
+          bgmMood: '轻快温暖',
+          transition: '硬切',
+          sceneContinuity: '候机厅落地窗自然光',
+          assetBindings: [
+            { tag: 'Image1', binding: '人物B', note: '按文中引用使用，不采图中文字。' },
+          ],
+          entities: [
+            { id: 'E1', name: '人物A', appearance: '浅灰卫衣青年', voice: '轻松男声' },
+            { id: 'E2', name: '人物B', appearance: '深蓝开衫母亲', voice: '温柔女声' },
+          ],
+          shots: [
+            {
+              durationSec: 2,
+              shotSize: '中近景',
+              camera: '正面平视',
+              prompt: '母子并排坐着微笑',
+              speaker: '人物B',
+              narration: '我们出发啦。',
+              lipSync: 'lip',
+              refTag: 'Image1',
+            },
+            {
+              durationSec: 25,
+              shotSize: '特写',
+              camera: '低角度缓推',
+              prompt: '手提随身包准备登机',
+              speaker: '人物B',
+              narration: '证件都在我这儿。',
+              lipSync: 'voiceover',
+            },
+          ],
+        });
+        const sse = `data: ${JSON.stringify({ type: 'response.output_text.delta', delta: planJson })}\n\ndata: [DONE]\n\n`;
+        return new Response(sse, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      });
+
+      try {
+        const res = await host.studioPlanScript(tmpWs, {
+          brief: '帮我生成一个母子出行的视频',
+          style: 'drama',
+          targetDurationSec: 20,
+          aspectRatio: '16:9',
+          modelId: 'deepseek-chat',
+          referenceImages: [{ tag: 'Image1', fileName: 'ref.png', relativePath: relImg }],
+        });
+
+        expect(fetchBodies).toHaveLength(2);
+        expect(fetchBodies[0]).toContain('input_image');
+        expect(fetchBodies[0]).toContain('data:image/png;base64,');
+        expect(fetchBodies[1]).not.toContain('input_image');
+        expect(res.visionUsed).toBe(false);
+        expect(res.title).toBe('母子机场出行');
+        expect(res.entities).toHaveLength(2);
+        expect(res.shots[0]!.durationSec).toBe(4);
+        expect(res.shots[1]!.durationSec).toBe(15);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+
+      // 验证 saveStudioProject 持久化并返回导演字段
+      const saved = host.saveStudioProject({
+        title: '母子机场出行',
+        workspacePath: tmpWs,
+        aspectRatio: '16:9',
+        resolution: '1080p',
+        scriptText: '我们出发啦。',
+        scriptStyle: 'drama',
+        targetDurationSec: 20,
+        brief: '帮我生成一个母子出行的视频',
+        direction: '智能匹配（剧情 · 情景短剧）',
+        beauty: '真实',
+        bgmMood: '轻快温暖',
+        transition: '硬切',
+        sceneContinuity: '候机厅落地窗自然光',
+        entities: [{ id: 'E1', name: '人物A', appearance: '浅灰卫衣青年', voice: '轻松男声' }],
+        assetMappings: [
+          { tag: 'Image1', fileName: 'ref.png', binding: '人物A', note: '补充参考图' },
+        ],
+        shots: [],
+        subtitles: [],
+        voiceoverRef: null,
+        ttsVoice: 'zh_female_shuangkuaisisi_moon_bigtts',
+        ttsSpeed: 1,
+        bgmPath: '',
+        bgmName: '',
+        bgmDucking: true,
+        watermarkEnabled: true,
+      });
+      const reloaded = host.listStudioProjects().find((p) => p.id === saved.id);
+      expect(reloaded?.brief).toBe('帮我生成一个母子出行的视频');
+      expect(reloaded?.sceneContinuity).toBe('候机厅落地窗自然光');
+      expect(reloaded?.entities).toHaveLength(1);
+      expect(reloaded?.assetMappings?.[0]?.tag).toBe('Image1');
+    } finally {
+      rmSync(tmpWs, { recursive: true, force: true });
+    }
   });
 });

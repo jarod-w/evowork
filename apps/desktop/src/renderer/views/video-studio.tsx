@@ -8,12 +8,16 @@ import type {
   StudioGenerateShotInput,
   StudioOptimizeScriptInput,
   StudioOptimizeScriptResult,
+  StudioPlanScriptInput,
+  StudioPlanScriptResult,
   StudioSynthesizeVoiceoverInput,
   StudioSynthesizeVoiceoverResult,
   VideoBrandViView,
   VideoOperationView,
   VideoSettingsView,
+  VideoStudioAssetMappingView,
   VideoStudioAssetView,
+  VideoStudioEntityView,
   VideoStudioProjectView,
   VideoStudioShotView,
   VideoStudioSubtitleCue,
@@ -41,6 +45,7 @@ export interface VideoStudioPorts {
   ): Promise<StudioSynthesizeVoiceoverResult>;
   studioComposeLocal?(input: StudioComposeLocalInput): Promise<VideoOperationView>;
   studioOptimizeScript?(input: StudioOptimizeScriptInput): Promise<StudioOptimizeScriptResult>;
+  studioPlanScript?(input: StudioPlanScriptInput): Promise<StudioPlanScriptResult>;
 }
 
 type StudioViewMode = 'home' | 'script' | 'shots' | 'final';
@@ -79,6 +84,116 @@ const ALL_RESOLUTIONS = ['480p', '720p', '1080p', '4K'] as const;
 
 const SAMPLE_BRIEF =
   'EvoPod Air 新品首发。99.2% 智能会议降噪，充一次用一周，首发价 ¥299。给经常在开放工位开会的企业用户看，最后引导扫码预约演示。';
+
+const SAMPLE_DRAMA_BRIEF = '帮我生成一个母子出行的视频';
+
+const SHOT_SIZES = ['大远景', '远景', '全景', '中景', '中近景', '近景', '特写'] as const;
+const BEAUTY_OPTIONS = ['真实', '自然轻修', '质感柔光', '电影胶片'] as const;
+const TRANSITION_OPTIONS = ['硬切', '叠化', '淡入淡出', '匹配剪辑'] as const;
+const LIP_SYNC_OPTIONS: readonly {
+  readonly value: 'lip' | 'voiceover' | 'none';
+  readonly label: string;
+  readonly short: string;
+}[] = [
+  { value: 'lip', label: '口型与台词对位', short: '口型对位' },
+  { value: 'voiceover', label: '画外音，不对口型', short: '画外音' },
+  { value: 'none', label: '纯画面无台词', short: '纯画面' },
+];
+
+function styleDirectionLabel(style: VideoStudioProjectView['scriptStyle']): string {
+  if (style === 'drama') return '智能匹配（剧情 · 情景短剧）';
+  if (style === 'tech') return '新品发布 · 质感实拍';
+  if (style === 'b2b') return '企业解决方案 · 场景叙事';
+  return '种草带货 · 快节奏吸睛';
+}
+
+function computeShotTimeline(shots: readonly VideoStudioShotView[]): {
+  readonly ranges: readonly string[];
+  readonly cuts: readonly number[];
+  readonly totalSec: number;
+} {
+  let cursor = 0;
+  const ranges: string[] = [];
+  const cuts: number[] = [];
+  for (let i = 0; i < shots.length; i++) {
+    const dur = Math.max(1, Math.round(shots[i]?.durationSec || 5));
+    const end = cursor + dur;
+    ranges.push(`${cursor}-${end}秒`);
+    if (i < shots.length - 1) cuts.push(end);
+    cursor = end;
+  }
+  return { ranges, cuts, totalSec: cursor };
+}
+
+function hasDirectorMetadata(project: VideoStudioProjectView): boolean {
+  if (project.entities && project.entities.length > 0) return true;
+  if (project.sceneContinuity && project.sceneContinuity.trim().length > 0) return true;
+  return project.shots.some(
+    (s) =>
+      Boolean(s.shotSize?.trim()) ||
+      Boolean(s.camera?.trim()) ||
+      Boolean(s.speaker?.trim()) ||
+      Boolean(s.lipSync),
+  );
+}
+
+function buildMasterContinuityText(project: VideoStudioProjectView): string {
+  const timeline = computeShotTimeline(project.shots);
+  const parts: string[] = ['严格按下面的分镜生成。'];
+  const entities = project.entities ?? [];
+  const mappings = project.assetMappings ?? [];
+  if (entities.length > 0) {
+    const entityParts = entities.map((e) => {
+      const boundAsset = mappings.find(
+        (m) => m.binding === e.name || (m.binding === '自动' && mappings.length === 1),
+      );
+      const refClause = boundAsset ? `，形象与[${boundAsset.tag}]中的主体一致` : '';
+      return `${e.name}为${e.appearance}${refClause}`;
+    });
+    parts.push(`画面中共${entities.length}个核心主体：${entityParts.join('；')}。`);
+  }
+  if (project.sceneContinuity?.trim()) {
+    const scene = project.sceneContinuity.trim().replace(/[。.]$/, '');
+    parts.push(`${scene}。`);
+  }
+  const beautyPart = project.beauty ? `质感${project.beauty}，` : '';
+  const dirPart = project.direction?.trim() || styleDirectionLabel(project.scriptStyle);
+  parts.push(`${beautyPart}${project.aspectRatio}画幅，共${timeline.totalSec}秒，${dirPart}。`);
+  return parts.join('');
+}
+
+function compileDirectorShotPrompt(
+  project: VideoStudioProjectView,
+  shot: VideoStudioShotView,
+  index: number,
+): string {
+  const basePrompt = shot.prompt.trim();
+  if (!hasDirectorMetadata(project)) return basePrompt;
+  const timeline = computeShotTimeline(project.shots);
+  const range = timeline.ranges[index] ?? `${index * 5}-${(index + 1) * 5}秒`;
+  const master = buildMasterContinuityText(project);
+  const framing = [shot.shotSize?.trim(), shot.camera?.trim()].filter(Boolean).join('，');
+  const refNote = shot.refTag ? `，参考[${shot.refTag}]` : '';
+  const dialogue = (shot.narration ?? '').trim();
+  let dialogueClause = '';
+  if (dialogue && shot.lipSync !== 'none') {
+    if (shot.lipSync === 'voiceover') {
+      dialogueClause = `${shot.speaker?.trim() || '旁白'}画外音「${dialogue}」，人物不在画面里说话，不对口型。`;
+    } else {
+      dialogueClause = `${shot.speaker?.trim() || '主角'}说「${dialogue}」，口型与台词对位。`;
+    }
+  }
+  const shotPart = [
+    `[镜头${index + 1} ${range}]`,
+    framing ? `${framing}${refNote}。` : refNote ? `${refNote.slice(1)}。` : '',
+    basePrompt.endsWith('。') || !basePrompt ? basePrompt : `${basePrompt}。`,
+    dialogueClause,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const combined = `${master}\n${shotPart}`;
+  return combined.length > 7600 ? combined.slice(0, 7600) : combined;
+}
 
 const SAMPLE_LINES: readonly (readonly [string, string])[] = [
   [
@@ -218,6 +333,11 @@ function normalizeStudioProject(p: VideoStudioProjectView): VideoStudioProjectVi
         title: s.title || `镜头 ${idx + 1}`,
         narration: s.narration !== undefined ? s.narration : (scriptLines[idx] ?? ''),
         prompt: s.prompt ?? '',
+        ...(s.shotSize !== undefined ? { shotSize: s.shotSize } : {}),
+        ...(s.camera !== undefined ? { camera: s.camera } : {}),
+        ...(s.speaker !== undefined ? { speaker: s.speaker } : {}),
+        ...(s.lipSync !== undefined ? { lipSync: s.lipSync } : {}),
+        ...(s.refTag !== undefined ? { refTag: s.refTag } : {}),
         resolution: (['480p', '720p', '1080p'].includes(s.resolution)
           ? s.resolution
           : '1080p') as Resolution,
@@ -239,6 +359,8 @@ function normalizeStudioProject(p: VideoStudioProjectView): VideoStudioProjectVi
     voiceEnabled: p.voiceEnabled !== false,
     subtitlesEnabled: p.subtitlesEnabled !== false,
     outroEnabled: p.outroEnabled !== false,
+    ...(p.entities ? { entities: p.entities } : {}),
+    ...(p.assetMappings ? { assetMappings: p.assetMappings } : {}),
     shots,
     subtitles: Array.isArray(p.subtitles) ? p.subtitles : buildSubtitlesFromShots(shots),
   };
@@ -268,11 +390,25 @@ function buildShotsFromLines(
   }));
 }
 
+interface DraftedDirectorScript {
+  readonly title: string;
+  readonly brief: string;
+  readonly direction?: string;
+  readonly beauty?: string;
+  readonly bgmMood?: string;
+  readonly transition?: string;
+  readonly sceneContinuity?: string;
+  readonly entities?: readonly VideoStudioEntityView[];
+  readonly shots: VideoStudioShotView[];
+}
+
 function draftShotsForBrief(
   brief: string,
   durSec: number,
   resolution: Resolution,
-): { title: string; shots: VideoStudioShotView[] } {
+  style: VideoStudioProjectView['scriptStyle'] = 'hook',
+  refTag?: string,
+): DraftedDirectorScript {
   const trimmed = brief.trim();
   const explicitLines = trimmed
     .split(/\r?\n+/)
@@ -285,26 +421,205 @@ function draftShotsForBrief(
   const title = titleCandidate || '新广告视频';
 
   if (explicitLines.length >= 2) {
-    return { title, shots: buildShotsFromLines(explicitLines, resolution) };
+    return {
+      title,
+      brief: trimmed,
+      direction: styleDirectionLabel(style),
+      beauty: '真实',
+      bgmMood: '智能匹配',
+      transition: '硬切',
+      shots: buildShotsFromLines(explicitLines, resolution),
+    };
   }
 
-  // 若是内置示例需求，按时长给出结构化示例段落
+  // 内置母子出行情景短剧导演模板
+  if (trimmed.includes('母子出行')) {
+    const firstTag = refTag || undefined;
+    const dramaShots: readonly {
+      dur: number;
+      size: string;
+      cam: string;
+      prompt: string;
+      speaker: string;
+      say: string;
+      lip: 'lip' | 'voiceover' | 'none';
+      tag?: string | undefined;
+    }[] = [
+      {
+        dur: 4,
+        size: '中近景',
+        cam: '正面平视机位',
+        prompt:
+          '机场候机厅蓝色座椅上，人物A与人物B紧挨坐着看向镜头，人物A右耳戴着白色无线耳机，两人都戴着红色圣诞帽，背景玻璃落地窗透入柔和日光',
+        speaker: '人物B',
+        say: '你看，我们这帽子还挺有气氛吧？',
+        lip: 'lip',
+        tag: firstTag,
+      },
+      {
+        dur: 4,
+        size: '近景',
+        cam: '机位稍向人物A倾斜',
+        prompt:
+          '人物A转头看向身旁的人物B，嘴角带一点浅笑，背后是候机厅玻璃护栏与高挑窗格，自然日光勾勒轮廓',
+        speaker: '人物A',
+        say: '是挺显眼，全大厅就我们最有节日感。',
+        lip: 'lip',
+        tag: firstTag,
+      },
+      {
+        dur: 5,
+        size: '近景',
+        cam: '切到人物B正面',
+        prompt:
+          '人物B抬手轻扶帽侧冬青红果装饰，笑着看向人物A，深藏青色针织开衫与珍珠耳钉在自然光下细节清晰',
+        speaker: '人物B',
+        say: '出门嘛，就得有一点小仪式感。',
+        lip: 'lip',
+        tag: firstTag,
+      },
+      {
+        dur: 4,
+        size: '中景',
+        cam: '侧面机位沿座椅排面拍摄',
+        prompt: '人物A把右耳白色无线耳机往耳内轻轻按稳，转头看向候机厅远处通道与航班显示屏',
+        speaker: '人物A',
+        say: '好好好，等会儿登机我也不摘。',
+        lip: 'lip',
+        tag: firstTag,
+      },
+      {
+        dur: 5,
+        size: '特写',
+        cam: '低角度平视',
+        prompt:
+          '人物A的手从身侧提起一只深色随身包放到膝上，指尖搭在包带处，圣诞帽白绒边入画，动作自然生活化',
+        speaker: '人物B',
+        say: '证件和登机牌都在我这儿，你别乱跑。',
+        lip: 'voiceover',
+      },
+      {
+        dur: 8,
+        size: '中近景',
+        cam: '正面略低机位',
+        prompt:
+          '人物A坐直身体朝人物B比出一个OK手势，人物B侧头笑着看他，两人帽尖自然垂向一侧，候机大厅明亮通透',
+        speaker: '人物A',
+        say: '知道啦，我就去旁边看看航班屏，马上回来。',
+        lip: 'lip',
+        tag: firstTag,
+      },
+    ];
+    return {
+      title: '母子出行 · 候机短剧',
+      brief: trimmed,
+      direction: '智能匹配（剧情 · 情景短剧）',
+      beauty: '真实',
+      bgmMood: '智能匹配（轻快温暖原声）',
+      transition: '硬切',
+      sceneContinuity:
+        '场景依次为机场候机大厅，成排深蓝色联排座椅、玻璃护栏与高挑落地窗，白天自然天光透过窗户洒入，空间明亮通透，手持实拍纪实风格',
+      entities: [
+        {
+          id: 'E1',
+          name: '人物A',
+          appearance:
+            '年轻男性，中国人，黑色短发带齐刘海，身穿浅灰色拉链连帽卫衣，右耳佩戴白色无线耳机，头戴白绒边红色丝绒圣诞帽',
+          voice: '男性，少年感偏青年音色，语气轻松随性',
+        },
+        {
+          id: 'E2',
+          name: '人物B',
+          appearance:
+            '中年女性，中国人，深色长发，身穿深藏青色针织开衫、内搭黑色上衣，佩戴珍珠耳钉与银珠项链，头戴饰有绿色冬青与两颗红果的白绒边红色圣诞帽',
+          voice: '女性，中年音色，温柔亲切，语气明亮',
+        },
+      ],
+      shots: dramaShots.map((d, idx) => ({
+        id: `S${idx + 1}`,
+        title: `镜头 ${idx + 1}`,
+        narration: d.say,
+        prompt: d.prompt,
+        shotSize: d.size,
+        camera: d.cam,
+        speaker: d.speaker,
+        lipSync: d.lip,
+        ...(d.tag ? { refTag: d.tag } : {}),
+        resolution,
+        durationSec: d.dur,
+        generateAudio: true,
+        included: true,
+        stale: false,
+        referenceImageRefs: [],
+        referenceImageNames: [],
+        referencePreviewUrls: [],
+        operationId: null,
+      })),
+    };
+  }
+
+  // 若是内置示例需求，按时长给出结构化示例段落 + 导演设定
   if (trimmed.includes('EvoPod Air')) {
     const count = Math.max(2, Math.round(durSec / 5));
     const mid =
       count < 3 ? [] : [SAMPLE_LINES[1]!, ...EXTRA_LINES.slice(0, Math.max(0, count - 3))];
     const picked = [SAMPLE_LINES[0]!, ...mid, SAMPLE_LINES[2]!];
+    const framings: readonly (readonly [string, string])[] = [
+      ['特写', '缓慢推镜'],
+      ['中近景', '侧面平视跟拍'],
+      ['近景', '自然光微仰拍'],
+    ];
     return {
       title: 'EvoPod Air 新品首发',
-      shots: buildShotsFromLines(
-        picked.map(([say]) => say),
-        resolution,
-        picked.map(([, see]) => see),
-      ),
+      brief: trimmed,
+      direction: styleDirectionLabel(style),
+      beauty: '质感柔光',
+      bgmMood: '现代轻科技节奏',
+      transition: '硬切',
+      sceneContinuity:
+        '现代开放式办公空间与极简深灰会议桌面，自然窗光搭配柔和侧逆光，商业广告实拍电影质感',
+      entities: [
+        {
+          id: 'E1',
+          name: '主体A',
+          appearance:
+            '磨砂钛灰极简入耳式商务降噪耳机与鹅卵石造型充电盒，机身带细微金属高光与柔和呼吸指示灯',
+          voice: '清脆科技感女声旁白，利落有说服力',
+        },
+        {
+          id: 'E2',
+          name: '人物A',
+          appearance: '30岁左右都市职场人，身穿深色剪裁合体西装外套配简约白内搭，神态从容专注',
+          voice: '沉稳自然商务音色',
+        },
+      ],
+      shots: picked.map(([say, see], idx) => {
+        const [size, cam] = framings[idx % framings.length]!;
+        return {
+          id: `S${idx + 1}`,
+          title: `镜头 ${idx + 1}`,
+          narration: say,
+          prompt: see,
+          shotSize: size,
+          camera: cam,
+          speaker: '旁白',
+          lipSync: 'voiceover',
+          ...(idx === 0 && refTag ? { refTag } : {}),
+          resolution,
+          durationSec: 5,
+          generateAudio: true,
+          included: true,
+          stale: false,
+          referenceImageRefs: [],
+          referenceImageNames: [],
+          referencePreviewUrls: [],
+          operationId: null,
+        };
+      }),
     };
   }
 
-  // 普通一句话需求：按句号拆分，不足则补齐标准 3 镜结构
+  // 普通一句话需求：按句号拆分，生成带景别与机位的结构化分镜初稿
   const sentences = trimmed
     .split(/[。！？!?.；;]+/)
     .map((s) => s.trim())
@@ -315,14 +630,59 @@ function draftShotsForBrief(
     if (sentences[i]) {
       lines.push(`${sentences[i]}。`);
     } else if (i === 0) {
-      lines.push(`${title}，核心卖点一目了然。`);
+      lines.push(`${title}，核心亮点一目了然。`);
     } else if (i === targetCount - 1) {
-      lines.push(`立即体验 ${title}，欢迎扫码预约演示。`);
+      lines.push(`立即体验 ${title}，欢迎了解更多详情。`);
     } else {
-      lines.push(`深入展示 ${title} 的真实使用场景与细节优势。`);
+      lines.push(`深入展示 ${title} 的真实使用场景与细节质感。`);
     }
   }
-  return { title, shots: buildShotsFromLines(lines, resolution) };
+  const framings: readonly (readonly [string, string])[] = [
+    ['中近景', '正面平视机位'],
+    ['近景', '缓慢推镜'],
+    ['特写', '细节微距跟拍'],
+    ['中景', '侧面平移跟拍'],
+  ];
+  return {
+    title,
+    brief: trimmed,
+    direction: styleDirectionLabel(style),
+    beauty: '真实',
+    bgmMood: '智能匹配',
+    transition: '硬切',
+    sceneContinuity: `围绕「${title}」的统一实拍主场景，自然光线与一致色调，画面干净通透`,
+    entities: [
+      {
+        id: 'E1',
+        name: style === 'drama' ? '人物A' : '主体A',
+        appearance: `与需求「${title}」一致的核心人物或产品外观，服饰、材质与色调全片保持统一`,
+        voice: style === 'drama' ? '自然生活化口语，语气真挚' : '清晰明快中文旁白，节奏利落',
+      },
+    ],
+    shots: lines.map((line, idx) => {
+      const [size, cam] = framings[idx % framings.length]!;
+      return {
+        id: `S${idx + 1}`,
+        title: `镜头 ${idx + 1}`,
+        narration: line,
+        prompt: `围绕「${line.slice(0, 22)}」的实拍画面，光线自然，主体表情与动作细节清晰`,
+        shotSize: size,
+        camera: cam,
+        speaker: style === 'drama' ? '人物A' : '旁白',
+        lipSync: style === 'drama' ? 'lip' : 'voiceover',
+        ...(idx === 0 && refTag ? { refTag } : {}),
+        resolution,
+        durationSec: 5,
+        generateAudio: true,
+        included: true,
+        stale: false,
+        referenceImageRefs: [],
+        referenceImageNames: [],
+        referencePreviewUrls: [],
+        operationId: null,
+      };
+    }),
+  };
 }
 
 function latestShotOperation(
@@ -444,7 +804,7 @@ export function VideoStudioView({
   const [homeTip, setHomeTip] = useState('');
   const [creatingScript, setCreatingScript] = useState(false);
 
-  // 第 1 步：脚本 AI 改写
+  // 第 1 步：脚本 AI 改写与导演策划状态
   const [rewriteMenuOpen, setRewriteMenuOpen] = useState(false);
   const [customRewriteNote, setCustomRewriteNote] = useState('');
   const [rewriting, setRewriting] = useState(false);
@@ -453,6 +813,12 @@ export function VideoStudioView({
     lines: readonly string[];
   } | null>(null);
   const [prevNarrations, setPrevNarrations] = useState<readonly string[] | null>(null);
+  const [planningStage, setPlanningStage] = useState<'ready' | 'assets' | 'storyboard'>('ready');
+  const [planningVisionUsed, setPlanningVisionUsed] = useState(false);
+  const [enrichingShotId, setEnrichingShotId] = useState<string | null>(null);
+  const [editingShotId, setEditingShotId] = useState<string | null>(null);
+  const [showCompiledPrompt, setShowCompiledPrompt] = useState(false);
+  const directorAssetInputRef = useRef<HTMLInputElement>(null);
 
   // 第 2 步：镜头抽屉、单镜播放、客户端队列与状态未知确认
   const [selectedShotId, setSelectedShotId] = useState<string | null>(null);
@@ -634,6 +1000,18 @@ export function VideoStudioView({
             scriptText: normalized.shots.map((s) => (s.narration ?? '').trim()).join('\n'),
             scriptStyle: normalized.scriptStyle,
             targetDurationSec: normalized.targetDurationSec,
+            ...(normalized.brief !== undefined ? { brief: normalized.brief } : {}),
+            ...(normalized.direction !== undefined ? { direction: normalized.direction } : {}),
+            ...(normalized.beauty !== undefined ? { beauty: normalized.beauty } : {}),
+            ...(normalized.bgmMood !== undefined ? { bgmMood: normalized.bgmMood } : {}),
+            ...(normalized.transition !== undefined ? { transition: normalized.transition } : {}),
+            ...(normalized.sceneContinuity !== undefined
+              ? { sceneContinuity: normalized.sceneContinuity }
+              : {}),
+            ...(normalized.entities !== undefined ? { entities: normalized.entities } : {}),
+            ...(normalized.assetMappings !== undefined
+              ? { assetMappings: normalized.assetMappings }
+              : {}),
             shots: normalized.shots,
             subtitles: normalized.subtitles,
             voiceoverRef: normalized.voiceoverRef,
@@ -874,20 +1252,108 @@ export function VideoStudioView({
     setHomeTip('');
   }
 
+  function applyDirectorPlanToProject(
+    base: VideoStudioProjectView,
+    plan: StudioPlanScriptResult,
+  ): VideoStudioProjectView {
+    const mappingsByTag = new Map<string, VideoStudioAssetMappingView>();
+    const existingMappings = base.assetMappings ?? [];
+    for (const m of existingMappings) {
+      mappingsByTag.set(m.tag, m);
+    }
+    const nextMappings: VideoStudioAssetMappingView[] = existingMappings.map((m) => {
+      const bound = plan.assetBindings?.find((b) => b.tag === m.tag);
+      return bound
+        ? {
+            ...m,
+            binding: bound.binding || m.binding,
+            note: bound.note || m.note,
+          }
+        : m;
+    });
+    for (const m of nextMappings) mappingsByTag.set(m.tag, m);
+
+    const existingById = new Map(base.shots.map((s) => [s.id, s]));
+    const mappedShots: VideoStudioShotView[] = plan.shots.map((s, idx) => {
+      const prev = existingById.get(`S${idx + 1}`) ?? base.shots[idx];
+      const matchedAsset = s.refTag ? mappingsByTag.get(s.refTag) : undefined;
+      const fallbackAsset = !matchedAsset && nextMappings.length > 0 ? nextMappings[0] : undefined;
+      const assetForShot = matchedAsset ?? (s.refTag ? undefined : fallbackAsset);
+      const refRefs = prev?.referenceImageRefs?.length
+        ? prev.referenceImageRefs
+        : assetForShot?.referenceRef
+          ? [assetForShot.referenceRef]
+          : [];
+      const refNames = prev?.referenceImageNames?.length
+        ? prev.referenceImageNames
+        : assetForShot
+          ? [assetForShot.fileName]
+          : [];
+      const refUrls = prev?.referencePreviewUrls?.length
+        ? prev.referencePreviewUrls
+        : assetForShot?.previewUrl
+          ? [assetForShot.previewUrl]
+          : [];
+      return {
+        id: prev?.id || `S${idx + 1}`,
+        title: `镜头 ${idx + 1}`,
+        narration: s.narration,
+        prompt: s.prompt,
+        shotSize: s.shotSize,
+        camera: s.camera,
+        speaker: s.speaker,
+        lipSync: s.lipSync,
+        ...(s.refTag ? { refTag: s.refTag } : {}),
+        resolution: prev?.resolution ?? base.resolution,
+        durationSec: s.durationSec,
+        generateAudio: prev?.generateAudio ?? true,
+        included: prev?.included ?? true,
+        stale: prev?.operationId ? true : false,
+        referenceImageRefs: refRefs,
+        referenceImageNames: refNames,
+        referencePreviewUrls: refUrls,
+        operationId: prev?.operationId ?? null,
+      };
+    });
+
+    return normalizeStudioProject({
+      ...base,
+      title: plan.title || base.title,
+      direction: plan.direction || base.direction,
+      beauty: plan.beauty || base.beauty,
+      bgmMood: plan.bgmMood || base.bgmMood,
+      transition: plan.transition || base.transition,
+      sceneContinuity: plan.sceneContinuity || base.sceneContinuity,
+      entities: plan.entities.length > 0 ? plan.entities : base.entities,
+      assetMappings: nextMappings,
+      shots: mappedShots,
+      scriptText: mappedShots.map((s) => (s.narration ?? '').trim()).join('\n'),
+      subtitles: buildSubtitlesFromShots(mappedShots),
+    });
+  }
+
   async function handleStartFromHome() {
     const brief = homeBrief.trim();
     if (!brief || creatingScript) return;
     setCreatingScript(true);
+    setPlanningVisionUsed(false);
     try {
       const multiLines = brief
         .split(/\r?\n+/)
         .map((l) => l.trim())
         .filter(Boolean);
-      const drafted = draftShotsForBrief(brief, homeDur, homeRes);
+      const firstRefTag = homeDraftImages.length > 0 ? 'Image1' : undefined;
+      const drafted = draftShotsForBrief(brief, homeDur, homeRes, homeStyle, firstRefTag);
       let shots = drafted.shots;
 
-      // 单行需求且已配置对话模型时，优先调用真实模型写分镜旁白
-      if (multiLines.length < 2 && ports.studioOptimizeScript && !brief.includes('EvoPod Air')) {
+      // 若未接入 studioPlanScript 且是普通单行需求，保留兼容旧版 studioOptimizeScript 兜底
+      if (
+        multiLines.length < 2 &&
+        !ports.studioPlanScript &&
+        ports.studioOptimizeScript &&
+        !brief.includes('EvoPod Air') &&
+        !brief.includes('母子出行')
+      ) {
         try {
           const opt = await ports.studioOptimizeScript({
             script: brief,
@@ -920,6 +1386,13 @@ export function VideoStudioView({
         scriptText: shots.map((s) => s.narration ?? '').join('\n'),
         scriptStyle: homeStyle,
         targetDurationSec: homeDur,
+        brief: drafted.brief,
+        ...(drafted.direction ? { direction: drafted.direction } : {}),
+        ...(drafted.beauty ? { beauty: drafted.beauty } : {}),
+        ...(drafted.bgmMood ? { bgmMood: drafted.bgmMood } : {}),
+        ...(drafted.transition ? { transition: drafted.transition } : {}),
+        ...(drafted.sceneContinuity ? { sceneContinuity: drafted.sceneContinuity } : {}),
+        ...(drafted.entities ? { entities: drafted.entities } : {}),
         shots,
         subtitles: buildSubtitlesFromShots(shots),
         voiceoverRef: null,
@@ -953,9 +1426,10 @@ export function VideoStudioView({
         });
       }
 
-      // 如果首页挂了产品图，批量导入并挂到所有初始镜头
+      // 如果首页挂了参考图，批量导入并生成 [Image1..] 映射
+      const uploadedAssets: VideoStudioAssetMappingView[] = [];
       if (homeDraftImages.length > 0 && ports.importVideoStudioAsset) {
-        const uploaded: VideoStudioAssetView[] = [];
+        setPlanningStage('assets');
         for (const item of homeDraftImages) {
           try {
             const base64 = await readFileAsBase64(item.file);
@@ -966,24 +1440,36 @@ export function VideoStudioView({
               fileName: item.name,
               dataBase64: base64,
             });
-            uploaded.push(asset);
+            const tag = `Image${uploadedAssets.length + 1}`;
+            uploadedAssets.push({
+              tag,
+              fileName: asset.fileName,
+              relativePath: asset.relativePath,
+              ...(asset.previewUrl ? { previewUrl: asset.previewUrl } : {}),
+              ...(asset.referenceRef ? { referenceRef: asset.referenceRef } : {}),
+              binding: '自动',
+              note: '补充参考图，按文中引用它的要求使用，不采用图中的文字。',
+            });
           } catch {
             // 单张失败不阻断建项目
           }
         }
-        if (uploaded.length > 0) {
-          const refIds = uploaded.map((a) => a.referenceRef).filter((r): r is string => Boolean(r));
-          const refNames = uploaded.map((a) => a.fileName);
-          const refUrls = uploaded.map((a) => a.previewUrl ?? '');
-          saved = {
+        if (uploadedAssets.length > 0) {
+          const refIds = uploadedAssets
+            .map((a) => a.referenceRef)
+            .filter((r): r is string => Boolean(r));
+          const refNames = uploadedAssets.map((a) => a.fileName);
+          const refUrls = uploadedAssets.map((a) => a.previewUrl ?? '');
+          saved = normalizeStudioProject({
             ...saved,
+            assetMappings: uploadedAssets,
             shots: saved.shots.map((s) => ({
               ...s,
               referenceImageRefs: refIds,
               referenceImageNames: refNames,
               referencePreviewUrls: refUrls,
             })),
-          };
+          });
           persistProject(saved, true);
         }
       }
@@ -994,14 +1480,50 @@ export function VideoStudioView({
       setProjects((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
       setActiveId(saved.id);
       setSelectedShotId(null);
+      setEditingShotId(null);
       setRewritePreview(null);
       setPrevNarrations(null);
       setViewingVersionId(null);
       setComposeDirty(true);
       setTtsConfirmOpen(false);
       setView('script');
+
+      // 单行需求且已接入两段式 AI 导演策划引擎时，执行自动看图 + 导演分镜生成
+      if (multiLines.length < 2 && ports.studioPlanScript) {
+        setPlanningStage('storyboard');
+        try {
+          const plan = await ports.studioPlanScript({
+            ...(saved.workspacePath ? { workspacePath: saved.workspacePath } : {}),
+            brief,
+            style: homeStyle,
+            targetDurationSec: homeDur,
+            aspectRatio: homeRatio,
+            mode: 'plan',
+            ...(uploadedAssets.length > 0
+              ? {
+                  referenceImages: uploadedAssets.map((a) => ({
+                    tag: a.tag,
+                    fileName: a.fileName,
+                    relativePath: a.relativePath,
+                  })),
+                }
+              : {}),
+            ...(defaultChatModelId ? { modelId: defaultChatModelId } : {}),
+          });
+          setPlanningVisionUsed(Boolean(plan.visionUsed));
+          const enriched = applyDirectorPlanToProject(saved, plan);
+          persistProject(enriched, true);
+        } catch {
+          showToast('未连上对话模型，已按导演模板生成结构化分镜，可直接微调');
+        } finally {
+          setPlanningStage('ready');
+        }
+      } else {
+        setPlanningStage('ready');
+      }
     } catch (error) {
       showToast(error instanceof Error ? error.message : '创建脚本失败，请重试');
+      setPlanningStage('ready');
     } finally {
       setCreatingScript(false);
     }
@@ -1110,6 +1632,10 @@ export function VideoStudioView({
       title: `镜头 ${project.shots.length + 1}`,
       narration: '',
       prompt: '',
+      shotSize: '中近景',
+      camera: '正面平视机位',
+      speaker: project.entities?.[0]?.name ?? '旁白',
+      lipSync: project.scriptStyle === 'drama' ? 'lip' : 'voiceover',
       resolution: project.resolution,
       durationSec: 5,
       generateAudio: true,
@@ -1121,6 +1647,230 @@ export function VideoStudioView({
       operationId: null,
     };
     updateProjectShots((shots) => [...shots, newShot], { resetVoice: true });
+    setEditingShotId(newShot.id);
+  }
+
+  function updateProjectMeta(patch: Partial<VideoStudioProjectView>) {
+    if (!project) return;
+    persistProject({ ...project, ...patch });
+  }
+
+  function updateEntity(entityId: string, patch: Partial<VideoStudioEntityView>) {
+    if (!project) return;
+    const nextEntities = (project.entities ?? []).map((e) =>
+      e.id === entityId ? { ...e, ...patch } : e,
+    );
+    persistProject({ ...project, entities: nextEntities });
+  }
+
+  function addEntity() {
+    if (!project) return;
+    const current = project.entities ?? [];
+    const letter = String.fromCharCode(65 + (current.length % 26));
+    const nextEntity: VideoStudioEntityView = {
+      id: `E${Date.now()}`,
+      name: project.scriptStyle === 'drama' ? `人物${letter}` : `主体${letter}`,
+      appearance: '请描述外貌、服饰、材质或颜色特征，全片保持一致',
+      voice: '自然清晰中文音色',
+    };
+    persistProject({ ...project, entities: [...current, nextEntity] });
+  }
+
+  function removeEntity(entityId: string) {
+    if (!project) return;
+    const current = project.entities ?? [];
+    if (current.length <= 1) return;
+    persistProject({
+      ...project,
+      entities: current.filter((e) => e.id !== entityId),
+    });
+  }
+
+  function updateAssetMappingBinding(tag: string, binding: string) {
+    if (!project) return;
+    const nextMappings = (project.assetMappings ?? []).map((m) =>
+      m.tag === tag ? { ...m, binding } : m,
+    );
+    persistProject({ ...project, assetMappings: nextMappings });
+  }
+
+  function removeAssetMapping(tag: string) {
+    if (!project) return;
+    const removed = (project.assetMappings ?? []).find((m) => m.tag === tag);
+    const nextMappings = (project.assetMappings ?? []).filter((m) => m.tag !== tag);
+    const nextShots = project.shots.map((s) => {
+      const refIdx = removed?.referenceRef
+        ? s.referenceImageRefs.indexOf(removed.referenceRef)
+        : -1;
+      return {
+        ...s,
+        ...(s.refTag === tag ? { refTag: undefined } : {}),
+        ...(refIdx >= 0
+          ? {
+              referenceImageRefs: s.referenceImageRefs.filter((_, i) => i !== refIdx),
+              referenceImageNames: s.referenceImageNames.filter((_, i) => i !== refIdx),
+              referencePreviewUrls: s.referencePreviewUrls.filter((_, i) => i !== refIdx),
+            }
+          : {}),
+      };
+    });
+    persistProject({
+      ...project,
+      assetMappings: nextMappings,
+      shots: nextShots,
+    });
+  }
+
+  async function handleUploadDirectorAsset(fileList: FileList | null) {
+    if (!project || !fileList?.length || !ports.importVideoStudioAsset) return;
+    const current = project.assetMappings ?? [];
+    const room = MAX_REF_IMAGES - current.length;
+    if (room <= 0) {
+      showToast(`最多上传 ${MAX_REF_IMAGES} 张全局参考图`);
+      return;
+    }
+    const added: VideoStudioAssetMappingView[] = [];
+    const usedTags = new Set(current.map((m) => m.tag));
+    for (const file of Array.from(fileList).slice(0, room)) {
+      try {
+        const base64 = await readFileAsBase64(file);
+        const asset = await ports.importVideoStudioAsset({
+          studioId: project.id,
+          ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
+          kind: 'image',
+          fileName: file.name,
+          dataBase64: base64,
+        });
+        let n = 1;
+        while (usedTags.has(`Image${n}`)) n += 1;
+        const tag = `Image${n}`;
+        usedTags.add(tag);
+        added.push({
+          tag,
+          fileName: asset.fileName,
+          relativePath: asset.relativePath,
+          ...(asset.previewUrl ? { previewUrl: asset.previewUrl } : {}),
+          ...(asset.referenceRef ? { referenceRef: asset.referenceRef } : {}),
+          binding: '自动',
+          note: '补充参考图，按文中引用它的要求使用，不采用图中的文字。',
+        });
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : `导入 ${file.name} 失败`);
+      }
+    }
+    if (added.length > 0) {
+      const nextMappings = [...current, ...added];
+      persistProject({ ...project, assetMappings: nextMappings }, true);
+      showToast(`已绑定参考素材 ${added.map((a) => `[${a.tag}]`).join('、')}`);
+    }
+  }
+
+  async function handleRunDirectorPlan(
+    mode: 'plan' | 'enrich-all' | 'enrich-shot',
+    shotId?: string,
+  ) {
+    if (!project) return;
+    if (!ports.studioPlanScript) {
+      // 无后端策划接口时，做确定性细节增强兜底
+      if (mode === 'enrich-shot' && shotId) {
+        const shot = project.shots.find((s) => s.id === shotId);
+        if (shot) {
+          updateShot(
+            shotId,
+            {
+              prompt: `${shot.prompt.replace(/[。.]$/, '')}，自然光线细腻勾勒主体材质与表情微动作，背景柔和景深过渡。`,
+              shotSize: shot.shotSize || '中近景',
+              camera: shot.camera || '正面平视微推',
+            },
+            { markStaleIfDone: true },
+          );
+          showToast('已补充该镜头的景别、机位与画面细节');
+        }
+        return;
+      }
+      showToast('当前环境未接通对话模型，可直接行内编辑分镜细节');
+      return;
+    }
+
+    const shotIdx = shotId ? project.shots.findIndex((s) => s.id === shotId) : -1;
+    if (mode === 'enrich-shot' && shotId) {
+      setEnrichingShotId(shotId);
+    } else {
+      setPlanningStage('storyboard');
+    }
+    try {
+      const mappings = project.assetMappings ?? [];
+      const res = await ports.studioPlanScript({
+        ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
+        brief: (project.brief ?? project.title).trim(),
+        style: project.scriptStyle,
+        targetDurationSec: project.targetDurationSec,
+        aspectRatio: project.aspectRatio,
+        ...(project.direction ? { direction: project.direction } : {}),
+        mode,
+        ...(shotId ? { targetShotId: shotId } : {}),
+        ...(project.entities?.length ? { existingEntities: project.entities } : {}),
+        ...(project.shots.length > 0
+          ? {
+              existingShots: project.shots.map((s) => ({
+                id: s.id,
+                durationSec: s.durationSec,
+                shotSize: s.shotSize,
+                camera: s.camera,
+                prompt: s.prompt,
+                speaker: s.speaker,
+                narration: s.narration,
+                lipSync: s.lipSync,
+                refTag: s.refTag,
+              })),
+            }
+          : {}),
+        ...(mappings.length > 0
+          ? {
+              referenceImages: mappings.map((m) => ({
+                tag: m.tag,
+                fileName: m.fileName,
+                relativePath: m.relativePath,
+              })),
+            }
+          : {}),
+        ...(defaultChatModelId ? { modelId: defaultChatModelId } : {}),
+      });
+      setPlanningVisionUsed(Boolean(res.visionUsed));
+      if (mode === 'enrich-shot' && shotId && shotIdx >= 0 && res.shots[shotIdx]) {
+        const updatedShot = res.shots[shotIdx]!;
+        updateShot(
+          shotId,
+          {
+            durationSec: updatedShot.durationSec,
+            shotSize: updatedShot.shotSize,
+            camera: updatedShot.camera,
+            prompt: updatedShot.prompt,
+            speaker: updatedShot.speaker,
+            narration: updatedShot.narration,
+            lipSync: updatedShot.lipSync,
+            ...(updatedShot.refTag ? { refTag: updatedShot.refTag } : {}),
+          },
+          { markStaleIfDone: true, resetVoice: true },
+        );
+        showToast(`已丰富镜头 ${shotIdx + 1} 的画面与机位细节`);
+      } else {
+        const enriched = applyDirectorPlanToProject(project, res);
+        persistProject(enriched, true);
+        showToast(
+          mode === 'enrich-all'
+            ? '已为全部镜头补充景别、动作与细节描述'
+            : res.visionUsed
+              ? '已结合参考图视觉识别重新生成导演分镜'
+              : '已重新策划结构化导演分镜',
+        );
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'AI 策划分镜失败，请检查对话模型配置');
+    } finally {
+      setEnrichingShotId(null);
+      setPlanningStage('ready');
+    }
   }
 
   async function handleAiRewrite(goal: OptGoal, customNote?: string) {
@@ -1294,11 +2044,17 @@ export function VideoStudioView({
         ? fitResolution(model.supportedResolutions, shot.resolution)
         : shot.resolution;
       try {
+        const shotIndex = targetProject.shots.findIndex((s) => s.id === shot.id);
+        const compiledPrompt = compileDirectorShotPrompt(
+          targetProject,
+          shot,
+          shotIndex >= 0 ? shotIndex : 0,
+        );
         const op = await ports.studioGenerateShot!({
           studioId: targetProject.id,
           ...(effectiveWorkspace ? { workspacePath: effectiveWorkspace } : {}),
           shotId: shot.id,
-          prompt: shot.prompt.trim(),
+          prompt: compiledPrompt,
           resolution: res,
           aspectRatio: targetProject.aspectRatio,
           durationSec: shot.durationSec,
@@ -1906,6 +2662,7 @@ export function VideoStudioView({
                 }
               >
                 <option value="hook">种草带货</option>
+                <option value="drama">情景短剧</option>
                 <option value="tech">新品发布</option>
                 <option value="b2b">解决方案</option>
               </select>
@@ -1996,6 +2753,17 @@ export function VideoStudioView({
               >
                 用示例试一遍
               </button>
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                onClick={() => {
+                  setHomeBrief(SAMPLE_DRAMA_BRIEF);
+                  setHomeStyle('drama');
+                  setHomeDur(30);
+                }}
+              >
+                母子出行短剧示例
+              </button>
             </div>
           )}
         </section>
@@ -2042,19 +2810,79 @@ export function VideoStudioView({
     );
   };
 
-  /* -------------------- 渲染：第 1 步 脚本 -------------------- */
+  /* -------------------- 渲染：第 1 步 导演脚本工作室 -------------------- */
+
+  const renderInlineAssetChip = (tag: string, keyPrefix: string) => {
+    const asset = (project?.assetMappings ?? []).find((m) => m.tag === tag);
+    return (
+      <span key={`${keyPrefix}_${tag}`} className="ew-vs-img-chip" title={asset?.fileName ?? tag}>
+        {asset?.previewUrl ? (
+          <img src={asset.previewUrl} alt="" className="ew-vs-img-chip-th" />
+        ) : (
+          <span className="ew-vs-img-chip-ic">{renderIcon('image')}</span>
+        )}
+        <span>{tag}</span>
+      </span>
+    );
+  };
+
+  const renderMasterTextWithChips = (text: string) => {
+    const tokens = text.split(/(\[Image\d+\])/g);
+    return tokens.map((token, idx) => {
+      const m = /^\[(Image\d+)\]$/.exec(token);
+      if (m) return renderInlineAssetChip(m[1]!, `master_${idx}`);
+      return <span key={`master_t_${idx}`}>{token}</span>;
+    });
+  };
 
   const renderScriptStep = () => {
     if (!project) return null;
+    const timeline = computeShotTimeline(project.shots);
+    const entities = project.entities ?? [];
+    const assetMappings = project.assetMappings ?? [];
+    const isPlanning = planningStage !== 'ready';
+    const masterText = buildMasterContinuityText(project);
+    const sampleCompiled = project.shots[0]
+      ? compileDirectorShotPrompt(project, project.shots[0], 0)
+      : masterText;
+    const transitionLabel = project.transition?.trim() || '硬切';
+
     return (
       <div className="ew-vs-scroll">
-        <div className="ew-vs-page">
+        <div className="ew-vs-page ew-vs-page-wide">
           <div className="ew-vs-head">
             <div>
               <h1>确认脚本</h1>
-              <p>一段对应一个镜头。旁白会用来配音和做字幕。</p>
+              <p>
+                左侧锁定主体形象、音色与参考图，右侧按时间线编辑景别、机位与台词；生成镜头时自动拼装总纲。
+              </p>
             </div>
             <div className="ew-vs-head-acts">
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                disabled={isPlanning || Boolean(enrichingShotId)}
+                onClick={() => void handleRunDirectorPlan('plan')}
+              >
+                {renderIcon('refresh')}
+                <span>{isPlanning ? '策划中…' : '重新策划'}</span>
+              </button>
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                disabled={isPlanning || Boolean(enrichingShotId)}
+                onClick={() => void handleRunDirectorPlan('enrich-all')}
+              >
+                {renderIcon('sparkle')}
+                <span>丰富画面细节</span>
+              </button>
+              <button
+                type="button"
+                className="ew-vs-btn ew-vs-btn-sm"
+                onClick={() => setShowCompiledPrompt((v) => !v)}
+              >
+                {showCompiledPrompt ? '隐藏编译 Prompt' : '查看编译 Prompt'}
+              </button>
               {prevNarrations && !rewritePreview && (
                 <button
                   type="button"
@@ -2067,7 +2895,7 @@ export function VideoStudioView({
               <div className="ew-vs-menuwrap">
                 <button
                   type="button"
-                  className="ew-vs-btn"
+                  className="ew-vs-btn ew-vs-btn-sm"
                   aria-haspopup="menu"
                   aria-expanded={rewriteMenuOpen}
                   disabled={Boolean(rewritePreview) || rewriting}
@@ -2158,90 +2986,664 @@ export function VideoStudioView({
             </div>
           )}
 
-          <div className="ew-vs-rows">
-            <div className="ew-vs-row ew-vs-row-th">
-              <div />
-              <div>旁白</div>
-              <div>画面</div>
-              <div />
-            </div>
-            {project.shots.map((shot, idx) => {
-              const candidate = rewritePreview?.lines[idx];
-              return (
-                <div key={shot.id} className="ew-vs-row">
-                  <div className="ew-vs-no ew-vs-num">{idx + 1}</div>
-                  <div>
-                    {candidate !== undefined ? (
-                      <>
-                        <p className="ew-vs-old">{shot.narration ?? ''}</p>
-                        <p className="ew-vs-new">{candidate}</p>
-                      </>
-                    ) : (
-                      <textarea
-                        className="ew-vs-area"
-                        aria-label={`第 ${idx + 1} 段旁白`}
-                        placeholder="这一段要说什么"
-                        value={shot.narration ?? ''}
-                        onChange={(e) =>
-                          updateShot(shot.id, { narration: e.target.value }, { resetVoice: true })
-                        }
-                      />
+          <div className="ew-vs-director-grid">
+            {/* 左栏：创作信息 + 创作进度 */}
+            <aside className="ew-vs-d-left" aria-label="创作信息与进度">
+              <section className="ew-vs-d-panel">
+                <h2 className="ew-vs-d-panel-title">创作信息</h2>
+
+                <div className="ew-vs-d-meta-row">
+                  <span className="ew-vs-d-meta-k">素材</span>
+                  <div className="ew-vs-d-meta-v">
+                    <input
+                      ref={directorAssetInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      hidden
+                      aria-label="脚本页添加参考图"
+                      onChange={(e) => {
+                        void handleUploadDirectorAsset(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                    {assetMappings.length > 0 && (
+                      <div className="ew-vs-d-asset-list">
+                        {assetMappings.map((asset) => (
+                          <div key={asset.tag} className="ew-vs-d-asset-card">
+                            <div className="ew-vs-file-th">
+                              {asset.previewUrl ? (
+                                <img src={asset.previewUrl} alt="" />
+                              ) : (
+                                renderIcon('image')
+                              )}
+                            </div>
+                            <div className="ew-vs-d-asset-info">
+                              <span className="ew-vs-d-asset-name" title={asset.fileName}>
+                                {asset.fileName}
+                              </span>
+                              <div className="ew-vs-d-asset-sub">
+                                <span className="ew-vs-tag">{asset.tag}</span>
+                                <select
+                                  className="ew-vs-d-mini-select"
+                                  aria-label={`${asset.tag} 绑定角色`}
+                                  value={asset.binding}
+                                  onChange={(e) =>
+                                    updateAssetMappingBinding(asset.tag, e.target.value)
+                                  }
+                                >
+                                  <option value="自动">自动绑定</option>
+                                  {entities.map((ent) => (
+                                    <option key={ent.id} value={ent.name}>
+                                      {ent.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="ew-vs-iconbtn"
+                              aria-label={`移除素材 ${asset.tag}`}
+                              onClick={() => removeAssetMapping(asset.tag)}
+                            >
+                              {renderIcon('close')}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     )}
-                  </div>
-                  <textarea
-                    className="ew-vs-area"
-                    aria-label={`第 ${idx + 1} 段画面`}
-                    placeholder="这一段要看到什么"
-                    value={shot.prompt}
-                    onChange={(e) =>
-                      updateShot(shot.id, { prompt: e.target.value }, { markStaleIfDone: true })
-                    }
-                  />
-                  <div className="ew-vs-rowacts">
                     <button
                       type="button"
-                      className="ew-vs-iconbtn"
-                      disabled={idx === 0}
-                      aria-label={`第 ${idx + 1} 段上移`}
-                      title="上移"
-                      onClick={() => moveShot(idx, -1)}
+                      className="ew-vs-btn ew-vs-btn-sm"
+                      disabled={
+                        assetMappings.length >= MAX_REF_IMAGES || !ports.importVideoStudioAsset
+                      }
+                      onClick={() => directorAssetInputRef.current?.click()}
                     >
-                      {renderIcon('arrow-up')}
-                    </button>
-                    <button
-                      type="button"
-                      className="ew-vs-iconbtn"
-                      disabled={idx === project.shots.length - 1}
-                      aria-label={`第 ${idx + 1} 段下移`}
-                      title="下移"
-                      onClick={() => moveShot(idx, 1)}
-                    >
-                      {renderIcon('arrow-down')}
-                    </button>
-                    <button
-                      type="button"
-                      className="ew-vs-iconbtn"
-                      disabled={project.shots.length <= 1}
-                      aria-label={`删除第 ${idx + 1} 段`}
-                      title="删除"
-                      onClick={() => deleteShotRow(idx)}
-                    >
-                      {renderIcon('trash')}
+                      {renderIcon('image')}
+                      <span>
+                        添加参考图
+                        {assetMappings.length > 0
+                          ? ` (${assetMappings.length}/${MAX_REF_IMAGES})`
+                          : ''}
+                      </span>
                     </button>
                   </div>
                 </div>
-              );
-            })}
-          </div>
 
-          <button
-            type="button"
-            className="ew-vs-btn ew-vs-btn-sm ew-vs-addrow"
-            onClick={addShotRow}
-          >
-            {renderIcon('plus')}
-            <span>添加一段</span>
-          </button>
+                <div className="ew-vs-d-meta-row">
+                  <span className="ew-vs-d-meta-k">要求</span>
+                  <div className="ew-vs-d-meta-v">
+                    <input
+                      type="text"
+                      className="ew-vs-d-input"
+                      aria-label="创作要求"
+                      value={project.brief ?? project.title}
+                      onChange={(e) => updateProjectMeta({ brief: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="ew-vs-d-meta-row">
+                  <span className="ew-vs-d-meta-k">方向</span>
+                  <div className="ew-vs-d-meta-v">
+                    <input
+                      type="text"
+                      className="ew-vs-d-input"
+                      aria-label="创作方向"
+                      value={project.direction ?? styleDirectionLabel(project.scriptStyle)}
+                      onChange={(e) => updateProjectMeta({ direction: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="ew-vs-d-entities">
+                  <div className="ew-vs-d-entities-head">
+                    <span className="ew-vs-d-meta-k">锁定主体</span>
+                    <button type="button" className="ew-vs-link" onClick={addEntity}>
+                      + 添加主体
+                    </button>
+                  </div>
+                  {entities.length === 0 ? (
+                    <p className="ew-vs-note">
+                      尚未锁定主体。点击「+
+                      添加主体」或「重新策划」即可在多镜头间锁定人物/产品外观。
+                    </p>
+                  ) : (
+                    entities.map((ent, entIdx) => {
+                      const boundTag = assetMappings.find(
+                        (m) =>
+                          m.binding === ent.name ||
+                          (m.binding === '自动' && assetMappings.length === 1),
+                      )?.tag;
+                      return (
+                        <div key={ent.id} className="ew-vs-d-entity">
+                          <div className="ew-vs-d-entity-head">
+                            <input
+                              type="text"
+                              className="ew-vs-d-entity-label"
+                              aria-label={`主体 ${entIdx + 1} 名称`}
+                              value={ent.name}
+                              onChange={(e) => updateEntity(ent.id, { name: e.target.value })}
+                            />
+                            {boundTag && renderInlineAssetChip(boundTag, `ent_${ent.id}`)}
+                            {entities.length > 1 && (
+                              <button
+                                type="button"
+                                className="ew-vs-iconbtn"
+                                aria-label={`删除 ${ent.name}`}
+                                onClick={() => removeEntity(ent.id)}
+                              >
+                                {renderIcon('trash')}
+                              </button>
+                            )}
+                          </div>
+                          <div className="ew-vs-d-entity-row">
+                            <span className="ew-vs-d-sub-k">形象</span>
+                            <textarea
+                              className="ew-vs-d-textarea"
+                              rows={2}
+                              aria-label={`${ent.name} 形象`}
+                              value={ent.appearance}
+                              onChange={(e) => updateEntity(ent.id, { appearance: e.target.value })}
+                            />
+                          </div>
+                          <div className="ew-vs-d-entity-row">
+                            <span className="ew-vs-d-sub-k">音色</span>
+                            <input
+                              type="text"
+                              className="ew-vs-d-input"
+                              aria-label={`${ent.name} 音色`}
+                              value={ent.voice}
+                              onChange={(e) => updateEntity(ent.id, { voice: e.target.value })}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="ew-vs-d-meta-row">
+                  <span className="ew-vs-d-meta-k">质感美颜</span>
+                  <div className="ew-vs-d-meta-v">
+                    <select
+                      className="ew-vs-d-input"
+                      aria-label="人物美颜与质感"
+                      value={project.beauty ?? '真实'}
+                      onChange={(e) => updateProjectMeta({ beauty: e.target.value })}
+                    >
+                      {BEAUTY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="ew-vs-d-meta-row">
+                  <span className="ew-vs-d-meta-k">背景音乐</span>
+                  <div className="ew-vs-d-meta-v">
+                    <input
+                      type="text"
+                      className="ew-vs-d-input"
+                      aria-label="背景音乐风格"
+                      value={project.bgmMood ?? '智能匹配'}
+                      onChange={(e) => updateProjectMeta({ bgmMood: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="ew-vs-d-meta-row">
+                  <span className="ew-vs-d-meta-k">输出规格</span>
+                  <div className="ew-vs-d-meta-v ew-vs-num">
+                    {timeline.totalSec}秒 · {project.aspectRatio} · {project.resolution}
+                  </div>
+                </div>
+
+                <div className="ew-vs-d-meta-row">
+                  <span className="ew-vs-d-meta-k">创作模型</span>
+                  <div className="ew-vs-d-meta-v ew-vs-d-model-v">
+                    <span>{projectModel?.name || settings?.model || '未连接视频模型'}</span>
+                    {projectModel?.keySource === 'hosted' && (
+                      <span className="ew-vs-tag ew-vs-tag-ok">云端托管</span>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <section className="ew-vs-d-panel">
+                <h2 className="ew-vs-d-panel-title">创作进度</h2>
+                <ol className="ew-vs-d-prog">
+                  <li
+                    className={`ew-vs-d-prog-item ${
+                      planningStage === 'assets' ? 'ew-vs-d-prog-active' : 'ew-vs-d-prog-done'
+                    }`}
+                  >
+                    <span className="ew-vs-d-prog-dot">
+                      {planningStage === 'assets' ? '…' : renderIcon('check')}
+                    </span>
+                    <span className="ew-vs-d-prog-name">理解素材</span>
+                    {planningVisionUsed && <span className="ew-vs-d-prog-hint">视觉识别</span>}
+                  </li>
+                  <li
+                    className={`ew-vs-d-prog-item ${
+                      planningStage === 'storyboard'
+                        ? 'ew-vs-d-prog-active'
+                        : planningStage === 'ready'
+                          ? 'ew-vs-d-prog-done'
+                          : ''
+                    }`}
+                  >
+                    <span className="ew-vs-d-prog-dot">
+                      {planningStage === 'ready' ? renderIcon('check') : '2'}
+                    </span>
+                    <span className="ew-vs-d-prog-name">分镜设计</span>
+                    {planningStage === 'storyboard' && (
+                      <span className="ew-vs-d-prog-hint">生成中…</span>
+                    )}
+                  </li>
+                  <li
+                    className={`ew-vs-d-prog-item ${
+                      planningStage === 'ready' ? 'ew-vs-d-prog-wait' : ''
+                    }`}
+                  >
+                    <span className="ew-vs-d-prog-dot">3</span>
+                    <span className="ew-vs-d-prog-name">脚本确认</span>
+                    {planningStage === 'ready' && (
+                      <span className="ew-vs-d-prog-badge">等待您确认</span>
+                    )}
+                  </li>
+                  <li
+                    className={`ew-vs-d-prog-item ${
+                      doneAllShots.length > 0 ? 'ew-vs-d-prog-done' : ''
+                    }`}
+                  >
+                    <span className="ew-vs-d-prog-dot">
+                      {doneAllShots.length === project.shots.length && project.shots.length > 0
+                        ? renderIcon('check')
+                        : '4'}
+                    </span>
+                    <span className="ew-vs-d-prog-name">模型生成</span>
+                    {doneAllShots.length > 0 && (
+                      <span className="ew-vs-d-prog-hint ew-vs-num">
+                        {doneAllShots.length}/{project.shots.length}
+                      </span>
+                    )}
+                  </li>
+                </ol>
+              </section>
+            </aside>
+
+            {/* 右栏：素材映射 + 生成目标 + 时间线继承 */}
+            <div className="ew-vs-d-card">
+              <div className="ew-vs-d-section">
+                <div className="ew-vs-d-sec-label">素材映射</div>
+                <div className="ew-vs-d-sec-body">
+                  {assetMappings.length > 0 ? (
+                    <div className="ew-vs-d-map-list">
+                      {assetMappings.map((asset) => (
+                        <div key={asset.tag} className="ew-vs-d-map-line">
+                          {renderInlineAssetChip(asset.tag, 'map')}
+                          <span>
+                            ：
+                            {asset.note || '补充参考图，按文中引用它的要求使用，不采用图中的文字。'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="ew-vs-note">
+                      尚未上传参考图。在左侧点击「添加参考图」后，系统会自动分配 Image1
+                      并在总纲与镜头中保持主体外观一致。
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="ew-vs-d-section">
+                <div className="ew-vs-d-sec-label">生成目标</div>
+                <div className="ew-vs-d-sec-body">
+                  <div className="ew-vs-master-box" aria-label="生成目标总纲">
+                    {renderMasterTextWithChips(masterText)}
+                  </div>
+                  <div className="ew-vs-d-scene-edit">
+                    <span className="ew-vs-d-sub-k">场景连贯</span>
+                    <input
+                      type="text"
+                      className="ew-vs-d-input"
+                      aria-label="场景连贯性描述"
+                      placeholder="描述贯穿全片的环境、光线与拍摄风格"
+                      value={project.sceneContinuity ?? ''}
+                      onChange={(e) => updateProjectMeta({ sceneContinuity: e.target.value })}
+                    />
+                  </div>
+                  <div className="ew-vs-d-tags">
+                    <span className="ew-vs-tag">主体外观锁定</span>
+                    <span className="ew-vs-tag">景别机位连贯</span>
+                    <span className="ew-vs-tag">切点{transitionLabel}控制</span>
+                    <span className="ew-vs-tag">口型 / 画外音标注</span>
+                  </div>
+                  {showCompiledPrompt && (
+                    <div className="ew-vs-compiled-box">
+                      <div className="ew-vs-compiled-head">
+                        <strong>镜头 1 实际提交给视频模型的编译 Prompt</strong>
+                        <span className="ew-vs-note ew-vs-num">{sampleCompiled.length} 字</span>
+                      </div>
+                      <pre className="ew-vs-compiled-pre">{sampleCompiled}</pre>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="ew-vs-d-section">
+                <div className="ew-vs-d-sec-label">时间线继承</div>
+                <div className="ew-vs-d-sec-body">
+                  <div className="ew-vs-tl-head">
+                    <strong className="ew-vs-num">
+                      镜头切换时点：
+                      {timeline.cuts.length > 0 ? `${timeline.cuts.join(',')}秒` : '单镜连续'}（
+                      {transitionLabel}）
+                    </strong>
+                    <select
+                      className="ew-vs-d-mini-select"
+                      aria-label="镜头切换方式"
+                      value={transitionLabel}
+                      onChange={(e) => updateProjectMeta({ transition: e.target.value })}
+                    >
+                      {TRANSITION_OPTIONS.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="ew-vs-tl-list">
+                    {project.shots.map((shot, idx) => {
+                      const candidate = rewritePreview?.lines[idx];
+                      const isEditing = editingShotId === shot.id;
+                      const isEnriching = enrichingShotId === shot.id;
+                      const range = timeline.ranges[idx] ?? `${idx * 5}-${(idx + 1) * 5}秒`;
+                      const lipMode = shot.lipSync ?? 'lip';
+                      const lipInfo =
+                        LIP_SYNC_OPTIONS.find((o) => o.value === lipMode) ?? LIP_SYNC_OPTIONS[0]!;
+                      const dialogue = (shot.narration ?? '').trim();
+
+                      return (
+                        <article
+                          key={shot.id}
+                          className={`ew-vs-tl-row ${isEditing ? 'ew-vs-tl-row-edit' : ''}`}
+                        >
+                          <div className="ew-vs-tl-time ew-vs-num">{range}</div>
+                          <div className="ew-vs-tl-body">
+                            <div className="ew-vs-tl-bar">
+                              <div className="ew-vs-tl-pills">
+                                {shot.shotSize && (
+                                  <span className="ew-vs-tag">{shot.shotSize}</span>
+                                )}
+                                {shot.camera && <span className="ew-vs-tag">{shot.camera}</span>}
+                                {shot.refTag && renderInlineAssetChip(shot.refTag, `s_${shot.id}`)}
+                                <span
+                                  className={`ew-vs-tag ${lipMode === 'lip' ? 'ew-vs-tag-ok' : ''}`}
+                                >
+                                  {lipInfo.short}
+                                </span>
+                              </div>
+                              <div className="ew-vs-tl-acts">
+                                <button
+                                  type="button"
+                                  className="ew-vs-link"
+                                  disabled={isPlanning || isEnriching}
+                                  onClick={() => void handleRunDirectorPlan('enrich-shot', shot.id)}
+                                >
+                                  {isEnriching ? '丰富中…' : '✨ 丰富'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ew-vs-link"
+                                  onClick={() => setEditingShotId(isEditing ? null : shot.id)}
+                                >
+                                  {isEditing ? '收起' : '编辑细节'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ew-vs-iconbtn"
+                                  disabled={idx === 0}
+                                  aria-label={`第 ${idx + 1} 段上移`}
+                                  title="上移"
+                                  onClick={() => moveShot(idx, -1)}
+                                >
+                                  {renderIcon('arrow-up')}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ew-vs-iconbtn"
+                                  disabled={idx === project.shots.length - 1}
+                                  aria-label={`第 ${idx + 1} 段下移`}
+                                  title="下移"
+                                  onClick={() => moveShot(idx, 1)}
+                                >
+                                  {renderIcon('arrow-down')}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ew-vs-iconbtn"
+                                  disabled={project.shots.length <= 1}
+                                  aria-label={`删除第 ${idx + 1} 段`}
+                                  title="删除"
+                                  onClick={() => deleteShotRow(idx)}
+                                >
+                                  {renderIcon('trash')}
+                                </button>
+                              </div>
+                            </div>
+
+                            <p className="ew-vs-tl-prose">
+                              {shot.shotSize ? `${shot.shotSize}，` : ''}
+                              {shot.camera ? `${shot.camera}，` : ''}
+                              {shot.prompt || '请补充该镜头的画面与动作细节'}
+                              {dialogue && lipMode !== 'none' ? (
+                                <>
+                                  。{shot.speaker || (lipMode === 'voiceover' ? '旁白' : '主角')}
+                                  {lipMode === 'voiceover' ? '画外音' : '说'}
+                                  <span className="ew-vs-dlg-hi">{`{${dialogue}}`}</span>，
+                                  {lipMode === 'voiceover'
+                                    ? '人物不在画面里说话，不对口型。'
+                                    : '口型与台词对位。'}
+                                </>
+                              ) : (
+                                '。'
+                              )}
+                            </p>
+
+                            <div className="ew-vs-tl-narration">
+                              {candidate !== undefined ? (
+                                <>
+                                  <p className="ew-vs-old">{shot.narration ?? ''}</p>
+                                  <p className="ew-vs-new">{candidate}</p>
+                                </>
+                              ) : (
+                                <textarea
+                                  className="ew-vs-tl-dlg-input"
+                                  rows={1}
+                                  aria-label={`第 ${idx + 1} 段旁白`}
+                                  placeholder="输入该镜头台词或旁白（用于配音和字幕）"
+                                  value={shot.narration ?? ''}
+                                  onChange={(e) =>
+                                    updateShot(
+                                      shot.id,
+                                      { narration: e.target.value },
+                                      { resetVoice: true },
+                                    )
+                                  }
+                                />
+                              )}
+                            </div>
+
+                            {isEditing && (
+                              <div className="ew-vs-tl-editor">
+                                <div className="ew-vs-tl-editor-grid">
+                                  <label className="ew-vs-d-field">
+                                    <span>时长</span>
+                                    <select
+                                      className="ew-vs-d-input"
+                                      aria-label={`第 ${idx + 1} 段时长`}
+                                      value={String(shot.durationSec)}
+                                      onChange={(e) =>
+                                        updateShot(
+                                          shot.id,
+                                          { durationSec: Number(e.target.value) },
+                                          { markStaleIfDone: true },
+                                        )
+                                      }
+                                    >
+                                      {SHOT_SECONDS.map((sec) => (
+                                        <option key={sec} value={sec}>
+                                          {sec} 秒
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label className="ew-vs-d-field">
+                                    <span>景别</span>
+                                    <select
+                                      className="ew-vs-d-input"
+                                      aria-label={`第 ${idx + 1} 段景别`}
+                                      value={shot.shotSize ?? '中近景'}
+                                      onChange={(e) =>
+                                        updateShot(
+                                          shot.id,
+                                          { shotSize: e.target.value },
+                                          { markStaleIfDone: true },
+                                        )
+                                      }
+                                    >
+                                      {SHOT_SIZES.map((sz) => (
+                                        <option key={sz} value={sz}>
+                                          {sz}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label className="ew-vs-d-field">
+                                    <span>机位 / 运镜</span>
+                                    <input
+                                      type="text"
+                                      className="ew-vs-d-input"
+                                      aria-label={`第 ${idx + 1} 段机位`}
+                                      value={shot.camera ?? ''}
+                                      placeholder="如 正面平视机位"
+                                      onChange={(e) =>
+                                        updateShot(
+                                          shot.id,
+                                          { camera: e.target.value },
+                                          { markStaleIfDone: true },
+                                        )
+                                      }
+                                    />
+                                  </label>
+                                  <label className="ew-vs-d-field">
+                                    <span>台词方式</span>
+                                    <select
+                                      className="ew-vs-d-input"
+                                      aria-label={`第 ${idx + 1} 段台词方式`}
+                                      value={lipMode}
+                                      onChange={(e) =>
+                                        updateShot(
+                                          shot.id,
+                                          {
+                                            lipSync: e.target.value as 'lip' | 'voiceover' | 'none',
+                                          },
+                                          { markStaleIfDone: true },
+                                        )
+                                      }
+                                    >
+                                      {LIP_SYNC_OPTIONS.map((o) => (
+                                        <option key={o.value} value={o.value}>
+                                          {o.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label className="ew-vs-d-field">
+                                    <span>说话人</span>
+                                    <input
+                                      type="text"
+                                      className="ew-vs-d-input"
+                                      aria-label={`第 ${idx + 1} 段说话人`}
+                                      value={shot.speaker ?? ''}
+                                      placeholder="如 人物A / 旁白"
+                                      onChange={(e) =>
+                                        updateShot(
+                                          shot.id,
+                                          { speaker: e.target.value },
+                                          { markStaleIfDone: true },
+                                        )
+                                      }
+                                    />
+                                  </label>
+                                  <label className="ew-vs-d-field">
+                                    <span>引用素材</span>
+                                    <select
+                                      className="ew-vs-d-input"
+                                      aria-label={`第 ${idx + 1} 段引用素材`}
+                                      value={shot.refTag ?? ''}
+                                      onChange={(e) =>
+                                        updateShot(
+                                          shot.id,
+                                          { refTag: e.target.value || undefined },
+                                          { markStaleIfDone: true },
+                                        )
+                                      }
+                                    >
+                                      <option value="">不指定</option>
+                                      {assetMappings.map((a) => (
+                                        <option key={a.tag} value={a.tag}>
+                                          {a.tag}（{a.fileName}）
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                </div>
+                                <label className="ew-vs-d-field">
+                                  <span>画面与动作描述</span>
+                                  <textarea
+                                    className="ew-vs-area"
+                                    aria-label={`第 ${idx + 1} 段画面`}
+                                    placeholder="详细描写人物动作、表情、环境前景与光线细节"
+                                    value={shot.prompt}
+                                    onChange={(e) =>
+                                      updateShot(
+                                        shot.id,
+                                        { prompt: e.target.value },
+                                        { markStaleIfDone: true },
+                                      )
+                                    }
+                                  />
+                                </label>
+                              </div>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="ew-vs-btn ew-vs-btn-sm ew-vs-addrow"
+                    onClick={addShotRow}
+                  >
+                    {renderIcon('plus')}
+                    <span>添加一段</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -2372,142 +3774,176 @@ export function VideoStudioView({
             )}
 
             <div className="ew-vs-shots" data-ratio={project.aspectRatio}>
-              {project.shots.map((shot, idx) => {
-                const op = shotOpsMap.get(shot.id);
-                const isQueuedLocal = queuedShotIds.includes(shot.id);
-                const isRunningLocal = runningShotIds.includes(shot.id);
-                const status = isRunningLocal
-                  ? op?.status === 'queued'
-                    ? 'queued'
-                    : 'running'
-                  : isQueuedLocal
-                    ? 'queued'
-                    : (op?.status ?? 'draft');
-                const isDone = status === 'completed';
-                const isBusy =
-                  status === 'queued' ||
-                  status === 'running' ||
-                  status === 'submitting' ||
-                  status === 'downloading';
-                const isFailed = status === 'failed';
-                const isUnknown = status === 'outcomeUnknown';
+              {(() => {
+                const timeline = computeShotTimeline(project.shots);
+                return project.shots.map((shot, idx) => {
+                  const range = timeline.ranges[idx];
+                  const op = shotOpsMap.get(shot.id);
+                  const isQueuedLocal = queuedShotIds.includes(shot.id);
+                  const isRunningLocal = runningShotIds.includes(shot.id);
+                  const status = isRunningLocal
+                    ? op?.status === 'queued'
+                      ? 'queued'
+                      : 'running'
+                    : isQueuedLocal
+                      ? 'queued'
+                      : (op?.status ?? 'draft');
+                  const isDone = status === 'completed';
+                  const isBusy =
+                    status === 'queued' ||
+                    status === 'running' ||
+                    status === 'submitting' ||
+                    status === 'downloading';
+                  const isFailed = status === 'failed';
+                  const isUnknown = status === 'outcomeUnknown';
 
-                return (
-                  <article
-                    key={shot.id}
-                    className={`ew-vs-shot ${selectedShotId === shot.id ? 'ew-vs-shot-sel' : ''} ${
-                      !shot.included ? 'ew-vs-shot-excluded' : ''
-                    }`}
-                  >
-                    <div className="ew-vs-frame-wrap">
-                      <button
-                        type="button"
-                        className="ew-vs-frame"
-                        aria-label={`打开镜头 ${idx + 1}`}
-                        onClick={() => {
-                          setShotTip('');
-                          setDrawerAutoPlay(false);
-                          setSelectedShotId(shot.id);
-                        }}
-                      >
-                        {isDone && op?.posterUrl ? (
-                          <img src={op.posterUrl} alt="" className="ew-vs-frame-img" />
-                        ) : isDone ? (
-                          <span className="ew-vs-frame-desc">
-                            <b>已生成视频片段</b>
-                            <p>{shot.prompt}</p>
-                          </span>
-                        ) : (
-                          <>
-                            {(status === 'running' || status === 'submitting') && (
-                              <span className="ew-vs-runbar" />
-                            )}
-                            <span
-                              className={`ew-vs-frame-desc ${
-                                isFailed ? 'ew-vs-desc-bad' : isUnknown ? 'ew-vs-desc-warn' : ''
-                              }`}
-                            >
-                              {isFailed ? (
-                                <>
-                                  <b>服务商没有生成成功</b>
-                                  <span>可以直接重试，或改一下画面描述。</span>
-                                </>
-                              ) : isUnknown ? (
-                                <>
-                                  <b>无法确认是否已扣费</b>
-                                  <span>提交时连接中断。请先检查状态，避免重复生成。</span>
-                                </>
-                              ) : (
-                                <p>{shot.prompt || '还没有画面描述'}</p>
-                              )}
-                            </span>
-                          </>
-                        )}
-                      </button>
-
-                      {isDone && (
+                  return (
+                    <article
+                      key={shot.id}
+                      className={`ew-vs-shot ${selectedShotId === shot.id ? 'ew-vs-shot-sel' : ''} ${
+                        !shot.included ? 'ew-vs-shot-excluded' : ''
+                      }`}
+                    >
+                      <div className="ew-vs-frame-wrap">
                         <button
                           type="button"
-                          className="ew-vs-playmark"
-                          aria-label={`播放镜头 ${idx + 1}`}
-                          title="播放这个镜头"
+                          className="ew-vs-frame"
+                          aria-label={`打开镜头 ${idx + 1}`}
                           onClick={() => {
                             setShotTip('');
-                            setDrawerAutoPlay(true);
+                            setDrawerAutoPlay(false);
                             setSelectedShotId(shot.id);
                           }}
                         >
-                          {renderIcon('play')}
+                          {isDone && op?.posterUrl ? (
+                            <img src={op.posterUrl} alt="" className="ew-vs-frame-img" />
+                          ) : isDone ? (
+                            <span className="ew-vs-frame-desc">
+                              <b>已生成视频片段</b>
+                              <p>{shot.prompt}</p>
+                            </span>
+                          ) : (
+                            <>
+                              {(status === 'running' || status === 'submitting') && (
+                                <span className="ew-vs-runbar" />
+                              )}
+                              <span
+                                className={`ew-vs-frame-desc ${
+                                  isFailed ? 'ew-vs-desc-bad' : isUnknown ? 'ew-vs-desc-warn' : ''
+                                }`}
+                              >
+                                {isFailed ? (
+                                  <>
+                                    <b>服务商没有生成成功</b>
+                                    <span>可以直接重试，或改一下画面描述。</span>
+                                  </>
+                                ) : isUnknown ? (
+                                  <>
+                                    <b>无法确认是否已扣费</b>
+                                    <span>提交时连接中断。请先检查状态，避免重复生成。</span>
+                                  </>
+                                ) : (
+                                  <p>{shot.prompt || '还没有画面描述'}</p>
+                                )}
+                              </span>
+                            </>
+                          )}
                         </button>
-                      )}
 
-                      {shot.referenceImageRefs.length > 0 && (
-                        <span className="ew-vs-badge-tr">
-                          参考图 {shot.referenceImageRefs.length}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="ew-vs-cap">
-                      <strong>镜头 {idx + 1}</strong>
-                      {status === 'queued' && <span className="ew-vs-tag">排队中</span>}
-                      {(status === 'running' ||
-                        status === 'submitting' ||
-                        status === 'downloading') && (
-                        <span className="ew-vs-tag ew-vs-tag-run ew-vs-num">
-                          {status === 'downloading'
-                            ? '下载校验中'
-                            : `生成中，${formatElapsed(op?.submittedAt ?? op?.createdAt, nowTick)}`}
-                        </span>
-                      )}
-                      {isFailed && <span className="ew-vs-tag ew-vs-tag-bad">失败</span>}
-                      {isUnknown && <span className="ew-vs-tag ew-vs-tag-warn">状态未知</span>}
-                      {isDone && !shot.included && <span className="ew-vs-tag">不进成片</span>}
-                      {isDone && shot.included && shot.stale && (
-                        <span className="ew-vs-tag ew-vs-tag-warn">设置已改，画面还是旧的</span>
-                      )}
-                      {isDone && shot.included && !shot.stale && (
-                        <span className="ew-vs-tag ew-vs-tag-ok">已完成</span>
-                      )}
-
-                      <span className="ew-vs-cap-acts">
-                        {isBusy ? (
+                        {isDone && (
                           <button
                             type="button"
-                            className="ew-vs-link ew-vs-link-bad"
-                            onClick={() => void handleCancelShot(shot)}
+                            className="ew-vs-playmark"
+                            aria-label={`播放镜头 ${idx + 1}`}
+                            title="播放这个镜头"
+                            onClick={() => {
+                              setShotTip('');
+                              setDrawerAutoPlay(true);
+                              setSelectedShotId(shot.id);
+                            }}
                           >
-                            取消
+                            {renderIcon('play')}
                           </button>
-                        ) : isFailed ? (
-                          <>
+                        )}
+
+                        {shot.referenceImageRefs.length > 0 && (
+                          <span className="ew-vs-badge-tr">
+                            参考图 {shot.referenceImageRefs.length}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="ew-vs-cap">
+                        <strong>镜头 {idx + 1}</strong>
+                        {range && <span className="ew-vs-tag ew-vs-num">{range}</span>}
+                        {shot.shotSize && <span className="ew-vs-tag">{shot.shotSize}</span>}
+                        {status === 'queued' && <span className="ew-vs-tag">排队中</span>}
+                        {(status === 'running' ||
+                          status === 'submitting' ||
+                          status === 'downloading') && (
+                          <span className="ew-vs-tag ew-vs-tag-run ew-vs-num">
+                            {status === 'downloading'
+                              ? '下载校验中'
+                              : `生成中，${formatElapsed(op?.submittedAt ?? op?.createdAt, nowTick)}`}
+                          </span>
+                        )}
+                        {isFailed && <span className="ew-vs-tag ew-vs-tag-bad">失败</span>}
+                        {isUnknown && <span className="ew-vs-tag ew-vs-tag-warn">状态未知</span>}
+                        {isDone && !shot.included && <span className="ew-vs-tag">不进成片</span>}
+                        {isDone && shot.included && shot.stale && (
+                          <span className="ew-vs-tag ew-vs-tag-warn">设置已改，画面还是旧的</span>
+                        )}
+                        {isDone && shot.included && !shot.stale && (
+                          <span className="ew-vs-tag ew-vs-tag-ok">已完成</span>
+                        )}
+
+                        <span className="ew-vs-cap-acts">
+                          {isBusy ? (
                             <button
                               type="button"
-                              className="ew-vs-link"
-                              onClick={() => void requestGenerateShots([shot])}
+                              className="ew-vs-link ew-vs-link-bad"
+                              onClick={() => void handleCancelShot(shot)}
                             >
-                              重试
+                              取消
                             </button>
+                          ) : isFailed ? (
+                            <>
+                              <button
+                                type="button"
+                                className="ew-vs-link"
+                                onClick={() => void requestGenerateShots([shot])}
+                              >
+                                重试
+                              </button>
+                              <button
+                                type="button"
+                                className="ew-vs-link"
+                                onClick={() => {
+                                  setDrawerAutoPlay(false);
+                                  setSelectedShotId(shot.id);
+                                }}
+                              >
+                                调整
+                              </button>
+                            </>
+                          ) : isUnknown ? (
+                            <>
+                              <button
+                                type="button"
+                                className="ew-vs-link"
+                                onClick={() => void handleCheckUnknownStatus()}
+                              >
+                                检查状态
+                              </button>
+                              <button
+                                type="button"
+                                className="ew-vs-link ew-vs-link-warn"
+                                onClick={() => setAckUnknownShotId(shot.id)}
+                              >
+                                仍要重发
+                              </button>
+                            </>
+                          ) : (
                             <button
                               type="button"
                               className="ew-vs-link"
@@ -2516,67 +3952,39 @@ export function VideoStudioView({
                                 setSelectedShotId(shot.id);
                               }}
                             >
-                              调整
+                              {isDone ? '调整' : '编辑'}
                             </button>
-                          </>
-                        ) : isUnknown ? (
-                          <>
-                            <button
-                              type="button"
-                              className="ew-vs-link"
-                              onClick={() => void handleCheckUnknownStatus()}
-                            >
-                              检查状态
-                            </button>
-                            <button
-                              type="button"
-                              className="ew-vs-link ew-vs-link-warn"
-                              onClick={() => setAckUnknownShotId(shot.id)}
-                            >
-                              仍要重发
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="ew-vs-link"
-                            onClick={() => {
-                              setDrawerAutoPlay(false);
-                              setSelectedShotId(shot.id);
-                            }}
-                          >
-                            {isDone ? '调整' : '编辑'}
-                          </button>
-                        )}
-                      </span>
-                    </div>
-
-                    <p className="ew-vs-line">{shot.narration ?? ''}</p>
-
-                    {ackUnknownShotId === shot.id && isUnknown && (
-                      <div className="ew-vs-risk-box" role="alert">
-                        提交后断网，服务商可能已受理并计费。建议先核对账单，再决定是否重发。
-                        <div className="ew-vs-risk-acts">
-                          <button
-                            type="button"
-                            className="ew-vs-btn ew-vs-btn-sm"
-                            onClick={() => setAckUnknownShotId(null)}
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            className="ew-vs-btn ew-vs-btn-sm ew-vs-btn-danger"
-                            onClick={() => void handleForceResendUnknown(shot)}
-                          >
-                            确认风险并重发
-                          </button>
-                        </div>
+                          )}
+                        </span>
                       </div>
-                    )}
-                  </article>
-                );
-              })}
+
+                      <p className="ew-vs-line">{shot.narration ?? ''}</p>
+
+                      {ackUnknownShotId === shot.id && isUnknown && (
+                        <div className="ew-vs-risk-box" role="alert">
+                          提交后断网，服务商可能已受理并计费。建议先核对账单，再决定是否重发。
+                          <div className="ew-vs-risk-acts">
+                            <button
+                              type="button"
+                              className="ew-vs-btn ew-vs-btn-sm"
+                              onClick={() => setAckUnknownShotId(null)}
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              className="ew-vs-btn ew-vs-btn-sm ew-vs-btn-danger"
+                              onClick={() => void handleForceResendUnknown(shot)}
+                            >
+                              确认风险并重发
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                });
+              })()}
             </div>
           </div>
         </div>
@@ -2637,6 +4045,46 @@ export function VideoStudioView({
               </div>
             )}
 
+            <div className="ew-vs-d-drawer-pair">
+              <label className="ew-vs-field">
+                <span>景别</span>
+                <select
+                  aria-label="镜头景别"
+                  value={selectedShot.shotSize ?? ''}
+                  onChange={(e) =>
+                    updateShot(
+                      selectedShot.id,
+                      { shotSize: e.target.value || undefined },
+                      { markStaleIfDone: true },
+                    )
+                  }
+                >
+                  <option value="">自动</option>
+                  {SHOT_SIZES.map((sz) => (
+                    <option key={sz} value={sz}>
+                      {sz}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="ew-vs-field">
+                <span>机位 / 运镜</span>
+                <input
+                  type="text"
+                  aria-label="镜头机位"
+                  placeholder="如 正面平视机位"
+                  value={selectedShot.camera ?? ''}
+                  onChange={(e) =>
+                    updateShot(
+                      selectedShot.id,
+                      { camera: e.target.value || undefined },
+                      { markStaleIfDone: true },
+                    )
+                  }
+                />
+              </label>
+            </div>
+
             <label className="ew-vs-field">
               <span>画面描述</span>
               <textarea
@@ -2648,6 +4096,9 @@ export function VideoStudioView({
                   updateShot(selectedShot.id, { prompt: e.target.value }, { markStaleIfDone: true })
                 }
               />
+              {hasDirectorMetadata(project) && (
+                <small>提交生成时会自动拼装「生成目标」中的全局主体与场景一致性总纲。</small>
+              )}
             </label>
 
             <div className="ew-vs-field">
@@ -3502,7 +4953,10 @@ export function VideoStudioView({
     if (!project) return null;
 
     if (view === 'script') {
-      const hasEmpty = project.shots.some((s) => !(s.narration ?? '').trim() || !s.prompt.trim());
+      const hasEmpty = project.shots.some(
+        (s) => (s.lipSync !== 'none' && !(s.narration ?? '').trim()) || !s.prompt.trim(),
+      );
+      const timeline = computeShotTimeline(project.shots);
       const overSec = estimatedReadSec - project.targetDurationSec;
       return (
         <footer className="ew-vs-foot">
@@ -3526,7 +4980,8 @@ export function VideoStudioView({
               </>
             ) : (
               <span>
-                {project.shots.length} 段，旁白约 {estimatedReadSec} 秒
+                {project.shots.length} 镜 · 时间线 {timeline.totalSec} 秒 · 旁白约{' '}
+                {estimatedReadSec} 秒
               </span>
             )}
           </div>
@@ -3534,7 +4989,7 @@ export function VideoStudioView({
             <button
               type="button"
               className="ew-vs-btn ew-vs-btn-primary"
-              disabled={Boolean(rewritePreview) || hasEmpty}
+              disabled={Boolean(rewritePreview) || hasEmpty || planningStage !== 'ready'}
               onClick={() => setView('shots')}
             >
               下一步：镜头
@@ -3838,6 +5293,9 @@ export function VideoStudioView({
         <dl className="ew-vs-dl">
           <dt>发送内容</dt>
           <dd>
+            {project.entities && project.entities.length > 0
+              ? `1 份全局一致性总纲（锁定 ${project.entities.length} 个主体）+ `
+              : ''}
             {list.length} 段画面描述
             {refNames.length > 0 ? `和 ${refNames.length} 张图片（${refNames.join('、')}）` : ''}。
             <br />
