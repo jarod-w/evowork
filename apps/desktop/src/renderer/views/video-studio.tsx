@@ -89,7 +89,7 @@ const SAMPLE_DRAMA_BRIEF = '帮我生成一个母子出行的视频';
 
 const SHOT_SIZES = ['大远景', '远景', '全景', '中景', '中近景', '近景', '特写'] as const;
 const BEAUTY_OPTIONS = ['真实', '自然轻修', '质感柔光', '电影胶片'] as const;
-const TRANSITION_OPTIONS = ['硬切', '叠化', '淡入淡出', '匹配剪辑'] as const;
+const TRANSITION_OPTIONS = ['硬切', '动作承接切', '叠化', '淡入淡出', '匹配剪辑'] as const;
 const LIP_SYNC_OPTIONS: readonly {
   readonly value: 'lip' | 'voiceover' | 'none';
   readonly label: string;
@@ -148,7 +148,8 @@ function buildMasterContinuityText(project: VideoStudioProjectView): string {
         (m) => m.binding === e.name || (m.binding === '自动' && mappings.length === 1),
       );
       const refClause = boundAsset ? `，形象与[${boundAsset.tag}]中的主体一致` : '';
-      return `${e.name}为${e.appearance}${refClause}`;
+      const cleanAppearance = e.appearance.trim().replace(/[。.;；]+$/, '');
+      return `${e.name}为${cleanAppearance}${refClause}`;
     });
     parts.push(`画面中共${entities.length}个核心主体：${entityParts.join('；')}。`);
   }
@@ -1837,26 +1838,57 @@ export function VideoStudioView({
         ...(defaultChatModelId ? { modelId: defaultChatModelId } : {}),
       });
       setPlanningVisionUsed(Boolean(res.visionUsed));
-      if (mode === 'enrich-shot' && shotId && shotIdx >= 0 && res.shots[shotIdx]) {
-        const updatedShot = res.shots[shotIdx]!;
-        updateShot(
-          shotId,
-          {
-            durationSec: updatedShot.durationSec,
-            shotSize: updatedShot.shotSize,
-            camera: updatedShot.camera,
-            prompt: updatedShot.prompt,
-            speaker: updatedShot.speaker,
-            narration: updatedShot.narration,
-            lipSync: updatedShot.lipSync,
-            ...(updatedShot.refTag ? { refTag: updatedShot.refTag } : {}),
-          },
-          { markStaleIfDone: true, resetVoice: true },
-        );
-        showToast(`已丰富镜头 ${shotIdx + 1} 的画面与机位细节`);
+      const targetProjectId = project.id;
+      if (mode === 'enrich-shot' && shotId) {
+        const updatedShot =
+          res.shots.find((s) => s.id === shotId) ??
+          (shotIdx >= 0 ? res.shots[shotIdx] : undefined) ??
+          res.shots[0];
+        if (updatedShot) {
+          setProjects((prev) =>
+            prev.map((p) => {
+              if (p.id !== targetProjectId) return p;
+              if (!p.shots.some((s) => s.id === shotId)) return p;
+              const nextShots = p.shots.map((s) =>
+                s.id === shotId
+                  ? {
+                      ...s,
+                      durationSec: updatedShot.durationSec,
+                      shotSize: updatedShot.shotSize,
+                      camera: updatedShot.camera,
+                      prompt: updatedShot.prompt,
+                      speaker: updatedShot.speaker,
+                      narration: updatedShot.narration,
+                      lipSync: updatedShot.lipSync,
+                      ...(updatedShot.refTag ? { refTag: updatedShot.refTag } : {}),
+                      ...(s.operationId ? { stale: true } : {}),
+                    }
+                  : s,
+              );
+              const merged = normalizeStudioProject({
+                ...p,
+                shots: nextShots,
+                scriptText: nextShots.map((s) => (s.narration ?? '').trim()).join('\n'),
+                subtitles: buildSubtitlesFromShots(nextShots),
+                voiceoverRef: null,
+              });
+              persistProject(merged, true);
+              return merged;
+            }),
+          );
+          setComposeDirty(true);
+          showToast(`已丰富镜头 ${shotIdx >= 0 ? shotIdx + 1 : 1} 的画面与机位细节`);
+        }
       } else {
-        const enriched = applyDirectorPlanToProject(project, res);
-        persistProject(enriched, true);
+        setProjects((prev) =>
+          prev.map((p) => {
+            if (p.id !== targetProjectId) return p;
+            const enriched = applyDirectorPlanToProject(p, res);
+            persistProject(enriched, true);
+            return enriched;
+          }),
+        );
+        setComposeDirty(true);
         showToast(
           mode === 'enrich-all'
             ? '已为全部镜头补充景别、动作与细节描述'
@@ -3143,7 +3175,7 @@ export function VideoStudioView({
                             <span className="ew-vs-d-sub-k">形象</span>
                             <textarea
                               className="ew-vs-d-textarea"
-                              rows={2}
+                              rows={3}
                               aria-label={`${ent.name} 形象`}
                               value={ent.appearance}
                               onChange={(e) => updateEntity(ent.id, { appearance: e.target.value })}
@@ -3353,6 +3385,9 @@ export function VideoStudioView({
                       value={transitionLabel}
                       onChange={(e) => updateProjectMeta({ transition: e.target.value })}
                     >
+                      {!(TRANSITION_OPTIONS as readonly string[]).includes(transitionLabel) && (
+                        <option value={transitionLabel}>{transitionLabel}</option>
+                      )}
                       {TRANSITION_OPTIONS.map((t) => (
                         <option key={t} value={t}>
                           {t}
@@ -3444,7 +3479,9 @@ export function VideoStudioView({
                             <p className="ew-vs-tl-prose">
                               {shot.shotSize ? `${shot.shotSize}，` : ''}
                               {shot.camera ? `${shot.camera}，` : ''}
-                              {shot.prompt || '请补充该镜头的画面与动作细节'}
+                              {(shot.prompt || '请补充该镜头的画面与动作细节')
+                                .trim()
+                                .replace(/[。.]$/, '')}
                               {dialogue && lipMode !== 'none' ? (
                                 <>
                                   。{shot.speaker || (lipMode === 'voiceover' ? '旁白' : '主角')}
@@ -4989,7 +5026,12 @@ export function VideoStudioView({
             <button
               type="button"
               className="ew-vs-btn ew-vs-btn-primary"
-              disabled={Boolean(rewritePreview) || hasEmpty || planningStage !== 'ready'}
+              disabled={
+                Boolean(rewritePreview) ||
+                hasEmpty ||
+                planningStage !== 'ready' ||
+                Boolean(enrichingShotId)
+              }
               onClick={() => setView('shots')}
             >
               下一步：镜头

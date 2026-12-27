@@ -9212,6 +9212,7 @@ html[data-platform='windows'] .ew-window-size-hint {
 }
 .ew-vs-d-input,
 .ew-vs-d-textarea {
+  box-sizing: border-box;
   width: 100%;
   padding: var(--space-6) var(--space-8);
   border: 1px solid var(--border-default);
@@ -9300,6 +9301,7 @@ html[data-platform='windows'] .ew-window-size-hint {
   gap: var(--space-6);
 }
 .ew-vs-d-entity-label {
+  box-sizing: border-box;
   flex: 1;
   min-width: 0;
   padding: var(--space-4) var(--space-8);
@@ -9579,6 +9581,7 @@ html[data-platform='windows'] .ew-window-size-hint {
   gap: var(--space-4);
 }
 .ew-vs-tl-dlg-input {
+  box-sizing: border-box;
   width: 100%;
   min-height: var(--space-32);
   padding: var(--space-6) var(--space-10);
