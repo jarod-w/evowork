@@ -163,22 +163,13 @@ async function downloadFile(url, destPath) {
 }
 
 function extractBinary(archivePath, archiveType, binName, extractDir) {
-  if (archiveType === 'zip') {
-    if (process.platform === 'win32') {
-      execFileSync(
-        'powershell',
-        [
-          '-NoProfile',
-          '-Command',
-          `Expand-Archive -LiteralPath '${archivePath}' -DestinationPath '${extractDir}' -Force`,
-        ],
-        { stdio: 'inherit' },
-      );
-    } else {
-      execFileSync('unzip', ['-q', '-o', archivePath, '-d', extractDir], { stdio: 'inherit' });
-    }
+  if (archiveType === 'zip' && process.platform !== 'win32') {
+    execFileSync('unzip', ['-q', '-o', archivePath, '-d', extractDir], { stdio: 'inherit' });
   } else {
-    execFileSync('tar', ['-xf', archivePath, '-C', extractDir], { stdio: 'inherit' });
+    // Windows 自带的 bsdtar 支持 ZIP。指定系统路径以免调用 Git Bash 的 GNU tar。
+    const tar =
+      process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    execFileSync(tar, ['-xf', archivePath, '-C', extractDir], { stdio: 'inherit' });
   }
   const found = findFileRecursive(extractDir, binName);
   if (!found) {

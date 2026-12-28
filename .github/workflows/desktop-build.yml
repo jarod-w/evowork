@@ -9,16 +9,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: desktop-build-${{ github.ref }}
-  # 首次编译内核耗时较长，保留运行中的任务直到内核缓存写入。
-  cancel-in-progress: false
-
 jobs:
   build:
     name: Build on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
+    # 每个平台独立排队。macOS 沿用原组名，避免已有的内核编译被重复启动。
+    concurrency:
+      group: desktop-build-${{ github.ref }}${{ matrix.os == 'windows-latest' && '-windows' || '' }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
