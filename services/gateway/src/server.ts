@@ -35,6 +35,7 @@ import { AuditError, type ConversationAudit } from './conversation-audit.js';
 import type { CapabilityLookup } from './capabilities.js';
 import {
   handleImageHttp,
+  IMAGE_MAX_REQUEST_BYTES,
   normalizeArkImageModelAlias,
   type HostedImageModelSpec,
   type ImageProviderConfig,
@@ -591,9 +592,11 @@ export function createGatewayServer(options: ServerOptions): Server {
       return;
     }
 
+    // 混合配置需要先读出模型再决定路由。本地融合支持多图，托管转发保留原有上限。
+    const hostedLimit = 15 * 1024 * 1024;
     let raw: string;
     try {
-      raw = await readBody(req, 15 * 1024 * 1024);
+      raw = await readBody(req, hasAnyLocalImage() ? IMAGE_MAX_REQUEST_BYTES : hostedLimit);
     } catch (err) {
       if (err instanceof BodyTooLargeError) {
         mediaJsonError(res, 400, 'IMAGE_REQUEST_TOO_LARGE', false);
@@ -617,6 +620,10 @@ export function createGatewayServer(options: ServerOptions): Server {
         : undefined;
     const hosted = findHostedImage(requestedModel);
     if (hosted && !hasLocalImageFor(requestedModel)) {
+      if (Buffer.byteLength(raw) > hostedLimit) {
+        mediaJsonError(res, 400, 'IMAGE_REQUEST_TOO_LARGE', false);
+        return;
+      }
       if (disabledIds?.includes(hosted.id) || disabledIds?.includes(hosted.upstreamModel)) {
         mediaJsonError(res, 403, 'IMAGE_POLICY_DENIED', false);
         return;

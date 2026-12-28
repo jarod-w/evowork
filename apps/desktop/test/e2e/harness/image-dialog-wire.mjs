@@ -16,17 +16,20 @@ export function installImageDialogWire(home) {
     const image = url.pathname === '/api/v3/images/generations';
     if (!image && url.pathname !== '/api/v3/chat/completions')
       throw new Error('UNEXPECTED_ARK_ROUTE');
-    const source =
-      body.image === undefined
+    const digest = (dataUrl) =>
+      createHash('sha256')
+        .update(Buffer.from(dataUrl.split(',')[1], 'base64'))
+        .digest('hex');
+    const source = Array.isArray(body.image)
+      ? body.image.map(digest)
+      : body.image === undefined
         ? null
-        : createHash('sha256')
-            .update(Buffer.from(body.image.split(',')[1], 'base64'))
-            .digest('hex');
+        : digest(body.image);
     if (image) {
       const path = join(home, 'image-allowance.json');
       const permit = JSON.parse(readFileSync(path, 'utf8'));
       if (
-        source !== permit.source ||
+        JSON.stringify(source) !== JSON.stringify(permit.source) ||
         body.model !== permit.model ||
         ![1, 2, 3].includes(permit.turn)
       )
@@ -35,7 +38,23 @@ export function installImageDialogWire(home) {
     }
     const type = image ? 'image' : 'chat';
     const id = process.pid + '-' + ++sequence;
-    record({ id, at: Date.now(), type, event: 'request', model: body.model, source });
+    const userImages = image
+      ? undefined
+      : (body.messages ?? [])
+          .filter((m) => m.role === 'user' && Array.isArray(m.content))
+          .flatMap((m) => m.content)
+          .filter((p) => p.type === 'image_url').length;
+    const promptHash = image ? createHash('sha256').update(body.prompt).digest('hex') : undefined;
+    record({
+      id,
+      at: Date.now(),
+      type,
+      event: 'request',
+      model: body.model,
+      source,
+      userImages,
+      promptHash,
+    });
     let response;
     try {
       response = await upstream(input, init);

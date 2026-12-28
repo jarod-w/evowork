@@ -443,7 +443,7 @@ export type ComposerReferenceView =
       readonly type: 'localImage';
       readonly name: string;
       readonly path: string;
-      readonly purpose?: 'imageEdit' | undefined;
+      readonly purpose?: 'imageEdit' | 'chat' | undefined;
     };
 
 export interface AttachmentTextInput extends PickAttachmentsInput {

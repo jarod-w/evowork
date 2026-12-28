@@ -187,3 +187,50 @@ describe('本机网关托管生图与生视频转发', () => {
     ]);
   });
 });
+
+it('托管模型和本地模型并存时，本地融合可以接收超过单图请求上限的多图，托管请求保持原上限', async () => {
+  const baseUrl = 'https://ark.cn-beijing.volces.com/api/v3/';
+  const local = {
+    id: 'local-flash',
+    name: 'Local Flash',
+    provider: 'ark-seedream' as const,
+    upstreamModel: 'doubao-seedream-5-0-flash-260915',
+  };
+  const images = ['A', 'B'].map((c) => 'data:image/png;base64,' + c.repeat(8 * 1024 * 1024));
+  let calls = 0;
+  const base = await listen(
+    createGatewayServer({
+      models: createModelRegistryFrom([]),
+      providers: PROVIDERS,
+      configFor: () => ({ apiKey: '', baseUrl: '' }),
+      authenticate: () => true,
+      hostedImageModels: [
+        { ...local, id: 'hosted-pro', upstreamModel: 'doubao-seedream-5-0-pro-260628' },
+      ],
+      imageProvider: {
+        baseUrl,
+        apiKey: '',
+        profiles: [{ ...local, baseUrl, keyEnv: 'TEST_IMAGE_KEY', apiKey: 'test-only' }],
+        fetchImpl: async (_url, init) => {
+          calls++;
+          const body = JSON.parse(String(init?.body));
+          expect(body.image.map((s: string) => s.slice(-1))).toEqual(['A', 'B']);
+          return Response.json({ data: [{ b64_json: 'aGVsbG8=' }] });
+        },
+      },
+    }),
+  );
+  const send = (model: string) =>
+    fetch(base + '/v1/evowork/image-operations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model, prompt: 'merge', image: images }),
+    });
+  const result = await send(local.id);
+  expect(result.status).toBe(200);
+  await result.json();
+  const hosted = await send('hosted-pro');
+  expect(hosted.status).toBe(400);
+  expect(await hosted.json()).toMatchObject({ error: { code: 'IMAGE_REQUEST_TOO_LARGE' } });
+  expect(calls).toBe(1);
+});

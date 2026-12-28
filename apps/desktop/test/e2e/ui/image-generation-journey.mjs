@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, startTaskInWorkspace } from './fixtures.mjs';
 
-export async function startImageGeneration({ page, electronApp }, model) {
+export async function configureImageGeneration(page, model) {
   await page.getByRole('button', { name: /菜单$/ }).click();
   await page.getByRole('menuitem', { name: '设置', exact: true }).click();
   await page
@@ -24,6 +24,10 @@ export async function startImageGeneration({ page, electronApp }, model) {
   await expect(dialog).toBeHidden();
   await expect(page.getByText('图片模型已添加并生效，新任务即可使用。')).toBeVisible();
   await page.getByRole('button', { name: '新建任务', exact: true }).click();
+}
+
+export async function startImageGeneration({ page, electronApp }, model) {
+  await configureImageGeneration(page, model);
   await startTaskInWorkspace(page, electronApp, '生成一张天空图片');
   const approval = page
     .getByRole('alertdialog', { name: '需要你确认' })

@@ -15,14 +15,21 @@ const tools = [
   {
     name: 'image_edit',
     description:
-      '编辑一张用户明确选择或本任务生成的图片。imageRef 只能来自选图消息或先前图片工具结果；不接受任意路径、URL。由本机检查任务授权，新本地图片需单独确认上传。原图保留。',
+      '单图编辑传 imageRef，多图融合传有序 imageRefs（2–4 张），二选一。需求明确时直接调用一次，prompt 按图号简述用途及约束。要求统一风格时指定用目标媒介重绘各主体的边缘和质感。仅限用户选图或本任务图片工具引用，拒绝路径或 URL。本机确认上传及费用，保留原图，输出一张新图。禁止自动重试。',
     inputSchema: {
       type: 'object',
       properties: {
         prompt: { type: 'string', minLength: 1, maxLength: 8000 },
         imageRef: { type: 'string', minLength: 1 },
+        imageRefs: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+          minItems: 2,
+          maxItems: 4,
+          uniqueItems: true,
+        },
       },
-      required: ['prompt', 'imageRef'],
+      required: ['prompt'],
       additionalProperties: false,
     },
   },

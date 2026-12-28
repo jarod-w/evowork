@@ -163,7 +163,11 @@ import {
   type ToastSpec,
 } from './components/panels.js';
 import { resolveModelChoice } from './model-selection.js';
-import { gateAttachmentsForModel, modelImageInput } from './attachment-capability.js';
+import {
+  gateAttachmentsForModel,
+  modelImageInput,
+  routeImageAttachments,
+} from './attachment-capability.js';
 import { AuditPage, type AuditRow } from './views/audit.js';
 import {
   CatalogPage,
@@ -2746,8 +2750,8 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
   // （`attachment-capability.ts`）；`attachments` 本身不改，换回能读图的模型时图片就回来了。
   const imageInput = modelImageInput(models, modelId);
   const gatedAttachments = useMemo(
-    () => gateAttachmentsForModel(attachments, imageInput),
-    [attachments, imageInput],
+    () => gateAttachmentsForModel(routeImageAttachments(attachments, draft), imageInput),
+    [attachments, imageInput, draft],
   );
 
   const openMemories = useCallback(() => {
@@ -3934,6 +3938,22 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
             rotation?: 0 | 90 | 180 | 270,
           ) => void attachmentTextAction(id, action, rotation)
         : undefined,
+      onToggleImageEdit: (id: string, editing: boolean) => {
+        setAttachments((previous) =>
+          previous.map((attachment) =>
+            attachment.id !== id
+              ? attachment
+              : {
+                  ...attachment,
+                  references: attachment.references.map((ref) =>
+                    ref.type === 'localImage'
+                      ? { ...ref, purpose: editing ? ('imageEdit' as const) : ('chat' as const) }
+                      : ref,
+                  ),
+                },
+          ),
+        );
+      },
       onRemoveAttachment: (id: string) => {
         if (attachments.find((a) => a.id === id)?.textProcessing && bridge.controlAttachmentText)
           void bridge

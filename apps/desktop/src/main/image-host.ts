@@ -5,6 +5,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import {
   createImageService,
+  parseImageToolInput,
   inspectPng,
   inspectImageInput,
   type ImageContext,
@@ -16,6 +17,7 @@ import {
   IMAGE_CONFIGS_ENV,
   IMAGE_KEY_ENV_PREFIX,
   IMAGE_MODELS,
+  IMAGE_MAX_INPUTS,
   OPENAI_IMAGE_API_BASE,
   imageBaseUrl,
   imageModelId,
@@ -447,16 +449,7 @@ export function createImageHost(options: ImageHostOptions) {
             throw new ImageApiError('IMAGE_DISABLED');
           if (!['image_generate', 'image_edit'].includes(call.name))
             throw new ImageApiError('IMAGE_TOOL_UNKNOWN');
-          const args = call.arguments as { prompt?: unknown; imageRef?: unknown };
-          if (
-            !args ||
-            Object.keys(args).some((k) => !['prompt', 'imageRef'].includes(k)) ||
-            typeof args.prompt !== 'string' ||
-            (call.name === 'image_edit'
-              ? typeof args.imageRef !== 'string'
-              : args.imageRef !== undefined)
-          )
-            throw new ImageApiError('IMAGE_REQUEST_INVALID');
+          const args = parseImageToolInput(call.name, call.arguments);
           const bound = options
             .adapter()
             .resolveImageToolCall(call.threadId, call.name, call.arguments);
@@ -478,10 +471,7 @@ export function createImageHost(options: ImageHostOptions) {
                 model: active.id,
                 baseUrl: active.baseUrl,
               },
-              {
-                prompt: args.prompt,
-                ...(typeof args.imageRef === 'string' ? { imageRef: args.imageRef } : {}),
-              },
+              args,
             );
             res.writeHead(200, { 'Content-Type': 'application/json' }).end(
               JSON.stringify({
@@ -517,6 +507,28 @@ export function createImageHost(options: ImageHostOptions) {
     if (!address || typeof address === 'string') throw new Error('IMAGE_HOST_UNAVAILABLE');
     return 'http://127.0.0.1:' + address.port + '/call';
   };
+  function checkEditCount(count: number) {
+    if (!isActive()) throw new Error('请先在「设置 → 模型 → 图片模型」中添加并配置图片模型。');
+    if (count > IMAGE_MAX_INPUTS)
+      throw new Error('AI 编辑一次最多使用 ' + IMAGE_MAX_INPUTS + ' 张参考图。');
+  }
+  function readEditSource(root: string, path: string) {
+    const rel = relative(realpathSync(root), path);
+    if (
+      !rel.startsWith('uploads' + sep) ||
+      realpathSync(path) !== path ||
+      !lstatSync(path).isFile()
+    )
+      throw new Error('图片不在已选附件目录中。');
+    if (lstatSync(path).size > 10 * 1024 * 1024) throw new Error('编辑图片应小于 10 MiB。');
+    const bytes = readFileSync(path);
+    try {
+      inspectImageInput(bytes);
+    } catch {
+      throw new Error('AI 编辑仅接受有效的静态 PNG、JPEG 或 WebP 图片（最多 1600 万像素）。');
+    }
+    return bytes;
+  }
   options.configure(isActive());
   return {
     ready,
@@ -536,44 +548,34 @@ export function createImageHost(options: ImageHostOptions) {
     syncHosted() {
       options.configure(isActive());
     },
-    register: service.register,
     prepareAttachments(
       root: string,
       attachments: readonly ComposerAttachmentView[],
     ): readonly ComposerAttachmentView[] {
-      if (!isActive()) throw new Error('请先在「设置 → 模型 → 图片模型」中添加并配置图片模型。');
+      checkEditCount(attachments.length);
       return attachments.map((a) => {
         if (a.state !== 'ready' || a.kind !== 'image')
           throw new Error('AI 编辑仅接受 PNG、JPEG 或 WebP 图片。');
         const references = a.references.map((ref) => {
           if (ref.type !== 'localImage') throw new Error('请选择图片文件。');
-          const realRoot = realpathSync(root),
-            path = realpathSync(ref.path),
-            rel = relative(realRoot, path);
-          if (
-            !rel ||
-            rel === '..' ||
-            rel.startsWith('..' + sep) ||
-            path !== ref.path ||
-            !lstatSync(path).isFile()
-          )
-            throw new Error('图片不在已选附件目录中。');
-          if (lstatSync(path).size > 10 * 1024 * 1024) throw new Error('编辑图片应小于 10 MiB。');
-          const bytes = readFileSync(path);
-          if (bytes.length > 10 * 1024 * 1024) throw new Error('编辑图片应小于 10 MiB。');
-          inspectImageInput(bytes);
-          const normalized = options.normalize?.(bytes);
-          if (!normalized) throw new Error('当前构建缺少图片解码器。');
-          inspectPng(normalized);
-          if (normalized.length > 10 * 1024 * 1024) throw new Error('标准化图片超过 10 MiB。');
-          const copy = join(dirname(path), 'image-edit-' + randomUUID() + '.png');
-          writeFileSync(copy, normalized, { mode: 0o600, flag: 'wx' });
-          return { ...ref, path: copy, purpose: 'imageEdit' as const };
+          readEditSource(root, ref.path);
+          return { ...ref, purpose: 'imageEdit' as const };
         });
         return { ...a, references };
       });
     },
     view,
+    checkEditCount,
+    // Normalize after draft migration so picker, drop and paste all use the same checked copy.
+    register(root: string, path: string, threadId: string | undefined, name: string) {
+      const normalized = options.normalize?.(readEditSource(root, path));
+      if (!normalized) throw new Error('当前构建缺少图片解码器。');
+      inspectPng(normalized);
+      if (normalized.length > 10 * 1024 * 1024) throw new Error('标准化图片超过 10 MiB。');
+      const copy = join(dirname(path), 'image-edit-' + randomUUID() + '.png');
+      writeFileSync(copy, normalized, { mode: 0o600, flag: 'wx' });
+      return service.register(root, copy, threadId, name);
+    },
     async verify(modelId?: string) {
       const cfg = readConfig();
       const target = findProfile(modelId, cfg);

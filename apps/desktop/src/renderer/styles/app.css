@@ -2317,6 +2317,17 @@ textarea {
   font: inherit;
   cursor: pointer;
 }
+.ew-image-purpose {
+  flex-shrink: 0;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--r-sm);
+  font-size: var(--font-caption-size);
+}
+.ew-image-purpose:hover,
+.ew-image-purpose[aria-pressed='true'] {
+  background: var(--bg-surface);
+  color: var(--accent-strong);
+}
 /* K6/Q3 的对外表达点（03 §4.4） */
 .ew-privacy-note {
   margin: 0 0 var(--space-8);
