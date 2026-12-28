@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import {
   createImageService,
   parseImageToolInput,
@@ -513,15 +513,28 @@ export function createImageHost(options: ImageHostOptions) {
       throw new Error('AI 编辑一次最多使用 ' + IMAGE_MAX_INPUTS + ' 张参考图。');
   }
   function readEditSource(root: string, path: string) {
-    const rel = relative(realpathSync(root), path);
+    let rootReal: string;
+    let resolved: string;
+    try {
+      rootReal = realpathSync(root);
+      resolved = realpathSync(path);
+    } catch {
+      throw new Error('图片不在已选附件目录中。');
+    }
+    // Compare the resolved file, not the raw string: Windows ingest paths keep a
+    // trailing forward slash from createUploadDir, so realpath never equals the
+    // original mixed-separator path even when it is the same uploaded file.
+    const rel = relative(join(rootReal, 'uploads'), resolved);
     if (
-      !rel.startsWith('uploads' + sep) ||
-      realpathSync(path) !== path ||
-      !lstatSync(path).isFile()
+      !rel ||
+      rel.startsWith('..') ||
+      isAbsolute(rel) ||
+      lstatSync(path).isSymbolicLink() ||
+      !lstatSync(resolved).isFile()
     )
       throw new Error('图片不在已选附件目录中。');
-    if (lstatSync(path).size > 10 * 1024 * 1024) throw new Error('编辑图片应小于 10 MiB。');
-    const bytes = readFileSync(path);
+    if (lstatSync(resolved).size > 10 * 1024 * 1024) throw new Error('编辑图片应小于 10 MiB。');
+    const bytes = readFileSync(resolved);
     try {
       inspectImageInput(bytes);
     } catch {

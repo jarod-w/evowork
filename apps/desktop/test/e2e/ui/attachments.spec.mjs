@@ -82,7 +82,7 @@ test('选 23 个：前 20 个就绪、后 3 个说清原因；发出去的请求
   // ③ 发送，然后看网关收到了什么
   const marker = `MULTI-ATTACH-${Date.now()}`;
   await page.getByLabel('需求输入').fill(`把这些文件汇总一下 ${marker}`);
-  await page.getByRole('button', { name: '发送' }).click();
+  await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.getByLabel('输入区')).toHaveAttribute('data-run-state', 'idle', {
     timeout: 60_000,
   });
@@ -165,7 +165,7 @@ test('把带图的 docx 与 pptx 拖进输入框：两个都就绪，图也抽�
 
   const marker = `DROP-ATTACH-${Date.now()}`;
   await page.getByLabel('需求输入').fill(`看看这两份 ${marker}`);
-  await page.getByRole('button', { name: '发送' }).click();
+  await page.getByRole('button', { name: '发送', exact: true }).click();
   const findRequest = () =>
     electronApp.evaluate(
       (_electron, needle) =>
@@ -217,7 +217,10 @@ test('⌘V 粘贴截图：输入框里能粘，发完一条焦点不在输入框
   await expect(page.locator('.ew-attachment')).toHaveCount(0);
 
   await input.fill('先随便聊一句');
-  await page.getByRole('button', { name: '发送' }).click();
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect(page.getByRole('main', { name: '对话区' })).toContainText('E2E response 1', {
+    timeout: 60_000,
+  });
   await expect(composer).toHaveAttribute('data-run-state', 'idle', { timeout: 60_000 });
   // 等发送收尾结束，下面这段才是「焦点不在输入框」。收尾还没结束时粘贴会先排上。
   await expect(composer).toHaveAttribute('aria-busy', 'false');
@@ -231,7 +234,7 @@ test('⌘V 粘贴截图：输入框里能粘，发完一条焦点不在输入框
 
   const marker = `PASTE-ATTACH-${Date.now()}`;
   await input.fill(`看看这张截图 ${marker}`);
-  await page.getByRole('button', { name: '发送' }).click();
+  await page.getByRole('button', { name: '发送', exact: true }).click();
   const findRequest = () =>
     electronApp.evaluate(
       (_electron, needle) =>
