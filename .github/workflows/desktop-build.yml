@@ -11,19 +11,20 @@ permissions:
 
 concurrency:
   group: desktop-build-${{ github.ref }}
-  cancel-in-progress: true
+  # 首次编译内核耗时较长，保留运行中的任务直到内核缓存写入。
+  cancel-in-progress: false
 
 jobs:
   build:
     name: Build on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         os: [macos-26-intel, windows-latest]
     env:
-      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      CODEX_REV: d583e73c4d1204f1e9f654ef87065e9f0dd07ac7
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,6 +61,88 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: evowork-${{ runner.os }}-${{ runner.arch }}.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      # 只缓存打过补丁的内核及来源记录。package.mjs 每次重新核对补丁和二进制。
+      - uses: actions/cache/restore@v6
+        id: kernel
+        with:
+          path: build/kernel
+          key: kernel-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CODEX_REV }}-${{ hashFiles('scripts/build-kernel.mjs', 'patches/evowork/*.patch') }}
+
+      - uses: actions/checkout@v7
+        if: steps.kernel.outputs.cache-hit != 'true'
+        with:
+          repository: openai/codex
+          ref: ${{ env.CODEX_REV }}
+          path: build/codex
+          persist-credentials: false
+
+      - name: 配置 Windows MSVC
+        if: runner.os == 'Windows' && steps.kernel.outputs.cache-hit != 'true'
+        uses: ./build/codex/.github/actions/setup-msvc-env
+        with:
+          target: x86_64-pc-windows-msvc
+
+      - name: 编译带补丁的执行内核
+        if: steps.kernel.outputs.cache-hit != 'true'
+        env:
+          EVOWORK_CODEX_DIR: build/codex
+          CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+          # 限制托管构建机上的链接内存和中间文件体积。
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_DEBUG: '0'
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+          LIBSQLITE3_FLAGS: ${{ runner.os == 'Windows' && 'SQLITE_DISABLE_INTRINSIC' || '' }}
+        run: |
+          git -C build/codex config core.autocrlf false
+          node scripts/build-kernel.mjs
+
+      - uses: actions/cache/save@v6
+        if: steps.kernel.outputs.cache-hit != 'true'
+        with:
+          path: build/kernel
+          key: ${{ steps.kernel.outputs.cache-primary-key }}
+
+      - run: pnpm run prepare:ffmpeg
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 按办公运行时清单下载当前平台的 wheel
+        shell: bash
+        run: |
+          node --input-type=module -e "import { REQUIREMENTS } from './services/runtime-installer/dist/manifest.js'; console.log(REQUIREMENTS.join('\n'))" > build/requirements.txt
+          python -m pip download --only-binary=:all: --dest build/wheels -r build/requirements.txt
+
+      - name: 装配办公运行时并打包
+        env:
+          PIP_NO_INDEX: '1'
+          PIP_FIND_LINKS: ${{ github.workspace }}/build/wheels
+          PIP_NO_COMPILE: '1'
+        run: pnpm run package
+
+      - name: 验证 macOS 磁盘镜像
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil verify dist/release/*.dmg
+          test -x dist/release/mac/EvoWork.app/Contents/Resources/kernel/codex-app-server
+
+      - name: 验证 Windows 安装包
+        if: runner.os == 'Windows'
+        run: |
+          7z t dist/release/*.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item dist/release/win-unpacked/resources/kernel/codex-app-server.exe
+
+      - name: 上传安装包
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/*.${{ runner.os == 'macOS' && 'dmg' || 'exe' }}
           archive: false
           if-no-files-found: error
           retention-days: 7

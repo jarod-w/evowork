@@ -39,12 +39,14 @@ export const FFMPEG_SOURCES = Object.freeze({
     binName: 'ffmpeg',
   },
   'mac-x64': {
-    url: 'https://ffmpeg.martin-riedl.de/redirect/latest/macos/amd64/release/ffmpeg.zip',
+    url: 'https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip',
+    sha256: '35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e',
     archive: 'zip',
     binName: 'ffmpeg',
   },
   'win-x64': {
-    url: 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip',
+    url: 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-essentials_build.zip',
+    sha256: '6f58ce889f59c311410f7d2b18895b33c03456463486f3b1ebc93d97a0f54541',
     archive: 'zip',
     binName: 'ffmpeg.exe',
   },
@@ -241,6 +243,9 @@ async function main() {
       const archivePath = join(stage, archiveType === 'zip' ? 'ffmpeg.zip' : 'ffmpeg.tar.xz');
       console.log(`正在下载 ${key} 静态 FFmpeg：${url}`);
       const dlBytes = await downloadFile(url, archivePath);
+      if (url === spec?.url && spec.sha256 && sha256File(archivePath) !== spec.sha256) {
+        throw new Error(`FFmpeg 压缩包 SHA-256 校验失败：${url}`);
+      }
       console.log(`下载完成（${(dlBytes / 1024 / 1024).toFixed(1)} MB），正在解压…`);
       const extractDir = join(stage, 'extracted');
       mkdirSync(extractDir, { recursive: true });

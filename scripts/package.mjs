@@ -139,6 +139,8 @@ const args = [
   `--${OS_KEY}`,
   ...TARGETS,
   `--${arch}`,
+  '--publish',
+  'never',
   '--config',
   'build/electron-builder.yml',
   `--config.artifactName=${pattern}`,

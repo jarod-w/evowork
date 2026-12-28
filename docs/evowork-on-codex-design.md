@@ -557,7 +557,7 @@ Ask 只读讨论从 Composer 下架。`evowork-ask` 与 `config/modes/ask.md` �
 
 办公 Python、全部依赖与静态中文字体在构建机器上安装并验收，完整可搬运目录进入 `.app/Contents/Resources/office/runtime/`，随 DMG/ZIP 分发。正式应用直接使用随包解释器，不复制整套运行时到用户目录。先加载主界面，宿主启动与办公组件验证在后台进行；验证用单个异步 Python 子进程核对平台、清单、模块版本与字体并预热可写字体缓存，结果在会话内复用。验证中与失败状态在设置中明确展示，验证失败可重试，资源损坏需重新安装应用；不影响普通文本任务。办公文件解析等待同一份验证结果，解析、预览和内核技能使用同一路径。不运行 pip、不处理字体、不下载任何依赖；随包资源缺失、损坏或架构不符时明确报错，不回退网络安装。应用资源只读，用户数据不写进 `.app`。
 
-上游下载与 pip 仅用于构建/显式开发安装：`github.com`（固定 CPython 资产及 sha256）、清华 PyPI 镜像（固定包版本）；可从既有离线 wheel 包构建。构建按目标平台/架构分别执行并验证搬迁后仍可运行，禁止将普通 `.venv` 直接打包。`services/ingest` 保持整个 src 目录不出网。OCR 仍是独立可选扩展，未随办公运行时捆绑。
+上游下载与 pip 仅用于构建/显式开发安装：`github.com`（固定 CPython 资产及 sha256）、清华 PyPI 镜像（固定包版本）；可从既有离线 wheel 包构建。GitHub Actions 构建机从 PyPI（`pypi.org`、`files.pythonhosted.org`）预取清单对应的 wheel，再离线安装。随包 FFmpeg 由构建机从 `ffmpeg.martin-riedl.de`（macOS）或 GitHub 的 GyanD/codexffmpeg（Windows）下载，CI 固定版本并核对压缩包 SHA-256。构建按目标平台/架构分别执行并验证搬迁后仍可运行，禁止将普通 `.venv` 直接打包。`services/ingest` 保持整个 src 目录不出网。OCR 仍是独立可选扩展，未随办公运行时捆绑。
 
 **K6 登记：OCR 组件下载与本机正文派生内容（2026-10-06，OCR-Q1–OCR-Q12）**。本机首版已实现（[16 §14](design/16-ocr-and-library-search.md)）；安装器目前只接受宿主配置的离线包，官方发行包与下载地址尚未发布。细则见 [16 §9](design/16-ocr-and-library-search.md#9-限制安装与隐私)。OCR/检索不需要模型 Key，不新增云端 OCR、索引或内容库。
 

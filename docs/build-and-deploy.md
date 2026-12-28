@@ -168,12 +168,16 @@ pnpm run build      # 见下
 
 推送到 `ui_based_codex` 或向它提交 PR 时，[Desktop build](../.github/workflows/desktop-build.yml)
 在 macOS 26（Intel x64）和 Windows（x64）上分别执行 `pnpm install --frozen-lockfile` 和 `pnpm run build`。
-两个平台并行执行，任一平台失败不会取消另一平台。原有 Linux CI 独立运行。
+两个平台并行执行，任一平台失败不会取消另一平台。原有 Linux CI 独立运行。新提交排队时保留正在构建的任务。
 
-在 GitHub 的 **Actions → Desktop build → 对应运行记录 → Artifacts** 下载各平台的
-`evowork-<系统>-<架构>.tar.gz`，保留 7 天。压缩包按仓库相对路径保存桌面端、服务和插件的编译产物，
-macOS 另含 Swift Helper。此流程跳过 Electron 二进制下载，不构建执行内核，不生成安装包或发布版本。
-制作可安装的桌面应用见 §5.4。
+编译后会上传源码构建产物，再执行 §5.4 的安装包流程。首次构建从固定的 Codex 提交编译带补丁的内核，
+按系统、架构、提交、内核构建脚本和补丁缓存成品。后续打包仍校验内核来源记录、办公运行时和 FFmpeg。
+CI 使用平台对应的 Python 3.12 预取 wheel，随包解释器仍按运行时清单下载并验收。
+
+登录 GitHub，打开 **Actions → Desktop build → 对应运行记录 → Artifacts**，直接下载安装包。
+macOS Intel 选 `.dmg`，Windows x64 选 `.exe`。同页 `.tar.gz` 是编译中间产物。文件保留 7 天。
+此流程不使用正式签名证书，文件名包含 `unsigned`，系统可能拦截或提示未知发布者。
+不会创建 GitHub Release，也不会向更新服务器发布。
 
 ### 3.1 为什么第 ③ 步必须存在
 
