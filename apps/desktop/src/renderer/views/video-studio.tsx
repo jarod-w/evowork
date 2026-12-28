@@ -76,7 +76,8 @@ interface ToastState {
   readonly undo?: (() => void) | undefined;
 }
 
-const MAX_REF_IMAGES = 4;
+const MAX_PROJECT_REF_IMAGES = 9;
+const MAX_SHOT_REF_IMAGES = 4;
 const MAX_CONCURRENT_SHOTS = 2;
 const TARGET_DURATIONS = [10, 15, 20, 30, 45, 60] as const;
 const SHOT_SECONDS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
@@ -1214,12 +1215,15 @@ export function VideoStudioView({
 
   /* -------------------- 首页操作 -------------------- */
 
-  async function handlePickHomeImages(fileList: FileList | null) {
+  async function handlePickHomeImages(fileList: FileList | readonly File[] | null) {
     if (!fileList?.length) return;
-    const files = Array.from(fileList);
-    const room = MAX_REF_IMAGES - homeDraftImages.length;
+    const files = Array.from(fileList).filter(
+      (f) => !f.type || f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name),
+    );
+    if (files.length === 0) return;
+    const room = MAX_PROJECT_REF_IMAGES - homeDraftImages.length;
     if (room <= 0) {
-      setHomeTip(`最多 ${MAX_REF_IMAGES} 张图片。`);
+      setHomeTip(`最多上传 ${MAX_PROJECT_REF_IMAGES} 张项目参考图。`);
       return;
     }
     const chosen = files.slice(0, room);
@@ -1243,7 +1247,7 @@ export function VideoStudioView({
     }
     setHomeTip(
       files.length > room
-        ? `最多 ${MAX_REF_IMAGES} 张图片，多选的 ${files.length - room} 张没有添加。`
+        ? `项目最多 ${MAX_PROJECT_REF_IMAGES} 张参考图，多选的 ${files.length - room} 张没有添加。`
         : '',
     );
   }
@@ -1277,24 +1281,40 @@ export function VideoStudioView({
     const existingById = new Map(base.shots.map((s) => [s.id, s]));
     const mappedShots: VideoStudioShotView[] = plan.shots.map((s, idx) => {
       const prev = existingById.get(`S${idx + 1}`) ?? base.shots[idx];
-      const matchedAsset = s.refTag ? mappingsByTag.get(s.refTag) : undefined;
-      const fallbackAsset = !matchedAsset && nextMappings.length > 0 ? nextMappings[0] : undefined;
-      const assetForShot = matchedAsset ?? (s.refTag ? undefined : fallbackAsset);
-      const refRefs = prev?.referenceImageRefs?.length
-        ? prev.referenceImageRefs
-        : assetForShot?.referenceRef
-          ? [assetForShot.referenceRef]
-          : [];
-      const refNames = prev?.referenceImageNames?.length
-        ? prev.referenceImageNames
-        : assetForShot
-          ? [assetForShot.fileName]
-          : [];
-      const refUrls = prev?.referencePreviewUrls?.length
-        ? prev.referencePreviewUrls
-        : assetForShot?.previewUrl
-          ? [assetForShot.previewUrl]
-          : [];
+      // 按本镜 refTag 与画面描述中引用的 [ImageN] 精准匹配素材（单镜严格不超过 MAX_SHOT_REF_IMAGES）
+      const mentionedTags: string[] = [];
+      if (s.refTag && mappingsByTag.has(s.refTag)) mentionedTags.push(s.refTag);
+      for (const m of s.prompt.matchAll(/\[(Image\d+)\]/g)) {
+        const tag = m[1];
+        if (tag && mappingsByTag.has(tag) && !mentionedTags.includes(tag)) {
+          mentionedTags.push(tag);
+        }
+      }
+      const targetedAssets = mentionedTags
+        .map((t) => mappingsByTag.get(t))
+        .filter((a): a is VideoStudioAssetMappingView => Boolean(a && a.referenceRef))
+        .slice(0, MAX_SHOT_REF_IMAGES);
+
+      let refRefs: string[];
+      let refNames: string[];
+      let refUrls: string[];
+      if (targetedAssets.length > 0) {
+        refRefs = targetedAssets.map((a) => a.referenceRef!);
+        refNames = targetedAssets.map((a) => a.fileName);
+        refUrls = targetedAssets.map((a) => a.previewUrl ?? '');
+      } else if (prev?.referenceImageRefs?.length) {
+        refRefs = prev.referenceImageRefs.slice(0, MAX_SHOT_REF_IMAGES);
+        refNames = prev.referenceImageNames.slice(0, MAX_SHOT_REF_IMAGES);
+        refUrls = prev.referencePreviewUrls.slice(0, MAX_SHOT_REF_IMAGES);
+      } else if (idx === 0 && nextMappings[0]?.referenceRef) {
+        refRefs = [nextMappings[0].referenceRef];
+        refNames = [nextMappings[0].fileName];
+        refUrls = [nextMappings[0].previewUrl ?? ''];
+      } else {
+        refRefs = [];
+        refNames = [];
+        refUrls = [];
+      }
       return {
         id: prev?.id || `S${idx + 1}`,
         title: `镜头 ${idx + 1}`,
@@ -1456,11 +1476,15 @@ export function VideoStudioView({
           }
         }
         if (uploadedAssets.length > 0) {
-          const refIds = uploadedAssets
-            .map((a) => a.referenceRef)
-            .filter((r): r is string => Boolean(r));
-          const refNames = uploadedAssets.map((a) => a.fileName);
-          const refUrls = uploadedAssets.map((a) => a.previewUrl ?? '');
+          // 全部图片进入项目素材池（最多 9 张），单个初始镜头最多默认挂载前 4 张，等待导演策划精准分配
+          const defaultShotAssets = uploadedAssets
+            .filter((a): a is VideoStudioAssetMappingView & { referenceRef: string } =>
+              Boolean(a.referenceRef),
+            )
+            .slice(0, MAX_SHOT_REF_IMAGES);
+          const refIds = defaultShotAssets.map((a) => a.referenceRef);
+          const refNames = defaultShotAssets.map((a) => a.fileName);
+          const refUrls = defaultShotAssets.map((a) => a.previewUrl ?? '');
           saved = normalizeStudioProject({
             ...saved,
             assetMappings: uploadedAssets,
@@ -1725,9 +1749,9 @@ export function VideoStudioView({
   async function handleUploadDirectorAsset(fileList: FileList | null) {
     if (!project || !fileList?.length || !ports.importVideoStudioAsset) return;
     const current = project.assetMappings ?? [];
-    const room = MAX_REF_IMAGES - current.length;
+    const room = MAX_PROJECT_REF_IMAGES - current.length;
     if (room <= 0) {
-      showToast(`最多上传 ${MAX_REF_IMAGES} 张全局参考图`);
+      showToast(`项目素材池最多上传 ${MAX_PROJECT_REF_IMAGES} 张参考图`);
       return;
     }
     const added: VideoStudioAssetMappingView[] = [];
@@ -1987,9 +2011,9 @@ export function VideoStudioView({
   async function handleUploadShotImages(fileList: FileList | null) {
     if (!project || !selectedShot || !fileList?.length || !ports.importVideoStudioAsset) return;
     const files = Array.from(fileList);
-    const room = MAX_REF_IMAGES - selectedShot.referenceImageRefs.length;
+    const room = MAX_SHOT_REF_IMAGES - selectedShot.referenceImageRefs.length;
     if (room <= 0) {
-      setShotTip(`每个镜头最多上传 ${MAX_REF_IMAGES} 张参考图片。`);
+      setShotTip(`每个镜头最多引用 ${MAX_SHOT_REF_IMAGES} 张参考图片。`);
       return;
     }
     const nextRefs = [...selectedShot.referenceImageRefs];
@@ -2028,10 +2052,34 @@ export function VideoStudioView({
       );
       setShotTip(
         files.length > room
-          ? `最多 ${MAX_REF_IMAGES} 张图片，多选的 ${files.length - room} 张没有添加。`
+          ? `单镜最多 ${MAX_SHOT_REF_IMAGES} 张图片，多选的 ${files.length - room} 张没有添加。`
           : '',
       );
     }
+  }
+
+  function handleToggleShotPoolAsset(asset: VideoStudioAssetMappingView) {
+    if (!selectedShot || !asset.referenceRef) return;
+    const existingIdx = selectedShot.referenceImageRefs.indexOf(asset.referenceRef);
+    if (existingIdx >= 0) {
+      handleRemoveShotRef(existingIdx);
+      return;
+    }
+    if (selectedShot.referenceImageRefs.length >= MAX_SHOT_REF_IMAGES) {
+      setShotTip(`单镜最多引用 ${MAX_SHOT_REF_IMAGES} 张参考图，请先移除一张后再切换。`);
+      return;
+    }
+    updateShot(
+      selectedShot.id,
+      {
+        referenceImageRefs: [...selectedShot.referenceImageRefs, asset.referenceRef],
+        referenceImageNames: [...selectedShot.referenceImageNames, asset.fileName],
+        referencePreviewUrls: [...selectedShot.referencePreviewUrls, asset.previewUrl ?? ''],
+        ...(selectedShot.refTag ? {} : { refTag: asset.tag }),
+      },
+      { markStaleIfDone: true },
+    );
+    setShotTip('');
   }
 
   function handleRemoveShotRef(refIdx: number) {
@@ -2602,21 +2650,42 @@ export function VideoStudioView({
       <div className="ew-vs-scroll">
         <section className="ew-vs-home">
           <h1>想做一条什么视频？</h1>
-          <div className="ew-vs-composer">
+          <div
+            className="ew-vs-composer"
+            onDragOver={(e) => {
+              e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer?.files?.length) {
+                void handlePickHomeImages(e.dataTransfer.files);
+              }
+            }}
+          >
             <textarea
               aria-label="视频需求"
-              placeholder="写下产品、卖点和给谁看；也可以直接粘贴多行现成脚本（每行一个镜头）"
+              placeholder="写下产品、卖点或剧情；点左下角 + 上传人物/产品参考图（最多 9 张），也可直接粘贴多行现成脚本"
               value={homeBrief}
               onChange={(e) => setHomeBrief(e.target.value)}
+              onPaste={(e) => {
+                const items = Array.from(e.clipboardData?.files ?? []).filter((f) =>
+                  f.type.startsWith('image/'),
+                );
+                if (items.length > 0) {
+                  e.preventDefault();
+                  void handlePickHomeImages(items);
+                }
+              }}
             />
             {homeDraftImages.length > 0 && (
               <div className="ew-vs-tray">
                 <div className="ew-vs-files">
-                  {homeDraftImages.map((img) => (
+                  {homeDraftImages.map((img, idx) => (
                     <div key={img.id} className="ew-vs-file">
                       <div className="ew-vs-file-th">
                         <img src={img.previewUrl} alt="" />
                       </div>
+                      <span className="ew-vs-file-tag ew-vs-num">Image{idx + 1}</span>
                       <span className="ew-vs-file-nm" title={img.name}>
                         {img.name}
                       </span>
@@ -2630,7 +2699,22 @@ export function VideoStudioView({
                       </button>
                     </div>
                   ))}
+                  {homeDraftImages.length < MAX_PROJECT_REF_IMAGES && (
+                    <button
+                      type="button"
+                      className="ew-vs-tray-add"
+                      aria-label="继续添加参考图"
+                      title={`继续添加参考图（最多 ${MAX_PROJECT_REF_IMAGES} 张）`}
+                      onClick={() => homeFileInputRef.current?.click()}
+                    >
+                      {renderIcon('plus')}
+                    </button>
+                  )}
                 </div>
+                <p className="ew-vs-tray-meta ew-vs-num">
+                  已选 {homeDraftImages.length} / {MAX_PROJECT_REF_IMAGES}{' '}
+                  张素材（按分镜自动分配，单镜最多引用 {MAX_SHOT_REF_IMAGES} 张）
+                </p>
               </div>
             )}
             <div className="ew-vs-tools">
@@ -2648,18 +2732,20 @@ export function VideoStudioView({
               />
               <button
                 type="button"
-                className="ew-vs-tool"
-                disabled={homeDraftImages.length >= MAX_REF_IMAGES}
+                className="ew-vs-tool ew-vs-tool-plus"
+                aria-label="添加参考图片"
+                disabled={homeDraftImages.length >= MAX_PROJECT_REF_IMAGES}
                 title={
-                  homeDraftImages.length >= MAX_REF_IMAGES ? `最多 ${MAX_REF_IMAGES} 张` : undefined
+                  homeDraftImages.length >= MAX_PROJECT_REF_IMAGES
+                    ? `最多上传 ${MAX_PROJECT_REF_IMAGES} 张参考图`
+                    : `添加参考图片（最多 ${MAX_PROJECT_REF_IMAGES} 张，支持拖拽或粘贴）`
                 }
                 onClick={() => homeFileInputRef.current?.click()}
               >
-                {renderIcon('image')}
-                <span>
-                  添加图片
-                  {homeDraftImages.length ? ` (${homeDraftImages.length}/${MAX_REF_IMAGES})` : ''}
-                </span>
+                {renderIcon('plus')}
+                {homeDraftImages.length > 0 && (
+                  <span className="ew-vs-tool-badge ew-vs-num">{homeDraftImages.length}</span>
+                )}
               </button>
 
               <select
@@ -3089,7 +3175,8 @@ export function VideoStudioView({
                       type="button"
                       className="ew-vs-btn ew-vs-btn-sm"
                       disabled={
-                        assetMappings.length >= MAX_REF_IMAGES || !ports.importVideoStudioAsset
+                        assetMappings.length >= MAX_PROJECT_REF_IMAGES ||
+                        !ports.importVideoStudioAsset
                       }
                       onClick={() => directorAssetInputRef.current?.click()}
                     >
@@ -3097,7 +3184,7 @@ export function VideoStudioView({
                       <span>
                         添加参考图
                         {assetMappings.length > 0
-                          ? ` (${assetMappings.length}/${MAX_REF_IMAGES})`
+                          ? ` (${assetMappings.length}/${MAX_PROJECT_REF_IMAGES})`
                           : ''}
                       </span>
                     </button>
@@ -3628,13 +3715,35 @@ export function VideoStudioView({
                                       className="ew-vs-d-input"
                                       aria-label={`第 ${idx + 1} 段引用素材`}
                                       value={shot.refTag ?? ''}
-                                      onChange={(e) =>
-                                        updateShot(
-                                          shot.id,
-                                          { refTag: e.target.value || undefined },
-                                          { markStaleIfDone: true },
-                                        )
-                                      }
+                                      onChange={(e) => {
+                                        const nextTag = e.target.value || undefined;
+                                        const chosenAsset = nextTag
+                                          ? assetMappings.find((a) => a.tag === nextTag)
+                                          : undefined;
+                                        const patch: Partial<VideoStudioShotView> = {
+                                          refTag: nextTag,
+                                        };
+                                        if (
+                                          chosenAsset?.referenceRef &&
+                                          !shot.referenceImageRefs.includes(
+                                            chosenAsset.referenceRef,
+                                          )
+                                        ) {
+                                          patch.referenceImageRefs = [
+                                            chosenAsset.referenceRef,
+                                            ...shot.referenceImageRefs,
+                                          ].slice(0, MAX_SHOT_REF_IMAGES);
+                                          patch.referenceImageNames = [
+                                            chosenAsset.fileName,
+                                            ...shot.referenceImageNames,
+                                          ].slice(0, MAX_SHOT_REF_IMAGES);
+                                          patch.referencePreviewUrls = [
+                                            chosenAsset.previewUrl ?? '',
+                                            ...shot.referencePreviewUrls,
+                                          ].slice(0, MAX_SHOT_REF_IMAGES);
+                                        }
+                                        updateShot(shot.id, patch, { markStaleIfDone: true });
+                                      }}
                                     >
                                       <option value="">不指定</option>
                                       {assetMappings.map((a) => (
@@ -4140,7 +4249,7 @@ export function VideoStudioView({
 
             <div className="ew-vs-field">
               <span>
-                图片（{selectedShot.referenceImageRefs.length} / {MAX_REF_IMAGES}）
+                图片（{selectedShot.referenceImageRefs.length} / {MAX_SHOT_REF_IMAGES}）
               </span>
               {selectedShot.referenceImageRefs.length > 0 && (
                 <div className="ew-vs-files">
@@ -4168,6 +4277,37 @@ export function VideoStudioView({
                   ))}
                 </div>
               )}
+              {(project.assetMappings ?? []).some((a) => Boolean(a.referenceRef)) && (
+                <div className="ew-vs-pool-picks" aria-label="从项目素材池选用">
+                  <small>项目素材池（点按切换本镜引用，最多 {MAX_SHOT_REF_IMAGES} 张）：</small>
+                  <div className="ew-vs-pool-chips">
+                    {(project.assetMappings ?? [])
+                      .filter((a) => Boolean(a.referenceRef))
+                      .map((asset) => {
+                        const active = selectedShot.referenceImageRefs.includes(
+                          asset.referenceRef!,
+                        );
+                        return (
+                          <button
+                            key={asset.tag}
+                            type="button"
+                            className={`ew-vs-pool-chip ${active ? 'ew-vs-pool-chip-on' : ''}`}
+                            aria-pressed={active}
+                            title={`${asset.tag} · ${asset.fileName}`}
+                            onClick={() => handleToggleShotPoolAsset(asset)}
+                          >
+                            {asset.previewUrl ? (
+                              <img src={asset.previewUrl} alt="" className="ew-vs-img-chip-th" />
+                            ) : (
+                              renderIcon('image')
+                            )}
+                            <span>{asset.tag}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
               <input
                 ref={shotFileInputRef}
                 type="file"
@@ -4183,14 +4323,15 @@ export function VideoStudioView({
               <button
                 type="button"
                 className="ew-vs-btn ew-vs-btn-sm"
-                disabled={selectedShot.referenceImageRefs.length >= MAX_REF_IMAGES}
+                disabled={selectedShot.referenceImageRefs.length >= MAX_SHOT_REF_IMAGES}
                 onClick={() => shotFileInputRef.current?.click()}
               >
                 {renderIcon('image')}
                 <span>添加图片</span>
               </button>
               <small role="status">
-                {shotTip || `加上图片，外观更不容易走样。最多 ${MAX_REF_IMAGES} 张。`}
+                {shotTip ||
+                  `加上图片，外观更不容易走样。单镜最多 ${MAX_SHOT_REF_IMAGES} 张（项目素材池最多 ${MAX_PROJECT_REF_IMAGES} 张）。`}
               </small>
               {project.aspectRatio === '9:16' && selectedShot.referenceImageRefs.length > 0 && (
                 <small className="ew-vs-warn-text">

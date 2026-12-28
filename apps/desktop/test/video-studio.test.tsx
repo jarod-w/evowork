@@ -731,4 +731,129 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
     expect(submittedPrompt).toContain('中近景');
     expect(submittedPrompt).toContain('口型与台词对位');
   });
+
+  it('首页 + 按钮支持上传最多 9 张项目参考图，按分镜精准分配且第 2 步可从项目素材池一键切换（单镜 ≤4 张）', async () => {
+    let importSeq = 0;
+    const importVideoStudioAsset = vi.fn(async (input: { fileName: string }) => {
+      importSeq += 1;
+      return {
+        id: `asset_${importSeq}`,
+        kind: 'image' as const,
+        fileName: input.fileName,
+        relativePath: `.evowork/video-studio/${input.fileName}`,
+        previewUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        referenceRef: `vref_${importSeq}`,
+        fileSizeBytes: 128,
+      };
+    });
+
+    const studioPlanScript = vi.fn(
+      async (_input: StudioPlanScriptInput): Promise<StudioPlanScriptResult> => ({
+        title: '多素材新品大片',
+        direction: '智能匹配（产品 · 科技新品）',
+        beauty: '质感柔光',
+        bgmMood: '轻科技节奏',
+        transition: '硬切',
+        sceneContinuity: '现代办公室与户外多场景衔接',
+        visionUsed: true,
+        modelUsed: 'deepseek-flash',
+        assetBindings: Array.from({ length: 6 }, (_, i) => ({
+          tag: `Image${i + 1}`,
+          binding: `素材${i + 1}`,
+          note: '按文中引用使用。',
+        })),
+        entities: [{ id: 'E1', name: '主体A', appearance: '钛灰耳机与充电盒', voice: '清脆女声' }],
+        shots: [
+          {
+            durationSec: 5,
+            shotSize: '特写',
+            camera: '微距缓推',
+            prompt: '展示[Image2]主体细节，背景呼应[Image5]办公桌氛围',
+            speaker: '旁白',
+            narration: '核心外观细节一览无余。',
+            lipSync: 'voiceover',
+            refTag: 'Image2',
+          },
+        ],
+      }),
+    );
+
+    render(
+      <VideoStudioView
+        workspacePath="/workspace/demo"
+        defaultChatModelId="deepseek-flash"
+        ports={{
+          getVideoSettings: async () => ({
+            enabled: true,
+            model: 'doubao-seedance-2-5-260628',
+            baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/',
+            hasKey: true,
+            keySource: 'shared-ark',
+            ffmpegAvailable: true,
+            ffmpegSource: 'bundled',
+            models: [{ id: 'doubao-seedance-2-5-260628', name: 'Seedance 2.5' }],
+            secretBackend: 'keychain',
+          }),
+          listVideoStudioProjects: async () => [],
+          saveVideoStudioProject: makeSaveProject(sampleProject()),
+          getVideoOperations: async () => [],
+          importVideoStudioAsset,
+          studioPlanScript,
+        }}
+      />,
+    );
+
+    // 验证左下角已改为 + 号按钮（aria-label="添加参考图片"）
+    expect(await screen.findByRole('button', { name: '添加参考图片' })).toBeTruthy();
+
+    // 一次选择 6 张图片（突破原 4 张限制，进入 9 张项目素材池）
+    const homeInput = screen.getByLabelText('首页添加参考图片') as HTMLInputElement;
+    const files = Array.from(
+      { length: 6 },
+      (_, i) =>
+        new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], `pic-${i + 1}.png`, {
+          type: 'image/png',
+        }),
+    );
+    fireEvent.change(homeInput, { target: { files } });
+    expect(await screen.findByText(/已选 6 \/ 9 张素材/)).toBeTruthy();
+    expect(screen.getByText('Image6')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('视频需求'), {
+      target: { value: '生成一条多场景产品宣传片' },
+    });
+    fireEvent.click(screen.getByText('写脚本'));
+
+    await waitFor(() =>
+      expect(studioPlanScript).toHaveBeenCalledWith(
+        expect.objectContaining({
+          referenceImages: expect.arrayContaining([
+            expect.objectContaining({ tag: 'Image1', fileName: 'pic-1.png' }),
+            expect.objectContaining({ tag: 'Image6', fileName: 'pic-6.png' }),
+          ]),
+        }),
+      ),
+    );
+    expect(studioPlanScript.mock.calls[0]?.[0]?.referenceImages).toHaveLength(6);
+
+    // 进入第 2 步，检查镜头 1 只精准挂载了 Image2 + Image5（2 张，而非 6 张）
+    expect(await screen.findByText('等待您确认')).toBeTruthy();
+    fireEvent.click(screen.getByText('下一步：镜头'));
+    fireEvent.click(await screen.findByLabelText('打开镜头 1'));
+
+    const drawer = screen.getByRole('complementary', { name: '镜头 1 设置' });
+    expect(within(drawer).getByText('图片（2 / 4）')).toBeTruthy();
+    expect(within(drawer).getByText('pic-2.png')).toBeTruthy();
+    expect(within(drawer).getByText('pic-5.png')).toBeTruthy();
+
+    // 从项目素材池一键点选 Image6 加入本镜 → 变为 3 / 4，再点选 Image1 + Image3 验证上限 4 张拦截
+    const pool = within(drawer).getByLabelText('从项目素材池选用');
+    fireEvent.click(within(pool).getByRole('button', { name: 'Image6' }));
+    expect(within(drawer).getByText('图片（3 / 4）')).toBeTruthy();
+    fireEvent.click(within(pool).getByRole('button', { name: 'Image1' }));
+    expect(within(drawer).getByText('图片（4 / 4）')).toBeTruthy();
+    fireEvent.click(within(pool).getByRole('button', { name: 'Image3' }));
+    expect(within(drawer).getByText('图片（4 / 4）')).toBeTruthy();
+    expect(within(drawer).getByText(/单镜最多引用 4 张参考图/)).toBeTruthy();
+  });
 });

@@ -8031,6 +8031,104 @@ html[data-platform='windows'] .ew-window-size-hint {
   color: var(--text-tertiary);
   cursor: not-allowed;
 }
+.ew-vs-tool-plus {
+  position: relative;
+  justify-content: center;
+  min-width: var(--space-32);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-default);
+  background: var(--bg-sunken);
+}
+.ew-vs-tool-plus:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+.ew-vs-tool-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-16);
+  height: var(--space-16);
+  padding: 0 var(--space-4);
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: var(--font-micro-size);
+  line-height: 1;
+}
+.ew-vs-file-tag {
+  flex: none;
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--r-xs);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: var(--font-micro-size);
+  font-weight: var(--font-label-weight);
+}
+.ew-vs-tray-add {
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-40);
+  height: var(--space-40);
+  padding: 0;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ew-vs-tray-add:hover {
+  border-color: var(--text-primary);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ew-vs-tray-add .ew-icon {
+  width: var(--layout-icon-size-sm);
+  height: var(--layout-icon-size-sm);
+}
+.ew-vs-tray-meta {
+  margin: var(--space-6) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+}
+.ew-vs-pool-picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: var(--space-8) 0;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+.ew-vs-pool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+.ew-vs-pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-full);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: var(--font-caption-size);
+  font-weight: var(--font-label-weight);
+  cursor: pointer;
+}
+.ew-vs-pool-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.ew-vs-pool-chip-on {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--text-primary);
+}
 .ew-vs-tip {
   margin: 0;
   padding: 0 var(--space-16) var(--space-12);

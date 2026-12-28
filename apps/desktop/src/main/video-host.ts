@@ -1820,7 +1820,10 @@ export function createVideoHost(options: VideoHostOptions) {
       const imageParts: Array<{ type: 'input_image'; image_url: string }> = [];
       const refSummaries: string[] = [];
       const realRoot = cwd && existsSync(cwd) ? realpathSync(cwd) : null;
-      for (const ref of (input.referenceImages ?? []).slice(0, 4)) {
+      const MAX_PLAN_REF_IMAGES = 9;
+      const MAX_VISION_TOTAL_BYTES = 12 * 1024 * 1024;
+      let visionTotalBytes = 0;
+      for (const ref of (input.referenceImages ?? []).slice(0, MAX_PLAN_REF_IMAGES)) {
         refSummaries.push(`${ref.tag}（文件名：${ref.fileName}）`);
         if (realRoot && ref.relativePath) {
           try {
@@ -1830,7 +1833,12 @@ export function createVideoHost(options: VideoHostOptions) {
               const rel = relative(realRoot, realFile);
               if (rel && !rel.startsWith('..') && !rel.startsWith(sep)) {
                 const raw = readFileSync(realFile);
-                if (raw.length > 0 && raw.length <= 4 * 1024 * 1024) {
+                if (
+                  raw.length > 0 &&
+                  raw.length <= 4 * 1024 * 1024 &&
+                  visionTotalBytes + raw.length <= MAX_VISION_TOTAL_BYTES
+                ) {
+                  visionTotalBytes += raw.length;
                   const ext = extname(realFile).toLowerCase();
                   const mime =
                     ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
@@ -1865,7 +1873,7 @@ export function createVideoHost(options: VideoHostOptions) {
         '  "shots": [{"id":"S1","title":"镜头 1","durationSec":4,"shotSize":"特写|近景|中近景|中景|全景","camera":"具体机位与运镜，如正面平视机位/机位稍向人物A倾斜/侧面缓推","prompt":"高密度导演级画面动作、微表情、道具互动、服装细节与环境光线衔接描述（不含台词）","speaker":"说话人名称如人物A/人物B/旁白","narration":"自然简洁的台词或旁白（若纯画面留空）","lipSync":"lip|voiceover|none","refTag":"若本镜需参考上传图片则填 Image1，否则空字符串"}]\n' +
         '}\n' +
         '硬性要求：\n' +
-        '1. 若附带参考图，必须仔细观察图中人物外貌/发型/服饰/帽饰/耳饰或产品外观细节，精准写入 entities.appearance，并在 assetBindings 中写明绑定对象且强调不采用图中文字。\n' +
+        '1. 若附带参考图（最多支持 Image1~Image9），必须逐一观察图中人物外貌/发型/服饰/帽饰/耳饰、产品细节或场景，精准写入 entities.appearance，并在 assetBindings 中写明每张图绑定对象且强调不采用图中文字；每个分镜的 refTag 精准选择本镜最需要引用的 1 张核心参考图（如需同时引用多张，可在 prompt 中用 [Image1]、[Image2] 标注，单镜不超过 4 张）。\n' +
         '2. 每个分镜 durationSec 为 4-10 的整数，所有分镜时长之和贴近目标时长。\n' +
         '3. 明确区分出镜说话（lipSync="lip"，口型与台词对位）与画外音/旁白（lipSync="voiceover"，不对口型）。\n' +
         '4. 画面描述必须具体到景别、机位、动作、道具、背景与光线衔接，拒绝空洞套话。';
