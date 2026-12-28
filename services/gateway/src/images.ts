@@ -6,6 +6,10 @@ export const IMAGE_MODELS = [
 ] as const;
 export const IMAGE_API_BASE = 'https://ark.cn-beijing.volces.com/api/v3/';
 export const OPENAI_IMAGE_API_BASE = 'https://api.openai.com/v1/';
+export const IMAGE_MAX_INPUTS = 4;
+const PNG_PREFIX = 'data:image/png;base64,';
+const MAX_INPUT_BYTES = 10 * 1024 * 1024;
+const MAX_INPUT_CHARS = Math.ceil(MAX_INPUT_BYTES / 3) * 4 + PNG_PREFIX.length;
 export const IMAGE_MAX_BYTES = 32 * 1024 * 1024;
 export const IMAGE_CONFIGS_ENV = 'EVOWORK_IMAGE_MODELS';
 export const IMAGE_KEY_ENV_PREFIX = 'EVOWORK_IMAGE_KEY_';
@@ -39,7 +43,7 @@ export interface ImageProviderConfig {
 export interface ImageRequest {
   model: string;
   prompt: string;
-  image?: string;
+  image?: string | string[];
 }
 export interface ImageResponse {
   b64: string;
@@ -185,6 +189,16 @@ export async function boundedImageJson(response: Response): Promise<unknown> {
     await reader.cancel().catch(() => undefined);
   }
 }
+function validInputImage(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > MAX_INPUT_CHARS || !value.startsWith(PNG_PREFIX))
+    return false;
+  const data = value.slice(PNG_PREFIX.length);
+  return (
+    data.length % 4 === 0 &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(data) &&
+    Buffer.byteLength(data, 'base64') <= MAX_INPUT_BYTES
+  );
+}
 function parseImageRequestEnvelope(raw: unknown): ImageRequest {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
     throw new ImageApiError('IMAGE_REQUEST_INVALID');
@@ -197,15 +211,19 @@ function parseImageRequestEnvelope(raw: unknown): ImageRequest {
     !o.prompt.trim() ||
     o.prompt.length > 8000 ||
     (o.image !== undefined &&
-      (typeof o.image !== 'string' ||
-        o.image.length > 14 * 1024 * 1024 ||
-        !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(o.image)))
+      !(
+        validInputImage(o.image) ||
+        (Array.isArray(o.image) &&
+          o.image.length >= 2 &&
+          o.image.length <= IMAGE_MAX_INPUTS &&
+          o.image.every(validInputImage))
+      ))
   )
     throw new ImageApiError('IMAGE_REQUEST_INVALID');
   return {
     model: o.model.trim(),
     prompt: o.prompt,
-    ...(typeof o.image === 'string' ? { image: o.image } : {}),
+    ...(o.image !== undefined ? { image: o.image } : {}),
   };
 }
 export function validateImageRequest(raw: unknown): ImageRequest {
@@ -282,17 +300,23 @@ export async function generateImage(
   try {
     if (targetProvider === 'openai-images') {
       if (envelope.image) {
-        const b64Payload = envelope.image.slice('data:image/png;base64,'.length);
+        const images = typeof envelope.image === 'string' ? [envelope.image] : envelope.image;
         const form = new FormData();
         form.append('model', targetUpstreamModel);
         form.append('prompt', envelope.prompt);
         form.append('n', '1');
-        form.append('response_format', 'b64_json');
-        form.append(
-          'image',
-          new Blob([Buffer.from(b64Payload, 'base64')], { type: 'image/png' }),
-          'input.png',
-        );
+        // GPT Image returns base64 by default and does not accept response_format.
+        if (!targetUpstreamModel.startsWith('gpt-image-'))
+          form.append('response_format', 'b64_json');
+        for (const [index, image] of images.entries()) {
+          form.append(
+            images.length === 1 ? 'image' : 'image[]',
+            new Blob([Buffer.from(image.slice(PNG_PREFIX.length), 'base64')], {
+              type: 'image/png',
+            }),
+            'input-' + (index + 1) + '.png',
+          );
+        }
         response = await (config.fetchImpl ?? fetch)(new URL('images/edits', targetBaseUrl), {
           method: 'POST',
           redirect: 'error',
@@ -457,7 +481,7 @@ export async function handleImageHttp(
               edit: true,
               evidence: 'directory',
               transparent: false,
-              maxInputImages: 1,
+              maxInputImages: IMAGE_MAX_INPUTS,
               maxOutputImages: 1,
               credentialSource: 'byok',
             },
@@ -481,7 +505,7 @@ export async function handleImageHttp(
               edit: true,
               evidence: 'directory',
               transparent: false,
-              maxInputImages: 1,
+              maxInputImages: IMAGE_MAX_INPUTS,
               maxOutputImages: 1,
               credentialSource: 'byok',
             });
@@ -506,7 +530,7 @@ export async function handleImageHttp(
             edit: true,
             evidence: 'directory',
             transparent: false,
-            maxInputImages: 1,
+            maxInputImages: IMAGE_MAX_INPUTS,
             maxOutputImages: 1,
             credentialSource: 'byok',
           });
@@ -528,7 +552,7 @@ export async function handleImageHttp(
           edit: true,
           evidence: 'directory',
           transparent: false,
-          maxInputImages: 1,
+          maxInputImages: IMAGE_MAX_INPUTS,
           maxOutputImages: 1,
           credentialSource: 'byok',
         })),
@@ -554,7 +578,8 @@ export async function handleImageHttp(
     for await (const part of req) {
       const bytes = part as Buffer;
       size += bytes.length;
-      if (size > 15 * 1024 * 1024) throw new ImageApiError('IMAGE_REQUEST_TOO_LARGE');
+      if (size > IMAGE_MAX_INPUTS * MAX_INPUT_CHARS + 64 * 1024)
+        throw new ImageApiError('IMAGE_REQUEST_TOO_LARGE');
       parts.push(bytes);
     }
     let body: unknown;

@@ -391,3 +391,71 @@ it('only registered bounded files in the same task may be uploaded, mutations/sy
   }
   expect(() => service.register(root, linked)).toThrow('IMAGE_PATH_DENIED');
 });
+
+it('binds fusion approval to all images in order and counts one submission per output', async () => {
+  const ask = vi
+    .fn(async (): Promise<'batch' | 'decline'> => 'decline')
+    .mockResolvedValueOnce('batch');
+  const submit = vi.fn((_request: ImageRequest) => response());
+  const service = createImageService({ db: store.db, valid: () => true, ask, submit });
+  const path = join(root, 'photo.png');
+  writeFileSync(path, png);
+  const local = service.register(root, path, context.threadId, 'photo.png');
+  const first = await service.run({ ...context, callId: 'generate' }, { prompt: 'scene' });
+  service.revoke(context.threadId);
+  ask.mockResolvedValueOnce('batch');
+  const imageRefs = [first.artifact_id!, local];
+  const input = { prompt: 'fusion', imageRefs };
+  const fused = await service.run(context, input);
+  expect(fused.status).toBe('completed');
+  expect(fused.parent_id).toBe(first.id);
+  expect(fused.operation_kind).toBe('edit');
+  expect(submit.mock.calls[1]![0].image).toHaveLength(2);
+  expect(ask).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.stringMatching(/图 1 .*result.png\n将上传：图 2 · photo.png/),
+    expect.anything(),
+    10,
+  );
+  await service.run({ ...context, callId: 'again' }, input);
+  expect(ask).toHaveBeenCalledTimes(2);
+  const reversed = { ...input, imageRefs: [...imageRefs].reverse() };
+  await expect(service.run(context, reversed)).rejects.toThrow('IMAGE_CALL_CHANGED');
+  const declined = await service.run({ ...context, callId: 'reverse' }, reversed);
+  expect(declined.status).toBe('cancelled');
+  expect(ask).toHaveBeenCalledTimes(3);
+  expect(submit).toHaveBeenCalledTimes(3);
+  expect(service.remaining(context.threadId)).toBe(8);
+});
+
+it('refuses mixed, duplicate or invalid references and rechecks every file after consent', async () => {
+  const paths = ['one.png', 'two.png'].map((name) => join(root, name));
+  const submit = vi.fn(response);
+  const ask = vi.fn(async () => {
+    writeFileSync(paths[1]!, 'changed');
+    return 'batch' as const;
+  });
+  const service = createImageService({ db: store.db, valid: () => true, ask, submit });
+  const imageRefs = paths.map((path) => {
+    writeFileSync(path, png);
+    return service.register(root, path, context.threadId);
+  });
+  for (const refs of [[], ['x'], ['x', 'x'], ['a', 'b', 'c', 'd', 'e'], ['x', '']]) {
+    await expect(service.run(context, { prompt: 'combine', imageRefs: refs })).rejects.toThrow(
+      'IMAGE_REQUEST_INVALID',
+    );
+  }
+  await expect(
+    service.run(context, { prompt: 'combine', imageRefs, imageRef: 'x' }),
+  ).rejects.toThrow('IMAGE_REQUEST_INVALID');
+  const unknown = await service.run(
+    { ...context, callId: 'missing' },
+    { prompt: 'combine', imageRefs: [imageRefs[0]!, 'x'] },
+  );
+  expect(unknown.error_code).toBe('IMAGE_REFERENCE_UNKNOWN');
+  expect(ask).not.toHaveBeenCalled();
+  const changed = await service.run(context, { prompt: 'combine', imageRefs });
+  expect(changed.error_code).toBe('IMAGE_FILE_CHANGED');
+  expect(service.remaining(context.threadId)).toBeUndefined();
+  expect(submit).not.toHaveBeenCalled();
+});

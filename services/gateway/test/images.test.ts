@@ -231,3 +231,57 @@ it('多图片模型配置按 modelId 路由到各自协议、地址与密钥（S
     isFormData: true,
   });
 });
+
+it.each(['ark-seedream', 'openai-images'] as const)(
+  'sends ordered references in one %s request',
+  async (provider) => {
+    const image = ['data:image/png;base64,QQ==', 'data:image/png;base64,Qg=='];
+    const fetchImpl = vi.fn(
+      async (_url: Parameters<typeof fetch>[0], _init?: RequestInit) =>
+        new Response(JSON.stringify({ data: [{ b64_json: 'QQ==' }] })),
+    );
+    await generateImage(
+      {
+        ...config,
+        provider,
+        fetchImpl,
+        profiles: [
+          {
+            ...config,
+            provider,
+            id: 'fusion',
+            name: 'fusion',
+            upstreamModel: provider === 'ark-seedream' ? input.model : 'gpt-image-1',
+            keyEnv: 'TEST_KEY',
+          },
+        ],
+      },
+      { ...input, model: 'fusion', image },
+      new AbortController().signal,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    if (provider === 'ark-seedream') {
+      expect(JSON.parse(String(init?.body)).image).toEqual(image);
+    } else {
+      expect(String(url)).toMatch(/images\/edits$/);
+      const form = init!.body as FormData;
+      expect(form.get('n')).toBe('1');
+      expect(form.has('response_format')).toBe(false);
+      expect(
+        await Promise.all(form.getAll('image[]').map((file) => (file as File).text())),
+      ).toEqual(['A', 'B']);
+    }
+  },
+);
+
+it('rejects empty, excessive or partially invalid reference lists before fetch', async () => {
+  const ref = 'data:image/png;base64,QQ==';
+  const fetchImpl = vi.fn();
+  for (const image of [[], [ref], [ref, 'https://example.com'], [ref, null], Array(5).fill(ref)]) {
+    await expect(
+      generateImage({ ...config, fetchImpl }, { ...input, image }, new AbortController().signal),
+    ).rejects.toThrow('IMAGE_REQUEST_INVALID');
+  }
+  expect(fetchImpl).not.toHaveBeenCalled();
+});

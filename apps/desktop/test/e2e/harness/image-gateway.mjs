@@ -19,6 +19,8 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
   if (base.protocol !== 'https:') throw new Error('IMAGE_E2E_ENDPOINT_INVALID');
   const stats = {
     imagePosts: 0,
+    referenceWidths: [],
+    chatImageCount: 0,
     imageModels: [],
     viewCalls: 0,
     visualRequests: 0,
@@ -52,6 +54,11 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
       if (req.url === '/images/generations') {
         stats.imagePosts++;
         stats.imageModels.push(body.model);
+        if (mode === 'fixture' && Array.isArray(body.image)) {
+          stats.referenceWidths = body.image.map(
+            (url) => nativeImage.createFromDataURL(url).getSize().width,
+          );
+        }
         // 连续授权只走本地小图，永远不走真实服务商。
         if (mode === 'batch')
           return json(200, {
@@ -100,9 +107,34 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
       const calls = messages.flatMap((m) => m.tool_calls ?? []).map((c) => c.function.name);
       const generated = calls.filter((name) => name.endsWith('image_generate')).length;
       let delta;
-      if (!JSON.stringify(messages).includes('生成一张天空图片')) {
+      const text = JSON.stringify(messages);
+      const fusion = mode === 'fixture' && text.includes('融合这两张参考图');
+      if (fusion) stats.chatImageCount += images.length;
+      if (fusion && !calls.some((name) => name.endsWith('image_edit'))) {
+        const name = body.tools?.find((t) => t.function.name.endsWith('image_edit'))?.function.name;
+        const imageRefs = [...text.matchAll(/imageRef: (img_[a-f0-9-]+)/g)].map(
+          (match) => match[1],
+        );
+        if (!name || imageRefs.length !== 2) throw new Error('FUSION_REFERENCES_MISSING');
+        delta = {
+          tool_calls: [
+            {
+              index: 0,
+              id: 'fusion_call',
+              type: 'function',
+              function: {
+                name,
+                arguments: JSON.stringify({
+                  prompt: '融合这两张参考图，保留图 1 的主体和图 2 的背景',
+                  imageRefs,
+                }),
+              },
+            },
+          ],
+        };
+      } else if (!fusion && !text.includes('生成一张天空图片')) {
         delta = { content: '准备就绪。' };
-      } else if (generated < (mode === 'batch' ? 11 : 1)) {
+      } else if (!fusion && generated < (mode === 'batch' ? 11 : 1)) {
         const name = body.tools?.find((t) => t.function.name.endsWith('image_generate'))?.function
           .name;
         if (!name) throw new Error('IMAGE_TOOL_NOT_DISCOVERED');
@@ -148,6 +180,8 @@ export async function createImageGateway({ repoRoot, workspace, home, mode }) {
             },
           ],
         };
+      } else if (fusion) {
+        delta = { content: '融合操作结束。' };
       } else if (mode === 'batch') {
         delta = { content: '连续生成完成。' };
       } else if (!calls.some((name) => name.endsWith('view_image'))) {

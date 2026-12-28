@@ -1,7 +1,16 @@
 import { expect, test } from './fixtures.mjs';
-import { imageGenerationJourney, startImageGeneration } from './image-generation-journey.mjs';
+import {
+  configureImageGeneration,
+  imageGenerationJourney,
+  startImageGeneration,
+} from './image-generation-journey.mjs';
 
-test.use({ imageGeneration: 'fixture', imageInput: true, registerModels: true });
+test.use({
+  desktopEnv: { EVOWORK_AUDIT_DESKTOP_TENANT: '' },
+  imageGeneration: 'fixture',
+  imageInput: true,
+  registerModels: true,
+});
 test('后台任务完成不取消前台图片确认，拒绝后仍然零提交', async ({ page, electronApp }) => {
   const { approval, stats } = await startImageGeneration(
     { page, electronApp },
@@ -80,4 +89,56 @@ test.describe('连续授权', () => {
     await expect(page.getByRole('button', { name: '撤销连续授权' })).toHaveCount(0);
     expect((await stats()).imagePosts).toBe(11);
   });
+});
+
+test('粘贴和拖入后按图号融合，确认前零上传，参考图不进对话', async ({ page, electronApp }) => {
+  await configureImageGeneration(page, 'doubao-seedream-5-0-flash-260915');
+  const input = page.getByLabel('需求输入');
+  const attach = async (eventName, name, width) => {
+    await input.evaluate(
+      async (box, { eventName, name, width }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = 32;
+        const context = canvas.getContext('2d');
+        context.fillStyle = eventName === 'paste' ? 'red' : 'blue';
+        context.fillRect(0, 0, width, 32);
+        const png = await new Promise((resolve) => canvas.toBlob(resolve));
+        const data = new DataTransfer();
+        data.items.add(new File([png], name, { type: 'image/png' }));
+        box.dispatchEvent(
+          eventName === 'paste'
+            ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+            : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }),
+        );
+      },
+      { eventName, name, width },
+    );
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  };
+  await attach('paste', 'product.png', 32);
+  await attach('drop', 'scene.png', 48);
+  await input.fill('融合这两张参考图，把图 1 的产品放进图 2 的背景');
+  await expect(page.getByText('图 1 · 编辑')).toBeVisible();
+  await expect(page.getByText('图 2 · 编辑')).toBeVisible();
+  await page.getByRole('button', { name: 'product.png，切换为对话看图' }).click();
+  await expect(page.getByRole('button', { name: 'scene.png，切换为对话看图' })).toHaveText(
+    '图 1 · 编辑',
+  );
+  await page.getByRole('button', { name: 'product.png，用于 AI 编辑' }).click();
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  const approval = page.getByRole('alertdialog', { name: '需要你确认' });
+  await expect(approval).toContainText('图 1 · product.png');
+  await expect(approval).toContainText('图 2 · scene.png');
+  const stats = () => electronApp.evaluate(() => globalThis.__evoworkE2E.gateway.stats());
+  expect((await stats()).imagePosts).toBe(0);
+  await approval.getByRole('button', { name: '确认本次上传与费用' }).click();
+  await expect(page.getByText('融合操作结束。', { exact: true })).toBeVisible();
+  expect(await stats()).toMatchObject({
+    imagePosts: 1,
+    referenceWidths: [32, 48],
+    chatImageCount: 0,
+    imageBytesInToolText: false,
+  });
+  await expect(page.getByRole('button', { name: '继续修改' }).first()).toBeVisible();
 });

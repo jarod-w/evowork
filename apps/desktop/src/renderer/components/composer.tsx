@@ -37,6 +37,7 @@ export type AttachmentKind = 'image' | 'document' | 'code' | 'archive';
 export type AttachmentState = 'parsing' | 'ready' | 'failed';
 
 export interface Attachment {
+  readonly imageEditIndex?: number | undefined;
   readonly textProcessing?:
     | {
         readonly state: string;
@@ -219,6 +220,7 @@ export interface ComposerProps {
   readonly onSend: () => void;
 
   readonly attachments?: readonly Attachment[] | undefined;
+  readonly onToggleImageEdit?: ((id: string, editing: boolean) => void) | undefined;
   readonly onRemoveAttachment?: ((id: string) => void) | undefined;
   readonly onInstallAttachmentSkill?: ((id: string) => void) | undefined;
   readonly skillInstalling?: boolean | undefined;
@@ -389,7 +391,7 @@ function attachmentSendNote(attachments: readonly Attachment[]): string {
   const count = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1);
   const notices = new Set<string>();
   let hasPaths = false;
-  let hasEdits = false;
+  let edits = 0;
   for (const { references = [], kind, textProcessing, notice } of attachments) {
     if (notice) notices.add(notice);
     const hasPath = references.some((ref) => ref.type === 'mention');
@@ -405,7 +407,7 @@ function attachmentSendNote(attachments: readonly Attachment[]): string {
       if (ref.type === 'skill') count('个技能引用');
       if (ref.type !== 'localImage') continue;
       if (ref.purpose === 'imageEdit') {
-        hasEdits = true;
+        edits++;
         count('张待编辑图片的文件名和引用');
       } else {
         count(kind === 'image' ? '张图片' : '张文档插图');
@@ -414,7 +416,8 @@ function attachmentSendNote(attachments: readonly Attachment[]): string {
   }
   const parts = [...counts].map(([label, n]) => `${n} ${label}`);
   if (!parts.length) return '此附件没有可发送的内容。';
-  if (hasEdits) notices.add('待编辑图片经确认后才上传。');
+  if (edits) notices.add('待编辑图片经确认后才上传。');
+  if (edits > 1) notices.add('融合时请按图号说明用途，例如「把图 1 的产品放进图 2 的场景」。');
   if (hasPaths) notices.add('后续读取的内容也可能发给模型。');
   return `将向对话模型发送 ${parts.join('、')}。${[...notices].join('')}`;
 }
@@ -812,7 +815,22 @@ export function Composer(props: ComposerProps) {
                 {attachments.map((a) => (
                   <li key={a.id} className="ew-attachment" data-state={a.state} data-kind={a.kind}>
                     <span className="ew-attachment-name">{a.name}</span>
-                    <span className="ew-attachment-size">{a.sizeLabel}</span>
+                    {a.imageEditIndex !== undefined && props.onToggleImageEdit ? (
+                      <button
+                        type="button"
+                        className="ew-attachment-fallback ew-image-purpose"
+                        aria-pressed={a.imageEditIndex > 0}
+                        aria-label={
+                          a.name + (a.imageEditIndex ? '，切换为对话看图' : '，用于 AI 编辑')
+                        }
+                        title={a.imageEditIndex ? '切换为对话看图' : '仅将图片交给图片模型编辑'}
+                        onClick={() => props.onToggleImageEdit?.(a.id, !a.imageEditIndex)}
+                      >
+                        {a.imageEditIndex ? '图 ' + a.imageEditIndex + ' · 编辑' : '用于 AI 编辑'}
+                      </button>
+                    ) : (
+                      <span className="ew-attachment-size">{a.sizeLabel}</span>
+                    )}
                     {a.name.toLowerCase() === 'skill.md' &&
                     a.state === 'ready' &&
                     props.onInstallAttachmentSkill ? (

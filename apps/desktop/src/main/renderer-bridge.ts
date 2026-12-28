@@ -2173,18 +2173,16 @@ export function createRendererActions(options: RendererBridgeOptions) {
               reference.name.trim() !== '' &&
               ['mention', 'skill', 'localImage'].includes(reference.type),
         );
-        const references: UserInput[] = validReferences.map((reference) =>
-          reference.type === 'text'
-            ? { type: 'text' as const, text: reference.text }
-            : reference.type === 'localImage'
-              ? { type: 'localImage' as const, path: reference.path }
-              : { type: reference.type, name: reference.name, path: reference.path },
-        );
-        if (!compact && text === '' && references.length === 0) throw new Error('空需求');
-        let content: UserInput[] = [
-          ...(text ? [{ type: 'text' as const, text }] : []),
-          ...references,
-        ];
+        if (!compact && text === '' && validReferences.length === 0) throw new Error('空需求');
+        const editCount = validReferences.filter(
+          (ref) => ref.type === 'localImage' && ref.purpose === 'imageEdit',
+        ).length;
+        if (editCount) {
+          if (!options.imageGeneration) throw new Error('图片编辑引用不可用。');
+          if (input.threadId && collaborationRoot(input.threadId).isSubagent)
+            throw new Error('请在主任务中编辑图片。');
+          options.imageGeneration.checkEditCount(editCount);
+        }
 
         if (!input.threadId && input.workspaceId) await checkedProjectRoot(input.workspaceId);
         const draftId = input.draftId ?? randomUUID();
@@ -2217,40 +2215,51 @@ export function createRendererActions(options: RendererBridgeOptions) {
           });
         }
 
-        if (input.submissionId && input.draftId)
-          followUp.savePending(input.submissionId, input.draftId, input.threadId, input);
-        const toKernelReference = (reference: ComposerReferenceView): UserInput => {
+        const remapped = environment
+          ? await options.environments!.references(draftId, environment.cwd, validReferences)
+          : validReferences;
+        let imageIndex = 0;
+        const references: UserInput[] = remapped.map((reference): UserInput => {
           if (reference.type === 'localImage' && reference.purpose === 'imageEdit') {
             if (!cwd || !options.imageGeneration) throw new Error('图片编辑引用不可用。');
-            const ref = options.imageGeneration.register(cwd, reference.path, input.threadId);
+            const name = reference.name.replace(/[\r\n]/g, ' ');
+            const ref = options.imageGeneration.register(
+              cwd,
+              reference.path,
+              input.threadId ?? environment?.threadId,
+              name,
+            );
+            const label = `图 ${++imageIndex}（共 ${editCount} 张）${JSON.stringify(name)}；imageRef: ${ref}`;
+            if (editCount === 1)
+              return {
+                type: 'text',
+                text: `用户选择用于 AI 编辑的${label}。只能交给 image_generation.image_edit。图片字节不发送给对话模型。`,
+              };
+            // Describe the whole set once, after the last numbered reference.
             return {
               type: 'text',
               text:
-                '用户选择用于 AI 编辑的图片 ' +
-                reference.name +
-                '；imageRef: ' +
-                ref +
-                '。只能将该引用交给 image_generation.image_edit，图片字节不发送给对话模型。',
+                `\n本轮编辑${label}\n` +
+                (imageIndex === editCount
+                  ? '以上为本轮编辑引用，仅供 image_generation.image_edit，未发送图片字节。' +
+                    '用户明确要求融合且信息齐全时，直接调用一次，按图号把指定引用放入 imageRefs。本机负责上传及费用确认。' +
+                    '用一小段 prompt 保留原指令的图号、位置、尺寸和限制，无需逐项扩写或先复述。' +
+                    '若要求统一画风，明确按目标媒介重新绘制主体，保留辨识特征而非原图边缘和材质，统一光影，避免贴图感。' +
+                    '例如水彩用透明叠色、湿边晕染与透纸颗粒取代硬描边和平涂。完成后简短交付，勿臆测画面。'
+                  : ''),
             };
           }
           return reference.type === 'localImage'
             ? { type: 'localImage', path: reference.path }
             : reference;
-        };
-        content = [
+        });
+        let content: UserInput[] = [
           ...(text ? [{ type: 'text' as const, text }] : []),
-          ...(environment ? [] : validReferences.map(toKernelReference)),
+          ...references,
         ];
+        if (input.submissionId && input.draftId)
+          followUp.savePending(input.submissionId, input.draftId, input.threadId, input);
         if (environment) {
-          const remapped = await options.environments!.references(
-            draftId,
-            environment.cwd,
-            validReferences,
-          );
-          content = [
-            ...(text ? [{ type: 'text' as const, text }] : []),
-            ...remapped.map(toKernelReference),
-          ];
           if (environment.threadId) {
             if (
               input.useMemories !== undefined &&

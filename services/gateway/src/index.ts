@@ -142,6 +142,7 @@ export {
   ImageApiError,
   generateImage,
   boundedImageJson,
+  IMAGE_MAX_INPUTS,
   IMAGE_MAX_BYTES,
   type ImageProviderKind,
   type ImageModelProfileSpec,

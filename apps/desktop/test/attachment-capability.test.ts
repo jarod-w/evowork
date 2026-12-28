@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DOCUMENT_IMAGES_WITHHELD,
   gateAttachmentsForModel,
+  routeImageAttachments,
   IMAGE_INPUT_UNSUPPORTED,
   modelImageInput,
 } from '../src/renderer/attachment-capability.js';
@@ -145,4 +146,55 @@ it('独立 AI 编辑引用不依赖对话模型看图能力', () => {
     ],
   };
   expect(gateAttachmentsForModel([image], false)).toEqual([image]);
+});
+
+describe('编辑图片按附件顺序编号', () => {
+  it.each([
+    '把背景改成浅灰色',
+    '把这只猫变成一只小狗',
+    '参考图 1 和图 2 生成一张海报',
+    '把图一的产品放在图二的桌上',
+    '融合两张照片',
+    'Remove the background',
+  ])('在读图能力检查前识别 %s', (draft) => {
+    const result = gateAttachmentsForModel(
+      routeImageAttachments([SCREENSHOT, REPORT, SCREENSHOT], draft),
+      false,
+    );
+    expect(result.map((a) => a.imageEditIndex)).toEqual([1, undefined, 2]);
+    expect(result.every((a) => a.state === 'ready')).toBe(true);
+    expect(result[1]?.notice).toBe(DOCUMENT_IMAGES_WITHHELD);
+    expect(outgoing(result).filter((r) => r.type === 'localImage')).toEqual([
+      { ...SCREENSHOT.references[0], purpose: 'imageEdit' },
+      { ...SCREENSHOT.references[0], purpose: 'imageEdit' },
+    ]);
+  });
+  it('普通读图与显式用途不受自动判断影响', () => {
+    const chat = {
+      ...SCREENSHOT,
+      references: [{ type: 'localImage' as const, name: 'a', path: 'a', purpose: 'chat' as const }],
+    };
+    const edit = {
+      ...SCREENSHOT,
+      references: [
+        { type: 'localImage' as const, name: 'b', path: 'b', purpose: 'imageEdit' as const },
+      ],
+    };
+    expect(
+      routeImageAttachments([SCREENSHOT, edit], '请参考图片写一段文案').map(
+        (a) => a.imageEditIndex,
+      ),
+    ).toEqual([0, 1]);
+    expect(
+      routeImageAttachments([chat, SCREENSHOT], '把背景换成白色').map((a) => a.imageEditIndex),
+    ).toEqual([0, 1]);
+  });
+  it('第 5 张阻止发送，不静默截断', () => {
+    const result = routeImageAttachments(
+      Array.from({ length: 5 }, () => SCREENSHOT),
+      '融合',
+    );
+    expect(result[4]).toMatchObject({ state: 'failed', references: [], imageEditIndex: 5 });
+    expect(result[4]?.error).toContain('最多使用 4 张');
+  });
 });

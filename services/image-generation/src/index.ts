@@ -13,7 +13,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { ImageApiError, type ImageRequest, type ImageResponse } from '@evowork/gateway';
+import {
+  IMAGE_MAX_INPUTS,
+  ImageApiError,
+  type ImageRequest,
+  type ImageResponse,
+} from '@evowork/gateway';
 import { createArtifactRepo, readMeta, writeMeta, type SqliteLike } from '@evowork/store';
 import { inspectPng } from './png.js';
 export { inspectPng } from './png.js';
@@ -56,7 +61,37 @@ export interface ImageContext {
   model: string;
   baseUrl: string;
 }
-export type ImageToolInput = { prompt: string; imageRef?: string };
+export type ImageToolInput = { prompt: string; imageRef?: string; imageRefs?: readonly string[] };
+
+export function parseImageToolInput(name: string, raw: unknown): ImageToolInput {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new ImageApiError('IMAGE_REQUEST_INVALID');
+  const { prompt, imageRef, imageRefs } = raw as Record<string, unknown>;
+  const validRef = (ref: unknown): ref is string =>
+    typeof ref === 'string' && !!ref.trim() && ref.length <= 128;
+  if (
+    typeof prompt !== 'string' ||
+    !prompt.trim() ||
+    prompt.length > 8000 ||
+    Object.keys(raw).some((key) => !['prompt', 'imageRef', 'imageRefs'].includes(key))
+  )
+    throw new ImageApiError('IMAGE_REQUEST_INVALID');
+  if (name === 'image_generate' && imageRef === undefined && imageRefs === undefined)
+    return { prompt };
+  if (name === 'image_edit') {
+    if (validRef(imageRef) && imageRefs === undefined) return { prompt, imageRef };
+    if (
+      imageRef === undefined &&
+      Array.isArray(imageRefs) &&
+      imageRefs.length >= 2 &&
+      imageRefs.length <= IMAGE_MAX_INPUTS &&
+      imageRefs.every(validRef) &&
+      new Set(imageRefs).size === imageRefs.length
+    )
+      return { prompt, imageRefs: [...imageRefs] };
+  }
+  throw new ImageApiError('IMAGE_REQUEST_INVALID');
+}
 const BATCH_SIZE = 10;
 const TASK_LIMIT = 100;
 interface ImageGrant {
@@ -150,7 +185,7 @@ export function createImageService(options: ImageServiceOptions) {
     update(op.id, { status: 'completed', artifact_id: artifactId, error_code: null });
   }
   /** Only previously selected upload copies or existing task image artifacts become references. */
-  function register(cwd: string, path: string, threadId?: string): string {
+  function register(cwd: string, path: string, threadId?: string, displayName?: string): string {
     securePath(cwd, path);
     const bytes = readFileSync(path);
     if (bytes.length > 10 * 1024 * 1024) throw new ImageApiError('IMAGE_INPUT_TOO_LARGE');
@@ -163,13 +198,20 @@ export function createImageService(options: ImageServiceOptions) {
         cwd: realpathSync(cwd),
         path,
         hash: hash(bytes),
+        displayName: displayName?.replace(/[\r\n]/g, ' '),
         threadId: threadId ?? null,
       }),
     );
     return ref;
   }
   function inputImage(context: ImageContext, ref: string) {
-    let info: { cwd: string; path: string; hash: string; threadId: string | null };
+    let info: {
+      displayName?: string;
+      cwd: string;
+      path: string;
+      hash: string;
+      threadId: string | null;
+    };
     const saved = readMeta(db, 'image.ref.' + ref);
     if (!saved) {
       const artifact = createArtifactRepo(db)
@@ -203,7 +245,7 @@ export function createImageService(options: ImageServiceOptions) {
     inspectPng(bytes);
     if (!info.threadId)
       writeMeta(db, 'image.ref.' + ref, JSON.stringify({ ...info, threadId: context.threadId }));
-    return { bytes, parentId: null, name: info.path };
+    return { bytes, parentId: null, name: info.displayName ?? info.path };
   }
   function cleanupReferences(threadId?: string) {
     const rows = db.prepare("SELECT key,value FROM meta WHERE key LIKE 'image.ref.%'").all() as {
@@ -309,8 +351,16 @@ export function createImageService(options: ImageServiceOptions) {
     try {
       // run() schedules execution after registering the operation. A stop may already have won.
       if (controller.signal.aborted) throw new ImageApiError('IMAGE_CANCELLED');
-      const reference = input.imageRef ? inputImage(context, input.imageRef) : undefined;
-      const before = reference ? hash(reference.bytes) : null;
+      const refs = input.imageRefs ?? (input.imageRef ? [input.imageRef] : []);
+      const images = refs.map((ref) => {
+        const source = inputImage(context, ref);
+        return { ...source, ref, digest: hash(source.bytes) };
+      });
+      const localUpload = images.some((image) => image.parentId === null);
+      // Bind consent to the entire ordered input, including any mixed-in task outputs.
+      const before = localUpload
+        ? hash(JSON.stringify(images.map(({ digest, parentId }) => [digest, parentId])))
+        : null;
       const { threadId, model, baseUrl } = context;
       let grant = grants.get(threadId);
       if (grant && (grant.model !== model || grant.baseUrl !== baseUrl || grant.cwd !== op.cwd)) {
@@ -318,26 +368,29 @@ export function createImageService(options: ImageServiceOptions) {
         grant = undefined;
       }
       // Edits of verified task outputs are covered. A different local file still needs consent.
-      const localUpload = reference?.parentId === null;
       const remaining = grant?.remaining ?? 0;
       const batchSize = remaining ? 0 : Math.min(BATCH_SIZE, available);
       let decision: 'once' | 'batch' | 'decline' = 'once';
       if (!remaining || (localUpload && before !== grant?.uploadHash)) {
         const message = [
           grant && !remaining ? '本任务的连续授权次数已用完。' : '',
-          reference ? '编辑一张 AI 图片' : '生成一张 AI 图片',
+          images.length > 1
+            ? '融合 ' + images.length + ' 张参考图，生成一张 AI 图片'
+            : images.length
+              ? '编辑一张 AI 图片'
+              : '生成一张 AI 图片',
           '模型：' + model,
           '服务地址：' + baseUrl,
           '使用自备密钥，服务商按次计费，金额未知。已提交的请求均计次，包括结果未知的请求。',
           remaining
-            ? '这张本地图片需要单独确认上传。本次将占用剩余 ' + remaining + ' 次中的 1 次。'
+            ? '本次所选图片需要单独确认上传。本次将占用剩余 ' + remaining + ' 次中的 1 次。'
             : batchSize > 1
               ? '连续授权含本次，允许在本任务中发送后续提示词、编辑本任务生成的图片' +
                 (localUpload ? '及本次所选图片' : '') +
                 '。可随时撤销，退出应用后失效。'
               : '本任务仅剩 1 次付费请求。',
-          '2K PNG，保留服务商水印。原图保留，结果另存。',
-          reference ? '将上传：' + reference.name : '',
+          '输出一张 PNG，原图保留，结果另存。',
+          ...images.map((image, i) => '将上传：图 ' + (i + 1) + ' · ' + image.name),
           '最终提示词：' + input.prompt,
         ]
           .filter(Boolean)
@@ -351,8 +404,11 @@ export function createImageService(options: ImageServiceOptions) {
       }
       if (controller.signal.aborted || !options.valid(context))
         throw new ImageApiError('IMAGE_CANCELLED');
-      if (reference && hash(inputImage(context, input.imageRef!).bytes) !== before)
-        throw new ImageApiError('IMAGE_FILE_CHANGED');
+      for (const image of images) {
+        if (hash(inputImage(context, image.ref).bytes) !== image.digest)
+          throw new ImageApiError('IMAGE_FILE_CHANGED');
+      }
+      const data = images.map(({ bytes }) => 'data:image/png;base64,' + bytes.toString('base64'));
       if (decision === 'batch') {
         grant = {
           model,
@@ -369,15 +425,13 @@ export function createImageService(options: ImageServiceOptions) {
       update(op.id, {
         status: 'submitting',
         submitted_at: Date.now(),
-        parent_id: reference?.parentId ?? null,
+        parent_id: images[0]?.parentId ?? null,
       });
       const result = await options.submit(
         {
           model: context.model,
           prompt: input.prompt,
-          ...(reference
-            ? { image: 'data:image/png;base64,' + reference.bytes.toString('base64') }
-            : {}),
+          ...(data.length ? { image: data.length === 1 ? data[0]! : data } : {}),
         },
         controller.signal,
       );
@@ -477,8 +531,12 @@ export function createImageService(options: ImageServiceOptions) {
     },
     run(context: ImageContext, input: ImageToolInput): Promise<ImageOperation> {
       if (!options.valid(context)) return Promise.reject(new ImageApiError('IMAGE_CONTEXT_DENIED'));
-      if (!input.prompt.trim() || input.prompt.length > 8000)
-        return Promise.reject(new ImageApiError('IMAGE_REQUEST_INVALID'));
+      const editing = input.imageRef !== undefined || input.imageRefs !== undefined;
+      try {
+        input = parseImageToolInput(editing ? 'image_edit' : 'image_generate', input);
+      } catch (error) {
+        return Promise.reject(error);
+      }
       const prior = db
         .prepare('SELECT * FROM image_operation WHERE thread_id=? AND turn_id=? AND call_id=?')
         .get(context.threadId, context.turnId, context.callId) as ImageOperation | undefined;
@@ -511,7 +569,7 @@ export function createImageService(options: ImageServiceOptions) {
         context.callId,
         context.model,
         context.baseUrl,
-        input.imageRef ? 'edit' : 'generate',
+        editing ? 'edit' : 'generate',
         requestHash,
         Date.now(),
       );
