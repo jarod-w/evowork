@@ -1,0 +1,65 @@
+name: Desktop build
+
+on:
+  push:
+    branches: [ui_based_codex]
+  pull_request:
+    branches: [ui_based_codex]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+
+      # tar 保留 macOS Helper 的可执行权限，并在任一指定产物缺失时失败。
+      - name: 归档编译产物
+        shell: bash
+        run: |
+          files=(
+            apps/desktop/dist/main/electron-entry.mjs
+            apps/desktop/dist/main/bootstrap.bundle.js
+            apps/desktop/dist/main/{office,ocr,library}.py
+            apps/desktop/dist/preload/index.bundle.cjs
+            apps/desktop/dist/renderer
+            dist/{gateway,identity,relay}/main.js
+            plugins/hooks/evowork-policy/vendor/policy.mjs
+            plugins/connectors/browser/vendor/policy.mjs
+            plugins/connectors/computer-use/vendor/server.mjs
+          )
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            files+=("build/computer-use/EvoWork Computer Use.app")
+          fi
+          tar -czf "evowork-$RUNNER_OS-$RUNNER_ARCH.tar.gz" "${files[@]}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: evowork-${{ runner.os }}-${{ runner.arch }}.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

@@ -164,6 +164,17 @@ pnpm run build      # 见下
 | ③ esbuild 打单文件 | 网关、identity、主进程、preload，hook 插件目录里的策略包 `vendor/policy.mjs`，浏览器连接器的 `vendor/policy.mjs`，电脑操控 MCP `vendor/server.mjs`；策略包打完拷到空目录里单独 import 一次，浏览器 / 图片 / 会话通信 MCP 也拷到独立目录里试启动，任一失败就失败；最后把 `office.py` / `ocr.py` / `library.py` 拷到 `apps/desktop/dist/main/` | 见下；策略包装错 = 打包后的应用里**策略静默失效**（hook 找不到实现会放行） |
 | ④ vite 打包渲染层 | — | — |
 
+### GitHub Actions 双平台编译
+
+推送到 `ui_based_codex` 或向它提交 PR 时，[Desktop build](../.github/workflows/desktop-build.yml)
+在 macOS 和 Windows 上分别执行 `pnpm install --frozen-lockfile` 和 `pnpm run build`。
+两个平台并行执行，任一平台失败不会取消另一平台。原有 Linux CI 独立运行。
+
+在 GitHub 的 **Actions → Desktop build → 对应运行记录 → Artifacts** 下载各平台的
+`evowork-<系统>-<架构>.tar.gz`，保留 7 天。压缩包按仓库相对路径保存桌面端、服务和插件的编译产物，
+macOS 另含 Swift Helper。此流程跳过 Electron 二进制下载，不构建执行内核，不生成安装包或发布版本。
+制作可安装的桌面应用见 §5.4。
+
 ### 3.1 为什么第 ③ 步必须存在
 
 **策略包（2026-10-01 订正）**：之前第 ② 步把 `services/policy/dist/index.js` 原样拷进 hook 目录。那个文件
