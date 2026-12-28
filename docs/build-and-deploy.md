@@ -167,7 +167,7 @@ pnpm run build      # 见下
 ### GitHub Actions 双平台编译
 
 推送到 `ui_based_codex` 或向它提交 PR 时，[Desktop build](../.github/workflows/desktop-build.yml)
-在 macOS 和 Windows 上分别执行 `pnpm install --frozen-lockfile` 和 `pnpm run build`。
+在 macOS 26（Intel x64）和 Windows（x64）上分别执行 `pnpm install --frozen-lockfile` 和 `pnpm run build`。
 两个平台并行执行，任一平台失败不会取消另一平台。原有 Linux CI 独立运行。
 
 在 GitHub 的 **Actions → Desktop build → 对应运行记录 → Artifacts** 下载各平台的
