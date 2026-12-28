@@ -44,14 +44,14 @@ export interface UploadStore {
 /**
  * 需要 office / ocr 档的解析器。由宿主注入（它知道怎么起受限子进程）。
  *
- * 返回 `undefined` 表示"这一档没装" —— 而不是抛错，因为那不是异常，
- * 是一个要给用户两个出路的正常分支（03 §8）。
+ * 没有解析结果时可报告机器码。原因随本次请求传递，避免并发附件串用错误状态。
  */
 export interface ExternalParser {
   parse(input: {
     readonly kind: InputKind;
     readonly absolutePath: string;
     readonly timeoutMs: number;
+    readonly onFailure?: (code: string) => void;
   }): Promise<ParseResult | undefined>;
 }
 
@@ -186,7 +186,10 @@ export function createIngest(options: IngestOptions) {
     }
 
     const uploadDir = writeOriginal(file, kind);
-    const result = await runParser(kind, file, uploadDir);
+    let reason: string | undefined;
+    const result = await runParser(kind, file, uploadDir, (code) => {
+      reason = code;
+    });
     if (!result) {
       /*
        * 走到这里意味着**闸门已经放行**（该装的都装了），解析器却没给出内容。
@@ -201,7 +204,7 @@ export function createIngest(options: IngestOptions) {
           fileName: file.fileName,
           kind,
           uploadDir,
-          message: unparsedMessage(options.externalParser !== undefined),
+          message: unparsedMessage(options.externalParser !== undefined, reason),
           fallback: 'refer-as-raw',
         },
       ];
@@ -268,6 +271,7 @@ export function createIngest(options: IngestOptions) {
     kind: InputKind,
     file: IngestFile,
     uploadDir: string,
+    onFailure: (code: string) => void,
   ): Promise<ParseResult | undefined> {
     switch (kind) {
       case 'txt':
@@ -287,6 +291,7 @@ export function createIngest(options: IngestOptions) {
           kind,
           absolutePath: `${uploadDir}original.${extensionOf(file.fileName)}`,
           timeoutMs: LIMITS.parseTimeoutMs,
+          onFailure,
         });
     }
   }

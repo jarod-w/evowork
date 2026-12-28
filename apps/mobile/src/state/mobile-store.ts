@@ -65,6 +65,8 @@ export const HOME_SUGGESTIONS: readonly string[] = [
 
 export interface ActiveFormSession {
   readonly extractionId: string;
+  readonly uploadIds: readonly string[];
+  readonly autoMatched: boolean;
   readonly template: FormExtractResult['template'];
   readonly recognitionRoute: FormExtractResult['recognitionRoute'];
   readonly routeNotice: string;
@@ -597,6 +599,7 @@ export class MobileAppStore {
         return true;
       }
 
+      const wasAuto = this.state.selectedFormTemplateId === 'auto';
       const extracted = await this.client.extractForm({
         uploadIds,
         templateId: this.state.selectedFormTemplateId,
@@ -608,6 +611,8 @@ export class MobileAppStore {
         addToLibrary: false,
         activeForm: {
           extractionId: extracted.extractionId,
+          uploadIds,
+          autoMatched: wasAuto,
           template: extracted.template,
           recognitionRoute: extracted.recognitionRoute,
           routeNotice: extracted.routeNotice,
@@ -628,6 +633,39 @@ export class MobileAppStore {
     } finally {
       await this.janitor?.purge(uris);
     }
+  }
+
+  /**
+   * 当「自动判断」匹配的表单不是用户想要的模板时，复用已上传到电脑的 `uploadIds` 一键切换模板重抽。
+   */
+  async switchActiveFormTemplate(templateId: string): Promise<boolean> {
+    const form = this.state.activeForm;
+    if (!form || form.uploadIds.length === 0 || templateId === form.template.id) return false;
+    const extracted = await this.client.extractForm({
+      uploadIds: form.uploadIds,
+      templateId,
+      addToLibrary: false,
+    });
+    this.patch({
+      activeForm: {
+        extractionId: extracted.extractionId,
+        uploadIds: form.uploadIds,
+        autoMatched: false,
+        template: extracted.template,
+        recognitionRoute: extracted.recognitionRoute,
+        routeNotice: extracted.routeNotice,
+        pageCount: extracted.pageCount,
+        fields: extracted.fields,
+        validation: extracted.validation,
+        peekFieldKey: null,
+        peekCrop: null,
+        stage: 'edit',
+        pendingApprovalId: null,
+        targetSummary: null,
+      },
+      lastError: null,
+    });
+    return true;
   }
 
   updateFormField(key: string, value: string): void {

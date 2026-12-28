@@ -10,7 +10,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_TRAVEL_EXPENSE_FORM } from '@evowork/mobile-protocol';
 
 import { createDesktopMobileArtifactService } from '../src/main/mobile-artifacts.js';
-import { createDesktopMobileFormEngine, loadSkillFormTemplates } from '../src/main/mobile-forms.js';
+import {
+  createDesktopMobileFormEngine,
+  loadSkillFormTemplates,
+  selectBestFormTemplate,
+} from '../src/main/mobile-forms.js';
 
 describe('DesktopMobileFormEngine (Phase 2)', () => {
   const tempDirs: string[] = [];
@@ -244,5 +248,23 @@ describe('DesktopMobileArtifactService (Phase 2)', () => {
     expect(supplier?.skillId).toBe('scan-to-ledger');
     expect(travel?.fields.length).toBeGreaterThanOrEqual(8);
     expect(supplier?.fields.length).toBeGreaterThanOrEqual(5);
+
+    const pickedSupplier = selectBestFormTemplate(templates, [
+      {
+        text: '华东精密制造有限公司 名片 联系人 张敏 职位 采购经理 手机号 13900139000',
+        pageIndex: 0,
+        confidence: 0.95,
+      },
+    ]);
+    expect(pickedSupplier?.id).toBe('supplier-card-v1');
+
+    const pickedExpense = selectBestFormTemplate(templates, [
+      {
+        text: '电子发票 开票日期 2026-12-20 销售方 上海酒店 税额 33.96 价税合计 600.00',
+        pageIndex: 0,
+        confidence: 0.95,
+      },
+    ]);
+    expect(pickedExpense?.id).toBe('travel-expense-v1');
   });
 });

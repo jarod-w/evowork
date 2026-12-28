@@ -11,6 +11,7 @@
  *   6. `relayHttpOriginFromWs` / `notifyRelayRevoke` / `notifyRelayPush` —— 中继吊销联动与脱敏推送触发。
  */
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
@@ -28,9 +29,13 @@ import { createOcrProcessor, type OcrPage } from '@evowork/ingest';
 import { renderPdfPages } from '@evowork/ingest/pdf-pages.js';
 import type {
   ExtractedFormField,
+  InboxActionKind,
+  InboxEventKind,
+  InboxItemView,
   NormalizedBBox,
   SkillFormTemplate,
 } from '@evowork/mobile-protocol';
+import type { SqliteLike } from '@evowork/store';
 import type { LocalOcrLine, UploadedAttachmentRecord } from './mobile-forms.js';
 import {
   compileRules,
@@ -833,4 +838,119 @@ export function classifyAutomationNoticeEvent(
   if (text.includes('预算')) return 'budget_exhausted';
   if (text.includes('跳过')) return 'trigger_skipped';
   return 'automation_paused';
+}
+
+interface RawNotificationRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly thread_id: string | null;
+  readonly automation_id: string | null;
+  readonly title: string;
+  readonly body: string | null;
+  readonly read_at: number | null;
+  readonly created_at: number;
+}
+
+const VALID_INBOX_KINDS: readonly InboxEventKind[] = [
+  'approval',
+  'budget_exhausted',
+  'automation_paused',
+  'task_completed',
+  'task_failed',
+  'trigger_skipped',
+];
+
+function defaultInboxActionForKind(kind: InboxEventKind): {
+  readonly action: InboxActionKind;
+  readonly actionLabel: string;
+} {
+  switch (kind) {
+    case 'approval':
+      return { action: 'open_task', actionLabel: '去确认' };
+    case 'budget_exhausted':
+      return { action: 'extend_budget', actionLabel: '追加预算并恢复' };
+    case 'automation_paused':
+      return { action: 'resume_automation', actionLabel: '恢复' };
+    default:
+      return { action: 'view_task', actionLabel: '查看' };
+  }
+}
+
+/**
+ * 10. 桌面本机 `notification` 权威表访问器（02 §5.1 / 28 篇 §10 缺口 1）。
+ *     将任务终态、自动化暂停、预算耗尽与触发跳过等系统事件持久化落盘，
+ *     供手机端重连后补拉收件箱并持久化已读态。
+ */
+export function createDesktopNotificationStore(db: SqliteLike) {
+  const MAX_RETAINED_ROWS = 200;
+
+  return {
+    record(input: {
+      readonly kind: InboxEventKind;
+      readonly title: string;
+      readonly body?: string | undefined;
+      readonly threadId?: string | undefined;
+      readonly automationId?: string | undefined;
+      readonly createdAt?: number | undefined;
+    }): string {
+      const id = `nt_${randomUUID()}`;
+      const now = input.createdAt ?? Date.now();
+      db.prepare(
+        `INSERT INTO notification (id, kind, thread_id, automation_id, title, body, read_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`,
+      ).run(
+        id,
+        input.kind,
+        input.threadId ?? null,
+        input.automationId ?? null,
+        input.title,
+        input.body ?? null,
+        now,
+      );
+      db.prepare(
+        `DELETE FROM notification WHERE id NOT IN (
+           SELECT id FROM notification ORDER BY created_at DESC LIMIT ?
+         )`,
+      ).run(MAX_RETAINED_ROWS);
+      return id;
+    },
+
+    list(limit = 40): readonly InboxItemView[] {
+      const rows = db
+        .prepare(
+          `SELECT id, kind, thread_id, automation_id, title, body, read_at, created_at
+             FROM notification
+            ORDER BY created_at DESC
+            LIMIT ?`,
+        )
+        .all(limit) as RawNotificationRow[];
+
+      return rows.map((row): InboxItemView => {
+        const kind: InboxEventKind = VALID_INBOX_KINDS.includes(row.kind as InboxEventKind)
+          ? (row.kind as InboxEventKind)
+          : 'task_completed';
+        const { action, actionLabel } = defaultInboxActionForKind(kind);
+        return {
+          id: `nt:${row.id}`,
+          kind,
+          title: row.title,
+          detail: row.body ?? row.title,
+          action,
+          actionLabel,
+          ...(row.thread_id ? { taskId: row.thread_id } : {}),
+          ...(row.automation_id ? { automationId: row.automation_id } : {}),
+          createdAt: row.created_at,
+          read: row.read_at !== null,
+        };
+      });
+    },
+
+    markRead(id: string): void {
+      const rawId = id.startsWith('nt:') ? id.slice(3) : id;
+      db.prepare('UPDATE notification SET read_at = COALESCE(read_at, ?) WHERE id = ?').run(
+        Date.now(),
+        rawId,
+      );
+    },
+  };
 }

@@ -196,7 +196,7 @@ if (npm.available) {
 L.push('## 3. 解析与产物运行时');
 L.push('');
 L.push(
-  '办公运行时的 Python 解释器、已安装的六个固定版本包及全部依赖按 08 §4 随主程序完整分发；OCR 扩展仍独立发行。',
+  '办公运行时的 Python 解释器、已安装的固定版本包及全部依赖按 08 §4 随主程序完整分发；OCR 扩展仍独立发行。',
 );
 L.push('中文字体 Noto Sans SC 在构建时切成静态实例，与完整办公运行时一起分发。');
 L.push('主要组件的许可证清单如下；成品保留解释器与 Python 包附带的许可证文件。');
@@ -215,7 +215,7 @@ L.push(
     `（python-build-standalone ${office.pythonRelease}，\`install_only\`） | PSF-2.0 |`,
 );
 L.push(
-  `| 办公扩展 · Python 包 | ${office.requirements.join(' · ')} | MIT · MIT · MIT · PSF-2.0 · MIT · MIT |`,
+  `| 办公扩展 · Python 包 | ${office.requirements.join(' · ')} | MIT · MIT · MIT · PSF-2.0 · MIT · MIT · BSD-2-Clause · BSD-3-Clause |`,
 );
 /*
  * 字体单列一行：它是**随扩展分发的二进制资产**，而 OFL 有一条 npm 依赖没有的义务 ——

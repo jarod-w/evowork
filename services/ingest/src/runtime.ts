@@ -50,25 +50,27 @@ export function runtimeMissingMessage(tier: RuntimeTier, what: string): string {
   return `需要安装本地${spec.label}（${spec.size}）才能${what}。安装后重试即可。`;
 }
 
-/**
- * 扩展**装好了**、却仍然没解析出内容时该说什么。
- *
- * 这一句是 2026-09-06 修掉的一个会说谎的文案换来的：管道在这条分支上复用了
- * `runtimeMissingMessage`，于是扩展装好之后用户拖入一个 docx，看到的仍然是
- * 「需要安装本地办公扩展」—— 而它明明已经装了。用户能做的只有再装一遍，
- * 而再装一遍也不会有任何变化。
- *
- * 两种情形要分开说，因为用户能做的事不同：
- *
- *   · `hasParser: false` —— 宿主没注入解析器。用户**做什么都没用**，所以不能暗示他去装东西；
- *   · `hasParser: true`  —— 解析器在，但这个文件没解出来（加密 PDF、损坏的 docx……）。
- *     换个文件或者用原始文件引用是有意义的动作。
- */
-export function unparsedMessage(hasParser: boolean): string {
-  return hasParser
-    ? '这个文件没能解析出内容，已按原始文件引用 —— 它可能有密码保护或已损坏。'
-    : '这个版本还不能解析这种文件的内容，已按原始文件引用。' +
-        '任务里可以直接让它用命令打开这个文件。';
+// 只展示预定义提示。子进程的 stderr 可能含本机路径或文件内容。
+export function unparsedMessage(hasParser: boolean, reason?: string): string {
+  if (!hasParser) return '这个版本还不能解析这种文件的内容。';
+  switch (reason) {
+    case 'EMPTY':
+      return '没有可提取的内容，请确认文件是否为空或只有图片。';
+    case 'ENCRYPTED':
+      return '文件受密码保护，请用原应用另存为未加密的副本后重试。';
+    case 'DAMAGED':
+      return '无法读取文件结构，文件可能损坏或格式与扩展名不符。请重新另存后重试。';
+    case 'UNSUPPORTED':
+      return '暂不支持这种文件格式，请用原应用另存为新版格式后重试。';
+    case 'TIMEOUT':
+      return '本地解析超时，请拆分文件后重试。';
+    case 'LIMIT':
+      return '文件内容超过本地解析上限，请拆分文件后重试。';
+    case 'RUNTIME_MISSING':
+      return '本地办公组件不完整，请更新或修复办公组件后重试。';
+    default:
+      return '未能解析文件内容，请重试或选择「以原始文件引用」。';
+  }
 }
 
 /** 可解析的输入类型。`code` 与 `image` 不进解析器（08 §3.3 的最后两行）。 */

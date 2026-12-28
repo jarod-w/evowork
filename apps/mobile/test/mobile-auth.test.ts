@@ -9,6 +9,7 @@ import {
 
 import {
   DEFAULT_CLOUD_IDENTITY_ORIGIN,
+  detectAndroidPushProvider,
   hermesCryptoProvider,
   MobileAuthSession,
   normalizeIdentityOrigin,
@@ -231,5 +232,18 @@ describe('MobileAuthSession (OAuth PKCE S256 + single-flight refresh + offline l
       }),
     ).toBe('https://env.example.com');
     expect(resolveInitialIdentityOrigin({})).toBe(DEFAULT_CLOUD_IDENTITY_ORIGIN);
+  });
+
+  it('detects domestic Android vendor push providers and falls back to FCM', () => {
+    expect(detectAndroidPushProvider('HUAWEI')).toBe('huawei');
+    expect(detectAndroidPushProvider('HONOR')).toBe('huawei');
+    expect(detectAndroidPushProvider('Xiaomi')).toBe('xiaomi');
+    expect(detectAndroidPushProvider('Redmi')).toBe('xiaomi');
+    expect(detectAndroidPushProvider('OPPO')).toBe('oppo');
+    expect(detectAndroidPushProvider('OnePlus')).toBe('oppo');
+    expect(detectAndroidPushProvider('vivo')).toBe('vivo');
+    expect(detectAndroidPushProvider('iQOO')).toBe('vivo');
+    expect(detectAndroidPushProvider('Google')).toBe('fcm');
+    expect(detectAndroidPushProvider('')).toBe('fcm');
   });
 });

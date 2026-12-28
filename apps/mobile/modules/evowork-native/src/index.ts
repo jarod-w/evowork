@@ -7,11 +7,14 @@ import type { CapturedPage, ScanMode } from '../../../src/native/contracts.js';
 
 export interface EvoworkNativeBridge {
   getScannerBackend(): 'ios_visionkit' | 'android_offline_non_gms';
+  getDeviceManufacturer?(): string;
+  getVendorPushToken?(): Promise<string | null>;
   ensureTempIsolation(): Promise<string>;
   scanDocument(
     mode: ScanMode,
     maxPages: number,
   ): Promise<{ readonly cancelled: boolean; readonly pages: readonly CapturedPage[] }>;
+  scanQrCode?(): Promise<{ readonly cancelled: boolean; readonly data: string }>;
   startDictation(localeId?: string): Promise<{ readonly started: boolean }>;
   stopDictation(): Promise<string>;
   purgeTempFiles(uris?: readonly string[]): Promise<number>;

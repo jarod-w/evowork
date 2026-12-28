@@ -3063,6 +3063,41 @@ describe('侧边栏的六个入口都要有落点', () => {
       return bridge;
     }
 
+    it('文档解析失败先阻止发送，明确选择原文件后清除错误并只发送路径', async () => {
+      const rawReference = {
+        type: 'mention' as const,
+        name: '空白.doc',
+        path: '/w/uploads/original.doc',
+      };
+      const bridge = await attach(
+        vi.fn(async () => [
+          {
+            id: 'doc',
+            name: '空白.doc',
+            kind: 'document' as const,
+            sizeLabel: '解析失败',
+            state: 'failed' as const,
+            error: '没有可提取的内容。',
+            references: [],
+            rawReference,
+          },
+        ]),
+      );
+      expect(await screen.findByText(/没有可提取的内容/)).toBeTruthy();
+      expect(screen.queryByText('已引用原文件')).toBeNull();
+      fireEvent.keyDown(screen.getByLabelText('需求输入'), { key: 'Enter' });
+      expect(bridge.send).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: '以原始文件引用' }));
+      expect(screen.queryByText(/没有可提取的内容|解析失败|未添加/)).toBeNull();
+      expect(screen.getByText('已引用原文件')).toBeTruthy();
+      fireEvent.keyDown(screen.getByLabelText('需求输入'), { key: 'Enter' });
+      await waitFor(() =>
+        expect(bridge.send).toHaveBeenCalledWith(
+          expect.objectContaining({ references: [rawReference] }),
+        ),
+      );
+    });
+
     it('当前模型读不了图：附件区就拒掉图片、不发出去；换成能读图的模型，图片照常发', async () => {
       const bridge = await attach(vi.fn(async () => [SCREENSHOT]));
       expect(

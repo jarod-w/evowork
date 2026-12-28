@@ -228,3 +228,17 @@ export async function readTempUriBytes(uri: string): Promise<Uint8Array> {
   const buf = await new ExpoFile(uri).arrayBuffer();
   return new Uint8Array(buf);
 }
+
+/**
+ * Android 无 GMS 纯离线 ZXing 二维码扫描（用于华为/鸿蒙等无 ML Kit 机型扫码配对）。
+ */
+export async function scanQrCodeOfflineNonGms(): Promise<{
+  readonly cancelled: boolean;
+  readonly data: string;
+}> {
+  const nativeMod = getEvoworkNativeModule();
+  if (!nativeMod?.scanQrCode) {
+    throw new Error('OFFLINE_QR_SCANNER_UNAVAILABLE');
+  }
+  return nativeMod.scanQrCode();
+}

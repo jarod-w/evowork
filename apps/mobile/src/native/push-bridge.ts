@@ -7,7 +7,11 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { getEvoworkNativeModule } from '../../modules/evowork-native/src/index.js';
 import type { MobileClient } from '../client/mobile-client.js';
+import { detectAndroidPushProvider, type AndroidPushProvider } from './push-provider.js';
+
+export { detectAndroidPushProvider, type AndroidPushProvider };
 
 export interface NotificationDeepLinkTarget {
   readonly eventType: string;
@@ -26,12 +30,14 @@ export function configureForegroundNotifications(): void {
 }
 
 /**
- * 申请通知权限并向 Relay 注册本机原生推送 Token（iOS APNs / Android FCM 或厂商通道）。
+ * 申请通知权限并向 Relay 注册本机原生推送 Token：
+ *   - iOS：使用 APNs 原生 device push token；
+ *   - Android：优先读取国产厂商通道 token（华为/小米/OPPO/vivo），若未集成厂商 SDK 则回退 FCM。
  */
 export async function registerNativePushWithRelay(options: {
   readonly client: MobileClient;
   readonly relayWsUrl: string;
-  readonly androidProvider?: 'fcm' | 'huawei' | 'xiaomi' | 'oppo' | 'vivo' | undefined;
+  readonly androidProvider?: AndroidPushProvider | undefined;
 }): Promise<boolean> {
   const existing = await Notifications.getPermissionsAsync();
   let status = existing.status;
@@ -42,11 +48,29 @@ export async function registerNativePushWithRelay(options: {
   if (status !== 'granted') return false;
 
   try {
+    if (Platform.OS === 'ios') {
+      const devicePush = await Notifications.getDevicePushTokenAsync();
+      const rawToken = typeof devicePush.data === 'string' ? devicePush.data : '';
+      if (rawToken.length < 8) return false;
+      return options.client.registerPushToken(options.relayWsUrl, 'apns', rawToken);
+    }
+
+    const nativeMod = getEvoworkNativeModule();
+    const detected =
+      options.androidProvider ??
+      detectAndroidPushProvider(nativeMod?.getDeviceManufacturer?.() ?? '');
+
+    if (detected !== 'fcm' && nativeMod?.getVendorPushToken) {
+      const vendorToken = await nativeMod.getVendorPushToken();
+      if (vendorToken && vendorToken.length >= 8) {
+        return options.client.registerPushToken(options.relayWsUrl, detected, vendorToken);
+      }
+    }
+
     const devicePush = await Notifications.getDevicePushTokenAsync();
     const rawToken = typeof devicePush.data === 'string' ? devicePush.data : '';
     if (rawToken.length < 8) return false;
-    const provider = Platform.OS === 'ios' ? 'apns' : (options.androidProvider ?? 'fcm');
-    return options.client.registerPushToken(options.relayWsUrl, provider, rawToken);
+    return options.client.registerPushToken(options.relayWsUrl, 'fcm', rawToken);
   } catch {
     return false;
   }

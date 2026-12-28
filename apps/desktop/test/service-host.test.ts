@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
+import { gunzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'smol-toml';
@@ -1387,6 +1388,44 @@ describe('深链的队列，与「渲染层订阅了没有」这个信号（02 �
  * 管道自己的测试是绿的，拆开看每一层都对。
  */
 describe('Composer 一次选多个文件（真实宿主接线）', () => {
+  it('旧版 Word 有正文时就绪，空文件只提供原件选项，不自动引用', async () => {
+    const original = join(dir, '旧版 中文.doc');
+    const empty = join(dir, '新建 DOC 文档.doc');
+    const fixture = resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../services/ingest/test/fixtures/sample.doc.gz',
+    );
+    writeFileSync(original, gunzipSync(readFileSync(fixture)));
+    writeFileSync(empty, '');
+    host = makeHost({ pickFiles: async () => [original, empty] });
+    await host.start();
+    const projectDir = join(dir, '附件测试');
+    mkdirSync(projectDir);
+    const created = await host.actions.createProject({ name: 'office', path: projectDir });
+    const [ready, failed] = await host.actions.pickAttachments({
+      workspaceId: created.projects[0]?.id,
+    });
+    if (!host.services.probe.interpreter()) {
+      expect(ready?.state).toBe('failed');
+      expect(ready?.sizeLabel).toBe('缺少解析组件');
+    } else {
+      expect(ready?.state).toBe('ready');
+      expect(ready?.references).toContainEqual(
+        expect.objectContaining({ type: 'text', text: expect.stringContaining('旧版 Word 测试') }),
+      );
+      expect(failed?.sizeLabel).toBe('解析失败');
+      expect(failed?.error).toContain('没有可提取');
+    }
+    expect(failed).toMatchObject({
+      state: 'failed',
+      references: [],
+      rawReference: { type: 'mention' },
+    });
+    expect(failed?.error).not.toMatch(/已按|已引用|密码|损坏/);
+    if (failed?.rawReference?.type !== 'mention') throw new Error('缺少原件');
+    expect(readFileSync(failed.rawReference.path)).toHaveLength(0);
+  }, 30_000);
+
   it('选 23 个：前 20 个就绪，后 3 个被拒并说明原因；读不到的那个如实失败，一个都不少', async () => {
     const sourceDir = mkdtempSync(join(tmpdir(), 'evowork-picked-'));
     const picked = Array.from({ length: 23 }, (_, i) => {

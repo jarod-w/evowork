@@ -3,10 +3,11 @@ import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   buildOfficeRuntime,
+  prepareOfficeRuntimeForPackage,
   relocatePythonLaunchers,
   verifyPrebuiltRuntime,
 } from '../build-office-runtime.mjs';
@@ -29,7 +30,7 @@ describe('完整办公运行时构建', () => {
     ).rejects.toThrow('目标架构');
   });
 
-  it('缺成品时打包前拒绝，不尝试重新下载依赖', async () => {
+  it('单独验收缺失的成品时只报错，不下载依赖', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'evowork-missing-office-'));
     try {
       await expect(verifyPrebuiltRuntime(join(scratch, 'absent'))).rejects.toThrow('重新安装');
@@ -68,4 +69,63 @@ describe('完整办公运行时构建', () => {
       await rm(scratch, { recursive: true, force: true });
     }
   });
+});
+
+describe.each([
+  ['win32', 'win'],
+  ['darwin', 'mac'],
+])('%s 打包准备办公运行时', (platform, osKey) => {
+  const arch = process.arch;
+  const target = { platform, arch, dryRun: false };
+
+  it('已有成品通过目标平台验收时不构建', async () => {
+    const verify = vi.fn().mockResolvedValue(undefined);
+    const build = vi.fn();
+    const dir = await prepareOfficeRuntimeForPackage(target, { verify, build });
+    expect(dir.endsWith(join('build', 'office', osKey + '-' + arch, 'runtime'))).toBe(true);
+    expect(verify).toHaveBeenCalledWith(dir, arch + '-' + platform);
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it.each(['缺少运行时', '清单版本不符', '缺少 xlrd'])(
+    '%s 时自动构建一次并等待成品验收',
+    async (reason) => {
+      const verify = vi.fn().mockRejectedValue(new Error(reason));
+      const build = vi.fn().mockResolvedValue('verified-runtime');
+      const result = await prepareOfficeRuntimeForPackage(target, { verify, build });
+      expect(build).toHaveBeenCalledExactlyOnceWith({ arch, bundleDir: undefined });
+      expect(result).toBe('verified-runtime');
+    },
+  );
+
+  it('指定离线包时传递路径，构建失败则阻止出包', async () => {
+    const verify = vi.fn().mockRejectedValue(new Error('旧清单'));
+    const build = vi.fn().mockRejectedValue(new Error('离线包缺少 wheel'));
+    const bundleDir = join(tmpdir(), 'offline office');
+    await expect(
+      prepareOfficeRuntimeForPackage({ ...target, bundleDir }, { verify, build }),
+    ).rejects.toThrow('离线包缺少 wheel');
+    expect(build).toHaveBeenCalledExactlyOnceWith({ arch, bundleDir });
+  });
+
+  it.each([{ dryRun: true }, { arch: arch === 'x64' ? 'arm64' : 'x64' }])(
+    '只检查或跨架构不自动下载 %j',
+    async (options) => {
+      const verify = vi.fn().mockRejectedValue(new Error('运行时不可用'));
+      const build = vi.fn();
+      await expect(
+        prepareOfficeRuntimeForPackage({ ...target, ...options }, { verify, build }),
+      ).rejects.toThrow('运行时不可用');
+      expect(build).not.toHaveBeenCalled();
+    },
+  );
+});
+
+it('Linux 继续要求提前构建，缺失时不自动下载', async () => {
+  const verify = vi.fn().mockRejectedValue(new Error('缺少运行时'));
+  const build = vi.fn();
+  await expect(
+    prepareOfficeRuntimeForPackage({ platform: 'linux', dryRun: false }, { verify, build }),
+  ).rejects.toThrow('build-office-runtime.mjs');
+  expect(build).not.toHaveBeenCalled();
 });

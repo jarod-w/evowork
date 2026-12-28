@@ -23,6 +23,7 @@ import {
   createVoiceDictationAdapter,
   detectMobilePlatform,
   readTempUriBytes,
+  scanQrCodeOfflineNonGms,
 } from './src/native/adapters.js';
 import {
   configureForegroundNotifications,
@@ -245,6 +246,10 @@ export default function App() {
           onChangeIdentityOrigin={handleChangeIdentityOrigin}
           onSignIn={handleSignIn}
           onPairQr={handlePairQr}
+          onOfflineScanQr={async () => {
+            const res = await scanQrCodeOfflineNonGms();
+            return res.cancelled ? null : res.data;
+          }}
           onBack={
             signedIn && appState.pairedDesktops.length > 0 ? () => store.navigate('me') : undefined
           }
@@ -260,6 +265,7 @@ export default function App() {
             theme={theme}
             state={appState}
             onChangeDraft={(t) => store.setComposerDraft(t)}
+            onSelectProject={(id) => store.setSelectedProject(id)}
             onSend={() => void store.submitNewTask()}
             onToggleDictation={() => {
               if (appState.dictating) void store.stopVoiceDictation();
@@ -286,6 +292,10 @@ export default function App() {
             theme={theme}
             state={appState}
             onBack={() => store.navigate('tasks')}
+            onRefresh={() => {
+              const id = appState.activeTaskDetail?.taskId;
+              if (id) void store.openTask(id);
+            }}
             onToggleTool={(id) => store.toggleToolExpansion(id)}
             onDecideApproval={(d) => void store.decideActiveApproval(d)}
             onInterrupt={() => void store.interruptActiveTask()}
@@ -339,6 +349,9 @@ export default function App() {
               void store.discardStagedPages();
               store.navigate('home');
             }}
+            onAddCapture={() => store.navigate('capture')}
+            onAddAlbum={() => store.navigate('album')}
+            onReorderPage={(from, to) => store.reorderStagedPage(from, to)}
             onRemovePage={(idx) => void store.removeStagedPage(idx)}
             onSelectTemplate={(id) => store.selectFormTemplate(id)}
             onSetAddToLibrary={(v) => store.setAddToLibrary(v)}
@@ -351,6 +364,7 @@ export default function App() {
             theme={theme}
             state={appState}
             onBack={() => store.navigate('home')}
+            onSwitchTemplate={(id) => void store.switchActiveFormTemplate(id)}
             onUpdateField={(k, v) => store.updateFormField(k, v)}
             onPeekOriginal={(k) => void store.peekFieldOriginal(k)}
             onSubmit={() => void store.submitActiveForm()}
@@ -363,6 +377,13 @@ export default function App() {
             theme={theme}
             state={appState}
             onBack={() => store.navigate('task')}
+            onChangePage={(page) => {
+              const id = appState.activeArtifactPreview?.artifactId;
+              if (id) void store.openArtifactPreview(id, { page });
+            }}
+            onRequestModification={(instruction) =>
+              void store.requestArtifactModification(instruction)
+            }
             onShare={() => void store.shareActiveArtifact()}
             onOpenOnDesktop={() => void store.openActiveArtifactOnDesktop()}
           />

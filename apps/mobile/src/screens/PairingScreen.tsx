@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 
 import { DEFAULT_CLOUD_IDENTITY_ORIGIN, normalizeIdentityOrigin } from '../auth/identity-origin.js';
@@ -13,6 +13,7 @@ export function PairingScreen(props: {
   readonly onChangeIdentityOrigin: (origin: string) => Promise<void>;
   readonly onSignIn: () => Promise<void>;
   readonly onPairQr: (uri: string) => Promise<void>;
+  readonly onOfflineScanQr?: (() => Promise<string | null>) | undefined;
   readonly onBack?: (() => void) | undefined;
   readonly errorText?: string | null | undefined;
 }) {
@@ -21,6 +22,7 @@ export function PairingScreen(props: {
   const [scanning, setScanning] = useState(false);
   const [manualUri, setManualUri] = useState('');
   const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [showEnterpriseServer, setShowEnterpriseServer] = useState(
     props.identityOrigin !== DEFAULT_CLOUD_IDENTITY_ORIGIN,
   );
@@ -165,6 +167,7 @@ export function PairingScreen(props: {
                 label={scanning ? '关闭扫码相机' : '打开相机扫描二维码'}
                 disabled={busy}
                 onPress={() => {
+                  setLocalError(null);
                   if (scanning) {
                     setScanning(false);
                     return;
@@ -178,6 +181,29 @@ export function PairingScreen(props: {
                   }
                 }}
               />
+              {Platform.OS === 'android' && props.onOfflineScanQr ? (
+                <SecondaryButton
+                  theme={theme}
+                  label="无 GMS 离线拍照扫码（华为 / 国产机）"
+                  disabled={busy}
+                  onPress={() => {
+                    setLocalError(null);
+                    setBusy(true);
+                    void props
+                      .onOfflineScanQr?.()
+                      .then((decoded) => {
+                        if (decoded) return submitQr(decoded);
+                        return undefined;
+                      })
+                      .catch((err: unknown) => {
+                        setLocalError(
+                          err instanceof Error ? err.message : '离线扫码失败，请重试。',
+                        );
+                      })
+                      .finally(() => setBusy(false));
+                  }}
+                />
+              ) : null}
             </View>
 
             <View style={[styles.divider, { backgroundColor: theme.border }]} />
@@ -211,8 +237,10 @@ export function PairingScreen(props: {
           </SurfaceCard>
         )}
 
-        {props.errorText ? (
-          <Text style={{ color: theme.danger, fontSize: 13, marginTop: 8 }}>{props.errorText}</Text>
+        {localError || props.errorText ? (
+          <Text style={{ color: theme.danger, fontSize: 13, marginTop: 8 }}>
+            {localError ?? props.errorText}
+          </Text>
         ) : null}
       </ScrollView>
     </View>

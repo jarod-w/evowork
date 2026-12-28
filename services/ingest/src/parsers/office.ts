@@ -120,7 +120,10 @@ export function createOfficeParser(options: OfficeParserOptions = {}): ExternalP
           ? options.interpreter()
           : (options.interpreter ?? resolveOfficeInterpreter());
       const scriptPath = options.scriptPath ?? resolveOfficeParserScript();
-      if (!interpreter || !scriptPath) return undefined;
+      if (!interpreter || !scriptPath) {
+        input.onFailure?.('RUNTIME_MISSING');
+        return undefined;
+      }
       if (!existsSync(input.absolutePath) || !isAbsolute(input.absolutePath)) return undefined;
 
       const workDir = mkdtempSync(join(tmpdir(), 'evowork-office-parse-'));
@@ -150,12 +153,29 @@ export function createOfficeParser(options: OfficeParserOptions = {}): ExternalP
         );
         if (!existsSync(resultPath)) return undefined;
         return asParseResult(JSON.parse(readFileSync(resultPath, 'utf8')));
-      } catch {
+      } catch (error) {
         if (existsSync(resultPath)) {
           try {
             return asParseResult(JSON.parse(readFileSync(resultPath, 'utf8')));
           } catch {
             return undefined;
+          }
+        }
+        const failure = error as { killed?: boolean; code?: string; stderr?: string };
+        if (failure?.killed) input.onFailure?.('TIMEOUT');
+        else if (failure?.code === 'ENOENT') input.onFailure?.('RUNTIME_MISSING');
+        else if (failure?.stderr) {
+          try {
+            const diagnostic: unknown = JSON.parse(failure.stderr.trim().split('\n').at(-1) ?? '');
+            if (
+              diagnostic &&
+              typeof diagnostic === 'object' &&
+              'code' in diagnostic &&
+              typeof diagnostic.code === 'string'
+            )
+              input.onFailure?.(diagnostic.code);
+          } catch {
+            // 未知错误只显示通用提示。
           }
         }
         return undefined;

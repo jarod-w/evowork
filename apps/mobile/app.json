@@ -70,8 +70,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": false,
-          "cameraPermission": false
+          "photosPermission": false
         }
       ],
       [

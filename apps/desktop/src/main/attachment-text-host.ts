@@ -95,6 +95,8 @@ export function createAttachmentTextHost(options: {
     record.view = {
       ...record.view,
       state: 'parsing',
+      error: undefined,
+      sizeLabel: '',
       references: [],
       textProcessing: { state: 'ocr' },
     };
@@ -194,6 +196,7 @@ export function createAttachmentTextHost(options: {
     record.view = {
       ...record.view,
       state: 'ready',
+      sizeLabel: result.complete ? '已识别文字' : '已引用部分文字',
       error: undefined,
       kind: 'document',
       references: [

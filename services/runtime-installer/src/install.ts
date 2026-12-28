@@ -329,7 +329,7 @@ export async function installOfficeRuntime(options: InstallOptions = {}): Promis
       );
     }
 
-    /* ③ pip 装六个包 */
+    /* ③ pip 安装办公依赖 */
     report('install-packages', 0, offline ? '从离线包安装' : '从清华镜像安装');
     const pip = await run(
       python,
@@ -522,8 +522,7 @@ async function extractPython(
 /**
  * 验收。**两件事都要真的做，不是查文件在不在**：
  *
- * 1. 六个模块 import 得动 —— 这是 `RUNTIME_TIERS.office.probeModules` 加 `jsonschema`，
- *    也就是探针与四个技能各自会去 import 的那一组；
+ * 1. 探针、旧版 Office 解析器与技能使用的模块全部能导入；
  * 2. matplotlib 能把字体登记成 `Noto Sans SC` —— `plugins/skills/charts` 就是按这个
  *    家族名找字体的。只查 ttf 文件在不在的话，"下到一份家族名不一样的字体"这种情况
  *    要等用户第一次画图才暴露。
@@ -550,7 +549,7 @@ async function verify(
     `assert sys.version.split()[0] == ${JSON.stringify(PYTHON_VERSION)}`,
     `requirements = ${JSON.stringify(REQUIREMENTS)}`,
     'assert all(version(r.split("==")[0]) == r.split("==")[1] for r in requirements)',
-    'import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema',
+    'import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema, olefile, xlrd',
     'matplotlib.use("Agg")',
     'from matplotlib import font_manager',
     `font_manager.fontManager.addfont(${JSON.stringify(fontPath)})`,
