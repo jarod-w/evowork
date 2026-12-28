@@ -38,7 +38,7 @@ src/
   pipeline.ts        编排：识别 → 闸门 → 落盘 → 解析 → 注入
   parsers/
     builtin.ts       基础包：txt / md / csv / tsv / json
-    office.ts / .py  办公扩展：docx / xlsx / pptx / pdf / rtf（宿主注入，跑办公扩展的解释器）
+    office.ts / .py  办公扩展：doc / docx / xls / xlsx / ppt / pptx / pdf / rtf（宿主注入，跑办公扩展的解释器）
     zip.ts           最小 zip 读取器（自己写，因为这条路径是安全敏感的）
 ```
 

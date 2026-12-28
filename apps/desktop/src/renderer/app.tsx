@@ -3952,7 +3952,14 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         setAttachments((previous) =>
           previous.map((attachment) =>
             attachment.id === id
-              ? { ...attachment, state: 'ready', references: [rawReference] }
+              ? {
+                  ...attachment,
+                  state: 'ready',
+                  sizeLabel: '已引用原文件',
+                  error: undefined,
+                  rawReference: undefined,
+                  references: [rawReference],
+                }
               : attachment,
           ),
         );

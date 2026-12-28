@@ -31,7 +31,7 @@ const enabled = process.env.EVOWORK_INSTALL_E2E === '1';
 describe.runIf(enabled)('真机安装（EVOWORK_INSTALL_E2E=1 才跑）', () => {
   it(
     '干净 HOME 上从零装出一个能用的办公扩展',
-    // 15 分钟：慢网上下 110MB 的 linux 运行时再 pip 装六个包，分钟级是正常的。
+    // 15 分钟：慢网上下 110MB 的 linux 运行时再 pip 装办公依赖，分钟级是正常的。
     // 真卡住由 `downloadAsset` 的停滞看门狗兜（60 秒没数据就失败），不靠这个超时
     { timeout: 15 * 60 * 1000 },
     async () => {
@@ -60,12 +60,13 @@ describe.runIf(enabled)('真机安装（EVOWORK_INSTALL_E2E=1 才跑）', () => 
         const version = execFileSync(result.interpreter, ['-V'], { encoding: 'utf8' });
         expect(version).toContain('Python 3.12');
 
-        /* ② 六个包都 import 得动 —— 探针与四个技能查的就是这些 */
-        const modules = 'import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema';
+        /* ② 办公依赖都 import 得动 —— 探针与四个技能查的就是这些 */
+        const modules =
+          'import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema, olefile, xlrd';
         expect(() =>
           execFileSync(result.interpreter, ['-c', modules], { stdio: 'pipe' }),
         ).not.toThrow();
-        expect(REQUIREMENTS.length).toBe(6);
+        expect(REQUIREMENTS.length).toBe(8);
 
         /* ③ 字体在，且 matplotlib 认得出家族名（charts 就是这么找的） */
         const font = join(officeRoot(home), 'fonts', FONT_FILE_NAME);
@@ -146,7 +147,8 @@ describe.runIf(enabled && bundleDir !== undefined)('离线包装得上（企业�
       if (!result.ok) return;
       expect(result.offline).toBe(true);
 
-      const modules = 'import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema';
+      const modules =
+        'import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema, olefile, xlrd';
       expect(() =>
         execFileSync(result.interpreter, ['-c', modules], { stdio: 'pipe' }),
       ).not.toThrow();

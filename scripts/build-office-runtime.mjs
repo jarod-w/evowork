@@ -47,6 +47,35 @@ export async function verifyPrebuiltRuntime(
   });
 }
 
+/** macOS 和 Windows 正式打包按需重建。只检查时不能下载、安装或替换原成品。 */
+export async function prepareOfficeRuntimeForPackage(
+  { platform = process.platform, arch = process.arch, dryRun, bundleDir },
+  { verify = verifyPrebuiltRuntime, build = buildOfficeRuntime } = {},
+) {
+  const dir = join(ROOT, 'build/office', `${officeOsKey(platform)}-${arch}`, 'runtime');
+  try {
+    await verify(dir, `${arch}-${platform}`);
+    return dir;
+  } catch (error) {
+    if (!['darwin', 'win32'].includes(platform) || arch !== process.arch) {
+      throw new Error(
+        `${error.message} —— 请在目标架构运行 node scripts/build-office-runtime.mjs`,
+        { cause: error },
+      );
+    }
+    if (dryRun) {
+      throw new Error(`${error.message}（--dry-run 仅检查，正式打包时将自动重建办公运行时。）`, {
+        cause: error,
+      });
+    }
+    console.warn(
+      `办公运行时未通过验收（${error.message}），正在为 ${platform === 'darwin' ? 'macOS' : 'Windows'} ${arch} 自动重建。`,
+    );
+    // buildOfficeRuntime 在最终路径再次验收，失败时恢复旧目录并抛错。
+    return build({ arch, bundleDir });
+  }
+}
+
 /** pip 生成的 console script 会写构建目录的绝对 shebang，改为同目录解释器。 */
 export async function relocatePythonLaunchers(root) {
   const bin = join(root, 'bin');

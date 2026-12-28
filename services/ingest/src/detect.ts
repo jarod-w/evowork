@@ -62,6 +62,7 @@ const EXTENSION_KIND: Readonly<Record<string, InputKind>> = {
   json: 'json',
   zip: 'zip',
   pdf: 'pdf',
+  // 这里分到 Word / Excel / PowerPoint 家族，解析器按容器头区分二进制与 OOXML。
   doc: 'docx',
   docx: 'docx',
   xls: 'xlsx',

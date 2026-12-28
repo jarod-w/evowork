@@ -59,7 +59,7 @@ describe('清单：每一项都能被下载并校验', () => {
    * 这条守的是 08 §4 点名的那种不一致：探针查五个模块说"装好了"，
    * 而技能因为缺 jsonschema 报"没装扩展"。
    */
-  it('要装的包覆盖探针查的五个模块，外加技能校验用的 jsonschema', () => {
+  it('要装的包覆盖探针查的五个模块，以及旧版 Office 和技能校验依赖', () => {
     const names = REQUIREMENTS.map((r) => r.split('==')[0]);
     for (const pkg of [
       'python-docx',
@@ -68,6 +68,8 @@ describe('清单：每一项都能被下载并校验', () => {
       'matplotlib',
       'pdfplumber',
       'jsonschema',
+      'olefile',
+      'xlrd',
     ]) {
       expect(names).toContain(pkg);
     }
@@ -79,7 +81,7 @@ describe('清单：每一项都能被下载并校验', () => {
     }
   });
 
-  it('六个包的 pip 索引是清华源的 simple API，不是默认 PyPI', () => {
+  it('办公依赖的 pip 索引是清华源的 simple API，不是默认 PyPI', () => {
     expect(PIP_INDEX_URL).toBe('https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple');
     expect(PIP_INDEX_URL.startsWith('https://')).toBe(true);
   });

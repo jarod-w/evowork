@@ -225,7 +225,9 @@ git status --short        # 非空就别构建要拿去部署的产物
 设置展示正在验证/可用/失败，可重新验证；资源损坏须重新安装应用。升级应用即使用新随包运行时，旧版用户目录的副本不优先使用。
 管理员仍可用 `EVOWORK_OFFICE_PYTHON` 指定解释器。探针、内核技能、预览与资料库解析统一选择同一解释器，用户数据不写入 `.app`。
 
-构建前，在**目标平台与架构**的构建环境准备成品：
+macOS 和 Windows 上运行 `pnpm run package` 时，若目标架构与当前 Node 一致，打包脚本会先验收对应的 `build/office/mac-<arch>/runtime/` 或 `build/office/win-<arch>/runtime/`。验收通过直接复用。缺少成品、依赖清单变化或模块、字体校验失败时，脚本自动重建一次，重新验收通过后再打包。构建机默认联网下载依赖，可设置 `EVOWORK_OFFICE_BUNDLE` 指向目标架构的离线包。`--dry-run` 仅检查，不下载或重建。
+
+Linux 仍需提前准备成品。以下手动构建方式适用于所有平台，请在目标架构上任选一种。
 
 ```bash
 node scripts/build-office-runtime.mjs
@@ -233,6 +235,11 @@ node scripts/build-office-runtime.mjs
 node scripts/build-office-runtime.mjs --bundle /path/to/office-bundle
 # 或复用清单一致的完整运行时（仍会复制到新位置后真实验收）
 node scripts/build-office-runtime.mjs --from-runtime /path/to/installed/office
+```
+
+应用构建与打包命令如下。
+
+```bash
 pnpm run build
 pnpm run package
 node scripts/verify-packaged-app.mjs
@@ -689,7 +696,7 @@ Windows（nsis：首次安装提供协议确认、安装目录与快捷方式选
 # 一次性：打补丁编内核，放到 build/kernel/<os>-<arch>/（§2.0；不要再从 ../codex/target 拷）
 node scripts/build-kernel.mjs
 
-pnpm run build      # 打包只搬产物，不会替你构建
+pnpm run build      # 先构建桌面应用，macOS 和 Windows 打包时会按需重建办公运行时
 pnpm run package    # = node scripts/package.mjs；--dry-run 只跑前置检查
 ```
 

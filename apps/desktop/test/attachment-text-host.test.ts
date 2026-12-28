@@ -16,15 +16,16 @@ it('concurrent control/job saves remain atomic, removals survive late failure, a
     await host.register(root, path, {
       id,
       name: 'source.png',
-      sizeLabel: 'fixture',
+      sizeLabel: '解析失败',
+      error: '没有可提取的内容。',
       kind: 'image',
-      state: 'ready',
+      state: 'failed',
       references: [],
     });
-    await expect(host.control(root, { attachmentId: id, action: 'ocr' })).resolves.toHaveProperty(
-      'id',
-      id,
-    );
+    const retry = await host.control(root, { attachmentId: id, action: 'ocr' });
+    expect(retry.id).toBe(id);
+    expect(retry.sizeLabel).not.toBe('解析失败');
+    expect(retry.error).not.toBe('没有可提取的内容。');
     await host.control(root, { attachmentId: id, action: 'remove' });
     const other = join(root, 'other');
     await mkdir(other);

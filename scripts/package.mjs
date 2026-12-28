@@ -20,7 +20,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { bundledFfmpegBinaryPath, verifyBundledFfmpeg } from './build-ffmpeg.mjs';
-import { verifyPrebuiltRuntime } from './build-office-runtime.mjs';
+import { prepareOfficeRuntimeForPackage } from './build-office-runtime.mjs';
 import { kernelProvenanceProblem } from './kernel-provenance.mjs';
 import { artifactName, checkSizeBudget, checkTierPlacement, planSigning } from './package-plan.mjs';
 
@@ -81,18 +81,19 @@ if (!existsSync(kernelBin)) {
 }
 
 // ── 前置检查 ③：完整办公运行时，必须能在目标架构执行 ───────────────────
-const officeDir = join(ROOT, 'build/office', `${OS_KEY}-${arch}`, 'runtime');
 try {
-  await verifyPrebuiltRuntime(officeDir, `${arch}-${process.platform}`);
+  const officeDir = await prepareOfficeRuntimeForPackage({
+    arch,
+    dryRun,
+    bundleDir: process.env.EVOWORK_OFFICE_BUNDLE?.trim() || undefined,
+  });
   const budget = checkSizeBudget(
     'office',
     walk(officeDir).reduce((sum, file) => sum + statSync(file).size, 0),
   );
   if (!budget.ok) problems.push(budget.message);
 } catch (error) {
-  problems.push(
-    `完整办公运行时不可用：${error.message} —— 先在目标架构运行 node scripts/build-office-runtime.mjs`,
-  );
+  problems.push(`完整办公运行时不可用：${error.message}`);
 }
 
 // ── 前置检查 ④：随包静态 FFmpeg，确保用户免手动安装即可本地合成 ───────────

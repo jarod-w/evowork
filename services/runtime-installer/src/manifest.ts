@@ -18,7 +18,7 @@
  *   · python 的 6 个哈希来自 `SHA256SUMS`（release 20260901），其中
  *     `aarch64-apple-darwin` 一项与 GitHub API 的 `digest` 字段交叉核对过；
  *   · 字体哈希是把文件下载到本机后 `shasum -a 256` 算的；
- *   · 六个 python 包的版本号是在一个真装出来的环境里用 `importlib.metadata` 读的，
+ *   · 各 python 包的版本号是在一个真装出来的环境里用 `importlib.metadata` 读的，
  *     并且用它跑通了 docx / xlsx / pptx / 图表四种产物的生成与回读。
  *
  * 更新清单用 `node scripts/refresh-office-manifest.mjs`，它会重新拉 `SHA256SUMS` 并核对。
@@ -102,12 +102,8 @@ export const PYTHON_ASSETS: Readonly<Record<string, RemoteAsset>> = Object.freez
 });
 
 /**
- * 要装的六个包，**全部钉死版本**。
- *
- * 这就是 `RUNTIME_TIERS.office.probeModules` 那五个模块的来源，加上技能校验用的
- * `jsonschema`。顺序无所谓（pip 自己解依赖），但**不能漏 jsonschema**：
- * 四个技能都用它校验内容 JSON，缺了它技能会以"缺模块"退出，
- * 而探针只查五个模块、会说"装好了" —— 两边不一致正是 08 §4 点名要避免的情形。
+ * 固定办公依赖版本。除基础探针检查的五个模块，还包括技能校验用的 jsonschema
+ * 和旧版 Office 解析用的 olefile、xlrd。完整运行时构建与验收覆盖全部依赖。
  */
 export const REQUIREMENTS: readonly string[] = Object.freeze([
   'python-docx==1.2.0',
@@ -116,10 +112,12 @@ export const REQUIREMENTS: readonly string[] = Object.freeze([
   'matplotlib==3.11.1',
   'pdfplumber==0.11.10',
   'jsonschema==4.26.0',
+  'olefile==0.47',
+  'xlrd==2.0.2',
 ]);
 
 /**
- * 六个包的 pip 索引。在线安装与打离线包都走这里，**不走默认 PyPI**。
+ * 包的 pip 索引。在线安装与打离线包都走这里，**不走默认 PyPI**。
  *
  * 国内直连 `pypi.org` 经常超时或被公司代理拦下，表现是引导页点了「现在安装」
  * 之后卡在「正在安装文档处理组件」。清华源是 HTTPS 的 PEP 503 simple 索引，

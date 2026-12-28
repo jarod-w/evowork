@@ -11,6 +11,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -301,6 +302,68 @@ describe('真解析：装了扩展就出正文，没装就承认没解出来', (
     if (outcome?.status !== 'parsed') throw new Error('类型收窄');
     expect(outcome.result.markdown).toContain('总体情况');
     expect(outcome.injection.some((item) => item.type === 'text')).toBe(true);
+  });
+});
+
+// LibreOffice 导出的 97–2003 二进制文档，压缩保存，测试运行时不需要 LibreOffice。
+describe('旧版 Office 附件', () => {
+  it.each(['doc', 'xls', 'ppt'])('上传中文文件名的 .%s，保留正文和原件', async (ext) => {
+    const interpreter = resolveOfficeInterpreter();
+    const bytes = gunzipSync(readFileSync(join(PARSER_DIR, 'fixtures', 'sample.' + ext + '.gz')));
+    const [outcome] = await createIngest({
+      store: fsStore(dir),
+      probe: { hasModule: () => !!interpreter },
+      externalParser: createOfficeParser({ interpreter, scriptPath: SRC_PARSER }),
+    }).ingest([{ fileName: '旧版 测试.' + ext.toUpperCase(), bytes }]);
+    if (!interpreter) {
+      expect(outcome?.status).toBe('runtime-missing');
+      return;
+    }
+    expect(outcome?.status).toBe('parsed');
+    if (outcome?.status !== 'parsed') throw new Error('没有正文');
+    expect(readFileSync(join(outcome.uploadDir, 'original.' + ext)).equals(bytes)).toBe(true);
+    const { markdown, meta, assets } = outcome.result;
+    expect(meta.parser).toBe('office-' + ext);
+    if (ext === 'doc') {
+      expect(markdown).toMatch(/旧版 Word 测试[\s\S]*第二段 ¥123/);
+    } else if (ext === 'xls') {
+      expect(markdown).toContain('| 茶叶 | 123 |');
+      expect(markdown).toContain('第二个工作表');
+      expect(assets).toHaveLength(2);
+      expect(readFileSync(join(outcome.uploadDir, assets[0] ?? ''), 'utf8')).toContain('茶叶,123');
+    } else {
+      expect(meta.pages).toBe(2);
+      expect(markdown).toMatch(
+        /第一页 标题[\s\S]*旧版幻灯片 ABC[\s\S]*额外文本框[\s\S]*第二页 标题/,
+      );
+      expect(markdown).not.toContain('Click to edit');
+    }
+  });
+  it.each([
+    ['EMPTY', '没有可提取'],
+    ['ENCRYPTED', '密码'],
+    ['DAMAGED', '损坏'],
+    ['UNSUPPORTED', '不支持'],
+    ['LIMIT', '上限'],
+    ['TIMEOUT', '超时'],
+    ['RUNTIME_MISSING', '办公组件不完整'],
+    ['UNKNOWN', '未能解析'],
+  ])('只将 %s 的安全提示返回给用户', async (code, message) => {
+    const scriptPath = writeStub(
+      'failure.py',
+      `import sys, json
+print(json.dumps({"code":"${code}", "detail":"private-path"}), file=sys.stderr)
+sys.exit(2)`,
+    );
+    const [outcome] = await createIngest({
+      store: fsStore(dir),
+      probe: { hasModule: () => true },
+      externalParser: createOfficeParser({ interpreter: 'python3', scriptPath }),
+    }).ingest([{ fileName: '报告.doc', bytes: Buffer.from('test') }]);
+    if (outcome?.status !== 'unparsed') throw new Error('错误状态丢失');
+    expect(outcome.message).toContain(message);
+    expect(outcome.message).not.toMatch(/已按|已引用|private-path/);
+    if (code !== 'ENCRYPTED') expect(outcome.message).not.toContain('密码');
   });
 });
 

@@ -14,6 +14,7 @@ import argparse
 import csv
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 from typing import Any, Iterable
@@ -362,7 +363,7 @@ def parse_pdf(path: Path) -> tuple[str, dict[str, Any], list[str]]:
         pdf = pdfplumber.open(str(path))
     except Exception as err:
         message = str(err).lower()
-        if "password" in message or "encrypt" in message:
+        if "password" in message or "encrypt" in message or type(err).__name__ == "PDFPasswordIncorrect":
             fail(EXIT_DAMAGED, "ENCRYPTED")
         fail(EXIT_DAMAGED, "DAMAGED")
 
@@ -407,6 +408,246 @@ def parse_rtf(path: Path) -> tuple[str, dict[str, Any], list[str]]:
     return markdown, meta_of("office-rtf", markdown, tables=0), []
 
 
+# Word 97–2003 (MS-DOC, FibRgFcLcb97 / Clx / PlcPcd).
+# Read only the main story in logical order. Scanning the whole stream would
+# include metadata, field instructions and text left behind by previous saves.
+def parse_doc(ole):
+    word = ole.openstream("WordDocument").read()
+    magic, version = struct.unpack_from("<HH", word)
+    flags = struct.unpack_from("<H", word, 10)[0]
+    if flags & 0x8100:
+        fail(EXIT_UNPARSED, "ENCRYPTED")
+    if magic != 0xA5EC or version < 0xC1:
+        fail(EXIT_UNPARSED, "UNSUPPORTED")
+    chars = struct.unpack_from("<I", word, 76)[0]
+    if not chars:
+        fail(EXIT_UNPARSED, "EMPTY")
+    if chars > 8_000_000:
+        fail(EXIT_UNPARSED, "LIMIT")
+    table = ole.openstream("1Table" if flags & 0x0200 else "0Table").read()
+    start, size = struct.unpack_from("<II", word, 418)
+    clx = table[start:start + size]
+    pos = 0
+    while clx[pos] == 1:  # Prc records preceding the piece table
+        pos += 3 + struct.unpack_from("<H", clx, pos + 1)[0]
+    length = struct.unpack_from("<I", clx, pos + 1)[0]
+    pieces = clx[pos + 5:pos + 5 + length]
+    count, remainder = divmod(length - 4, 12)
+    if count > 500_000:
+        fail(EXIT_UNPARSED, "LIMIT")
+    if clx[pos] != 2 or len(pieces) != length or remainder or count < 1:
+        fail(EXIT_DAMAGED, "DAMAGED")
+
+    runs = []
+    previous = 0
+    for index in range(count):
+        first, last = struct.unpack_from("<II", pieces, 4 * index)
+        if first != previous or last <= first:
+            fail(EXIT_DAMAGED, "DAMAGED")
+        fc = struct.unpack_from("<I", pieces, 4 * (count + 1) + 8 * index + 2)[0]
+        compressed = bool(fc & 0x40000000)
+        offset = (fc & 0x3FFFFFFF) // (2 if compressed else 1)
+        length = (min(last, chars) - first) * (1 if compressed else 2)
+        if offset + length > len(word):
+            fail(EXIT_DAMAGED, "DAMAGED")
+        runs.append(word[offset:offset + length].decode(
+            "cp1252" if compressed else "utf-16-le", errors="replace"
+        ))
+        previous = last
+        if last >= chars:
+            break
+    if previous < chars:
+        fail(EXIT_DAMAGED, "DAMAGED")
+
+    # Field start / separator / end. Retain only the displayed result, including nested fields.
+    visible = []
+    fields = []
+    hidden = False
+    for ch in "".join(runs):
+        if ch == "\x13":
+            fields.append(hidden)
+            hidden = True
+        elif ch == "\x14" and fields:
+            hidden = fields[-1]
+        elif ch == "\x15" and fields:
+            hidden = fields.pop()
+        elif not hidden:
+            if ch in "\r\v\f":
+                visible.append("\n")
+            elif ch in "\t\x07":
+                visible.append("\t")
+            elif ch >= " ":
+                visible.append(ch)
+    markdown = "".join(visible).strip() + "\n"
+    return markdown, meta_of("office-doc", markdown, tables=0, note="仅提取旧版 Word 主文档文字。"), []
+
+
+def parse_xls(path, assets_dir, row_limit):
+    xlrd = require("xlrd")
+    try:
+        book = xlrd.open_workbook(str(path), on_demand=True, ragged_rows=True)
+    except xlrd.XLRDError as error:
+        if "encrypted" in str(error).lower():
+            fail(EXIT_UNPARSED, "ENCRYPTED")
+        fail(EXIT_DAMAGED, "DAMAGED")
+
+    def cell_text(cell):
+        value = cell.value
+        if cell.ctype == xlrd.XL_CELL_DATE:
+            return xlrd.xldate_as_datetime(value, book.datemode).isoformat(sep=" ")
+        if cell.ctype == xlrd.XL_CELL_BOOLEAN:
+            return "TRUE" if value else "FALSE"
+        if cell.ctype == xlrd.XL_CELL_ERROR:
+            return xlrd.error_text_from_code.get(value, "#ERROR")
+        if isinstance(value, float) and value.is_integer():
+            return str(int(value))
+        return str(value)
+
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    assets, lines = [], []
+    cells = 0
+    has_data = False
+    with book:
+        for index in range(book.nsheets):
+            sheet = book.sheet_by_index(index)
+            # Never use untrusted sheet titles as Windows filenames.
+            rel = f"assets/sheet-{index + 1}.csv"
+            shown = []
+            with (assets_dir.parent / rel).open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                for row in range(sheet.nrows):
+                    cells += sheet.row_len(row)
+                    if cells > 2_000_000:
+                        fail(EXIT_UNPARSED, "LIMIT")
+                    values = [cell_text(cell) for cell in sheet.row(row)]
+                    has_data |= any(value.strip() for value in values)
+                    writer.writerow(values)
+                    if row <= row_limit:
+                        shown.append(values)
+            assets.append(rel)
+            lines.extend([f"## {sheet.name}", "", table_markdown(shown)])
+            if sheet.nrows > row_limit + 1:
+                lines.append(f"> 只显示前 {row_limit} 行。完整数据在 {rel}。")
+            lines.append("")
+            book.unload_sheet(index)
+    if not has_data:
+        fail(EXIT_UNPARSED, "EMPTY")
+    markdown = "\n".join(lines).strip() + "\n"
+    return markdown, meta_of("office-xls", markdown, tables=len(assets),
+                             note="各工作表另存为 CSV，公式使用已保存的计算结果。"), assets
+
+
+# PowerPoint 97–2003 (MS-PPT). Follow CurrentUserAtom → UserEditAtom →
+# PersistDirectoryAtom to resolve only slides in the current presentation.
+def parse_ppt(ole):
+    current = ole.openstream("Current User").read()
+    token, edit = struct.unpack_from("<II", current, 12)
+    if token == 0xF3D1C4DF:
+        fail(EXIT_UNPARSED, "ENCRYPTED")
+    data = memoryview(ole.openstream("PowerPoint Document").read())
+
+    def records(buf, offset=0):
+        while offset < len(buf):
+            flags, kind, size = struct.unpack_from("<HHI", buf, offset)
+            start = offset + 8
+            offset = start + size
+            if offset > len(buf):
+                fail(EXIT_DAMAGED, "DAMAGED")
+            yield flags, kind, buf[start:offset]
+
+    def record_at(offset, expected):
+        _, kind, payload = next(records(data, offset))
+        if kind != expected:
+            fail(EXIT_DAMAGED, "DAMAGED")
+        return payload
+
+    directory = {}
+    document = None
+    seen = set()
+    while edit:
+        if edit in seen or len(seen) >= 4096:
+            fail(EXIT_DAMAGED, "DAMAGED")
+        seen.add(edit)
+        user = record_at(edit, 4085)
+        edit, directory_offset, doc_id = struct.unpack_from("<III", user, 8)
+        if document is None:
+            document = doc_id
+        entries = record_at(directory_offset, 6002)
+        pos = 0
+        while pos < len(entries):
+            entry = struct.unpack_from("<I", entries, pos)[0]
+            pos += 4
+            for index in range(entry >> 20):
+                ref = (entry & 0xFFFFF) + index
+                directory.setdefault(ref, struct.unpack_from("<I", entries, pos)[0])
+                pos += 4
+        if edit >= directory_offset:
+            fail(EXIT_DAMAGED, "DAMAGED")
+
+    def text(kind, payload):
+        return bytes(payload).decode("utf-16-le" if kind == 4000 else "latin-1").replace(
+            "\r", "\n"
+        ).replace("\v", "\n").strip()
+
+    def shape_text(buf, depth=0):
+        if depth > 32:
+            fail(EXIT_UNPARSED, "LIMIT")
+        for _, kind, payload in records(buf):
+            if kind in (4000, 4008):  # TextCharsAtom, TextBytesAtom
+                yield text(kind, payload)
+            elif kind in (1036, 0xF002, 0xF003, 0xF004, 0xF00D):
+                # Drawing, OfficeArtDg/Spgr/Sp containers and client textboxes.
+                yield from shape_text(payload, depth + 1)
+
+    slides = []
+    for flags, kind, payload in records(record_at(directory[document], 1000)):
+        if kind != 4080 or flags >> 4 != 0:  # skip master and notes lists
+            continue
+        for _, tag, atom in records(payload):
+            if tag == 1011:  # SlidePersistAtom
+                if len(slides) >= 10_000:
+                    fail(EXIT_UNPARSED, "LIMIT")
+                slides.append((struct.unpack_from("<I", atom)[0], []))
+            elif tag in (4000, 4008) and slides:
+                slides[-1][1].append(text(tag, atom))
+
+    lines = []
+    visited = set()
+    total_chars = 0
+    for number, (ref, chunks) in enumerate(slides, 1):
+        offset = directory[ref]
+        if offset in visited:
+            fail(EXIT_DAMAGED, "DAMAGED")
+        visited.add(offset)
+        chunks.extend(shape_text(record_at(offset, 1006)))
+        body = "\n".join(chunk for chunk in chunks if chunk)
+        total_chars += len(body)
+        if total_chars > 8_000_000:
+            fail(EXIT_UNPARSED, "LIMIT")
+        if body:
+            lines.extend([f"## 第 {number} 页", body, ""])
+    markdown = "\n".join(lines)
+    return markdown, meta_of("office-ppt", markdown, tables=0, pages=len(slides),
+                             note="仅提取旧版幻灯片的正文和文本框。"), []
+
+
+def parse_binary_office(path, assets_dir, row_limit):
+    olefile = require("olefile")
+    try:
+        with olefile.OleFileIO(str(path)) as ole:
+            if ole.exists("EncryptedPackage") or ole.exists("EncryptionInfo"):
+                fail(EXIT_UNPARSED, "ENCRYPTED")
+            if ole.exists("WordDocument"):
+                return parse_doc(ole)
+            if ole.exists("PowerPoint Document"):
+                return parse_ppt(ole)
+            if ole.exists("Workbook") or ole.exists("Book"):
+                return parse_xls(path, assets_dir, row_limit)
+            fail(EXIT_UNPARSED, "UNSUPPORTED")
+    except (ValueError, OSError, KeyError, IndexError, StopIteration, struct.error):
+        fail(EXIT_DAMAGED, "DAMAGED")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--kind", required=True)
@@ -422,12 +663,14 @@ def main(argv: list[str] | None = None) -> None:
     if not source.is_file():
         fail(EXIT_DAMAGED, "MISSING_INPUT")
 
-    head = source.read_bytes()[:8]
+    with source.open("rb") as handle:
+        head = handle.read(8)
     kind = args.kind
-    if kind == "docx" and head.startswith(b"\xd0\xcf\x11\xe0"):
-        fail(EXIT_UNPARSED, "LEGACY_DOC")
-
-    if kind == "docx":
+    if not head:
+        fail(EXIT_UNPARSED, "EMPTY")
+    if kind in {"docx", "xlsx", "pptx"} and head.startswith(b"\xd0\xcf\x11\xe0"):
+        markdown, meta, assets = parse_binary_office(source, assets_dir, args.row_limit)
+    elif kind == "docx":
         markdown, meta, assets = parse_docx(source, assets_dir)
     elif kind == "xlsx":
         markdown, meta, assets = parse_xlsx(source, assets_dir, args.row_limit)

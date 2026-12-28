@@ -1264,7 +1264,7 @@ function attachmentFromOutcome(
       id,
       name: outcome.fileName,
       kind,
-      sizeLabel: outcome.status === 'runtime-missing' ? '可以原文件引用' : '已保存到项目',
+      sizeLabel: outcome.status === 'runtime-missing' ? '缺少解析组件' : '解析失败',
       state: 'failed',
       error: outcome.message,
       references: [],
@@ -2684,7 +2684,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   ): Promise<readonly ComposerAttachmentView[]> => {
     if (
       files.some((file) =>
-        ['docx', 'xlsx', 'pptx', 'pdf', 'zip'].includes(
+        ['docx', 'xlsx', 'pptx', 'rtf', 'pdf', 'zip'].includes(
           detectKind({ fileName: file.name, head: file.bytes.subarray(0, 512) }),
         ),
       )
