@@ -12,6 +12,7 @@
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
   "references": [
+    { "path": "../../services/industrial-runtime" },
     { "path": "../../packages/logging" },
     { "path": "../../packages/protocol" },
     { "path": "../../packages/tokens" },

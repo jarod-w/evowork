@@ -1,0 +1,25 @@
+{
+  "name": "@evowork/industrial-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "@evowork/industrial-app": "workspace:*",
+    "decimal.js": "^10.6.0",
+    "fflate": "0.8.2"
+  }
+}

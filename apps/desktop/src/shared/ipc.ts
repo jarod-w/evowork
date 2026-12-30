@@ -201,6 +201,7 @@ export type RendererEvent =
   /** 会话累计 Token 用量变化（来自内核 `thread/tokenUsage/updated`）。 */
   | { readonly type: 'token-usage'; readonly taskId: string; readonly usage: SessionTokenUsageView }
   /** 技能目录变化；Composer 据此重读内核清单，不保留陈旧路径。 */
+  | { readonly type: 'ledger-changed'; readonly reply: import('@evowork/industrial-runtime').Reply }
   | { readonly type: 'skills-changed' }
   /** MCP 启动或 OAuth 状态变化；目录页重读权威运行态。 */
   | { readonly type: 'connectors-changed' }
@@ -2460,6 +2461,9 @@ export type ProfileView =
       }[];
     };
 export interface ProfileActions {
+  ledgerCall(
+    command: import('@evowork/industrial-runtime').Command,
+  ): Promise<import('@evowork/industrial-runtime').Reply>;
   getProfile(): Promise<ProfileView>;
   switchProfile(): Promise<ProfileView>;
   openEnterpriseConsole(): Promise<void>;

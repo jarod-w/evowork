@@ -1,0 +1,103 @@
+import { createInterface } from 'node:readline';
+import { randomUUID } from 'node:crypto';
+
+const str = { type: 'string' };
+const app = { type: 'string', enum: ['psi.sales-quote', 'psi.inventory', 'psi.purchase'] };
+const form = {
+  itemId: str,
+  partner: str,
+  qty: str,
+  price: str,
+  taxPct: { type: ['string', 'null'] },
+};
+function tool(name, description, properties, required = Object.keys(properties)) {
+  return {
+    name,
+    description,
+    inputSchema: { type: 'object', properties, required, additionalProperties: false },
+  };
+}
+const tools = [
+  tool('query_inventory', '查询现存、已占、可用与安全库存', { itemId: str }, []),
+  tool('query_partner', '按应用查有权查看的往来单位', { app }),
+  tool('query_price_history', '查已成交采购涨幅与红线', { itemId: str }),
+  tool('query_documents', '查询可见的单据、缺料与履行进度', { app, itemId: str }, ['app']),
+  tool(
+    'calc_quote',
+    '内部核价。数量、含税单价和百分数传十进制字符串，税率须确认。精确结果显示在本机工作台。',
+    form,
+  ),
+  tool('explode_bom', '展开成品备料，计算需求、缺口与整包建议', { itemId: str, qty: str }),
+  tool('compare_purchase', '供应商报价比价，税率未知填 null', form),
+  tool('draft_quotation', '按明确要求建立报价草稿，不提交', form),
+  tool(
+    'draft_purchase_order',
+    '按明确要求建立采购草稿，不下单',
+    { ...form, orderId: str },
+    Object.keys(form),
+  ),
+  tool('draft_stock_doc', '按用户提供的实盘数量建立盘点草稿，不过账', {
+    itemId: str,
+    counted: str,
+  }),
+];
+async function call({ name, arguments: input }) {
+  if (!tools.some((t) => t.name === name)) throw new Error();
+  const endpoint = new URL(process.env.EVOWORK_LEDGER_ENDPOINT);
+  if (endpoint.hostname !== '127.0.0.1' || endpoint.protocol !== 'http:') throw new Error();
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(18000),
+    headers: {
+      authorization: 'Bearer ' + process.env.EVOWORK_LEDGER_TOKEN,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      op: name,
+      input:
+        name === 'explode_bom' ? { ...input, partner: '备料', price: '0', taxPct: '0' } : input,
+      key: randomUUID(),
+    }),
+  });
+  return { isError: !response.ok, content: [{ type: 'text', text: await response.text() }] };
+}
+const lines = createInterface({ input: process.stdin });
+for await (const line of lines) {
+  let id;
+  try {
+    const msg = JSON.parse(line);
+    id = msg.id;
+    if (id === undefined) continue;
+    let result;
+    switch (msg.method) {
+      case 'initialize':
+        result = {
+          protocolVersion: msg.params.protocolVersion,
+          serverInfo: { name: 'business-ledger', version: '1.0.0' },
+          capabilities: { tools: {} },
+        };
+        break;
+      case 'tools/list':
+        result = { tools };
+        break;
+      case 'tools/call':
+        result = await call(msg.params);
+        break;
+      case 'ping':
+        result = {};
+        break;
+      default:
+        throw new Error();
+    }
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n');
+  } catch {
+    process.stdout.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: id ?? null,
+        error: { code: -32602, message: '业务工具不可用，请核对参数和企业授权' },
+      }) + '\n',
+    );
+  }
+}

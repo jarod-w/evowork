@@ -57,7 +57,7 @@ export async function effective(db: Db, t: string, user?: string) {
 export async function authorization(db: Db, t: string, u: string) {
   const row = (
     await db.query(
-      `SELECT t.name,t.status company_status,t.license_expires_at,t.authz_version,m.*,p.single_task_credit_cap,p.allow_cost_to_model
+      `SELECT t.redlines,t.industry_code,t.name,t.status company_status,t.license_expires_at,t.authz_version,m.*,p.single_task_credit_cap,p.allow_cost_to_model
  FROM memberships m JOIN tenants t ON t.id=m.tenant_id JOIN tenant_budget_policies p ON p.tenant_id=t.id WHERE t.id=$1 AND user_id=$2`,
       [t, u],
     )
@@ -84,6 +84,9 @@ export async function authorization(db: Db, t: string, u: string) {
     tenantId: t,
     userId: u,
     companyName: row.name,
+    departmentId: row.department_id,
+    industryCode: row.industry_code,
+    redlines: row.redlines,
     companyStatus: row.company_status,
     licenseExpiresAt: row.license_expires_at,
     memberStatus: active ? 'active' : 'disabled',

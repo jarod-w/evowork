@@ -468,6 +468,15 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
           },
         );
       }
+      if (action === 'ledgerCall') {
+        if (!host.enterprise) throw new Error('请切换到企业工作台');
+        const generation = profiles.generation;
+        const result = await host.enterprise.ledger(
+          payload as import('@evowork/industrial-runtime').Command,
+        );
+        if (generation !== profiles.generation) throw new Error('原工作空间已关闭');
+        return result;
+      }
       if (action === 'getProfile')
         return host.enterprise ? host.enterprise.profile() : profiles.profile;
       if (

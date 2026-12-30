@@ -295,6 +295,16 @@ export async function tenant(
       'UPDATE tenant_budget_policies SET monthly_credit_budget=$2,single_task_credit_cap=$3,low_balance_warn_line=$4,updated_at=now() WHERE tenant_id=$1',
       [t, p.monthly, p.task, p.warning],
     );
+  } else if (method === 'POST' && path === 'redlines') {
+    const pct = z.number().min(0).max(100);
+    const p = z
+      .strictObject({ version: z.number().int(), margin: pct, increase: pct, loss: pct, risk: pct })
+      .parse(body);
+    check(m.authz_version === p.version, 409, '规则已经更新，请刷新');
+    await db.query('UPDATE tenants SET redlines=$2 WHERE id=$1', [
+      t,
+      { margin: p.margin, increase: p.increase, loss: p.loss, risk: p.risk },
+    ]);
   } else if (method === 'PUT' && path === 'settings') {
     const pct = z.number().min(0).max(100).nullable();
     const p = z
@@ -313,12 +323,10 @@ export async function tenant(
           ])
         ).rowCount,
       );
-    await db.query('UPDATE tenants SET name=$2,default_model=$3,redlines=$4 WHERE id=$1', [
-      t,
-      p.name,
-      p.defaultModel,
-      p.redlines,
-    ]);
+    await db.query(
+      'UPDATE tenants SET name=$2,default_model=$3,redlines=redlines||$4::jsonb WHERE id=$1',
+      [t, p.name, p.defaultModel, p.redlines],
+    );
     await db.query('UPDATE tenant_budget_policies SET allow_cost_to_model=$2 WHERE tenant_id=$1', [
       t,
       p.allowCost,

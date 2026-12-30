@@ -1,0 +1,257 @@
+import { z } from 'zod';
+import {
+  inventory,
+  purchase,
+  sales,
+  type Snapshot,
+  type RecordView,
+  type Goods,
+} from '@evowork/industrial-runtime';
+import {
+  D,
+  appFor,
+  check,
+  has,
+  manager,
+  item,
+  visible,
+  inScope,
+  text,
+  type Context,
+  type Document,
+} from './domain.js';
+const docQuery = `select d.*,(select a.actor from biz_approvals a where a.tenant_id=d.tenant_id and a.doc_id=d.id and a.content_version=d.content_version and a.decision='submitted' limit 1) submitted_by from biz_documents d where d.tenant_id=$1 order by d.created_at desc`;
+export async function queue(c: Context) {
+  const records = (await c.db.query<Document>(docQuery, [c.a.tenantId])).rows;
+  const result: NonNullable<import('@evowork/industrial-runtime').Reply['queue']> = [];
+  for (const d of records) {
+    if (!inScope(c, d)) continue;
+    const app = appFor(d.kind),
+      fields = { id: d.id, itemId: d.snapshot.draft.itemId };
+    if (
+      d.status === 'pending_approval' &&
+      c.a.roleCode === 'boss' &&
+      d.origin_user_id !== c.a.userId &&
+      d.submitted_by !== c.a.userId &&
+      has(c, app, true)
+    )
+      result.push({ ...fields, app, action: '待我审批' });
+    else if (
+      has(c, inventory, true) &&
+      ['confirmed', 'partial_shipped', 'ordered', 'partial_received'].includes(d.status)
+    )
+      result.push({
+        ...fields,
+        app: inventory,
+        action: d.kind === 'purchase' ? '待收货' : '待备料发货',
+      });
+    else if (
+      visible(c, d) &&
+      d.origin_user_id === c.a.userId &&
+      ['approved', 'rejected'].includes(d.status)
+    )
+      result.push({ ...fields, app, action: d.status === 'approved' ? '审批通过' : '待修改' });
+  }
+  return { queue: result };
+}
+export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
+  const { app } = z.strictObject({ app: z.enum([sales, inventory, purchase]) }).parse(input);
+  check(has(c, app));
+  const t = [c.a.tenantId],
+    stock = app === inventory;
+  const docs: RecordView[] = [];
+  const holds = (
+    await c.db.query(
+      `select requested,order_id,item_id,kind,held_qty,required_qty-held_qty-consumed_qty gap from biz_stock_reservations where tenant_id=$1 and not released`,
+      t,
+    )
+  ).rows;
+  const records = (await c.db.query<Document>(docQuery, t)).rows;
+  for (const d of records) {
+    const relevant = appFor(d.kind) === app;
+    const { draft: s, result, comparison, formula } = d.snapshot;
+    const picking =
+      stock &&
+      ((d.kind === 'sale' && ['confirmed', 'partial_shipped'].includes(d.status)) ||
+        (d.kind === 'purchase' && ['ordered', 'partial_received'].includes(d.status)));
+    if (!relevant && !picking) continue;
+    // 仓库执行队列不带客户、采购价、销售价或报价快照。
+    if (picking ? !inScope(c, d) : !visible(c, d)) continue;
+    const shortages = holds
+      .filter((h) => h.order_id === d.id)
+      .map((h) => {
+        const gap = new D(h.gap),
+          pack = new D(item(c, h.item_id).packSize);
+        return {
+          requested: Boolean(h.requested),
+          itemId: String(h.item_id),
+          gap: gap.toFixed(),
+          held: new D(h.held_qty).toFixed(),
+          buyQty: gap.div(pack).ceil().mul(pack).toFixed(),
+        };
+      });
+    docs.push({
+      id: d.id,
+      kind: d.kind,
+      source: d.source,
+      status: d.status,
+      rowVersion: d.row_version,
+      contentVersion: d.content_version,
+      qty: s.qty,
+      itemId: s.itemId,
+      partner: picking ? '' : s.partner,
+      taxPct: picking ? null : s.taxPct,
+      fulfilled: new D(d.fulfilled).toFixed(),
+      remaining: new D(s.qty).sub(d.fulfilled).toFixed(),
+      shortages,
+      canAssemble: !!formula && d.kind === 'sale',
+      canReview:
+        !picking &&
+        c.a.roleCode === 'boss' &&
+        d.origin_user_id !== c.a.userId &&
+        d.submitted_by !== c.a.userId &&
+        d.status === 'pending_approval',
+      needsApproval: d.snapshot.needsApproval,
+      ...(!picking && s.orderId ? { orderId: s.orderId } : {}),
+      ...(!picking && c.cost
+        ? {
+            price: s.price,
+            ...(result ? { result } : {}),
+            ...(comparison ? { comparison } : {}),
+            ...(s.loss !== undefined ? { loss: s.loss } : {}),
+          }
+        : {}),
+    });
+  }
+  const items = c.items.map((g): Goods => {
+    const {
+      id,
+      itemName,
+      itemCode,
+      itemType,
+      unit,
+      packSize,
+      qtyPrecision,
+      safetyStock,
+      onHand,
+      reserved,
+      available,
+      belowSafety,
+      hasBom,
+      category,
+      version,
+    } = g;
+    return c.cost
+      ? g
+      : {
+          id,
+          itemName,
+          itemCode,
+          itemType,
+          unit,
+          packSize,
+          qtyPrecision,
+          safetyStock,
+          onHand,
+          reserved,
+          available,
+          belowSafety,
+          hasBom,
+          category,
+          version,
+          ...(g.extAttrs ? { extAttrs: g.extAttrs } : {}),
+        };
+  });
+  const movements = stock
+    ? (
+        await c.db.query(
+          `select l.item_id "itemId",l.qty,l.move_type kind,to_char(s.created_at at time zone 'UTC','YYYY-MM-DD') "date",coalesce(s.doc_id,'') "orderId" from biz_inventory_ledger l join biz_stock_docs s on s.tenant_id=l.tenant_id and s.id=l.stock_id where l.tenant_id=$1 order by l.id desc limit 200`,
+          t,
+        )
+      ).rows
+    : [];
+  return {
+    items,
+    // 授权采购员只接收明确交办的编码与缺口，不随交办扩大销售单的可见范围。
+    demand:
+      app === purchase && has(c, purchase, true)
+        ? holds
+            .filter(
+              (h) =>
+                h.requested &&
+                new D(h.gap).gt(0) &&
+                !records.some(
+                  (d) =>
+                    d.kind === 'purchase' &&
+                    d.parent_id === h.order_id &&
+                    d.snapshot.draft.itemId === h.item_id &&
+                    !['cancelled', 'received', 'rejected'].includes(d.status),
+                ),
+            )
+            .map((h) => {
+              const pack = new D(item(c, h.item_id).packSize);
+              return {
+                itemId: String(h.item_id),
+                orderId: String(h.order_id),
+                buyQty: new D(h.gap).div(pack).ceil().mul(pack).toFixed(),
+              };
+            })
+        : [],
+    docs,
+    rules: c.rules,
+    readonly: c.readonly,
+    cost: c.cost,
+    manager: manager(c),
+    grants: c.readonly
+      ? []
+      : c.a.grantedApps.filter((g) => g.level === 'operate').map((g) => g.appId),
+    movements,
+  };
+}
+export async function queryAgent(c: Context, op: string, input: unknown) {
+  const q = z
+    .strictObject({ app: z.enum([sales, inventory, purchase]).optional(), itemId: text.optional() })
+    .parse(input);
+  const app =
+    op === 'query_inventory' ? inventory : op === 'query_price_history' ? purchase : q.app;
+  check(app && has(c, app));
+  const data = await snapshot(c, { app });
+  const sendCost = c.cost && c.a.allow_cost_to_model;
+  if (op === 'query_inventory')
+    return data.items
+      .filter((i) => !q.itemId || q.itemId === i.id)
+      .map((i) => ({
+        itemId: i.id,
+        name: i.itemName,
+        available: i.available,
+        reserved: i.reserved,
+        onHand: i.onHand,
+        unit: i.unit,
+        belowSafety: i.belowSafety,
+        ...(sendCost ? { inventoryCost: i.inventoryCost } : {}),
+      }));
+  const docs = data.docs.filter((d) => !q.itemId || d.itemId === q.itemId);
+  if (op === 'query_partner') return [...new Set(docs.map((d) => d.partner).filter(Boolean))];
+  if (op === 'query_price_history')
+    return docs
+      .filter((d) => ['received', 'partial_received'].includes(d.status))
+      .map((d) => ({
+        itemId: d.itemId,
+        partner: d.partner,
+        priceIncreasePct: d.comparison?.priceIncreasePct,
+        needsApproval: d.needsApproval,
+        ...(sendCost ? { price: d.price, taxPct: d.taxPct } : {}),
+      }));
+  return docs.map((d) => ({
+    id: d.id,
+    kind: d.kind,
+    status: d.status,
+    partner: d.partner,
+    itemId: d.itemId,
+    qty: d.qty,
+    remaining: d.remaining,
+    shortages: d.shortages,
+    needsApproval: d.needsApproval,
+    ...(sendCost ? { price: d.price, result: d.result } : {}),
+  }));
+}

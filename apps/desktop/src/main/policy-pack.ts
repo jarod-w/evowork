@@ -25,6 +25,7 @@ import {
 import type { Logger } from '@evowork/logging';
 
 export interface PolicyPackView {
+  readonly businessHubUrl?: string | undefined;
   readonly status: 'none' | 'valid' | 'expiring' | 'expired';
   readonly expiresAt?: number | undefined;
   readonly message?: string | undefined;
@@ -138,6 +139,9 @@ export function viewFromPayload(
   kind: 'valid' | 'expiring' | 'expired',
 ): PolicyPackView {
   return {
+    ...(payload.industrial && kind !== 'expired'
+      ? { businessHubUrl: payload.industrial.businessHubUrl }
+      : {}),
     status: kind,
     expiresAt: payload.expiresAt,
     ...(kind === 'expired'

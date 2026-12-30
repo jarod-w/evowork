@@ -1,0 +1,290 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { allocateIssueCost, explodeBom } from '@evowork/industrial-app';
+import { inventory, quoteInput } from '@evowork/industrial-runtime';
+import {
+  D,
+  check,
+  valid,
+  item,
+  has,
+  ref,
+  qty,
+  quantity,
+  text,
+  document,
+  inScope,
+  approved,
+  receivable,
+  type Context,
+  type Document,
+} from './domain.js';
+
+export async function stockDoc(c: Context, kind: string, id: string | null, details: unknown) {
+  const stock = randomUUID(),
+    period = new Date().toISOString().slice(0, 7);
+  const params = [c.a.tenantId, period];
+  await c.db.query('insert into biz_fiscal_periods(period) values($1) on conflict do nothing', [
+    period,
+  ]);
+  check(
+    !(
+      await c.db.query(
+        'select closed from biz_fiscal_periods where tenant_id=$1 and period=$2 for update',
+        params,
+      )
+    ).rows[0].closed,
+    '当前月份已关账',
+    409,
+  );
+  await c.db.query(
+    'insert into biz_stock_docs(id,doc_id,kind,actor,fiscal_period,details) values($1,$2,$3,$4,$5,$6)',
+    [stock, id, kind, c.a.userId, period, details],
+  );
+  return stock;
+}
+// 当库存耗尽时分摊全部剩余分，避免多批出库留下金额尾差。
+export async function move(
+  c: Context,
+  stock: string,
+  id: string,
+  kind: string,
+  delta: InstanceType<typeof D>,
+  incoming = '0',
+) {
+  const g = item(c, id, delta.abs().toFixed()),
+    t = c.a.tenantId;
+  const v = (
+    await c.db.query('select * from biz_inventory where tenant_id=$1 and item_id=$2 for update', [
+      t,
+      id,
+    ])
+  ).rows[0];
+  const count = new D(v.on_hand_qty).add(delta);
+  check(count.gte(v.reserved_qty), '可用库存不足，不能占用其他订单的预占', 409);
+  const cost = delta.lt(0)
+    ? '-' +
+      allocateIssueCost(
+        'moving_weighted_avg',
+        [
+          {
+            id,
+            remainingQty: v.on_hand_qty,
+            remainingCostFen: BigInt(v.cost_fen),
+            receivedAtMs: 0,
+          },
+        ],
+        delta.abs().toFixed(),
+      ).totalCostFen
+    : incoming;
+  await c.db.query(
+    'update biz_inventory set on_hand_qty=$3,cost_fen=cost_fen+$4,version=version+1 where tenant_id=$1 and item_id=$2',
+    [t, g.id, count.toFixed(), cost],
+  );
+  await c.db.query(
+    `insert into biz_inventory_ledger(stock_id,item_id,move_type,qty,cost_fen,fiscal_period) select id,$3,$4,$5,$6,fiscal_period from biz_stock_docs where tenant_id=$1 and id=$2`,
+    [t, stock, g.id, kind, delta.toFixed(), cost],
+  );
+  return new D(cost).abs();
+}
+async function sync(c: Context, id: string) {
+  await c.db.query(
+    `update biz_inventory i set version=version+1,reserved_qty=(select coalesce(sum(held_qty),0) from biz_stock_reservations where tenant_id=$1 and item_id=$2 and not released) where i.tenant_id=$1 and i.item_id=$2`,
+    [c.a.tenantId, id],
+  );
+}
+async function hold(c: Context, order: string, id: string, kind: string, required: string) {
+  const row = (
+    await c.db.query(
+      `insert into biz_stock_reservations(order_id,item_id,kind,required_qty,held_qty)
+ select $2,$3,$4,$5,least(on_hand_qty-reserved_qty,$5::numeric) from biz_inventory where tenant_id=$1 and item_id=$3 returning required_qty-held_qty gap`,
+      [c.a.tenantId, order, id, kind, required],
+    )
+  ).rows[0];
+  await sync(c, id);
+  return new D(row.gap);
+}
+function needs(c: Context, d: Document, n: string) {
+  const { draft, rules, formula } = d.snapshot;
+  valid(formula, '订单未锁定物料清单');
+  const input = quoteInput(
+    c.items.map((i) => (i.id === draft.itemId ? { ...i, formula } : i)),
+    rules,
+    draft,
+  );
+  valid('bom' in input);
+  return explodeBom(n, input.bom).rows;
+}
+export async function reserve(c: Context, d: Document) {
+  const { draft, formula } = d.snapshot;
+  const gap = await hold(c, d.id, draft.itemId, 'finished', draft.qty);
+  if (gap.gt(0) && formula)
+    for (const r of needs(c, d, gap.toFixed())) await hold(c, d.id, r.itemId, 'material', r.need);
+}
+export async function release(c: Context, order: string) {
+  const rows = (
+    await c.db.query(
+      'update biz_stock_reservations set held_qty=0,released=true,row_version=row_version+1 where tenant_id=$1 and order_id=$2 and not released returning item_id',
+      [c.a.tenantId, order],
+    )
+  ).rows;
+  for (const r of rows) await sync(c, r.item_id);
+}
+// 采购收货先补关联订单。余量按接单顺序填补其他订单的欠料。
+async function replenish(c: Context, id: string, order: string | null) {
+  const t = c.a.tenantId;
+  const rows = (
+    await c.db.query(
+      `select r.order_id,r.required_qty-r.consumed_qty-r.held_qty gap from biz_stock_reservations r
+ join biz_documents d on d.tenant_id=r.tenant_id and d.id=r.order_id where r.tenant_id=$1 and r.item_id=$2 and not r.released and r.required_qty>r.consumed_qty+r.held_qty
+ order by (r.order_id=$3) desc,d.created_at,d.id for update of r`,
+      [t, id, order],
+    )
+  ).rows;
+  let available = new D(
+    (
+      await c.db.query(
+        'select on_hand_qty-reserved_qty n from biz_inventory where tenant_id=$1 and item_id=$2',
+        [t, id],
+      )
+    ).rows[0].n,
+  );
+  for (const r of rows) {
+    if (available.isZero()) break;
+    const n = D.min(available, r.gap);
+    await c.db.query(
+      'update biz_stock_reservations set held_qty=held_qty+$4,row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3',
+      [t, r.order_id, id, n.toFixed()],
+    );
+    available = available.minus(n);
+  }
+  if (rows.length) await sync(c, id);
+}
+async function consume(c: Context, order: string, id: string, n: string, final = false) {
+  const taken = await c.db.query(
+    `update biz_stock_reservations set held_qty=case when $5 then 0 else greatest(0,held_qty-$4) end,
+ consumed_qty=least(required_qty,consumed_qty+$4),released=$5,row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3 and not released`,
+    [c.a.tenantId, order, id, n, final],
+  );
+  check(taken.rowCount, '该订单未预占此物料', 409);
+  await sync(c, id);
+}
+async function bill(
+  c: Context,
+  stock: string,
+  kind: 'ar' | 'ap',
+  type: string,
+  partner: string,
+  gross: string,
+  net: string,
+) {
+  await c.db.query(
+    `insert into biz_${kind}(id,stock_id,kind,partner,amount_fen,net_fen) values($1,$2,$3,$4,$5,$6)`,
+    [randomUUID(), stock, type, partner, gross, net],
+  );
+}
+const posting = ref.extend({
+  qty,
+  processor: text.optional(),
+  actual: z.record(text, quantity).optional(),
+  reason: text.optional(),
+});
+export async function post(c: Context, op: string, input: unknown) {
+  check(has(c, inventory, true));
+  const p = posting.parse(input),
+    d = await document(c, p.id, p.rowVersion);
+  check(inScope(c, d));
+  const { draft, formula } = d.snapshot,
+    t = c.a.tenantId,
+    id = draft.itemId;
+  const receiving = op === 'receive',
+    assembly = op === 'assemble';
+  check(
+    approved(d) &&
+      (receiving
+        ? d.kind === 'purchase' && ['ordered', 'partial_received'].includes(d.status)
+        : d.kind === 'sale' && ['confirmed', 'partial_shipped'].includes(d.status)),
+    '订单状态或审批无效',
+    409,
+  );
+  item(c, id, p.qty);
+  const n = new D(p.qty),
+    done = new D(d.fulfilled).add(n),
+    final = done.eq(draft.qty);
+  valid(done.lte(draft.qty), '数量超过订单余额');
+  const kind = receiving ? 'purchase_in' : assembly ? 'assembly' : 'sale_out';
+  const stock = await stockDoc(c, kind, d.id, p);
+  let status = d.status;
+  if (assembly) {
+    valid(formula, '该订单无需组装');
+    const remaining = new D(
+      (
+        await c.db.query(
+          `select required_qty-held_qty-consumed_qty gap from biz_stock_reservations where tenant_id=$1 and order_id=$2 and item_id=$3`,
+          [t, d.id, id],
+        )
+      ).rows[0].gap,
+    );
+    valid(remaining.gte(n), '组装数量超过成品缺口');
+    const lines = needs(c, d, p.qty);
+    valid(Object.keys(p.actual ?? {}).every((k) => lines.some((l) => l.itemId === k)));
+    const inhouse = n.mul(formula.inhouse).mul(100).toFixed(0),
+      outside = n.mul(formula.outside).mul(100).toFixed(0);
+    let cost = new D(inhouse).add(outside);
+    for (const r of lines) {
+      const actual = p.actual?.[r.itemId] ?? r.need;
+      valid(new D(actual).eq(r.need) || p.reason, '领料差异须填写原因');
+      await consume(c, d.id, r.itemId, actual, n.eq(remaining));
+      if (new D(actual).gt(0))
+        cost = cost.add(await move(c, stock, r.itemId, 'assembly_out', new D(actual).neg()));
+    }
+    if (new D(outside).gt(0)) {
+      valid(p.processor, '请填写加工商');
+      await c.db.query(
+        "insert into biz_partners(kind,name) values('subcontractor',$1) on conflict do nothing",
+        [p.processor],
+      );
+      await c.db.query(
+        'insert into biz_subcontract_fees(stock_id,partner,net_fen) values($1,$2,$3)',
+        [stock, p.processor, outside],
+      );
+      await bill(c, stock, 'ap', 'subcontract', p.processor, outside, outside);
+    }
+    await c.db.query(
+      "update biz_stock_docs set details=details||jsonb_build_object('inhouse_cost_fen',$3::bigint) where tenant_id=$1 and id=$2",
+      [t, stock, inhouse],
+    );
+    await move(c, stock, id, 'assembly_in', n, cost.toFixed(0));
+    await c.db.query(
+      'update biz_stock_reservations set held_qty=held_qty+$4,row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3',
+      [t, d.id, id, p.qty],
+    );
+    await sync(c, id);
+  } else {
+    const after = receivable(draft, done.toFixed()),
+      before = receivable(draft, d.fulfilled);
+    const net = new D(after.net).sub(before.net).toFixed(),
+      gross = new D(after.gross).sub(before.gross).toFixed();
+    if (receiving) {
+      await move(c, stock, id, kind, n, net);
+      await c.db.query('update biz_items set last_buy_price=$3 where tenant_id=$1 and id=$2', [
+        t,
+        id,
+        new D(draft.price).mul(100).div(new D(draft.taxPct!).add(100)).toFixed(6),
+      ]);
+      await replenish(c, id, d.parent_id);
+      status = final ? 'received' : 'partial_received';
+    } else {
+      await consume(c, d.id, id, p.qty);
+      await move(c, stock, id, kind, n.neg());
+      if (final) await release(c, d.id);
+      status = final ? 'shipped' : 'partial_shipped';
+    }
+    await bill(c, stock, receiving ? 'ap' : 'ar', kind, draft.partner, gross, net);
+  }
+  await c.db.query(
+    'update biz_documents set fulfilled=$3,status=$4,row_version=row_version+1 where tenant_id=$1 and id=$2',
+    [t, d.id, assembly ? d.fulfilled : done.toFixed(), status],
+  );
+  return { recordId: d.id, rowVersion: d.row_version + 1 };
+}

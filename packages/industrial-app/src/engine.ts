@@ -114,8 +114,20 @@ export function calculateQuote(input: QuoteInput) {
       .times(tax)
       .times(100)
       .gt(gross.times(new D(100).minus(floor)));
+  // 达标价必须按未舍入的总成本倒算并向上取分，否则建议价仍可能低于审批线。
+  const targetPrice = (threshold: Decimal) =>
+    threshold.gte(100)
+      ? null
+      : total
+          .times(tax)
+          .times(100)
+          .div(qty.times(new D(100).minus(threshold)))
+          .toDecimalPlaces(2, Decimal.ROUND_CEIL)
+          .toFixed(2);
   return {
     ...amounts,
+    minimum: targetPrice(floor),
+    target: targetPrice(new D(20)),
     status: 'calculated' as const,
     canSubmit: true as const,
     matCost: materials.toFixed(2),

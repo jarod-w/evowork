@@ -154,6 +154,8 @@ import type {
   UpdateQuitImpactView,
 } from '../shared/ipc.js';
 import { nextFire } from '@evowork/scheduler';
+import { businessLedgerHost } from './business-ledger-host.js';
+import { applications, type Command, type Reply } from '@evowork/industrial-runtime';
 import { profileInfo, tenantCall, type Login } from './profile-host.js';
 import { createAccountSession, originsFromEnv, REFRESH_SECRET, DEVICE_ID_KEY } from './account.js';
 import type { DeeplinkLookup } from './deeplink.js';
@@ -1189,6 +1191,7 @@ export interface ServiceHostOptions {
 
 export interface ServiceHost {
   readonly enterprise?: {
+    ledger: (p: Command) => Promise<Reply>;
     profile: () => Promise<Login['profile']>;
     request: (path: string, body: unknown) => Promise<unknown>;
   };
@@ -1368,7 +1371,23 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
 
   // ⓪ 先建目录 —— 开库与起内核都要求它们已经存在（见 ensurePaths 的注释）
   ensurePaths(options.paths);
-  const catalogPorts = desktopCatalogPorts(options.paths, options.pluginsDir);
+  const industrialSkills = applications
+    .filter((x) => options.enterpriseLogin?.profile.grantedApps.some((g) => g.appId === x.id))
+    .map((x) => x.skillId);
+  const catalogPorts = {
+    ...desktopCatalogPorts(options.paths, options.pluginsDir),
+    industrialSkills,
+  };
+  const skillRoot = join(catalogPorts.pluginsDir, 'skills');
+  const skillDirs = existsSync(skillRoot)
+    ? readdirSync(skillRoot, { withFileTypes: true })
+        .filter(
+          (e) =>
+            e.isDirectory() &&
+            (!e.name.startsWith('psi-') || industrialSkills.some((id) => id === e.name)),
+        )
+        .map((e) => join(skillRoot, e.name))
+    : [];
   const installed = ensureKernelConfig(
     options.paths,
     options.configDir === undefined ? undefined : join(options.configDir, 'config.toml.template'),
@@ -1578,6 +1597,22 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   let gatewayRuntimeEnv: NodeJS.ProcessEnv = {};
   let gatewayToken = modelAccess.token();
   let policyView: PolicyPackView = EMPTY_POLICY_VIEW;
+  const ledger = login
+    ? businessLedgerHost(
+        () => ({
+          origin:
+            policyView.expiresAt !== undefined && Date.now() / 1000 < policyView.expiresAt
+              ? policyView.businessHubUrl
+              : undefined,
+          jwt: account.accessToken(),
+        }),
+        (reply) =>
+          options.emitToRenderer(IPC.uiEvent, {
+            type: 'ledger-changed',
+            reply,
+          } satisfies RendererEvent),
+      )
+    : undefined;
 
   function policyStatus(): PolicyPackStatusView {
     return {
@@ -1958,10 +1993,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     validateCwd: environments.validate,
     store,
     logger,
-    skillRoots: [
-      ...(options.pluginsDir ? [join(options.pluginsDir, 'skills')] : []),
-      ...(options.additionalSkillRoots ?? []),
-    ],
+    skillRoots: [...skillDirs, ...(options.additionalSkillRoots ?? [])],
     resolvePreferredSkills: async (cwd) => {
       const officialRoot = options.pluginsDir
         ? (() => {
@@ -2028,6 +2060,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
           ...imageHost.environment,
           ...videoHost.environment,
           ...communicationHost.environment,
+          ...ledger?.environment,
           ...nextActionsHost.environment,
           ...skillExtractionHost.environment,
           ...fileHost.environment,
@@ -3123,7 +3156,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     });
     const mobileForms = createDesktopMobileFormEngine({
       attachmentsDir: join(options.paths.home, 'mobile-attachments'),
-      skillDirs: options.pluginsDir ? [join(options.pluginsDir, 'skills')] : [],
+      skillDirs: options.pluginsDir ? [skillRoot] : [],
       getRecognitionPolicy: async () => {
         const sensitive = policyView.sensitive as
           (typeof policyView.sensitive & { readonly blockImages?: boolean }) | undefined;
@@ -3999,6 +4032,19 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     ...(login
       ? {
           enterprise: {
+            ledger: async (p: Command) => {
+              if (p.op === 'rules') {
+                await tenantCall(
+                  account.origins.identityOrigin,
+                  account.accessToken(),
+                  'redlines',
+                  p.input,
+                );
+                return {};
+              }
+              if (!ledger) throw new Error('请切换到企业工作台');
+              return ledger.call(p);
+            },
             profile: async () => {
               const data = await profileInfo(account.origins.identityOrigin, account.accessToken());
               if (
@@ -4099,6 +4145,23 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       )
         throw new Error('企业策略未通过验证');
       if (stopping) return;
+      if (ledger && options.pluginsDir) {
+        await ledger.start();
+        const entry = join(options.pluginsDir, 'connectors/business-ledger-mcp/server.mjs');
+        const block = [
+          '[mcp_servers.business_ledger]',
+          'command = ' + JSON.stringify(process.execPath),
+          'args = [' + JSON.stringify(entry) + ']',
+          'env = { ELECTRON_RUN_AS_NODE = "1" }',
+          'env_vars = ["EVOWORK_LEDGER_ENDPOINT", "EVOWORK_LEDGER_TOKEN"]',
+          'enabled = true',
+        ].join('\n');
+        writeFileSync(
+          kernelConfigPath,
+          patchHostMcpServer(readFileSync(kernelConfigPath, 'utf8'), 'business_ledger', block),
+          { mode: 0o600 },
+        );
+      }
       gatewayRuntimeEnv = composeGatewayEnv();
       /*
        * 网关**在内核之前起**：内核握手之后随时可能发第一个请求，
@@ -4248,6 +4311,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       if (stopping) return;
       stopping = true;
       const mobileStopped = mobileHost?.dispose();
+      ledger?.close();
       account.dispose();
       agentWorkspaceRunner.close();
       /*

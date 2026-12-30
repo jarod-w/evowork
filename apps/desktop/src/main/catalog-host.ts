@@ -94,6 +94,7 @@ import type {
 } from '../shared/ipc.js';
 
 export interface CatalogPorts {
+  readonly industrialSkills?: readonly string[];
   readonly pluginsDir: string;
   readonly userRoot: string;
   readonly kernelHome: string;
@@ -166,7 +167,10 @@ export function emptyCatalog(): CatalogDataView {
 }
 
 export function readCatalog(ports: CatalogPorts): CatalogDataView {
-  const skills = listSkills(skillRoots(ports), ports.io);
+  const skills = listSkills(skillRoots(ports), ports.io).filter(
+    (s) =>
+      s.source !== 'official' || !s.id.startsWith('psi-') || ports.industrialSkills?.includes(s.id),
+  );
   const connectors = mergeConnectors(readStore(ports), officialBrowser(ports));
   const experts = readExperts(ports);
   const apps = listApps(skills, connectors);

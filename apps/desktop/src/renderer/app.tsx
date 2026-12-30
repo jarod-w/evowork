@@ -193,6 +193,8 @@ import type { SettingsLeaveGuard } from './components/settings-controls.js';
 import { SettingsPage, type SettingsSection } from './views/settings.js';
 import { CreateProjectDialog, ProjectsPage } from './views/projects.js';
 import { ProfileModeBadge } from '@evowork/industrial-ui';
+import { Workbench } from './enterprise-shell/workbench.js';
+import { type Application, type Reply } from '@evowork/industrial-runtime';
 import { EnterpriseHome, EnterpriseNav, type Space } from './enterprise-shell/index.js';
 import { Sidebar, type RowAction } from './views/sidebar.js';
 import { TaskSearchPalette } from './views/task-search.js';
@@ -728,6 +730,12 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
   const enterprise =
     space?.profile.kind === 'enterprise' ? { ...space, profile: space.profile } : undefined;
   const [panel, setPanel] = useState<'今日工作' | '业务场景' | '任务中心'>('今日工作');
+  const [business, setBusiness] = useState<Application>();
+  const [ledgerReply, setLedgerReply] = useState<Reply>();
+  function closeLedger() {
+    setBusiness(undefined);
+    setLedgerReply(undefined);
+  }
   const suffix = enterprise
     ? '.' + enterprise.profile.tenantId + '.' + enterprise.profile.userId
     : '';
@@ -1448,6 +1456,11 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
     };
     const offs = [
       bridge.onUiEvent((event) => {
+        if (event.type === 'ledger-changed') {
+          setLedgerReply(event.reply);
+          if (event.reply.app) setBusiness(event.reply.app);
+          return;
+        }
         if (event.type === 'automations-changed') {
           void bridge
             .getAutomations()
@@ -4288,6 +4301,23 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
     ],
   );
 
+  const frame = (children: import('react').ReactNode) =>
+    enterprise && business ? (
+      <Workbench
+        active={activeTaskId !== null}
+        space={enterprise}
+        bridge={bridge}
+        app={business}
+        select={setBusiness}
+        exit={closeLedger}
+        reply={ledgerReply}
+        suggest={changeDraft}
+      >
+        {children}
+      </Workbench>
+    ) : (
+      children
+    );
   const platform = currentDesktopPlatform();
   const showWindowTopbar =
     platform === 'windows' &&
@@ -4306,17 +4336,23 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
           space={enterprise}
           bridge={bridge}
           home={() => {
+            closeLedger();
             openHomeDraft();
             setPanel('今日工作');
           }}
           library={() => {
+            closeLedger();
             setLibraryInitialNav('artifacts');
             setView('library');
           }}
-          studio={() => setView('video-studio')}
+          studio={() => {
+            closeLedger();
+            setView('video-studio');
+          }}
           active={view}
           panel={panel}
           select={(next) => {
+            closeLedger();
             setActiveTaskId(null);
             setView('task');
             setPanel(next);
@@ -4908,8 +4944,14 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             setReferences([{ type: 'skill', name: 'skill-creator', path: creator.path }]);
           }}
         />
+      ) : activeTaskId === null && enterprise && business ? (
+        frame(<Composer {...composer} value={draft} onChange={changeDraft} />)
       ) : activeTaskId === null && enterprise ? (
         <EnterpriseHome
+          industrial={(app, recordId) => {
+            setBusiness(app);
+            setLedgerReply(recordId ? { recordId } : undefined);
+          }}
           resume={async (threadId) => {
             if (continuingTasks.current.has(threadId)) return;
             continuingTasks.current.add(threadId);
@@ -4983,181 +5025,132 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             : {})}
         />
       ) : (
-        <TaskWorkspace
-          onExtractSkill={!isSubagent ? skillExtraction.begin : undefined}
-          contextBar={skillExtraction.contextBar}
-          taskId={activeTaskId}
-          turns={turnsByTask[activeTaskId] ?? []}
-          tokenUsage={tokenUsageByTask[activeTaskId]}
-          title={active?.title ?? null}
-          status={active?.status ?? 'idle'}
-          {...(isSubagent && active?.parentThreadId
-            ? {
-                subagentContext: {
-                  parentThreadId: active.parentThreadId,
-                  parentTitle:
-                    tasks.find((task) => task.id === active.parentThreadId)?.title ?? undefined,
-                  rootThreadId: activeRoot?.id,
-                  rootTitle: activeRoot?.title ?? undefined,
-                  onOpenRoot: activeRoot
-                    ? () => {
-                        setActiveTaskId(activeRoot.id);
-                        setView('task');
-                      }
-                    : undefined,
-                },
-              }
-            : {})}
-          goal={goalsByTask[activeTaskId]}
-          goalPanelRequest={
-            goalPanelRequest.threadId === activeTaskId ? goalPanelRequest.sequence : 0
-          }
-          onContinue={!isSubagent ? () => void continueCurrentTask() : undefined}
-          continueDisabled={
-            kernelUnavailable || historyLoading || continuingTaskId === activeTaskId
-          }
-          focusItemId={focusItemId}
-          onGoalSave={
-            !isSubagent && bridge.setTaskGoal
-              ? (input) => {
-                  const threadId = activeTaskId;
-                  const revision = goalRevisions.current.get(threadId) ?? 0;
-                  void bridge
-                    .setTaskGoal?.({
-                      threadId,
-                      ...input,
-                      status: input.status ?? goalsByTask[threadId]?.status ?? 'active',
-                    })
-                    .then((goal) => {
-                      if (revision === (goalRevisions.current.get(threadId) ?? 0))
-                        setGoalsByTask((previous) => ({ ...previous, [threadId]: goal }));
-                    })
-                    .catch((error: unknown) => reportFailure(error, '没能保存任务目标。'));
-                }
-              : undefined
-          }
-          onGoalStatus={
-            !isSubagent && bridge.setTaskGoal
-              ? (status) => {
-                  const threadId = activeTaskId;
-                  const revision = goalRevisions.current.get(threadId) ?? 0;
-                  void bridge
-                    .setTaskGoal?.({ threadId, status })
-                    .then((goal) => {
-                      if (revision === (goalRevisions.current.get(threadId) ?? 0))
-                        setGoalsByTask((previous) => ({ ...previous, [threadId]: goal }));
-                    })
-                    .catch((error: unknown) => reportFailure(error, '没能更新任务状态。'));
-                }
-              : undefined
-          }
-          onGoalClear={
-            !isSubagent && bridge.clearTaskGoal
-              ? () => {
-                  const threadId = activeTaskId;
-                  void bridge
-                    .clearTaskGoal?.({ threadId })
-                    .then(() =>
-                      setGoalsByTask((previous) => ({ ...previous, [threadId]: undefined })),
-                    )
-                    .catch((error: unknown) => reportFailure(error, '没能清除任务目标。'));
-                }
-              : undefined
-          }
-          onFork={
-            !isSubagent && bridge.forkTask
-              ? (ephemeral) => {
-                  void bridge
-                    .forkTask?.({
-                      threadId: activeTaskId,
-                      ...(latestTurnByTask[activeTaskId]
-                        ? { lastTurnId: latestTurnByTask[activeTaskId] }
-                        : {}),
-                      ...(ephemeral ? { ephemeral: true } : {}),
-                    })
-                    .then((result) => {
-                      if (!result) return;
-                      if (ephemeral) {
-                        const transientTask = result.task;
-                        if (transientTask) {
-                          setTasks((previous) => [
-                            transientTask,
-                            ...previous.filter((task) => task.id !== result.threadId),
-                          ]);
+        frame(
+          <TaskWorkspace
+            onExtractSkill={!isSubagent ? skillExtraction.begin : undefined}
+            contextBar={skillExtraction.contextBar}
+            taskId={activeTaskId}
+            turns={turnsByTask[activeTaskId] ?? []}
+            tokenUsage={tokenUsageByTask[activeTaskId]}
+            title={active?.title ?? null}
+            status={active?.status ?? 'idle'}
+            {...(isSubagent && active?.parentThreadId
+              ? {
+                  subagentContext: {
+                    parentThreadId: active.parentThreadId,
+                    parentTitle:
+                      tasks.find((task) => task.id === active.parentThreadId)?.title ?? undefined,
+                    rootThreadId: activeRoot?.id,
+                    rootTitle: activeRoot?.title ?? undefined,
+                    onOpenRoot: activeRoot
+                      ? () => {
+                          setActiveTaskId(activeRoot.id);
+                          setView('task');
                         }
-                        // 分页历史模式下 ephemeral fork 必须 `excludeTurns:true`，响应里不会
-                        // 带复制出的 turns。旁聊的可见上下文直接继承当前已加载时间线；内核
-                        // 自己仍持有完整上下文，后续实时事件会继续追加到这份副本。
-                        setItemsByTask((previous) => ({
-                          ...previous,
-                          [result.threadId]: currentItems,
-                        }));
-                      }
-                      setActiveTaskId(result.threadId);
-                      setView('task');
-                    })
-                    .catch((error: unknown) => reportFailure(error, '没能分叉这个任务。'));
+                      : undefined,
+                  },
                 }
-              : undefined
-          }
-          subtasks={
-            subtasksByTask[activeTaskId] ??
-            tasks.filter((task) => task.parentThreadId === activeTaskId)
-          }
-          onOpenSubtask={(threadId) => {
-            const subtask = (subtasksByTask[activeTaskId] ?? []).find(
-              (task) => task.id === threadId,
-            );
-            if (subtask)
-              setTasks((previous) => [subtask, ...previous.filter((task) => task.id !== threadId)]);
-            setActiveTaskId(threadId);
-            setView('task');
-          }}
-          items={currentItems}
-          pendingApprovals={approvals}
-          onDecide={(id, decision) =>
-            void bridge
-              .decideApproval({ id, decision })
-              .catch((error: unknown) => reportFailure(error, '没能提交这项审批。'))
-          }
-          onAnswer={(id, answer) =>
-            void bridge
-              .decideApproval({
-                id,
-                decision: 'accept',
-                ...(answer.optionId ? { optionId: answer.optionId } : {}),
-                ...(answer.text ? { answer: answer.text } : {}),
-                ...(answer.answers ? { answers: answer.answers } : {}),
-              })
-              .catch((error: unknown) => reportFailure(error, '没能提交这项审批。'))
-          }
-          itemContext={{
-            reasoningAvailable,
-            // Visualizer 的真实 mermaid 渲染器。动态 import，第一次真要画图时才加载
-            mermaid: MERMAID,
-            onOpenResult: (tab) => updateResultUi({ open: true, tab }),
-            artifacts: currentResults.artifacts,
-            onOpenArtifact: openArtifact,
-            imagePorts: bridge,
-            videoPorts: bridge,
-            imageThreadId: interactionTaskId,
-            onEditImage: (imageRef: string) => {
-              setDraft('请编辑这张图片（imageRef: ' + imageRef + '）：');
-            },
-            onOpenWebSource: (sourceId) => {
-              if (!bridge.openWebSource) {
-                reportFailure(new Error('当前版本不能打开网页来源。'), '无法打开来源。');
-                return;
-              }
-              void bridge
-                .openWebSource({ taskId: activeTaskId, sourceId })
-                .catch((error: unknown) => reportFailure(error, '无法打开来源。'));
-            },
-            onOpenChangedFile: openChangedFile,
-            onOpenSubAgent: (threadId) => {
-              const subtask = Object.values(subtasksByTask)
-                .flat()
-                .find((task) => task.id === threadId);
+              : {})}
+            goal={goalsByTask[activeTaskId]}
+            goalPanelRequest={
+              goalPanelRequest.threadId === activeTaskId ? goalPanelRequest.sequence : 0
+            }
+            onContinue={!isSubagent ? () => void continueCurrentTask() : undefined}
+            continueDisabled={
+              kernelUnavailable || historyLoading || continuingTaskId === activeTaskId
+            }
+            focusItemId={focusItemId}
+            onGoalSave={
+              !isSubagent && bridge.setTaskGoal
+                ? (input) => {
+                    const threadId = activeTaskId;
+                    const revision = goalRevisions.current.get(threadId) ?? 0;
+                    void bridge
+                      .setTaskGoal?.({
+                        threadId,
+                        ...input,
+                        status: input.status ?? goalsByTask[threadId]?.status ?? 'active',
+                      })
+                      .then((goal) => {
+                        if (revision === (goalRevisions.current.get(threadId) ?? 0))
+                          setGoalsByTask((previous) => ({ ...previous, [threadId]: goal }));
+                      })
+                      .catch((error: unknown) => reportFailure(error, '没能保存任务目标。'));
+                  }
+                : undefined
+            }
+            onGoalStatus={
+              !isSubagent && bridge.setTaskGoal
+                ? (status) => {
+                    const threadId = activeTaskId;
+                    const revision = goalRevisions.current.get(threadId) ?? 0;
+                    void bridge
+                      .setTaskGoal?.({ threadId, status })
+                      .then((goal) => {
+                        if (revision === (goalRevisions.current.get(threadId) ?? 0))
+                          setGoalsByTask((previous) => ({ ...previous, [threadId]: goal }));
+                      })
+                      .catch((error: unknown) => reportFailure(error, '没能更新任务状态。'));
+                  }
+                : undefined
+            }
+            onGoalClear={
+              !isSubagent && bridge.clearTaskGoal
+                ? () => {
+                    const threadId = activeTaskId;
+                    void bridge
+                      .clearTaskGoal?.({ threadId })
+                      .then(() =>
+                        setGoalsByTask((previous) => ({ ...previous, [threadId]: undefined })),
+                      )
+                      .catch((error: unknown) => reportFailure(error, '没能清除任务目标。'));
+                  }
+                : undefined
+            }
+            onFork={
+              !isSubagent && bridge.forkTask
+                ? (ephemeral) => {
+                    void bridge
+                      .forkTask?.({
+                        threadId: activeTaskId,
+                        ...(latestTurnByTask[activeTaskId]
+                          ? { lastTurnId: latestTurnByTask[activeTaskId] }
+                          : {}),
+                        ...(ephemeral ? { ephemeral: true } : {}),
+                      })
+                      .then((result) => {
+                        if (!result) return;
+                        if (ephemeral) {
+                          const transientTask = result.task;
+                          if (transientTask) {
+                            setTasks((previous) => [
+                              transientTask,
+                              ...previous.filter((task) => task.id !== result.threadId),
+                            ]);
+                          }
+                          // 分页历史模式下 ephemeral fork 必须 `excludeTurns:true`，响应里不会
+                          // 带复制出的 turns。旁聊的可见上下文直接继承当前已加载时间线；内核
+                          // 自己仍持有完整上下文，后续实时事件会继续追加到这份副本。
+                          setItemsByTask((previous) => ({
+                            ...previous,
+                            [result.threadId]: currentItems,
+                          }));
+                        }
+                        setActiveTaskId(result.threadId);
+                        setView('task');
+                      })
+                      .catch((error: unknown) => reportFailure(error, '没能分叉这个任务。'));
+                  }
+                : undefined
+            }
+            subtasks={
+              subtasksByTask[activeTaskId] ??
+              tasks.filter((task) => task.parentThreadId === activeTaskId)
+            }
+            onOpenSubtask={(threadId) => {
+              const subtask = (subtasksByTask[activeTaskId] ?? []).find(
+                (task) => task.id === threadId,
+              );
               if (subtask)
                 setTasks((previous) => [
                   subtask,
@@ -5165,195 +5158,249 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
                 ]);
               setActiveTaskId(threadId);
               setView('task');
-            },
-          }}
-          artifacts={currentResults.artifacts}
-          onOpenArtifact={openArtifact}
-          onLoadArtifactPreview={loadArtifactPreview}
-          artifactOpenActions={artifactOpenActions}
-          hasResults={hasCurrentResults}
-          resultTabs={availableResultTabs}
-          resultOpen={activeResultUi.open}
-          resultTab={activeResultUi.tab}
-          onResultOpenChange={(open) => {
-            resultDismissedRef.current = { ...resultDismissedRef.current, [activeTaskId]: !open };
-            setResultDismissed((previous) => ({ ...previous, [activeTaskId]: !open }));
-            updateResultUi({ open });
-          }}
-          onResultTabChange={(tab) => updateResultUi({ tab })}
-          resultPanels={{
-            skill: skillExtraction.panel,
-            artifacts:
-              currentResults.artifacts.length > 0 ? (
-                <div className="ew-result-preview-stack">
-                  {currentResults.artifacts.length > 1 ||
-                  !currentPreview ||
-                  currentPreview.kind === 'html' ? (
-                    <ul className="ew-result-artifacts">
-                      {currentResults.artifacts.map((artifact) => (
-                        <li key={artifact.id} className="ew-result-artifact-item">
-                          <button
-                            type="button"
-                            className="ew-result-artifact"
-                            onClick={() => openArtifact(artifact.id)}
-                          >
-                            <span>{artifact.name}</span>
-                            <span>版本 {artifact.version}</span>
-                          </button>
-                          <ArtifactOpenMenu
-                            artifactId={artifact.id}
-                            artifactName={artifact.name}
-                            actions={{
-                              ...artifactOpenActions,
-                              onOpenPreview: openArtifact,
-                            }}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {currentPreview && currentPreview.kind !== 'html' ? (
-                    <FilePreview
-                      preview={currentPreview}
-                      onAnnotate={annotatePreview}
-                      artifactOpenActions={artifactOpenActions}
-                    />
-                  ) : null}
-                </div>
-              ) : (
-                <EmptyState title="还没有产物" hint="任务生成的交付文件会出现在这里。" />
-              ),
-            files:
-              currentFiles.length > 0 ||
-              (currentResults.workspace?.files.length ?? 0) > 0 ||
-              (currentPreview && currentPreview.kind !== 'html') ? (
-                <div className="ew-result-preview-stack">
-                  {currentResults.workspace?.files.length ? (
-                    <ul className="ew-result-artifacts">
-                      {currentResults.workspace.files.map((file) => (
-                        <li key={file.path}>
-                          <button
-                            type="button"
-                            className="ew-result-artifact"
-                            onClick={() => {
-                              if (bridge.readTaskFilePreview)
-                                void showPreview(
-                                  () =>
-                                    bridge.readTaskFilePreview!({
-                                      threadId: activeTaskId,
-                                      path: file.path,
-                                    }),
-                                  'files',
-                                );
-                            }}
-                          >
-                            <span>{file.path.split(/[\\/]/).at(-1)}</span>
-                            <span>{file.source === 'task' ? '本任务文件' : '来源待确认'}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {currentFiles.length > 0 ? (
-                    <FileTree
-                      entries={currentFiles}
-                      ariaLabel="结果区项目文件"
-                      onFileOpen={(entry) => {
-                        if (activeProject && bridge.readProjectFilePreview)
-                          void showPreview(
-                            () =>
-                              bridge.readProjectFilePreview!({
-                                projectId: activeProject.id,
-                                path: entry.path,
-                              }),
-                            'files',
-                          );
-                      }}
-                    />
-                  ) : null}
-                  {currentPreview && currentPreview.kind !== 'html' ? (
-                    <FilePreview preview={currentPreview} onAnnotate={annotatePreview} />
-                  ) : null}
-                </div>
-              ) : (
-                <EmptyState title="没有项目文件" hint="把任务放进项目后可在这里浏览根目录。" />
-              ),
-            changes: (
-              <div>
-                {currentResults.workspace?.warnings.map((warning) => (
-                  <p key={warning} role="status">
-                    {warning}
-                  </p>
-                ))}
-                <ChangesView
-                  files={changedFiles}
-                  scope={diffScope}
-                  showScopeToggle={showDiffScopeToggle}
-                  onScopeChange={setDiffScope}
-                  selectedPath={selectedChangeByTask[activeTaskId]}
-                  onOpenFile={(path: string) => {
-                    const matchedArtifact = currentResults.artifacts.find(
-                      (artifact) =>
-                        changePathKey(artifact.path, active?.cwd) ===
-                        changePathKey(path, active?.cwd),
-                    );
-                    if (matchedArtifact) {
-                      openArtifact(matchedArtifact.id);
-                      return;
-                    }
-                    if (bridge.readTaskFilePreview) {
-                      void showPreview(
-                        () => bridge.readTaskFilePreview!({ threadId: activeTaskId, path }),
-                        'files',
+            }}
+            items={currentItems}
+            pendingApprovals={approvals}
+            onDecide={(id, decision) =>
+              void bridge
+                .decideApproval({ id, decision })
+                .catch((error: unknown) => reportFailure(error, '没能提交这项审批。'))
+            }
+            onAnswer={(id, answer) =>
+              void bridge
+                .decideApproval({
+                  id,
+                  decision: 'accept',
+                  ...(answer.optionId ? { optionId: answer.optionId } : {}),
+                  ...(answer.text ? { answer: answer.text } : {}),
+                  ...(answer.answers ? { answers: answer.answers } : {}),
+                })
+                .catch((error: unknown) => reportFailure(error, '没能提交这项审批。'))
+            }
+            itemContext={{
+              reasoningAvailable,
+              // Visualizer 的真实 mermaid 渲染器。动态 import，第一次真要画图时才加载
+              mermaid: MERMAID,
+              onOpenResult: (tab) => updateResultUi({ open: true, tab }),
+              artifacts: currentResults.artifacts,
+              onOpenArtifact: openArtifact,
+              imagePorts: bridge,
+              videoPorts: bridge,
+              imageThreadId: interactionTaskId,
+              onEditImage: (imageRef: string) => {
+                setDraft('请编辑这张图片（imageRef: ' + imageRef + '）：');
+              },
+              onOpenWebSource: (sourceId) => {
+                if (!bridge.openWebSource) {
+                  reportFailure(new Error('当前版本不能打开网页来源。'), '无法打开来源。');
+                  return;
+                }
+                void bridge
+                  .openWebSource({ taskId: activeTaskId, sourceId })
+                  .catch((error: unknown) => reportFailure(error, '无法打开来源。'));
+              },
+              onOpenChangedFile: openChangedFile,
+              onOpenSubAgent: (threadId) => {
+                const subtask = Object.values(subtasksByTask)
+                  .flat()
+                  .find((task) => task.id === threadId);
+                if (subtask)
+                  setTasks((previous) => [
+                    subtask,
+                    ...previous.filter((task) => task.id !== threadId),
+                  ]);
+                setActiveTaskId(threadId);
+                setView('task');
+              },
+            }}
+            artifacts={currentResults.artifacts}
+            onOpenArtifact={openArtifact}
+            onLoadArtifactPreview={loadArtifactPreview}
+            artifactOpenActions={artifactOpenActions}
+            hasResults={hasCurrentResults}
+            resultTabs={availableResultTabs}
+            resultOpen={activeResultUi.open}
+            resultTab={activeResultUi.tab}
+            onResultOpenChange={(open) => {
+              resultDismissedRef.current = { ...resultDismissedRef.current, [activeTaskId]: !open };
+              setResultDismissed((previous) => ({ ...previous, [activeTaskId]: !open }));
+              updateResultUi({ open });
+            }}
+            onResultTabChange={(tab) => updateResultUi({ tab })}
+            resultPanels={{
+              skill: skillExtraction.panel,
+              artifacts:
+                currentResults.artifacts.length > 0 ? (
+                  <div className="ew-result-preview-stack">
+                    {currentResults.artifacts.length > 1 ||
+                    !currentPreview ||
+                    currentPreview.kind === 'html' ? (
+                      <ul className="ew-result-artifacts">
+                        {currentResults.artifacts.map((artifact) => (
+                          <li key={artifact.id} className="ew-result-artifact-item">
+                            <button
+                              type="button"
+                              className="ew-result-artifact"
+                              onClick={() => openArtifact(artifact.id)}
+                            >
+                              <span>{artifact.name}</span>
+                              <span>版本 {artifact.version}</span>
+                            </button>
+                            <ArtifactOpenMenu
+                              artifactId={artifact.id}
+                              artifactName={artifact.name}
+                              actions={{
+                                ...artifactOpenActions,
+                                onOpenPreview: openArtifact,
+                              }}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {currentPreview && currentPreview.kind !== 'html' ? (
+                      <FilePreview
+                        preview={currentPreview}
+                        onAnnotate={annotatePreview}
+                        artifactOpenActions={artifactOpenActions}
+                      />
+                    ) : null}
+                  </div>
+                ) : (
+                  <EmptyState title="还没有产物" hint="任务生成的交付文件会出现在这里。" />
+                ),
+              files:
+                currentFiles.length > 0 ||
+                (currentResults.workspace?.files.length ?? 0) > 0 ||
+                (currentPreview && currentPreview.kind !== 'html') ? (
+                  <div className="ew-result-preview-stack">
+                    {currentResults.workspace?.files.length ? (
+                      <ul className="ew-result-artifacts">
+                        {currentResults.workspace.files.map((file) => (
+                          <li key={file.path}>
+                            <button
+                              type="button"
+                              className="ew-result-artifact"
+                              onClick={() => {
+                                if (bridge.readTaskFilePreview)
+                                  void showPreview(
+                                    () =>
+                                      bridge.readTaskFilePreview!({
+                                        threadId: activeTaskId,
+                                        path: file.path,
+                                      }),
+                                    'files',
+                                  );
+                              }}
+                            >
+                              <span>{file.path.split(/[\\/]/).at(-1)}</span>
+                              <span>{file.source === 'task' ? '本任务文件' : '来源待确认'}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {currentFiles.length > 0 ? (
+                      <FileTree
+                        entries={currentFiles}
+                        ariaLabel="结果区项目文件"
+                        onFileOpen={(entry) => {
+                          if (activeProject && bridge.readProjectFilePreview)
+                            void showPreview(
+                              () =>
+                                bridge.readProjectFilePreview!({
+                                  projectId: activeProject.id,
+                                  path: entry.path,
+                                }),
+                              'files',
+                            );
+                        }}
+                      />
+                    ) : null}
+                    {currentPreview && currentPreview.kind !== 'html' ? (
+                      <FilePreview preview={currentPreview} onAnnotate={annotatePreview} />
+                    ) : null}
+                  </div>
+                ) : (
+                  <EmptyState title="没有项目文件" hint="把任务放进项目后可在这里浏览根目录。" />
+                ),
+              changes: (
+                <div>
+                  {currentResults.workspace?.warnings.map((warning) => (
+                    <p key={warning} role="status">
+                      {warning}
+                    </p>
+                  ))}
+                  <ChangesView
+                    files={changedFiles}
+                    scope={diffScope}
+                    showScopeToggle={showDiffScopeToggle}
+                    onScopeChange={setDiffScope}
+                    selectedPath={selectedChangeByTask[activeTaskId]}
+                    onOpenFile={(path: string) => {
+                      const matchedArtifact = currentResults.artifacts.find(
+                        (artifact) =>
+                          changePathKey(artifact.path, active?.cwd) ===
+                          changePathKey(path, active?.cwd),
                       );
-                    }
-                  }}
-                  {...(bridge.revertTaskFile
-                    ? {
-                        onRevert: (path: string, revision?: string, scope?: DiffScope) =>
-                          void revertFile(path, revision, scope),
+                      if (matchedArtifact) {
+                        openArtifact(matchedArtifact.id);
+                        return;
                       }
-                    : {})}
-                  {...(currentTurnId !== undefined && bridge.revertTask
-                    ? { onRollback: () => void rollbackCurrentTurn() }
-                    : {})}
-                />
-              </div>
-            ),
-            browser:
-              currentPreview?.kind === 'html' ? (
-                <FilePreview preview={currentPreview} onAnnotate={annotatePreview} />
-              ) : (
-                <EmptyState
-                  title="没有浏览器预览"
-                  hint="任务产生本地网页或 HTML 预览后才会在这里显示。"
-                />
+                      if (bridge.readTaskFilePreview) {
+                        void showPreview(
+                          () => bridge.readTaskFilePreview!({ threadId: activeTaskId, path }),
+                          'files',
+                        );
+                      }
+                    }}
+                    {...(bridge.revertTaskFile
+                      ? {
+                          onRevert: (path: string, revision?: string, scope?: DiffScope) =>
+                            void revertFile(path, revision, scope),
+                        }
+                      : {})}
+                    {...(currentTurnId !== undefined && bridge.revertTask
+                      ? { onRollback: () => void rollbackCurrentTurn() }
+                      : {})}
+                  />
+                </div>
               ),
-          }}
-          notices={notices}
-          {...(sensitiveNotices[activeTaskId]
-            ? { sensitiveNotice: sensitiveNotices[activeTaskId] }
-            : {})}
-          {...(turnRetries[activeTaskId] ? { turnRetry: turnRetries[activeTaskId] } : {})}
-          {...(turnFailures[activeTaskId]
-            ? {
-                turnFailure: {
-                  text: turnFailures[activeTaskId].text,
-                  ...(turnFailures[activeTaskId].detail
-                    ? { detail: turnFailures[activeTaskId].detail }
-                    : {}),
-                  onRetry: () => void retryCurrentTurn(),
-                  onOpenSettings: () => {
-                    setSettingsSection('models');
-                    setView('settings');
+              browser:
+                currentPreview?.kind === 'html' ? (
+                  <FilePreview preview={currentPreview} onAnnotate={annotatePreview} />
+                ) : (
+                  <EmptyState
+                    title="没有浏览器预览"
+                    hint="任务产生本地网页或 HTML 预览后才会在这里显示。"
+                  />
+                ),
+            }}
+            notices={notices}
+            {...(sensitiveNotices[activeTaskId]
+              ? { sensitiveNotice: sensitiveNotices[activeTaskId] }
+              : {})}
+            {...(turnRetries[activeTaskId] ? { turnRetry: turnRetries[activeTaskId] } : {})}
+            {...(turnFailures[activeTaskId]
+              ? {
+                  turnFailure: {
+                    text: turnFailures[activeTaskId].text,
+                    ...(turnFailures[activeTaskId].detail
+                      ? { detail: turnFailures[activeTaskId].detail }
+                      : {}),
+                    onRetry: () => void retryCurrentTurn(),
+                    onOpenSettings: () => {
+                      setSettingsSection('models');
+                      setView('settings');
+                    },
                   },
-                },
-              }
-            : {})}
-          historyLoading={historyLoading}
-          onNewTask={beginNewTask}
-          composer={<Composer {...composer} value={draft} onChange={changeDraft} />}
-        />
+                }
+              : {})}
+            historyLoading={historyLoading}
+            onNewTask={beginNewTask}
+            composer={<Composer {...composer} value={draft} onChange={changeDraft} />}
+          />,
+        )
       )}
       {searchOpen ? (
         <TaskSearchPalette

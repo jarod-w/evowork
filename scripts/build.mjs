@@ -89,6 +89,7 @@ const BUNDLES = [
     format: 'esm',
   },
   { entry: 'services/gateway/src/main.ts', out: 'dist/gateway/main.js', format: 'esm' },
+  { entry: 'services/business-hub/src/main.ts', out: 'dist/business-hub/main.js', format: 'esm' },
   { entry: 'services/identity/src/main.ts', out: 'dist/identity/main.js', format: 'esm' },
   { entry: 'services/relay/src/main.ts', out: 'dist/relay/main.js', format: 'esm' },
   {
@@ -137,7 +138,8 @@ for (const bundle of BUNDLES) {
      * 它们不是运行时能解析到的 npm 依赖，`--packages=external` 会让产物在服务器上
      * 找不到 `@evowork/logging`。node 内置模块由 `--platform=node` 自动外置。
      */
-    ...(bundle.entry === 'services/gateway/src/main.ts' ||
+    ...(bundle.entry === 'services/business-hub/src/main.ts' ||
+    bundle.entry === 'services/gateway/src/main.ts' ||
     bundle.entry === 'services/identity/src/main.ts'
       ? [
           '--banner:js=import { createRequire as auditRequire } from "node:module"; const require = auditRequire(import.meta.url);',
@@ -380,6 +382,7 @@ run(
 
 console.log('\n✅ 构建完成。产物：');
 console.log('   dist/gateway/main.js                             网关（单文件，可直接 node 运行）');
+console.log('   dist/business-hub/main.js                        企业业务服务（云端，不进桌面包）');
 console.log('   dist/identity/main.js                            账号服务（云端，不进桌面包）');
 console.log(
   '   dist/relay/main.js                               手机中继（无状态 E2EE，不进桌面包）',

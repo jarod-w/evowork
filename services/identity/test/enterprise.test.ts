@@ -107,6 +107,73 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       const account = await login(t, email, true);
       const second = await login(t2, email, true);
       const overview = '/tenant/v1/overview';
+      const settings = {
+        version: (await call('/tenant/v1/me', account)).authz_version,
+        margin: 19,
+        increase: 4,
+        loss: 1,
+        risk: 20,
+      };
+      await call('/tenant/v1/redlines', account, settings);
+      await call('/tenant/v1/redlines', account, settings, 409);
+      expect((await call(overview, account)).company.redlines.margin).toBe(19);
+      if (process.env.EVOWORK_TEST_BUSINESS_PG) {
+        const { hubServer, identityReader } = await import('../../business-hub/src/server.js');
+        const { migrate } = await import('../../business-hub/src/schema.js');
+        const role = 'biz_' + randomBytes(8).toString('hex');
+        const pg = new Pool({ connectionString: process.env.EVOWORK_TEST_BUSINESS_PG });
+        await pg.query('create role ' + role + ' nologin nosuperuser nobypassrls');
+        await pg.query('create schema ' + role + ' authorization ' + role);
+        const business = new Pool({
+          connectionString: process.env.EVOWORK_TEST_BUSINESS_PG,
+          options: '-c role=' + role + ' -c search_path=' + role,
+        });
+        const hub = hubServer(
+          business,
+          identityReader('http://127.0.0.1:' + addr.port, internalToken),
+        );
+        try {
+          await migrate(business);
+          hub.listen(0, '127.0.0.1');
+          await once(hub, 'listening');
+          const address = hub.address();
+          if (!address || typeof address === 'string') throw new Error();
+          const biz = async (
+            jwt: string,
+            status: number,
+            op = 'snapshot',
+            input: unknown = { app: 'psi.inventory' },
+          ) => {
+            const res = await fetch('http://127.0.0.1:' + address.port + '/biz/v1/ledger', {
+              method: 'POST',
+              headers: { authorization: 'Bearer ' + jwt },
+              body: JSON.stringify({ source: 'ui', op, input, key: randomUUID() }),
+            });
+            expect(res.status).toBe(status);
+            return res.json() as Promise<{ data: { items: unknown[]; rules: { floor: string } } }>;
+          };
+          await biz(ops, 403);
+          await biz(account, 400, 'snapshot', { app: 'psi.inventory', tenantId: t2 });
+          await biz(account, 200, 'master', {
+            items: [{ itemId: 'A', name: '成品', type: 'sku', unit: '副' }],
+          });
+          expect((await biz(account, 200)).data).toMatchObject({
+            items: [{ id: 'A' }],
+            rules: { floor: '19' },
+          });
+          expect((await biz(second, 200)).data.items).toEqual([]);
+          const path = '/ops/v1/companies/' + t + '/status';
+          await call(path, ops, { status: 'suspended' }, 200, 'PATCH');
+          await biz(account, 403);
+          await call(path, ops, { status: 'active' }, 200, 'PATCH');
+        } finally {
+          hub.close();
+          await business.end();
+          await pg.query('drop schema ' + role + ' cascade');
+          await pg.query('drop role ' + role);
+          await pg.end();
+        }
+      }
       const payment = { type: 'topup', refNo: 'bank-1', amount: 10000 };
       for (let i = 0; i < 2; i++) await call('/ops/v1/companies/' + t + '/credits', ops, payment);
       expect((await call(overview, account)).company.available).toBe('10000');

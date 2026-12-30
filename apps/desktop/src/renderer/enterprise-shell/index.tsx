@@ -1,3 +1,4 @@
+import { applications, type Application, type Reply } from '@evowork/industrial-runtime';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ProfileView, TaskRowView } from '../../shared/ipc.js';
 import { App, type EvoworkBridge } from '../app.js';
@@ -177,6 +178,7 @@ export function EnterpriseHome({
   bridge,
   tasks,
   scenarios,
+  industrial,
   composer,
   panel,
   open,
@@ -189,6 +191,7 @@ export function EnterpriseHome({
   bridge: EvoworkBridge;
   tasks: readonly TaskRowView[];
   scenarios: readonly Scenario[];
+  industrial: (app: Application, recordId?: string) => void;
   composer: ReactNode;
   panel: Panel;
   open: (id: string) => void;
@@ -199,6 +202,31 @@ export function EnterpriseHome({
 }) {
   const p = space.profile;
   const [sent, setSent] = useState<string[]>([]);
+  const [queue, setQueue] = useState<Reply['queue']>([]);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setQueue([]);
+    setOffline(false);
+    if (bridge.ledgerCall && p.grantedApps.some((g) => applications.some((x) => x.id === g.appId)))
+      void bridge
+        .ledgerCall({ op: 'queue', input: {} })
+        .then((res) => {
+          if (current) {
+            setQueue(res.queue);
+            setOffline(false);
+          }
+        })
+        .catch(() => {
+          if (current) {
+            setQueue([]);
+            setOffline(true);
+          }
+        });
+    return () => {
+      current = false;
+    };
+  }, [bridge, p]);
   const [filter, setFilter] = useState('全部');
   const today = new Date();
   const list = (items: readonly TaskRowView[]) =>
@@ -211,7 +239,7 @@ export function EnterpriseHome({
         </button>
       ))
     ) : (
-      <p>暂无记录</p>
+      <p>暂无本机任务</p>
     );
   return (
     <main className="ew-business">
@@ -274,12 +302,21 @@ export function EnterpriseHome({
               ))}
             </div>
             <div className="ew-business-apps">
-              {p.entitledApps.map((appId) => {
+              {[...new Set([...applications.map((a) => a.id), ...p.entitledApps])].map((appId) => {
+                const app = applications.find((a) => a.id === appId);
                 const grant = p.grantedApps.find((g) => g.appId === appId);
                 return (
                   <div key={appId}>
-                    <b>{names[appId]}</b>{' '}
-                    {grant ? (
+                    {app && grant ? (
+                      <button className="ew-business-enter" onClick={() => industrial(app.id)}>
+                        <b>{names[appId]} 〉</b>
+                      </button>
+                    ) : (
+                      <b>{names[appId]}</b>
+                    )}{' '}
+                    {!p.entitledApps.includes(appId) ? (
+                      <small>未开通 · 请联系管理员</small>
+                    ) : grant ? (
                       <small>{grant.level === 'view' ? '查看' : '操作'}</small>
                     ) : (
                       <button
@@ -311,6 +348,26 @@ export function EnterpriseHome({
                   </button>
                 ))}
               </div>
+              {offline && <p>暂时无法读取企业单据，请刷新或核对授权。</p>}
+              {filter !== '已完成' &&
+                queue
+                  ?.filter(
+                    (r) =>
+                      filter === '全部' ||
+                      (filter === '待我确认' ? r.action === '待我审批' : r.action !== '待我审批'),
+                  )
+                  .slice(0, panel === '今日工作' ? 5 : undefined)
+                  .map((r) => (
+                    <button
+                      className="ew-business-row"
+                      key={r.id}
+                      onClick={() => industrial(r.app, r.id)}
+                    >
+                      {renderIcon('file-text')}
+                      {r.itemId} · {r.id.slice(0, 8)}
+                      <small>{r.action}</small>
+                    </button>
+                  ))}
               {list(
                 tasks.filter(
                   (t) =>

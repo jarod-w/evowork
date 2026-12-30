@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 692 个包。
+共 693 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -429,6 +429,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `fastdom` | 1.0.12 | MIT |
 | `fb-watchman` | 2.0.4 | MIT |
 | `fdir` | 6.5.0 | MIT |
+| `fflate` | 0.8.2 | MIT |
 | `fill-range` | 7.1.1 | MIT |
 | `finalhandler` | 1.1.2 | MIT |
 | `find-up` | 4.1.0 | MIT |

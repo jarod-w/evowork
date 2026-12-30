@@ -40,9 +40,13 @@ const EXPECTED = [
   'image-generation',
   'minutes',
   'presentations',
+  'psi-inventory',
+  'psi-purchase',
+  'psi-sales-quote',
   'scan-to-ledger',
   'skill-creator',
   'spreadsheets',
+  'video-production',
   'weekly-report',
 ] as const;
 
