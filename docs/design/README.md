@@ -47,6 +47,7 @@
 | 27 | [Windows 电脑操控](27-computer-use-windows.md) | **Draft v0.2（2026-12-15，未实现，CUW-Q1–Q12 已确认，W0 通过即可继续 W1–W4）**。Windows 10 22H2 与 Windows 11 22H2+，Rust Helper。暂不签名，发布校验与管理员窗口支持的前提尚未满足 | 12；10 §7；总纲 K1、§10.1.12 |
 | 28 | [手机端（iOS & Android）](28-mobile.md) | **v0.2（2026-12-23，M-Q1–M-Q10 全部确认并回写总纲 v0.17，尚未实现，可启动 M0 技术尖刺）**：桌面遥控器与单据采集入口（不执行任务、不保存文件），可自托管 E2EE WebSocket 中继、`React Native + Expo (Prebuild)`、双层登录配对、技能表单与 SD-Q12 拍照填表 | 原型 `mobile-prototype/`；总纲 D9/D10/D13/K6、§10.1.13；02/04/10/11/16/18/26 |
 | 29 | [广告与产品推广视频生成](29-ai-video-generation.md) | **v0.8（2026-12-24，V0–V2.5 与方案 B 侧栏「视频工作室」全闭环通过单测、真机 FFmpeg 实测与真 Electron/内核 E2E，详见 §13）**：面向企业广告/产品推广视频，V1 交付火山方舟 Seedance 异步生成，V2 交付随包静态 FFmpeg 多镜拼接/中文字幕/品牌 VI 表单/封面抽帧与改稿 ¥0 重渲，V2.5 交付受控商业中文旁白 TTS、句级精准字幕对齐与 BGM 自动闪避，并落地桌面端侧栏独立一级视图「视频工作室」（AI 优化脚本 + 分镜画布 + 本地参考图/Logo/二维码/BGM 上传 + K6 确认直调），纯本地软件/图文推广片延至 V3 | 原型 [video-generation-prototype.html](video-generation-prototype.html)；总纲 Q4/D9/K1/K4/K6、§10.1.14；03/04/08–11/15 |
+| 30 | [工业应用功能粒度 Agent](30-industrial-app-agent.md) | **v1.5（2026-12-30，IND-Q1–IND-Q12 已确认并回写总纲 v0.19，尚未实现）**：运营平台/企业控制台/桌面端三端架构、进销存与业财 MVP、积分预占结算、PostgreSQL 数据模型 | 11、18、25、28；总纲 K1–K7 |
 | —   | **[ui-spec.html](ui-spec.html)** ·「旧版可视对照」      | 旧 token 与组件的渲染样本；尚未回写新版页面拼装，不能作为 Approved 布局或主题要求的验收依据                                                       | 01 的历史辅助材料                    |
 
 **阅读顺序**：先看 [Approved UI 方案](../chatgpt-like-ui-design.md)，再读 01 + 02（骨架与规则），然后按里程碑选择：M2 看 03/04/09，M3 看 08，M4 看 10，M5 看 07，M7 看 05，M8 看 06/08。`ui-spec.html` 只用于查看旧组件样本。
