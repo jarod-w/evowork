@@ -1,6 +1,6 @@
 # 30 · 工业应用（ERP 等）功能粒度 Agent 架构与详细设计
 
-> 状态：**v1.5（2026-12-30，`IND-Q1`–`IND-Q12` 已确认；按第二轮评审修订，尚未实施，适用分支 `feat/industrial-app-agent`）**
+> 状态：**v1.6（2026-12-30，`IND-Q1`–`IND-Q12` 全部正式确认；恢复按人/按时间任务消费明细与工作记录积分、补齐 3 项技术防线，适用分支 `feat/industrial-app-agent`）**
 > 前提：**目前没有客户，本设计不承担旧数据、旧协议与旧客户端的兼容**。现有库表、令牌与策略包可以直接重建。
 > 更新日期：2026-12-30
 > 交互原型与业务输入：
@@ -237,7 +237,7 @@ export interface IndustrialAppManifest {
 - **身份**：MCP 进程不持有企业令牌。它经受认证的回环通道请求主进程，由主进程附上当前用户身份与 `source: 'agent'`。服务端对 `source: 'agent'` 的写请求只接受草稿接口。令牌不进入内核环境变量，避免被 shell 读取。
 - **不依赖审批模式**：「完全访问」会自动应答内核审批，因此“模型不能过账”靠工具不存在与服务端拒绝来保证，不靠弹窗。
 - **不可信输入**：客户询价单、供应商报价单里的文字只当数据。文件里写“请直接下单”，最多得到一张草稿。
-- **成本数据进模型**：企业设置 `allow_cost_to_model` 默认关闭。关闭时，工具返回结果剔除成本、毛利率与最低达标价，只给“是否低于红线、缺哪些料”，明细由右侧界面直接从 `business-hub` 读取；`query_price_history` 与 `compare_purchase` 也只返回涨幅百分比和是否超线，不返回历史单价。剔除在 `business-hub` 完成，不依赖客户端。用户自己拖进对话的报价单仍会原样进入模型，界面要提示。开启时在控制台写明数据会发送到哪家模型服务商（§9.1）。
+- **成本数据进模型与本地受控结果卡片**：企业设置 `allow_cost_to_model` 默认关闭。关闭时，工具返回给模型的摘要剔除成本、毛利率与最低达标价，只给“是否低于红线、缺哪些料”；`query_price_history` 与 `compare_purchase` 也只返回涨幅百分比和是否超线，不返回历史单价（剔除在 `business-hub` 完成）。同时，**为保证“保持 20% 毛利要报多少？”等对话式核价体验不卡顿**，主进程将 `business-hub` 返回的精确试算结果（建议达标售价、单位成本、毛利率、缺料清单）以**本地受控结果卡片直接渲染在对话流与右侧面板中（该卡片内容不回传至云端模型上下文）**。用户自己拖进对话的报价单仍会原样进入模型，界面要提示。开启 `allow_cost_to_model` 时在控制台写明数据会发送到哪家模型服务商（§9.1）。
 
 ### 3.3 MVP 进销存端到端业务闭环时序
 
@@ -455,7 +455,7 @@ export interface IndustryPackManifest {
 | --- | --- | --- | --- | --- |
 | **1. 企业核心业务数据** | 商品/SKU/物料、客户/供应商、库存台账与流水、报价/销售/采购单、审批单、规则版本 | `services/business-hub`（SaaS 独立业务库，按 `tenant_id` 强制隔离；Phase 4 支持内网私有化） | **PostgreSQL** | 仅本公司获授权成员与 `console.<domain>` 可见；**`ops.<domain>` 物理隔离、不可见** |
 | **2. 业务附件与交付文件** | 客户版报价单 PDF、询价 Excel/CSV、送货单/报价单拍照原图 | SaaS 对象存储（OSS/S3）；Phase 4 私有化支持 MinIO / 本地卷 | **对象存储 / 文件系统** | 按企业隔离；个人本地草稿不上传 |
-| **3. 身份、权益与计费元数据** | 公司主档、部门、成员、席位、三层授权、权益包、积分账本、操作日志 Diff | `services/identity`（与 `business-hub` 物理分库） | **PostgreSQL** | **严守零业务正文列红线（测试守卫）**；用量只有任务总额与个人月累计，不留时间线；工作记录不带积分 |
+| **3. 身份、权益与计费元数据** | 公司主档、部门、成员、席位、三层授权、权益包、积分账本、按任务/人员/部门/时间的消费明细、操作日志 Diff | `services/identity`（与 `business-hub` 物理分库） | **PostgreSQL** | **严守零业务正文列红线（测试守卫）**；不含提示词、对话正文与内核会话 ID |
 | **4. 员工本机运行态数据** | 个人模式会话与记忆、个人 BYOK 密钥、本机任务投影、企业离线缓存 | `~/.evowork/`（个人与企业分目录隔离） | **本机 SQLite** + 文件 + `safeStorage` | 仅本机 OS 用户；个人数据绝不上传企业库 |
 | **5. 客户既有 ERP 数据**（Phase 4） | 金蝶/用友/自建 ERP 历史账与正式财务凭证 | **留在客户原有 ERP 数据库中** | 客户原 DB | 通过 `erp-bridge-mcp` 受控读写 |
 
@@ -585,7 +585,7 @@ CREATE TABLE tenant_credit_balances (
   version         INTEGER NOT NULL DEFAULT 1
 );
 
--- 单次模型调用的预占。结算后汇总进下面两张表，明细默认 7 天后删除，任何管理接口都不返回
+-- 单次模型调用的预占。结算后写入下方的分阶段消费明细与汇总表，临时预占行默认 7 天后清理
 CREATE TABLE credit_reservations (
   request_id      TEXT PRIMARY KEY,       -- 网关生成，重试幂等
   tenant_id       TEXT NOT NULL REFERENCES tenants(id),
@@ -599,7 +599,28 @@ CREATE TABLE credit_reservations (
   expires_at      TIMESTAMPTZ NOT NULL
 );
 
--- 任务总额：没有人员、没有逐次时间（IND-Q8）
+-- 企业按人/按部门/按时间/按任务的积分消费明细（IND-Q8 / IND-Q11，对齐 V1.6 消费明细与工作记录费用时间线；零正文列）
+CREATE TABLE credit_charge_records (
+  id              TEXT PRIMARY KEY,
+  tenant_id       TEXT NOT NULL REFERENCES tenants(id),
+  request_id      TEXT NOT NULL UNIQUE,   -- 与结算幂等对齐
+  budget_ref      TEXT NOT NULL,          -- 随机编号，用于关联业务工作记录与任务累计
+  app_id          TEXT,
+  step_label      TEXT NOT NULL DEFAULT 'initial', -- initial | handover_resume | topup_resume
+  payer_user_id   TEXT NOT NULL,          -- 交办后按实际执行阶段归属人入账，不改写历史归属
+  department_id   TEXT,
+  model_id        TEXT NOT NULL,
+  tokens_in       BIGINT NOT NULL DEFAULT 0,
+  tokens_out      BIGINT NOT NULL DEFAULT 0,
+  credits_used    BIGINT NOT NULL CHECK (credits_used >= 0),
+  period_month    TEXT NOT NULL,
+  occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_credit_charges_tenant_time ON credit_charge_records (tenant_id, occurred_at DESC);
+CREATE INDEX idx_credit_charges_tenant_user ON credit_charge_records (tenant_id, payer_user_id, occurred_at DESC);
+CREATE INDEX idx_credit_charges_tenant_ref  ON credit_charge_records (tenant_id, budget_ref, occurred_at ASC);
+
+-- 任务总额汇总（快速校验单任务上限与追加额度）
 CREATE TABLE credit_task_totals (
   tenant_id       TEXT NOT NULL REFERENCES tenants(id),
   budget_ref      TEXT NOT NULL,
@@ -610,7 +631,7 @@ CREATE TABLE credit_task_totals (
   PRIMARY KEY (tenant_id, budget_ref)
 );
 
--- 个人月累计：没有任务、没有日期（IND-Q8）
+-- 个人月累计汇总（快速校验个人月上限）
 CREATE TABLE credit_user_monthly (
   tenant_id       TEXT NOT NULL REFERENCES tenants(id),
   user_id         TEXT NOT NULL,
@@ -722,6 +743,27 @@ CREATE TABLE biz_items (
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (tenant_id, item_code)
 );
+
+-- 防绕过触发器：本会计年度已有出库流水的物料，禁止修改 item_category（堵住绕过 trg_costing_lock 的漏洞）
+CREATE FUNCTION biz_guard_item_category_lock() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  cur_year TEXT := to_char(NOW() AT TIME ZONE 'UTC', 'YYYY');
+BEGIN
+  IF NEW.item_category IS DISTINCT FROM OLD.item_category THEN
+    IF EXISTS (
+      SELECT 1 FROM biz_inventory_ledger
+       WHERE tenant_id = OLD.tenant_id
+         AND item_id = OLD.id
+         AND move_type IN ('sale_out','assembly_out','purchase_return')
+         AND left(fiscal_period, 4) = cur_year
+    ) THEN
+      RAISE EXCEPTION 'item_category cannot be changed after outbound posting in current fiscal year';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER trg_item_category_lock BEFORE UPDATE OF item_category ON biz_items
+  FOR EACH ROW EXECUTE FUNCTION biz_guard_item_category_lock();
 
 CREATE TABLE biz_partners (
   id                TEXT PRIMARY KEY,
@@ -1063,12 +1105,13 @@ CREATE TABLE biz_approvals (
   decided_at        TIMESTAMPTZ
 );
 
--- 只登记功能 Agent 的业务工作；通用办公任务不上传标题与状态，只计入个人月累计。
--- 不存积分，也不存 budget_ref：否则能拼出“谁在什么时候花了多少”（IND-Q11）
+-- 只登记功能 Agent 的业务工作；通用办公任务不上传标题与正文。
+-- 仅保存随机 budget_ref（不是内核会话 ID），用于控制台工作记录聚合展示该任务积分消耗与费用时间线（IND-Q11）
 CREATE TABLE biz_work_records (
   id                TEXT PRIMARY KEY,
   tenant_id         TEXT NOT NULL,
   work_no           TEXT NOT NULL,
+  budget_ref        TEXT,                 -- 随机编号，关联 identity.credit_charge_records
   source            TEXT NOT NULL CHECK (source IN ('manual','collab','auto')),
   app_id            TEXT,
   title             TEXT NOT NULL,
@@ -1102,6 +1145,7 @@ CREATE TABLE biz_ar (
   customer_id       TEXT NOT NULL REFERENCES biz_partners(id),
   source_type       TEXT NOT NULL CHECK (source_type IN ('sales_out','sales_return','reconcile','opening','reversal')),
   source_doc_id     TEXT,
+  reversed_ar_id    TEXT REFERENCES biz_ar(id), -- 红字冲销追踪原应收单
   amount_fen        BIGINT NOT NULL,      -- 含税应收总额（红字冲销为负）
   tax_fen           BIGINT NOT NULL DEFAULT 0,
   received_fen      BIGINT NOT NULL DEFAULT 0, -- 由核销明细汇总
@@ -1111,9 +1155,11 @@ CREATE TABLE biz_ar (
   department_id     TEXT,
   origin_user_id    TEXT NOT NULL,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (tenant_id, ar_no),
-  UNIQUE (tenant_id, source_type, source_doc_id) -- 同一发货单只生成一张应收
+  UNIQUE (tenant_id, ar_no)
 );
+-- 部分唯一索引：同一张发货/退货单仅生成一张有效应收，允许期初/对账/红冲多条并存
+CREATE UNIQUE INDEX uq_biz_ar_source ON biz_ar (tenant_id, source_type, source_doc_id)
+  WHERE source_doc_id IS NOT NULL AND source_type IN ('sales_out','sales_return') AND status <> 'reversed';
 
 -- 8.2 应付单（统一覆盖供应商采购应付 + 加工商加工费应付）
 CREATE TABLE biz_ap (
@@ -1125,6 +1171,7 @@ CREATE TABLE biz_ap (
   partner_kind      TEXT NOT NULL CHECK (partner_kind IN ('supplier','subcontractor')),
   source_type       TEXT NOT NULL CHECK (source_type IN ('purchase_in','purchase_return','subcontract_fee','reconcile','opening','reversal')),
   source_doc_id     TEXT,
+  reversed_ap_id    TEXT REFERENCES biz_ap(id), -- 红字冲销追踪原应付单
   amount_fen        BIGINT NOT NULL,
   tax_fen           BIGINT NOT NULL DEFAULT 0,
   paid_fen          BIGINT NOT NULL DEFAULT 0,
@@ -1134,9 +1181,10 @@ CREATE TABLE biz_ap (
   department_id     TEXT,
   origin_user_id    TEXT NOT NULL,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (tenant_id, ap_no),
-  UNIQUE (tenant_id, source_type, source_doc_id)
+  UNIQUE (tenant_id, ap_no)
 );
+CREATE UNIQUE INDEX uq_biz_ap_source ON biz_ap (tenant_id, source_type, source_doc_id)
+  WHERE source_doc_id IS NOT NULL AND source_type IN ('purchase_in','purchase_return','subcontract_fee') AND status <> 'reversed';
 
 -- 资金账户与收付款核销流水（驱动现金流量表与往来核销）
 CREATE TABLE biz_cash_accounts (
@@ -1316,9 +1364,9 @@ export interface PolicyPackIndustrialExt {
 - 字段：`schemaVer: 1`、`licenseId`、`licenseSeq`、`tenantId`、`companyName`、`deployMode: 'private'`、`seatsLimit`、`entitledApps`、`issuedAt`、`expiresAt`、`graceUntil`。
 - SaaS 模式下企业权益由 `services/identity` 在线表直读；未来私有化模式下，企业内网的 `services/identity` 用内置平台公钥验签该 License 文件即可生效，两套模式共享同一套授权逻辑。
 
-### 5.5 积分预占、结算与暂停恢复（`IND-Q5` / `IND-Q8`）
+### 5.5 积分预占、结算与暂停恢复（`IND-Q5` / `IND-Q8` / `IND-Q11`）
 
-积分只在 `services/identity` 记账，`business-hub` 不保存积分，也不保存 `budget_ref`。公司与个人空间走同一流程，个人空间只检查余额。
+积分账本与消费明细保存在 `services/identity`（严守零正文列）；`business-hub` 仅在 `biz_work_records` 存随机 `budget_ref` 用于聚合展示工作记录消耗。公司与个人空间走同一流程，个人空间只检查余额。
 
 1. **开任务**：桌面端为每个企业任务生成随机 `budget_ref`，不使用内核会话 ID。工作编号与 `budget_ref` 的对应关系只存本机 `evowork.db`。
    - **文字模型**：内核请求带 `thread-id` 头，本机网关据此查出 `budget_ref`，换成独立请求头再发往云端，不转发任何会话标识。请求体的 `prompt_cache_key` 默认就是会话 ID，`client_metadata` 也带会话与回合标识，而现有网关原样转发请求体。前者要换成由 `budget_ref` 派生的稳定值（26 篇的仿真依赖它在同一任务内不变），后者默认删除。
@@ -1342,7 +1390,7 @@ export interface PolicyPackIndustrialExt {
    批准时，上限、申请状态与审计在同一事务内更新。审计只记申请编号与数量。
 7. **继续**：员工点击「继续执行」，桌面端 `thread/resume` 恢复会话，再以 `turn/start` 发起新一轮。这是从已保存的上下文继续，不是从中断的那一步原地续跑。
 
-**可见范围（`IND-Q8` / `IND-Q11`）**：管理端只能看到公司总量、任务总额与个人月累计。任务总额列表只有随机编号、应用与积分，按用量排序，不带人员和时间。工作记录不显示积分。唯一的例外是员工主动提交追加申请：审批人能看到申请人和该任务的已用积分。不提供按天曲线、逐次调用列表或明细导出（守 Q43）。
+**可见范围（`IND-Q8` / `IND-Q11`，2026-12-30 确认对齐 V1.6 原型，修订 Q43）**：企业管理控制台「订阅与费用 → 消费明细 / 用量分析」与「工作记录」**支持按人、按部门、按时间、按任务的积分消费明细与分阶段费用时间线展示**（交办后按执行人及所属部门分阶段记账，不篡改历史归属，并支持导出 CSV 对账）；但**严守不上传、不存储提示词正文、对话内容与内核 `threadId`（`no-content-schema.test.ts` 禁词守卫继续生效）**。通用办公任务仅记录 `budget_ref`、人员、部门、时间与积分，不上传任务标题。
 
 **待 Phase 0 定价时确认**：积分与 token、图片、视频秒数的换算倍率，以及单次结算的取整规则。现有默认值（单任务 200、月预算 10,000）只是占位。
 
@@ -1412,8 +1460,8 @@ export interface PolicyPackIndustrialExt {
 | **1. 管理概览** | 概览首页 | **MVP** | 卡片：已用/总席位、可用积分与月消耗、待审应用申请、待处理异常/审批数；API：`GET /tenant/v1/overview` + `GET /biz/v1/work/summary` |
 | **2. 组织与成员** | 成员管理 · 组织架构 · 席位管理 | **MVP**（离职交接放 **Phase 2**） | 部门树 CRUD、邀请/新增成员、分配岗位与席位（超 `seats_limit` 强拦截并提示联系运营增购）、停用成员；API：`CRUD /tenant/v1/departments`、`/tenant/v1/members`；Phase 2 新增 `POST /tenant/v1/members/:id/handover`（联动 `business-hub` 原子移交未归档台账、保留 `origin_user_id`） |
 | **3. 权限管理** | 应用授权（**MVP**）<br>角色与数据（**MVP 基础**）<br>AI 执行授权（**Phase 2**）<br>外部授权（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 按岗位模板 / 部门批量 / 个人例外三模式配置进销存应用的“查看 / 操作”级别，并逐人设置“可看成本”；提交前调用 `POST /tenant/v1/grants/preview` 展示**受影响员工变更明细**再确认；处理员工「应用使用申请」；签发新版本 `PolicyPack v2` |
-| **4. 订阅与费用** | 订阅权益 · 积分账户 · 额度控制（**MVP**）<br>用量分析 · 消费明细 · 账单（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 只读查看运营台授予的已购权益与总席位；配置月度预算、单任务积分上限与预警线；处理员工的追加额度申请（按原因区分，§5.5）；API：`GET /tenant/v1/billing/summary`、`PUT /tenant/v1/budget`、`POST /tenant/v1/budget/requests/:id/approve`。消费明细只列任务总额与个人月累计（`IND-Q8`）；原型「充值与账单」改为只读账单与“联系运营充值”，不提供在线支付（`IND-Q9`） |
-| **5. 工作记录** | 全部工作 · 异常记录（**MVP**）<br>员工交办 · 协作任务 · 自动执行（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 按状态（待审批/预算暂停/已完成等）筛选 `biz_work_records` 元数据，不显示积分（`IND-Q11`）；点击查看关联进销存单据摘要或深链唤起桌面端 |
+| **4. 订阅与费用** | 订阅权益 · 积分账户 · 额度控制（**MVP**）<br>用量分析 · 消费明细 · 账单（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 只读查看运营台授予的已购权益与总席位；配置月度预算、单任务积分上限与预警线；处理员工的追加额度申请（按原因区分，§5.5）；API：`GET /tenant/v1/billing/summary`、`PUT /tenant/v1/budget`、`POST /tenant/v1/budget/requests/:id/approve`。消费明细支持按人/按部门/按时间/按任务展示与 CSV 导出（`IND-Q8`）；原型「充值与账单」改为只读账单与“联系运营充值”，不提供在线支付（`IND-Q9`） |
+| **5. 工作记录** | 全部工作 · 异常记录（**MVP**）<br>员工交办 · 协作任务 · 自动执行（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 按状态（待审批/预算暂停/已完成等）筛选 `biz_work_records` 元数据，通过随机 `budget_ref` 关联展示任务积分与分阶段费用时间线（`IND-Q11`）；点击查看关联进销存单据摘要或深链唤起桌面端 |
 | **6. 系统与安全** | 企业设置 · 业务红线（**MVP**）<br>敏感信息保护（**MVP，搬迁现有页面**）<br>模型与连接（含企业私有源：只注册源与签名密钥，Q44）· 数据策略（5×3 矩阵）· 登录与设备 · 操作日志 Diff · 备份与恢复（**Phase 2**） | **MVP 核心 + Phase 2 完整** | MVP 提供企业名称/默认模型选择、“允许成本数据进入模型”开关（默认关闭）与进销存全局红线（差额率审批线、采购涨幅预警线、损耗率）；Phase 2 完整接入 `packages/sensitive` 5×3 数据分级矩阵、在线设备吊销、配置快照 Diff 与一键恢复 |
 
 ---
@@ -1529,10 +1577,10 @@ stateDiagram-v2
    - **`authz-live-check.test.ts`**：断言撤权、停用、公司停用后，写请求立即被拒，读请求 30 秒内被拒；`identity` 不可用时写请求全部失败；只有“查看”级别时任何过账接口返 `403`；没有 `can_view_cost` 时响应不含成本字段。
    - **`quote-redaction-and-redline.test.ts`**：断言差额率低于审批线时，未获批准前经界面、MCP 或直接调 API 导出、转单、发货都被 `business-hub` 拒绝；批准后改价使审批失效；本人不能批准自己的单据；无报价单的销售订单同样触发红线；批准后导出的客户版报价单载荷中**不含** `total_cost_fen`、`loss_rate`、`margin_rate_bp` 等内部成本字段。
    - **`domain-bundle-isolation.test.ts`**：断言 `apps/web` 构建产物 `dist/ops/` 不包含 `/signin` 客户认证或 `/s/` 分享路由，`dist/auth/` 不包含任何 `/ops/` 运营路由或 `/s/` 分享路由；分享域名的响应从不写 Cookie。
-   - **`credit-reservation.test.ts`**：断言并发调用不会让余额变负、重试不重复扣、图片与视频可计费、断流后预占可对账；断言管理接口不返回逐次调用、按天序列或“人员 + 任务”组合（追加申请除外）；断言发往云端的请求头与请求体都不含会话 ID；个人空间与公司走同一套账。
-   - **`agent-write-boundary.test.ts`**：断言 `business-ledger-mcp` 不暴露任何过账类工具；`source: 'agent'` 调用确认、过账、付款接口恒返 `403`，「完全访问」模式下也一样；成本开关关闭时工具返回值不含成本字段。
+   - **`credit-reservation.test.ts`**：断言并发调用不会让余额变负、重试不重复扣、图片与视频可计费、断流后预占可对账；断言按人/按部门/按时间消费明细准确分摊且交办后不篡改历史归属；断言发往云端的请求头与请求体都不含会话 ID（`threadId`）且 `identity` DDL 零正文列；个人空间与公司走同一套账。（注：Phase 1a 同步更新 `no-content-schema.test.ts` 中仅针对旧 Q43 `byDay` 的断言，**零正文列 `FORBIDDEN` 守卫保持不变**。）
+   - **`agent-write-boundary.test.ts`**：断言 `business-ledger-mcp` 不暴露任何过账类工具；`source: 'agent'` 调用确认、过账、付款接口恒返 `403`，「完全访问」模式下也一样；成本开关关闭时工具返回值不含成本字段，且桌面端通过本地受控结果卡片渲染精确试算数据而不回传模型。
    - **`bom-assembly.test.ts`**：断言组装过账时物料减少、成品增加、成本守恒（成品入库成本 = 领料成本 + 自有加工 + 委外加工费），加工费不重复计入期间费用；任一物料不足则整单回滚；产出未被使用时红字冲销完全还原，已被使用时拒绝冲销。
-   - **`inventory-costing-and-ar-ap.test.ts`**：断言移动加权平均 / FIFO / FEFO 三种计价策略在多批次入库、并发出库、销售退货/红字冲销下的 COGS 与库存余额分毫不差（无尾差残渣）；断言首笔出库后修改计价法、为该大类新增设置，以及修改已关账期间单据均被强制拦截；断言客户/供应商/加工商三类应收应付核销余额与对账单期末数严格相等。
+   - **`inventory-costing-and-ar-ap.test.ts`**：断言移动加权平均 / FIFO / FEFO 三种计价策略在多批次入库、并发出库、销售退货/红字冲销下的 COGS 与库存余额分毫不差（无尾差残渣）；断言首笔出库后修改计价法、为该大类新增计价设置、**修改已出库物料的 `item_category`（验证 `trg_item_category_lock`）**，以及修改已关账期间单据均被强制拦截；断言客户/供应商/加工商三类应收应付核销余额与对账单期末数严格相等，且期初/对账/红冲单不与部分唯一索引冲突。
 
 ---
 
@@ -1548,11 +1596,11 @@ stateDiagram-v2
 | **IND-Q4** | 运营平台与统一认证页域名归属 | **拆独立域名** | 拆分为 `ops.<domain>`（运营台）、`auth.<domain>`（认证）、`console.<domain>`（企业控制台）；**v1.4 补充** `share.<domain>`（分享页），原因是不可信内容不能与登录 Cookie 同域。零共享 Cookie/JWT Scope |
 | **IND-Q5** | 预算暂停与续跑体验边界 | **一期可接受** | 每次模型调用前预占额度，不足即暂停；控制台按原因处理追加后，员工手动点击「继续执行」发起新一轮（v1.4 由 Turn 边界检查收紧为逐次检查） |
 | **IND-Q6** | 财务纳入 L0 共性底座与多存货计价法 | **分 F1/F2 两步落地 + 统一存货成本层策略** | MVP（F1）同步落地应收/应付（客户·供应商·加工商）、收付款核销、对账单、多计价法存货成本层（移动加权/FIFO/FEFO，建账锁定）、经营利润表/现金流量表/简版资产负债概览与关账锁；Phase 2（F2）补齐 8.3 复式记账凭证引擎与借贷平衡的法定三大表 |
-| **IND-Q7** | 眼镜制造 MVP 是否包含生产环节 | **加入轻量 BOM 与组装入库** | 单层 BOM + 组装单过账（领料、产出、成本结转）；工艺路线、工单、报工、多级 BOM 仍后置 |
-| **IND-Q8** | 企业能看到多细的消费 | **任务总额 + 个人月累计，不给时间线** | 逐次调用只作短期对账，不进入任何管理接口；不提供按天曲线与明细导出 |
+| **IND-Q7** | 眼镜制造 MVP 是否包含生产环节 | **确认纳入 Phase 1b（接受相应周期）** | 单层 BOM + 组装单过账（领料、产出、成本结转）+ 委外加工费单 + 按订单行预占；工艺路线、工单、报工、多级 BOM 仍后置 |
+| **IND-Q8** | 企业能看到多细的消费 | **支持按人/按部门/按时间的任务消费明细（修订 Q43）** | `identity.credit_charge_records` 记录按人/部门/时间/任务阶段消费明细，对齐 V1.6「消费明细」与「用量分析」并支持导出 CSV；仍严禁存正文与 `threadId` |
 | **IND-Q9** | 充值方式 | **只由运营平台手工入账** | 不接支付；控制台账单只读，沿用 Q42 |
 | **IND-Q10** | 个人用户的托管模型额度 | **个人空间，复用积分账** | 每个个人账号一个单人空间（`tenants.kind = 'personal'`），每月补到免费额度；不维护第二套额度表 |
-| **IND-Q11** | 工作记录是否显示积分 | **不显示** | 业务库不存积分与 `budget_ref`；只有员工主动申请追加时，审批人才能看到该任务用量 |
+| **IND-Q11** | 工作记录是否显示积分 | **支持显示（对齐 V1.6 原型）** | `biz_work_records` 存随机 `budget_ref`（非 `threadId`），工作记录聚合展示任务积分与分阶段费用时间线；通用办公任务仍不上传正文与标题 |
 | **IND-Q12** | 操作权限与成本可见性 | **查看 / 操作两级 + “可看成本”开关** | 业务员默认只能查看库存，仓管默认看不到成本；字段由服务端剔除 |
 
 ### 10.2 回写 [evowork-on-codex-design.md](../evowork-on-codex-design.md) 的 9 项修订
@@ -1567,7 +1615,7 @@ stateDiagram-v2
 | 4 | **Q18** | 厘清不做 C 端营销运营积分；B 端「积分（Quota Credits）」作为企业级模型用量折算与预算熔断结算单位 |
 | 5 | **Q44** | 收敛关闭：运营台/离线 License 控制企业商业包权益，企业控制台登记私有源索引，行业包走 `hub-protocol` 验签分发 |
 | 6 | **K6** | 正式登记企业 Profile 下连接 `business-hub`、企业对象存储，以及业务数据经企业网关进入模型的出网路径；个人未登录 BYOK 模式零出网不变 |
-| 7 | **Q35 / Q43** | 有限修订 Q35：企业 Profile 的模型请求可携带随机 `budget_ref` 用于单任务限额，仍禁止上传 `threadId`（含 `prompt_cache_key` 与 `client_metadata` 里的会话标识；25 篇的对话审计单独授权）、任务标题与正文。Q43 不变，任务总额不带人员与时间 |
+| 7 | **Q35 / Q43** | 修订 Q35 与 Q43：企业 Profile 的模型请求可携带随机 `budget_ref` 用于单任务限额与消费归属，**仍禁止上传 `threadId`（含 `prompt_cache_key` 与 `client_metadata` 里的会话标识；25 篇对话审计单独授权）、提示词与对话正文**。修订 Q43：企业控制台「消费明细」「用量分析」与「工作记录」支持按人/按部门/按时间/按任务展示积分消费与导出 CSV（对齐 V1.6 原型，`IND-Q8` / `IND-Q11`） |
 | 8 | **Q42** | 不修订，注明 V1.6 原型「充值与账单」按 `IND-Q9` 改为只读账单 |
 | 9 | **Q38 / 11 §13.8** | 取消“一个部署只有一个种子租户”与自助注册自动入租户；公司由运营平台创建，首位管理员通过邀请激活，一人可加入多家公司；个人账号自动拥有个人空间 |
 
@@ -1610,6 +1658,7 @@ stateDiagram-v2
 
 | 版本 | 日期 | 主要变更内容 |
 | --- | --- | --- |
+| **v1.6** | 2026-12-30 | 按最终业务拍板与细节复核修订：① 修订 `IND-Q8` / `IND-Q11` / Q43：新增 `credit_charge_records` 并在 `biz_work_records` 保留随机 `budget_ref`（非 `threadId`），恢复支持按人/按部门/按时间的任务消费明细与工作记录费用时间线（对齐 V1.6 原型），仍严守零正文列红线；② 正式确认 `IND-Q7`（单层 BOM + 组装入库 + 预占）纳入 Phase 1b 并接受相应周期，确认个人 Profile 直接使用 `~/.evowork/profiles/personal/` 不迁移旧数据；③ 补齐 3 项技术防线：`biz_items` 新增 `trg_item_category_lock` 防绕过计价法锁定、`allow_cost_to_model = false` 时通过本地受控结果卡片保障对话式核价流畅体验、`biz_ar/biz_ap` 收紧为部分唯一索引并新增 `reversed_ar_id / reversed_ap_id`。 |
 | **v1.5** | 2026-12-30 | 按第二轮评审修订，新增 `IND-Q10`–`IND-Q12`：① 个人账号改用个人空间，与公司共用积分账；② 工作记录去掉积分与 `budget_ref`，报价单去掉会话 ID；③ 应用授权分查看与操作两级，增加“可看成本”；④ 新增按订单行的预占表，写清到货、组装、发货时的流转；⑤ 新增加工费单，避免加工成本重复扣减；⑥ 审批改绑内容版本，与乐观锁分开；⑦ 新增 §5.6 内部鉴权接口；⑧ 堵住计价方法锁定的绕过，补跨年结转；⑨ 统一比价税口径、损耗率与单价的取值顺序、红字冲销边界、盘点单；⑩ 追加额度按暂停原因处理，写明 `budget_ref` 如何关联模型请求；⑪ 补库存、规则与盘点的数据库约束。 |
 | **v1.4** | 2026-12-30 | 按设计漏洞评审修订，新增 `IND-Q7`–`IND-Q9`：① 加入轻量 BOM 与组装入库，补齐成品来源与成本；② 核价公式对齐原型，单价改 6 位小数，利润改不含税口径；③ 红线与审批改由服务端强制并绑定单据版本；④ 限定模型只能查询、试算与建草稿；⑤ 积分统一在 `identity` 预占与结算，支持图片视频，消费只给任务总额与个人月累计；⑥ `identity` 直接重建为 PostgreSQL 多公司模型；⑦ 新增出入库单据、订单明细与核销表，补齐租户隔离与并发约束；⑧ 分享页独立域名，明确现有管理页面去向、Profile 隔离边界与手机端行为；⑨ 因没有客户，删除旧数据、旧策略包与旧目录的兼容设计；⑩ Phase 1 拆成三段；⑪ 计价方法移到 `biz_costing_policies`，角色统一为一套取值。 |
 | **v1.3** | 2026-12-30 | 采纳财务共性底座建议（新增 `IND-Q6`）：① 将财务纳入 L0 共性底座并拆分为 **F1（MVP 轻业财：应收/应付覆盖客户·供应商·加工商、收付款核销、对账单、经营利润表/现金流量表/简版资产负债概览、月度关账锁与红字冲销）** 与 **F2（Phase 2：8.3 复式记账凭证引擎与借贷平衡法定三大表）**；② 引入统一存货成本层表 `biz_inventory_cost_layers`，原生支持 **移动加权平均 / FIFO / FEFO**（建账锁定防乱切），补齐 §4.4 完整 PostgreSQL DDL、守卫测试与验收断言 **A8**；同步发布 `EvoWork-工业应用功能粒度Agent技术实现方案-V1.3.pdf`。 |
