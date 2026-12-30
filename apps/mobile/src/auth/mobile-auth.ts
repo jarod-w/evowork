@@ -65,13 +65,13 @@ export function parseJwtClaimsUnsafe(jwt: string): {
   if (parts.length !== 3 || !parts[1]) return {};
   try {
     const raw = bytesToUtf8(fromBase64Url(parts[1]));
-    const parsed = JSON.parse(raw) as { exp?: unknown; sub?: unknown; tenant?: unknown };
+    const parsed = JSON.parse(raw) as { exp?: unknown; sub?: unknown; tenant_id?: unknown };
     return {
       ...(typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)
         ? { expMs: parsed.exp * 1000 }
         : {}),
       ...(typeof parsed.sub === 'string' ? { sub: parsed.sub } : {}),
-      ...(typeof parsed.tenant === 'string' ? { tenant: parsed.tenant } : {}),
+      ...(typeof parsed.tenant_id === 'string' ? { tenant: parsed.tenant_id } : {}),
     };
   } catch {
     return {};

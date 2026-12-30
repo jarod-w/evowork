@@ -2,6 +2,8 @@
   "// 说明": "solution 风格：只列引用，不含 files。新增 workspace 包时在这里登记，否则 pnpm typecheck 不会检查它。",
   "files": [],
   "references": [
+    { "path": "packages/industrial-app" },
+    { "path": "packages/industrial-ui" },
     { "path": "services/image-generation" },
     { "path": "services/video-generation" },
     {

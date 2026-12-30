@@ -3,7 +3,9 @@ import { desktopConversationAudit } from '../src/main/conversation-audit.js';
 
 it('将原文和最终文本绑定到同一回执，等待内核回合绑定后才发最终事件', async () => {
   const accessToken = () =>
-    'header.' + Buffer.from('{"tenant":"org"}').toString('base64url') + '.sig';
+    'header.' +
+    Buffer.from('{"aud":"evowork-enterprise","tenant_id":"org"}').toString('base64url') +
+    '.sig';
   const events: Record<string, string>[] = [];
   const send: typeof fetch = async (url, init) => {
     expect(String(url)).toBe('https://identity.example/enterprise/v1/audit/events');
@@ -45,7 +47,10 @@ it('将原文和最终文本绑定到同一回执，等待内核回合绑定后�
 it('关闭审计或身份不匹配时不发送内容', async () => {
   const account = {
     origins: { identityOrigin: 'https://identity.example' },
-    accessToken: () => 'h.' + Buffer.from('{"tenant":"other"}').toString('base64url') + '.s',
+    accessToken: () =>
+      'h.' +
+      Buffer.from('{"aud":"evowork-enterprise","tenant_id":"other"}').toString('base64url') +
+      '.s',
   };
   const send = vi.fn<typeof fetch>();
   expect(desktopConversationAudit(undefined, account, send)).toBeUndefined();

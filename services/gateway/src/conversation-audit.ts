@@ -69,7 +69,11 @@ export class ConversationAudit {
 
   identity(auth: string | undefined): Identity | undefined {
     const result = verifyAccessToken(bearer(auth) ?? '', { publicPem: this.settings.publicPem });
-    if (!result.ok || !result.claims.scope.split(' ').includes('gateway'))
+    if (
+      !result.ok ||
+      result.claims.aud !== 'evowork-enterprise' ||
+      !result.claims.scope.split(' ').includes('gateway')
+    )
       throw new AuditError(401, 'audit_identity_required');
     return this.settings.tenants.has(result.claims.tenant) ? result.claims : undefined;
   }

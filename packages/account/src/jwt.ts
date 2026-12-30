@@ -14,7 +14,13 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
-import { CLOCK_SKEW_SEC, parseAccessClaims, type AccessClaims } from './claims.js';
+import {
+  CLOCK_SKEW_SEC,
+  parseAccessClaims,
+  parseOpsClaims,
+  type OpsClaims,
+  type AccessClaims,
+} from './claims.js';
 
 export const JWT_ALG = 'ES256';
 export const JWT_TYP = 'JWT';
@@ -60,6 +66,19 @@ export function signAccessToken(
   claims: AccessClaims,
   kid: string = DEFAULT_KID,
 ): string {
+  const { tenant, ...fields } = claims;
+  const parsed = parseAccessClaims({ ...fields, tenant_id: tenant });
+  if (!parsed) throw new TypeError('无效账号声明');
+  const { tenant: tenant_id, ...clean } = parsed;
+  return signClaims(privatePem, { ...clean, tenant_id }, kid);
+}
+
+export function signOpsToken(privatePem: string, claims: OpsClaims, kid = DEFAULT_KID) {
+  const parsed = parseOpsClaims(claims);
+  if (!parsed) throw new TypeError('无效运营声明');
+  return signClaims(privatePem, parsed, kid);
+}
+function signClaims(privatePem: string, claims: object, kid: string) {
   const header: JwtHeader = { alg: JWT_ALG, typ: JWT_TYP, kid };
   const signingInput = `${b64urlJson(header)}.${b64urlJson(claims)}`;
   const sig = sign('sha256', Buffer.from(signingInput), {
@@ -77,14 +96,54 @@ export interface VerifyOptions {
   readonly expectedKid?: string | undefined;
 }
 
-export type VerifyResult =
-  | { readonly ok: true; readonly claims: AccessClaims }
+export type VerifyResult<T = AccessClaims> =
+  | { readonly ok: true; readonly claims: T }
   | { readonly ok: false; readonly reason: VerifyFailure };
 
 export type VerifyFailure =
-  'malformed' | 'bad-alg' | 'bad-kid' | 'bad-sig' | 'expired' | 'not-yet' | 'bad-claims';
+  | 'malformed'
+  | 'bad-alg'
+  | 'bad-kid'
+  | 'bad-sig'
+  | 'expired'
+  | 'not-yet'
+  | 'bad-claims'
+  | 'forbidden';
 
 export function verifyAccessToken(token: string, options: VerifyOptions): VerifyResult {
+  return verifyClaims(token, options, parseAccessClaims);
+}
+
+/** 路由声明资源类型，绝不可用请求体或未验证的 aud 选择资源。 */
+export type AccessResource = 'ops' | 'tenant' | 'biz' | 'account' | 'gateway';
+export function verifyResourceToken(
+  token: string,
+  options: VerifyOptions,
+  resource: AccessResource,
+): VerifyResult<AccessClaims | OpsClaims> {
+  const result = verifyClaims<AccessClaims | OpsClaims>(
+    token,
+    options,
+    (raw) => parseAccessClaims(raw) ?? parseOpsClaims(raw),
+  );
+  if (!result.ok) return result;
+  const { aud, scope } = result.claims;
+  const allowed =
+    aud === 'evowork-ops'
+      ? resource === 'ops'
+      : resource === 'gateway'
+        ? scope.split(' ').includes('gateway')
+        : aud === 'evowork-personal'
+          ? resource === 'account'
+          : resource === 'tenant' || resource === 'biz';
+  return allowed ? result : { ok: false, reason: 'forbidden' };
+}
+
+function verifyClaims<T extends AccessClaims | OpsClaims>(
+  token: string,
+  options: VerifyOptions,
+  parse: (raw: unknown) => T | undefined,
+): VerifyResult<T> {
   const parts = token.split('.');
   if (
     parts.length !== 3 ||
@@ -131,7 +190,7 @@ export function verifyAccessToken(token: string, options: VerifyOptions): Verify
   }
   if (!okSig) return { ok: false, reason: 'bad-sig' };
 
-  const claims = parseAccessClaims(payload);
+  const claims = parse(payload);
   if (!claims) return { ok: false, reason: 'bad-claims' };
 
   const now = options.nowSec ?? Math.floor(Date.now() / 1000);

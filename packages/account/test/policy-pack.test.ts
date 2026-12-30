@@ -16,6 +16,7 @@ import {
 function payload(over: Partial<PolicyPackPayload> = {}): PolicyPackPayload {
   return {
     schemaVer: POLICY_PACK_SCHEMA_VER,
+    industrial: null,
     tenant: 'ten_1',
     issuedAt: 1_700_000_000,
     expiresAt: 1_700_086_400,

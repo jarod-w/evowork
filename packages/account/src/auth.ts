@@ -23,7 +23,7 @@ export function jwtAuth(options: JwtAuthOptions): Authenticate {
     const token = bearer(authorization);
     if (!token) return false;
     const result = verifyAccessToken(token, options);
-    if (!result.ok) return false;
+    if (!result.ok || !result.claims.scope.split(' ').includes('gateway')) return false;
     options.onClaims?.(result.claims);
     return true;
   };

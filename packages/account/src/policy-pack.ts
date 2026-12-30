@@ -16,7 +16,9 @@ import {
 } from './envelope.js';
 import { JWT_ALG, type PublicJwk } from './jwt.js';
 
-export const POLICY_PACK_SCHEMA_VER = 1 as const;
+import { parseIndustrialPolicy, type PolicyPackIndustrialExt } from './industrial.js';
+
+export const POLICY_PACK_SCHEMA_VER = 2 as const;
 
 /** 11 §8 / 10 §8：超期只读时必须给出恢复路径，原句不能改。 */
 export const POLICY_EXPIRED_COPY = '安全策略已过期，已切换为只读模式。请连接企业网络以更新。';
@@ -41,6 +43,8 @@ export interface PolicyPackSensitive {
 
 export interface PolicyPackPayload {
   readonly schemaVer: typeof POLICY_PACK_SCHEMA_VER;
+  /** null 表示未配置工业应用，不能授予任何工业权限。 */
+  readonly industrial: PolicyPackIndustrialExt | null;
   readonly tenant: string;
   readonly issuedAt: number;
   readonly expiresAt: number;
@@ -77,6 +81,9 @@ export type VerifyPackResult =
  * 把 payload 编成**唯一**的待签字符串。键序固定；optional 缺席就不出现。
  */
 export function encodePolicyPackPayload(payload: PolicyPackPayload): string {
+  const industrial = payload.industrial === null ? null : parseIndustrialPolicy(payload.industrial);
+  if (payload.schemaVer !== POLICY_PACK_SCHEMA_VER || industrial === undefined)
+    throw new TypeError('无效的工业应用策略');
   const models: Record<string, unknown> = {
     disabled: [...payload.models.disabled],
     allowCustom: payload.models.allowCustom,
@@ -85,6 +92,7 @@ export function encodePolicyPackPayload(payload: PolicyPackPayload): string {
   const rec: Record<string, unknown> = {
     schemaVer: POLICY_PACK_SCHEMA_VER,
     tenant: payload.tenant,
+    industrial,
     issuedAt: payload.issuedAt,
     expiresAt: payload.expiresAt,
   };
@@ -116,6 +124,8 @@ export function parsePolicyPackPayload(json: string): PolicyPackPayload | undefi
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const rec = raw as Record<string, unknown>;
   if (rec.schemaVer !== POLICY_PACK_SCHEMA_VER) return undefined;
+  const industrial = rec.industrial === null ? null : parseIndustrialPolicy(rec.industrial);
+  if (industrial === undefined) return undefined;
   const tenant = asToken(rec.tenant);
   const issuedAt = asUnix(rec.issuedAt);
   const expiresAt = asUnix(rec.expiresAt);
@@ -147,6 +157,7 @@ export function parsePolicyPackPayload(json: string): PolicyPackPayload | undefi
   return {
     schemaVer: POLICY_PACK_SCHEMA_VER,
     tenant,
+    industrial,
     issuedAt,
     expiresAt,
     ...(graceUntil !== undefined ? { graceUntil } : {}),

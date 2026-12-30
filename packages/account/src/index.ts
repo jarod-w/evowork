@@ -5,6 +5,10 @@
  */
 export {
   ACCESS_CLAIM_KEYS,
+  DATA_SCOPES,
+  OPS_ROLES,
+  type DataScope,
+  type OpsClaims,
   ACCESS_TTL_SEC,
   CLOCK_SKEW_SEC,
   isRole,
@@ -24,6 +28,9 @@ export {
   JWT_ALG,
   JWT_TYP,
   signAccessToken,
+  signOpsToken,
+  verifyResourceToken,
+  type AccessResource,
   toJwks,
   verifyAccessToken,
   type Es256KeyPair,
@@ -89,3 +96,9 @@ export {
   RESPONSES_UPSTREAM_DISCONNECTED_CODE,
   type ResponsesErrorDetail,
 } from './responses.js';
+export type {
+  EnterpriseLicensePayload,
+  EnterpriseLicenseEnvelope,
+  PolicyPackIndustrialExt,
+} from './industrial.js';
+export * from './credits.js';

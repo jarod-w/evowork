@@ -916,6 +916,9 @@ export function createIdentity(deps: IdentityDeps) {
   function issueAccess(user: UserRow, deviceId: string, role: Role, tenant: string): string {
     const iat = Math.floor(now() / 1000);
     const claims: AccessClaims = {
+      aud: tenant === 'none' ? 'evowork-personal' : 'evowork-enterprise',
+      position: 'general',
+      data_scope: 'self',
       sub: user.id,
       tenant,
       iat,
@@ -2598,6 +2601,7 @@ export function createIdentity(deps: IdentityDeps) {
         deps.keys.privatePem,
         {
           schemaVer: POLICY_PACK_SCHEMA_VER,
+          industrial: null,
           tenant: actor.tenant_id,
           issuedAt,
           expiresAt,

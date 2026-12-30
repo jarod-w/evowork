@@ -21,9 +21,11 @@ export function desktopConversationAudit(
     if (!token) throw new Error('请先登录企业账号再使用审计工作区。');
     const encoded = token.split('.')[1];
     const claims = JSON.parse(Buffer.from(encoded ?? '', 'base64url').toString()) as {
-      tenant?: unknown;
+      tenant_id?: unknown;
+      aud?: unknown;
     };
-    if (claims.tenant !== tenant) throw new Error('当前账号不属于这个受管工作区。');
+    if (claims.aud !== 'evowork-enterprise' || claims.tenant_id !== tenant)
+      throw new Error('当前账号不属于这个受管工作区。');
     const res = await fetchImpl(url, {
       method: 'POST',
       redirect: 'error',

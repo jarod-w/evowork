@@ -168,7 +168,8 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     if (!payload) return undefined;
     try {
       const json = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as unknown;
-      return parseAccessClaims(json)?.role;
+      const role = parseAccessClaims(json)?.role;
+      return role === 'admin' || role === 'boss' ? 'admin' : role ? 'member' : undefined;
     } catch {
       return undefined;
     }

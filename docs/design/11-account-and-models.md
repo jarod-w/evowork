@@ -304,7 +304,7 @@ App 内点「登录」
 | access（JWT） | **15 分钟** | 只在宿主进程内存 | **网关本地验签**（JWKS 缓存 + 时钟偏移宽限），不每次回源 identity |
 | refresh | 30 天，滑动续期，**绑 `device_id`** | `safeStorage` | identity |
 
-**JWT claims 里不能有能装内容的字段** —— 只有 `sub` / `tenant` / `exp` / `iat` / `scope` / `quotaClass` / `deviceId` / `role`（`member \| admin`，枚举不是自由字符串）。`role` **只用于决定客户端是否显示"管理端"入口，不授权任何客户端能力** —— 授权在服务端，客户端知道自己是管理员也做不了管理动作（§13.1）。做法与 [services/policy 的 `audit.ts`](../../services/policy/src/) 一致：**在类型层面就没有那个字段**，想记内容得先改类型，而改类型会被 review 看见（status.md §3 的 M4 表格里已经有这条纪律）。
+**JWT 的字段白名单**见 [账号协议](../../packages/account/src/claims.ts) 和 [30 §5.1](30-industrial-app-agent.md)。企业与个人令牌使用 `aud`、`sub`、`tenant_id`、`exp`、`iat`、`scope`、`quotaClass`、`deviceId`、`role`、`position`、`data_scope`。运营令牌独立签发，没有租户字段。禁止加入业务正文、会话 ID 或用户输入。客户端的角色提示仅控制显示，服务端独立鉴权。
 
 网关侧 `authenticate` 的替换（[server.ts:31](../../services/gateway/src/server.ts#L31)）：
 
