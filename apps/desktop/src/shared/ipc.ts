@@ -2452,6 +2452,7 @@ export type ProfileView =
       company: string;
       manager: boolean;
       entitledApps: readonly string[];
+      industryCode?: string;
       grantedApps: readonly { appId: string; level: 'view' | 'operate' }[];
       pauses: readonly {
         budget_ref: string;

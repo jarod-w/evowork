@@ -343,3 +343,32 @@
 .psi-pane nav button:not(.psi-chat *) {
   border-radius: 0;
 }
+
+.psi-hero.psi-general {
+  background: var(--company-tint);
+}
+.psi-finance fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.psi-finance .psi-form {
+  align-items: end;
+}
+.psi-finance select {
+  max-width: 100%;
+}
+.psi-finance h2,
+.psi-finance h3 {
+  margin-top: var(--space-16);
+}
+.psi-finance [role='status'] {
+  color: var(--company-brand);
+}
+.psi-finance .psi-actions {
+  margin-bottom: var(--space-16);
+}
+.psi-finance .psi-scroll {
+  margin-block: var(--space-12);
+}

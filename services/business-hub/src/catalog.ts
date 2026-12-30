@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { inventory, eyewear, type Formula } from '@evowork/industrial-runtime';
+import { inventory, industryPack, type Formula } from '@evowork/industrial-runtime';
 import {
   D,
   has,
@@ -61,15 +61,15 @@ export async function master(c: Context, input: unknown) {
     })
     .parse(input);
   valid(p.items.length + p.boms.length + p.balances.length > 0, '请选择非空数据表');
+  const pack = industryPack(c.a.industryCode);
+  valid(!p.boms.length || pack.engines.inventory.explode, '本行业不支持组装');
   for (const r of p.items) {
     valid(
       [r.pack, r.opening, r.safety].every((n) => new D(n).dp() <= r.precision),
       '数量不符合设置的精度',
     );
     valid(
-      Object.keys(r.attrs ?? {}).every((k) =>
-        eyewear.entityExtensions.item?.some((e) => e.key === k),
-      ),
+      Object.keys(r.attrs ?? {}).every((k) => pack.entityExtensions.item?.some((e) => e.key === k)),
     );
     await c.db.query(
       `insert into biz_items(id,item_type,item_name,unit,item_category,qty_precision,pack_size,safety_stock,std_cost,ext_attrs) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,

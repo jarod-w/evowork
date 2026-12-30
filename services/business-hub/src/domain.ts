@@ -8,6 +8,7 @@ import {
   purchase,
   sales,
   strategies,
+  industryPack,
   type Rules,
   type Goods,
   type Draft,
@@ -73,6 +74,7 @@ export type Auth = {
   allow_cost_to_model: boolean;
 };
 export type Context = {
+  period: string;
   db: PoolClient;
   a: Auth;
   source: 'agent' | 'ui';
@@ -155,6 +157,7 @@ export async function load(c: Context) {
   const t = [c.a.tenantId];
   const r = c.a.redlines;
   c.rules = {
+    industry: c.a.industryCode,
     version: c.a.authz_version ?? 0,
     floor: String(r?.margin ?? defaults.floor),
     warn: String(r?.increase ?? defaults.warn),
@@ -186,7 +189,7 @@ export async function load(c: Context) {
       version: r.version,
       onHand,
       reserved,
-      ...strategies.inventory.status({ onHand, reserved, safetyStock }),
+      ...industryPack(c.a.industryCode).engines.inventory.status({ onHand, reserved, safetyStock }),
       hasBom: !!r.formula,
       ...(r.formula ? { formula: r.formula } : {}),
       ...(new D(onHand).gt(0)
@@ -204,7 +207,7 @@ export async function compare(c: Context, d: Draft) {
       [c.a.tenantId, d.itemId, d.partner],
     )
   ).rows[0];
-  return strategies.compare({
+  return industryPack(c.a.industryCode).engines.compare({
     offer: { price: d.price, taxPct: d.taxPct },
     warningPct: c.rules.warn,
     ...(last?.partner === d.partner ? { sameSupplier: last } : last ? { recent: last } : {}),

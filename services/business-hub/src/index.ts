@@ -2,7 +2,8 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import {
   defaults,
-  eyewear,
+  packs,
+  finance,
   sales,
   purchase,
   inventory,
@@ -20,6 +21,7 @@ import {
   type Auth,
   type Context,
 } from './domain.js';
+import { financial, financialOps } from './finance.js';
 import { master } from './catalog.js';
 import { calculate, count, draft, transition, handoff } from './documents.js';
 import { snapshot, queryAgent, queue } from './query.js';
@@ -34,6 +36,8 @@ const command = z.strictObject({
   source: z.enum(['agent', 'ui']),
 });
 const read = new Set([
+  'book_settings',
+  'books',
   'queue',
   'snapshot',
   'export',
@@ -44,6 +48,7 @@ const read = new Set([
   ...tools.filter((t) => t.startsWith('query_')),
 ]);
 async function execute(c: Context, op: string, input: Record<string, unknown>): Promise<Answer> {
+  if (financialOps.includes(op)) return financial(c, op, input);
   if (op === 'queue') {
     z.strictObject({}).parse(input);
     return queue(c);
@@ -57,6 +62,8 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
         : { ...input, kind: op === 'compare_purchase' ? 'purchase' : 'quote' },
     );
     check(has(c, op === 'explode_bom' ? inventory : d.kind === 'purchase' ? purchase : sales));
+    if (op === 'explode_bom')
+      valid(c.items.find((i) => i.id === d.itemId)?.formula, '此商品没有物料清单');
     const s = await calculate(c, d),
       local: Reply = {
         draft: d,
@@ -92,10 +99,10 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
   check(
     a.memberStatus === 'active' &&
       ['active', 'trial', 'readonly'].includes(a.companyStatus) &&
-      a.industryCode === eyewear.id,
-    '企业不可用或尚未配置眼镜行业包',
+      packs.some((p) => p.id === a.industryCode),
+    '企业不可用或尚未配置行业包',
   );
-  check(a.grantedApps.some((g) => [sales, inventory, purchase].includes(g.appId)));
+  check(a.grantedApps.some((g) => [sales, inventory, purchase, finance].includes(g.appId)));
   const write = !read.has(r.op);
   const readonly =
     a.companyStatus === 'readonly' ||
@@ -132,6 +139,9 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
     }
     const ctx: Context = {
       a,
+      period: (
+        await db.query("select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM') period")
+      ).rows[0].period,
       db,
       source: r.source,
       readonly,
@@ -139,7 +149,11 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
       rules: defaults,
       items: [],
     };
-    if (r.op !== 'queue') await load(ctx);
+    if (
+      r.op !== 'queue' &&
+      (!financialOps.includes(r.op) || ['return_goods', 'reverse', 'fee_adjust'].includes(r.op))
+    )
+      await load(ctx);
     const result = await execute(ctx, r.op, r.input);
     if (write)
       await db.query('insert into biz_requests(id,actor,digest,result) values($1,$2,$3,$4)', [

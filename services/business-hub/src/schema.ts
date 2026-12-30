@@ -36,8 +36,8 @@ const tables: Record<string, string> = {
 for (const kind of ['ar', 'ap'])
   tables[kind] =
     `id text not null,stock_id text,partner text not null,kind text not null,amount_fen bigint not null,net_fen bigint not null,primary key(tenant_id,id),foreign key(tenant_id,stock_id) references biz_stock_docs(tenant_id,id)`;
-const ddl =
-  Object.entries(tables)
+function createTables(definitions: Record<string, string>) {
+  return Object.entries(definitions)
     .map(
       ([name, fields]) => `
 create table biz_${name}(tenant_id text not null default current_setting('app.tenant_id'),${fields});
@@ -45,7 +45,10 @@ alter table biz_${name} enable row level security;
 alter table biz_${name} force row level security;
 create policy company on biz_${name} using(tenant_id=current_setting('app.tenant_id',true)) with check(tenant_id=current_setting('app.tenant_id',true));`,
     )
-    .join('\n') +
+    .join('\n');
+}
+const ddl =
+  createTables(tables) +
   `
 create unique index ar_origin on biz_ar(tenant_id,stock_id) where stock_id is not null;
 create unique index ap_origin on biz_ap(tenant_id,stock_id) where stock_id is not null;
@@ -75,6 +78,10 @@ export async function migrate(pool: Pool) {
       await c.query(ddl);
       await c.query('insert into business_migrations values(1)');
     }
+    if (!(await c.query('select 1 from business_migrations where version=2')).rowCount) {
+      await c.query(createTables(financeTables) + financeDdl);
+      await c.query('insert into business_migrations values(2)');
+    }
     await c.query('commit');
   } catch (e) {
     await c.query('rollback');
@@ -83,3 +90,43 @@ export async function migrate(pool: Pool) {
     c.release();
   }
 }
+
+const financeTables = {
+  costing_policies: `fiscal_year text not null,item_category text not null,costing_method text not null check(costing_method in ('moving_weighted_avg','fifo','fefo')),locked_at timestamptz,updated_by text not null,primary key(tenant_id,fiscal_year,item_category)`,
+  books: `deductible boolean not null default true,primary key(tenant_id)`,
+  inventory_cost_layers: `id bigint generated always as identity,item_id text not null,stock_id text,in_time timestamptz not null default clock_timestamp(),expiry_date date,remaining_qty numeric(14,4) not null check(remaining_qty>=0),remaining_cost_fen bigint not null check(remaining_cost_fen>=0),primary key(tenant_id,id),foreign key(tenant_id,item_id) references biz_items(tenant_id,id),foreign key(tenant_id,stock_id) references biz_stock_docs(tenant_id,id)`,
+  cash_accounts: `name text not null,opening_fen bigint not null,fiscal_period text not null,actor text not null,primary key(tenant_id,name),foreign key(tenant_id,fiscal_period) references biz_fiscal_periods(tenant_id,period)`,
+  cash_flows: `id text not null,account text not null,kind text not null check(kind in ('customer','supplier','subcontractor','expense')),partner text not null,amount_fen bigint not null check(amount_fen<>0),original text,primary key(tenant_id,id),unique(tenant_id,original),foreign key(tenant_id,id) references biz_stock_docs(tenant_id,id),foreign key(tenant_id,original) references biz_cash_flows(tenant_id,id),foreign key(tenant_id,account) references biz_cash_accounts(tenant_id,name)`,
+  settlements: `stock_id text not null,cash_flow_id text not null,ar_id text,ap_id text,amount_fen bigint not null check(amount_fen<>0),check((ar_id is null)<>(ap_id is null)),foreign key(tenant_id,stock_id) references biz_stock_docs(tenant_id,id),foreign key(tenant_id,cash_flow_id) references biz_cash_flows(tenant_id,id),foreign key(tenant_id,ar_id) references biz_ar(tenant_id,id),foreign key(tenant_id,ap_id) references biz_ap(tenant_id,id)`,
+};
+const financeDdl = `
+alter table biz_fiscal_periods add column closed_by text,add column closed_at timestamptz;
+alter table biz_inventory_ledger add column cost_allocations_json jsonb not null default '[]';
+create index biz_cost_available on biz_inventory_cost_layers(tenant_id,item_id,in_time,id) where remaining_qty>0;
+create index biz_ext on biz_items using gin(ext_attrs);
+create index biz_original on biz_stock_docs(tenant_id,(details->>'original'));
+create index biz_stock_lines on biz_inventory_ledger(tenant_id,stock_id);
+create index biz_allocated on biz_settlements(tenant_id,cash_flow_id);
+${['ar', 'ap'].map((k) => `alter table biz_${k} add column original text,add column due_date date,add column tax_fen bigint generated always as (amount_fen-net_fen) stored,add column posted_on date not null default (now() at time zone 'UTC')::date,add foreign key(tenant_id,original) references biz_${k}(tenant_id,id);`).join('\n')}
+-- v1 只有移动平均余额。升级事务独占表，按原公司复制余额与锁定记录，不推断历史批次。
+${['inventory', 'items', 'inventory_ledger', 'inventory_cost_layers', 'costing_policies', 'books', 'ar', 'ap', 'stock_docs'].map((k) => 'alter table biz_' + k + ' no force row level security;').join('\n')}
+insert into biz_inventory_cost_layers(tenant_id,item_id,remaining_qty,remaining_cost_fen) select tenant_id,item_id,on_hand_qty,cost_fen from biz_inventory where on_hand_qty>0;
+insert into biz_books(tenant_id) select distinct tenant_id from biz_inventory;
+insert into biz_costing_policies(tenant_id,fiscal_year,item_category,costing_method,locked_at,updated_by)
+select distinct l.tenant_id,left(l.fiscal_period,4),i.item_category,'moving_weighted_avg',now(),'migration' from biz_inventory_ledger l join biz_items i on i.tenant_id=l.tenant_id and i.id=l.item_id where l.qty<0;
+${['ar', 'ap'].map((k) => 'update biz_' + k + " b set posted_on=(s.created_at at time zone 'UTC')::date from biz_stock_docs s where b.tenant_id=s.tenant_id and b.stock_id=s.id;").join('\n')}
+${['inventory', 'items', 'inventory_ledger', 'inventory_cost_layers', 'costing_policies', 'books', 'ar', 'ap', 'stock_docs'].map((k) => 'alter table biz_' + k + ' force row level security;').join('\n')}
+create function biz_immutable() returns trigger language plpgsql as $$
+begin raise exception 'posted record is immutable'; end $$;
+${['ar', 'ap', 'inventory_ledger', 'stock_docs', 'settlements', 'cash_accounts', 'cash_flows', 'subcontract_fees'].map((k) => `create trigger posted before update or delete on biz_${k} for each row execute function biz_immutable();`).join('\n')}
+create trigger trg_costing_lock before update or delete on biz_costing_policies for each row when (old.locked_at is not null) execute function biz_immutable();
+create trigger period_lock before update or delete on biz_fiscal_periods for each row when (old.closed) execute function biz_immutable();
+create function biz_open_period() returns trigger language plpgsql as $$
+begin
+ if exists(select 1 from biz_fiscal_periods where tenant_id=NEW.tenant_id and period=NEW.fiscal_period and closed)
+ then raise exception 'period closed'; end if;
+ return NEW;
+end $$;
+create trigger ledger_lock before insert on biz_inventory_ledger for each row execute function biz_open_period();
+create trigger stock_lock before insert on biz_stock_docs for each row execute function biz_open_period();
+`;

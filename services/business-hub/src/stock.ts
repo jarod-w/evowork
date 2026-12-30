@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { allocateIssueCost, explodeBom } from '@evowork/industrial-app';
+import { movement as move, deductible } from './layers.js';
+import { explodeBom } from '@evowork/industrial-app';
 import { inventory, quoteInput } from '@evowork/industrial-runtime';
 import {
   D,
@@ -22,7 +23,7 @@ import {
 
 export async function stockDoc(c: Context, kind: string, id: string | null, details: unknown) {
   const stock = randomUUID(),
-    period = new Date().toISOString().slice(0, 7);
+    period = c.period;
   const params = [c.a.tenantId, period];
   await c.db.query('insert into biz_fiscal_periods(period) values($1) on conflict do nothing', [
     period,
@@ -43,50 +44,7 @@ export async function stockDoc(c: Context, kind: string, id: string | null, deta
   );
   return stock;
 }
-// 当库存耗尽时分摊全部剩余分，避免多批出库留下金额尾差。
-export async function move(
-  c: Context,
-  stock: string,
-  id: string,
-  kind: string,
-  delta: InstanceType<typeof D>,
-  incoming = '0',
-) {
-  const g = item(c, id, delta.abs().toFixed()),
-    t = c.a.tenantId;
-  const v = (
-    await c.db.query('select * from biz_inventory where tenant_id=$1 and item_id=$2 for update', [
-      t,
-      id,
-    ])
-  ).rows[0];
-  const count = new D(v.on_hand_qty).add(delta);
-  check(count.gte(v.reserved_qty), '可用库存不足，不能占用其他订单的预占', 409);
-  const cost = delta.lt(0)
-    ? '-' +
-      allocateIssueCost(
-        'moving_weighted_avg',
-        [
-          {
-            id,
-            remainingQty: v.on_hand_qty,
-            remainingCostFen: BigInt(v.cost_fen),
-            receivedAtMs: 0,
-          },
-        ],
-        delta.abs().toFixed(),
-      ).totalCostFen
-    : incoming;
-  await c.db.query(
-    'update biz_inventory set on_hand_qty=$3,cost_fen=cost_fen+$4,version=version+1 where tenant_id=$1 and item_id=$2',
-    [t, g.id, count.toFixed(), cost],
-  );
-  await c.db.query(
-    `insert into biz_inventory_ledger(stock_id,item_id,move_type,qty,cost_fen,fiscal_period) select id,$3,$4,$5,$6,fiscal_period from biz_stock_docs where tenant_id=$1 and id=$2`,
-    [t, stock, g.id, kind, delta.toFixed(), cost],
-  );
-  return new D(cost).abs();
-}
+export { move };
 async function sync(c: Context, id: string) {
   await c.db.query(
     `update biz_inventory i set version=version+1,reserved_qty=(select coalesce(sum(held_qty),0) from biz_stock_reservations where tenant_id=$1 and item_id=$2 and not released) where i.tenant_id=$1 and i.item_id=$2`,
@@ -169,7 +127,7 @@ async function consume(c: Context, order: string, id: string, n: string, final =
   check(taken.rowCount, '该订单未预占此物料', 409);
   await sync(c, id);
 }
-async function bill(
+export async function bill(
   c: Context,
   stock: string,
   kind: 'ar' | 'ap',
@@ -177,14 +135,18 @@ async function bill(
   partner: string,
   gross: string,
   net: string,
+  original?: string,
+  due?: string,
 ) {
   await c.db.query(
-    `insert into biz_${kind}(id,stock_id,kind,partner,amount_fen,net_fen) values($1,$2,$3,$4,$5,$6)`,
-    [randomUUID(), stock, type, partner, gross, net],
+    `insert into biz_${kind}(id,stock_id,kind,partner,amount_fen,net_fen,original,due_date) values($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [randomUUID(), stock, type, partner, gross, net, original, due],
   );
 }
 const posting = ref.extend({
   qty,
+  expiry: z.iso.date().optional(),
+  due: z.iso.date().optional(),
   processor: text.optional(),
   actual: z.record(text, quantity).optional(),
   reason: text.optional(),
@@ -213,7 +175,8 @@ export async function post(c: Context, op: string, input: unknown) {
     final = done.eq(draft.qty);
   valid(done.lte(draft.qty), '数量超过订单余额');
   const kind = receiving ? 'purchase_in' : assembly ? 'assembly' : 'sale_out';
-  const stock = await stockDoc(c, kind, d.id, p);
+  const inhouse = assembly && formula ? n.mul(formula.inhouse).mul(100).toFixed(0) : '0';
+  const stock = await stockDoc(c, kind, d.id, { ...p, inhouse_cost_fen: inhouse });
   let status = d.status;
   if (assembly) {
     valid(formula, '该订单无需组装');
@@ -228,8 +191,7 @@ export async function post(c: Context, op: string, input: unknown) {
     valid(remaining.gte(n), '组装数量超过成品缺口');
     const lines = needs(c, d, p.qty);
     valid(Object.keys(p.actual ?? {}).every((k) => lines.some((l) => l.itemId === k)));
-    const inhouse = n.mul(formula.inhouse).mul(100).toFixed(0),
-      outside = n.mul(formula.outside).mul(100).toFixed(0);
+    const outside = n.mul(formula.outside).mul(100).toFixed(0);
     let cost = new D(inhouse).add(outside);
     for (const r of lines) {
       const actual = p.actual?.[r.itemId] ?? r.need;
@@ -248,12 +210,8 @@ export async function post(c: Context, op: string, input: unknown) {
         'insert into biz_subcontract_fees(stock_id,partner,net_fen) values($1,$2,$3)',
         [stock, p.processor, outside],
       );
-      await bill(c, stock, 'ap', 'subcontract', p.processor, outside, outside);
+      await bill(c, stock, 'ap', 'subcontract', p.processor, outside, outside, undefined, p.due);
     }
-    await c.db.query(
-      "update biz_stock_docs set details=details||jsonb_build_object('inhouse_cost_fen',$3::bigint) where tenant_id=$1 and id=$2",
-      [t, stock, inhouse],
-    );
     await move(c, stock, id, 'assembly_in', n, cost.toFixed(0));
     await c.db.query(
       'update biz_stock_reservations set held_qty=held_qty+$4,row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3',
@@ -266,7 +224,7 @@ export async function post(c: Context, op: string, input: unknown) {
     const net = new D(after.net).sub(before.net).toFixed(),
       gross = new D(after.gross).sub(before.gross).toFixed();
     if (receiving) {
-      await move(c, stock, id, kind, n, net);
+      await move(c, stock, id, kind, n, (await deductible(c)) ? net : gross);
       await c.db.query('update biz_items set last_buy_price=$3 where tenant_id=$1 and id=$2', [
         t,
         id,
@@ -280,7 +238,17 @@ export async function post(c: Context, op: string, input: unknown) {
       if (final) await release(c, d.id);
       status = final ? 'shipped' : 'partial_shipped';
     }
-    await bill(c, stock, receiving ? 'ap' : 'ar', kind, draft.partner, gross, net);
+    await bill(
+      c,
+      stock,
+      receiving ? 'ap' : 'ar',
+      kind,
+      draft.partner,
+      gross,
+      net,
+      undefined,
+      p.due,
+    );
   }
   await c.db.query(
     'update biz_documents set fulfilled=$3,status=$4,row_version=row_version+1 where tenant_id=$1 and id=$2',

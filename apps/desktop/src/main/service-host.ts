@@ -155,7 +155,7 @@ import type {
 } from '../shared/ipc.js';
 import { nextFire } from '@evowork/scheduler';
 import { businessLedgerHost } from './business-ledger-host.js';
-import { applications, type Command, type Reply } from '@evowork/industrial-runtime';
+import { applications, industryPack, type Command, type Reply } from '@evowork/industrial-runtime';
 import { profileInfo, tenantCall, type Login } from './profile-host.js';
 import { createAccountSession, originsFromEnv, REFRESH_SECRET, DEVICE_ID_KEY } from './account.js';
 import type { DeeplinkLookup } from './deeplink.js';
@@ -1371,9 +1371,12 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
 
   // ⓪ 先建目录 —— 开库与起内核都要求它们已经存在（见 ensurePaths 的注释）
   ensurePaths(options.paths);
-  const industrialSkills = applications
-    .filter((x) => options.enterpriseLogin?.profile.grantedApps.some((g) => g.appId === x.id))
-    .map((x) => x.skillId);
+  const pack = industryPack(options.enterpriseLogin?.profile.industryCode);
+  const industrialSkills = applications.flatMap((x, i) =>
+    options.enterpriseLogin?.profile.grantedApps.some((g) => g.appId === x.id)
+      ? [pack.skillIds[i]!]
+      : [],
+  );
   const catalogPorts = {
     ...desktopCatalogPorts(options.paths, options.pluginsDir),
     industrialSkills,

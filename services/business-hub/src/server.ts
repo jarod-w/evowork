@@ -43,12 +43,22 @@ export function identityReader(origin: string, internal: string) {
     throw new Fault(401, '请重新登录企业空间');
   };
 }
-export function hubServer(pool: Pool, identity: (jwt: string) => Promise<Auth>) {
+export function hubServer(
+  pool: Pool,
+  identity: (jwt: string) => Promise<Auth>,
+  consoleOrigin?: string,
+) {
   return createServer(async (req, res) => {
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.setHeader('cache-control', 'no-store');
     try {
-      check(!req.headers.origin && req.method === 'POST' && req.url === '/biz/v1/ledger');
+      const settings = req.url === '/biz/v1/costing';
+      check(
+        req.method === 'POST' &&
+          (settings
+            ? !!consoleOrigin && req.headers.origin === consoleOrigin
+            : !req.headers.origin && req.url === '/biz/v1/ledger'),
+      );
       const token = bearer(req.headers.authorization);
       check(token, '需要企业账号', 401);
       const chunks: Buffer[] = [];
@@ -59,6 +69,15 @@ export function hubServer(pool: Pool, identity: (jwt: string) => Promise<Auth>) 
         chunks.push(chunk);
       }
       const raw: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (settings)
+        check(
+          !!raw &&
+            typeof raw === 'object' &&
+            'op' in raw &&
+            'source' in raw &&
+            raw.source === 'ui' &&
+            (raw.op === 'policy' || raw.op === 'book_settings'),
+        );
       const result = await transact(pool, await identity(token), raw);
       res.end(JSON.stringify(result));
     } catch (e) {

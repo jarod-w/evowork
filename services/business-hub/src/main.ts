@@ -11,7 +11,11 @@ const reader = identityReader(
   env.EVOWORK_IDENTITY_ORIGIN ?? '',
   env.EVOWORK_IDENTITY_INTERNAL_TOKEN ?? '',
 );
-const server = hubServer(pool, reader);
+const server = hubServer(
+  pool,
+  reader,
+  env.EVOWORK_CONSOLE_ORIGIN ? new URL(env.EVOWORK_CONSOLE_ORIGIN).origin : undefined,
+);
 server.listen(Number(env.EVOWORK_BUSINESS_PORT ?? 8792), '127.0.0.1');
 for (const signal of ['SIGTERM', 'SIGINT'])
   process.once(signal, () => server.close(() => void pool.end()));

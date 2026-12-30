@@ -18,6 +18,12 @@ function tool(name, description, properties, required = Object.keys(properties))
   };
 }
 const tools = [
+  tool(
+    'query_finance',
+    '查询本期往来、逾期和获准的经营报表。月份格式 YYYY-MM。',
+    { period: str },
+    [],
+  ),
   tool('query_inventory', '查询现存、已占、可用与安全库存', { itemId: str }, []),
   tool('query_partner', '按应用查有权查看的往来单位', { app }),
   tool('query_price_history', '查已成交采购涨幅与红线', { itemId: str }),

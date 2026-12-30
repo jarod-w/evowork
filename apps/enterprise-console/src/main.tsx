@@ -7,6 +7,7 @@ import '../../web/src/app.css';
 import '@evowork/industrial-ui/style.css';
 import '@evowork/industrial-ui/company.css';
 import { callback, request, signin } from './api.js';
+import { Costing } from './costing.js';
 import { AdminDataProtection } from './screens/admin-data-protection.js';
 
 const style = document.createElement('style');
@@ -732,6 +733,7 @@ function Console() {
               <p>业务中心尚未接入，当前无法查询工作记录。</p>
             </section>
           )}
+          {config && info.entitledApps.includes('psi.finance') && <Costing />}
           {(config || tab === '业务红线') && (
             <form
               className="card"
@@ -781,7 +783,7 @@ function Console() {
                   Object.entries({
                     margin: '差额率审批线',
                     increase: '采购涨幅预警线',
-                    loss: '损耗率',
+                    ...(c.industry_code === 'industry.eyewear-mfg' ? { loss: '损耗率' } : {}),
                   }).map(([k, v]) => (
                     <label key={k}>
                       {v}（%）

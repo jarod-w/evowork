@@ -147,7 +147,12 @@ export const templates = {
   purchase: ['供应商', '物料编码', '数量', '含税单价', '税率'],
 };
 export type Sheet = keyof typeof templates;
-export function imports(rows: string[][], kind: Sheet) {
+export function imports(
+  rows: string[][],
+  kind: Sheet,
+  fields = templates.items.slice(10),
+  unit = '',
+) {
   const [header, ...values] = rows;
   if (!header || !values.length || values.length > 1000) throw new Error('每次导入 1 至 1000 行');
   const field = (r: string[], ...names: string[]) =>
@@ -162,17 +167,19 @@ export function imports(rows: string[][], kind: Sheet) {
       items: data.map((f) => ({
         itemId: f('编码'),
         name: f('名称'),
-        type: f('类型') === '成品' ? 'sku' : f('类型') === '物料' ? 'material' : f('类型'),
-        unit: f('单位'),
+        type: ['成品', '商品'].includes(f('类型'))
+          ? 'sku'
+          : f('类型') === '物料'
+            ? 'material'
+            : f('类型'),
+        unit: f('单位') || unit,
         category: f('大类') || '*',
         cost: f('标准成本') || undefined,
         opening: f('期初数量') || '0',
         pack: f('包装') || '1',
         safety: f('安全库存') || '0',
         precision: Number(f('数量精度')),
-        attrs: Object.fromEntries(
-          ['框型', '颜色', '尺寸'].filter((k) => f(k)).map((k) => [k, f(k)]),
-        ),
+        attrs: Object.fromEntries(fields.filter((k) => f(k)).map((k) => [k, f(k)])),
       })),
     };
   if (kind === 'balances')

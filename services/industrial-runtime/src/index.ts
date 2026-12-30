@@ -9,7 +9,8 @@ import {
 
 export const sales = 'psi.sales-quote',
   inventory = 'psi.inventory',
-  purchase = 'psi.purchase';
+  purchase = 'psi.purchase',
+  finance = 'psi.finance';
 export const applications = [
   {
     id: sales,
@@ -32,6 +33,13 @@ export const applications = [
     skillId: 'psi-purchase',
     engineId: 'psi.purchase-compare',
   },
+  {
+    id: finance,
+    name: '往来对账',
+    workbenchViewId: 'psi-finance-view',
+    skillId: 'psi-finance',
+    engineId: 'psi.finance',
+  },
 ] as const;
 export type Application = (typeof applications)[number]['id'];
 export const eyewear: IndustryPackManifest = {
@@ -40,7 +48,7 @@ export const eyewear: IndustryPackManifest = {
   name: '眼镜制造',
   glossary: { itemLabel: '款号', specLabel: '镜宽-鼻梁-镜腿', defaultUnit: '副' },
   entityExtensions: {
-    item: ['框型', '颜色', '尺寸'].map((key) => ({
+    item: ['框型', '颜色', '尺寸', '架型', '主材质', '色号', '码数', '包装规格'].map((key) => ({
       type: 'string',
       key,
       label: key,
@@ -65,8 +73,47 @@ export const eyewear: IndustryPackManifest = {
   docTemplates: { customer_quote: '产品报价单', purchase_order: '采购单' },
 };
 export const strategies = resolveStrategies(eyewear.strategies);
+export const trade: IndustryPackManifest = {
+  ...eyewear,
+  id: 'industry.general-psi',
+  name: '通用贸易',
+  glossary: { itemLabel: '商品', specLabel: '规格', defaultUnit: '件' },
+  entityExtensions: {
+    item: ['品牌', '产地', '条码', '规格'].map((key) => ({
+      type: 'string',
+      key,
+      label: key,
+      includeInExcel: true,
+      showInTable: true,
+    })),
+  },
+  strategies: {
+    ...eyewear.strategies,
+    quoteCalculatorId: 'general.quote-calc',
+    inventoryPolicyId: 'general.basic-stock',
+  },
+  skillIds: applications.map((a) =>
+    a.id === sales ? 'psi-trade-quote' : a.id === inventory ? 'psi-trade-stock' : a.skillId,
+  ),
+};
+export const packs = [eyewear, trade].map((p) => ({
+  ...p,
+  engines: resolveStrategies(p.strategies),
+}));
+export function industryPack(code = eyewear.id) {
+  const p = packs.find((v) => v.id === code);
+  if (!p) throw new RangeError('行业包不可用');
+  return p;
+}
 const D = Decimal.clone({ precision: 60 });
-export type Rules = { version: number; floor: string; warn: string; loss: string; risk: string };
+export type Rules = {
+  industry?: string;
+  version: number;
+  floor: string;
+  warn: string;
+  loss: string;
+  risk: string;
+};
 export const defaults: Rules = {
   version: 0,
   floor: String(eyewear.defaultRules.margin_approval_floor),
@@ -131,7 +178,7 @@ export function quoteInput(items: Goods[], rules: Rules, d: Draft): QuoteInput {
 }
 export function preview(items: Goods[], rules: Rules, d: Draft) {
   const input = quoteInput(items, rules, d);
-  const result = strategies.quote(input);
+  const result = industryPack(rules.industry).engines.quote(input);
   if (!result.canSubmit) return result;
   return {
     ...result,
@@ -178,6 +225,8 @@ export type CustomerQuote = {
   taxPct: string;
 };
 export type Reply = {
+  pdf?: Uint8Array;
+  books?: Books;
   queue?: { id: string; app: Application; itemId: string; action: string }[];
   app?: Application;
   recordId?: string;
@@ -190,6 +239,7 @@ export type Reply = {
 };
 export type Command = { op: string; input: Record<string, unknown>; key?: string };
 export const tools = [
+  'query_finance',
   'query_inventory',
   'query_partner',
   'query_price_history',
@@ -226,5 +276,89 @@ export function breakdown(
     if (new D(result.packBuffer).gt(0)) rows.push(part('余料预留', '1', result.packBuffer));
   } else
     rows.push(part(g.itemName, qty, g.inventoryCost ?? g.lastBuyPrice ?? g.standardCost ?? '0'));
+  return rows;
+}
+
+export const parties = { customer: '客户', supplier: '供应商', subcontractor: '加工商' } as const;
+export const methods = {
+  moving_weighted_avg: '移动加权平均',
+  fifo: '先进先出',
+  fefo: '近效期先出',
+} as const;
+export type Party = keyof typeof parties;
+export type Bill = {
+  id: string;
+  stock: string | null;
+  date: string;
+  due: string | null;
+  amount: string;
+  paid: string;
+  adjustment: string;
+  balance: string;
+  days: number;
+  bucket: string;
+  overdue: boolean;
+  kind: Party;
+  partner: string;
+};
+export type Flow = {
+  id: string;
+  date: string;
+  account: string;
+  amount: string;
+  available: string;
+  partner: string;
+  kind: Party | 'expense';
+  reversed: boolean;
+};
+export type Entry = {
+  id: string;
+  date: string;
+  type: string;
+  kind: Party;
+  partner: string;
+  change: string;
+};
+export type Books = {
+  period: string;
+  current: string;
+  closed: boolean;
+  operate: boolean;
+  stockWrite: boolean;
+  configure: boolean;
+  deductible: boolean;
+  policies: { category: string; method: keyof typeof methods; locked: boolean }[];
+  bills: Bill[];
+  flows: Flow[];
+  entries: Entry[];
+  accounts: { name: string; balance: string; change: string }[];
+  postings: {
+    stock: string;
+    date: string;
+    order: string;
+    item: string;
+    kind: string;
+    remaining: string;
+    layers: { id: string; qty: string; expiry: string | null }[];
+    fee: string | null;
+  }[];
+  reports: { name: string; rows: string[][] }[];
+};
+export const yuan = (fen: string) => new D(fen).div(100).toFixed(2);
+export function statement(b: Books, kind: Party, partner: string) {
+  const entries = b.entries.filter((r) => r.kind === kind && r.partner === partner);
+  let balance = entries
+    .filter((r) => r.date.slice(0, 7) < b.period)
+    .reduce((n, r) => n.add(r.change), new D(0));
+  const rows = [
+    [b.period, parties[kind], partner, '往来对账单'],
+    ['日期', '单号', '摘要', '发生额（元）', '余额（元）'],
+    ['', '', '期初余额', '', yuan(balance.toFixed())],
+  ];
+  for (const r of entries.filter((e) => e.date.startsWith(b.period))) {
+    balance = balance.add(r.change);
+    rows.push([r.date, r.id, r.type, yuan(r.change), yuan(balance.toFixed())]);
+  }
+  rows.push(['', '', '期末欠款（负数为预收付）', '', yuan(balance.toFixed())]);
   return rows;
 }

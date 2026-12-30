@@ -39,6 +39,7 @@ export async function profileInfo(
   const data = (await tenantCall(origin, jwt, 'me')) as {
     tenantId: string;
     userId: string;
+    industryCode?: string;
     companyName: string;
     roleCode: string;
     entitledApps: string[];
@@ -50,6 +51,7 @@ export async function profileInfo(
     tenantId: data.tenantId,
     userId: data.userId,
     company: data.companyName,
+    ...(data.industryCode ? { industryCode: data.industryCode } : {}),
     manager: ['boss', 'admin'].includes(data.roleCode),
     entitledApps: data.entitledApps,
     grantedApps: data.grantedApps,

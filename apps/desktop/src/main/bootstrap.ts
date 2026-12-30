@@ -15,6 +15,7 @@
  * 然后把它们传进 `bootstrap()`。
  */
 import { join } from 'node:path';
+import { statement, parties, type Party, type Command } from '@evowork/industrial-runtime';
 
 import { LAYOUT, LIGHT_NEUTRAL } from '@evowork/tokens';
 
@@ -124,6 +125,7 @@ export interface ElectronApi {
      */
     onSecondInstance?(handler: (argv: readonly string[]) => void): void;
   };
+  statementPdf?: (rows: string[][]) => Promise<Uint8Array>;
   createWindow(options: BrowserWindowOptions): ElectronWindow;
   readonly ipcMain: {
     handle(channel: string, handler: (event: unknown, payload: unknown) => Promise<unknown>): void;
@@ -471,9 +473,26 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
       if (action === 'ledgerCall') {
         if (!host.enterprise) throw new Error('请切换到企业工作台');
         const generation = profiles.generation;
+        const cmd = payload as Command;
+        const exporting = cmd.op === 'statement_pdf';
         const result = await host.enterprise.ledger(
-          payload as import('@evowork/industrial-runtime').Command,
+          exporting ? { op: 'books', input: { period: cmd.input.period } } : cmd,
         );
+        if (exporting) {
+          const { kind, partner } = cmd.input;
+          if (
+            !electron.statementPdf ||
+            !result.books ||
+            typeof partner !== 'string' ||
+            typeof kind !== 'string' ||
+            !Object.hasOwn(parties, kind) ||
+            !result.books.entries.some((e) => e.kind === kind && e.partner === partner)
+          )
+            throw new Error('无法生成该单位的对账单');
+          const pdf = await electron.statementPdf(statement(result.books, kind as Party, partner));
+          if (generation !== profiles.generation) throw new Error('原工作空间已关闭');
+          return { pdf };
+        }
         if (generation !== profiles.generation) throw new Error('原工作空间已关闭');
         return result;
       }

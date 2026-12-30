@@ -184,6 +184,41 @@ if (isPrimaryInstance) {
           secondInstanceArgv.connect(handler);
         },
       },
+      statementPdf: async (rows) => {
+        const view = new BrowserWindow({
+          show: false,
+          webPreferences: {
+            sandbox: true,
+            nodeIntegration: false,
+            contextIsolation: true,
+            javascript: false,
+            spellcheck: false,
+          },
+        });
+        try {
+          const escape = (s) =>
+            s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+          const html =
+            '<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src ' +
+            "'none'; style-src 'unsafe-inline'" +
+            '"><style>body{font:10pt sans-serif}table{border-collapse:collapse;width:100%}tr{break-inside:avoid}td{padding:.65em;border-bottom:thin solid;overflow-wrap:anywhere}td:nth-child(n+4){text-align:right}tr:last-child{font-weight:bold}</style><h2>' +
+            rows[0].map(escape).join(' · ') +
+            '</h2><table>' +
+            rows
+              .slice(1)
+              .map(
+                (row) => '<tr>' + row.map((v) => '<td>' + escape(v) + '</td>').join('') + '</tr>',
+              )
+              .join('') +
+            '</table>';
+          await view.loadURL(
+            'data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64'),
+          );
+          return await view.webContents.printToPDF({ pageSize: 'A4' });
+        } finally {
+          view.destroy();
+        }
+      },
       createWindow: (options) => {
         const window = new BrowserWindow(options);
         bindEditContextMenu(window.webContents, (template) => {

@@ -223,6 +223,7 @@ export async function queryAgent(c: Context, op: string, input: unknown) {
       .map((i) => ({
         itemId: i.id,
         name: i.itemName,
+        attrs: i.extAttrs,
         available: i.available,
         reserved: i.reserved,
         onHand: i.onHand,

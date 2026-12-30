@@ -5,6 +5,10 @@ export default defineConfig({
   server: {
     port: 5175,
     strictPort: true,
-    proxy: { '/tenant/v1': 'http://127.0.0.1:8788', '/v1/oauth/token': 'http://127.0.0.1:8788' },
+    proxy: {
+      '/biz/v1/costing': 'http://127.0.0.1:8792',
+      '/tenant/v1': 'http://127.0.0.1:8788',
+      '/v1/oauth/token': 'http://127.0.0.1:8788',
+    },
   },
 });

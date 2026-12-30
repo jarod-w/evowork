@@ -26,6 +26,7 @@ import { move, release, reserve, stockDoc } from './stock.js';
 
 export async function calculate(c: Context, d: Draft): Promise<Content> {
   const g = item(c, d.itemId, d.qty);
+  valid(d.loss === undefined || g.formula, '无物料清单时不能设置镜片损耗');
   if (d.kind === 'purchase') {
     const comparison = await compare(c, d);
     return { draft: d, rules: c.rules, comparison, needsApproval: comparison.needsApproval };
