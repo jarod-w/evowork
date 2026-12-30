@@ -322,8 +322,10 @@ describe('窗口安全参数（R5）', () => {
 describe('接线', () => {
   it('内核家目录挂在 `~/.evowork/` 下，且宿主拿到的是路径不是环境变量名', async () => {
     await boot();
-    expect(hostOptions.paths.home).toBe(join(home, '.evowork'));
-    expect(hostOptions.paths.kernelHome).toBe(join(home, '.evowork', 'kernel'));
+    expect(hostOptions.paths.home).toBe(join(home, '.evowork', 'profiles', 'personal'));
+    expect(hostOptions.paths.kernelHome).toBe(
+      join(home, '.evowork', 'profiles', 'personal', 'kernel'),
+    );
   });
 
   /**
@@ -341,8 +343,8 @@ describe('接线', () => {
     process.env.EVOWORK_HOME = overridden;
     try {
       await boot();
-      expect(hostOptions.paths.home).toBe(overridden);
-      expect(hostOptions.paths.kernelHome).toBe(join(overridden, 'kernel'));
+      expect(hostOptions.paths.home).toBe(join(overridden, 'profiles', 'personal'));
+      expect(hostOptions.paths.kernelHome).toBe(join(overridden, 'profiles', 'personal', 'kernel'));
     } finally {
       delete process.env.EVOWORK_HOME;
     }

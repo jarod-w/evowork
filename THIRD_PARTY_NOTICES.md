@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 690 个包。
+共 692 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -194,7 +194,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `@mermaid-js/parser` | 1.2.1 | MIT |
 | `@noble/ciphers` | 1.3.0 | MIT |
 | `@noble/curves` | 1.9.8 | MIT |
-| `@noble/hashes` | 1.8.0, 1.8.2 | MIT |
+| `@noble/hashes` | 1.8.0, 1.8.2, 2.4.0 | MIT |
 | `@react-native/assets-registry` | 0.81.5 | MIT |
 | `@react-native/babel-plugin-codegen` | 0.81.5 | MIT |
 | `@react-native/babel-preset` | 0.81.5 | MIT |
@@ -576,6 +576,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `onetime` | 2.0.1 | MIT |
 | `open` | 7.4.2, 8.4.2 | MIT |
 | `ora` | 3.4.0 | MIT |
+| `otpauth` | 9.6.0 | MIT |
 | `p-limit` | 2.3.0, 3.1.0 | MIT |
 | `p-locate` | 4.1.0 | MIT |
 | `p-try` | 2.2.0 | MIT |
@@ -741,6 +742,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `yargs` | 17.7.3 | MIT |
 | `yargs-parser` | 21.1.1 | ISC |
 | `yocto-queue` | 0.1.0 | MIT |
+| `zod` | 4.6.7 | MIT |
 
 ## 3. 解析与产物运行时
 

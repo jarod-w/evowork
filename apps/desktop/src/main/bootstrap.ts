@@ -21,6 +21,13 @@ import { LAYOUT, LIGHT_NEUTRAL } from '@evowork/tokens';
 import { RENDERER_ACTIONS } from '../preload/index.js';
 import { DEEPLINK_SCHEME, deeplinkFromArgv, resolveDeeplink } from './deeplink.js';
 import { createServiceHost, resolvePaths, type ServiceHost, IPC } from './service-host.js';
+import {
+  ProfileHost,
+  profileRoot,
+  loginCompany,
+  personalOnly,
+  type Login,
+} from './profile-host.js';
 import { describeStartupFailure } from './startup-failure.js';
 
 /** 真窗口 E2E 注入可观察 launcher；生产入口仍直接使用 `bootstrap`。 */
@@ -295,9 +302,8 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
    * 要么改 `$HOME` —— 而改 `$HOME` 会让 macOS 找不到登录钥匙串，
    * 弹一个模态框把应用整个卡住（实测撞到）。
    */
-  const paths = resolvePaths(
-    process.env.EVOWORK_HOME ?? join(electron.app.getPath('home'), '.evowork'),
-  );
+  const root = process.env.EVOWORK_HOME ?? join(electron.app.getPath('home'), '.evowork');
+  const profiles = new ProfileHost();
   const runtimePlatform = options.platform ?? process.platform;
   const window = electron.createWindow({
     ...WINDOW_SIZE,
@@ -329,9 +335,11 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
     if (notice) electron.showErrorBox?.(notice.title, notice.body);
   };
   let host: ServiceHost;
-  try {
-    host = create({
-      paths,
+  const buildHost = (login?: Login) => {
+    const generation = profiles.generation;
+    return create({
+      paths: resolvePaths(profileRoot(root, login?.profile ?? { kind: 'personal' })),
+      ...(login ? { enterpriseLogin: login } : { personalProfile: true }),
       appServerPath: options.appServerPath,
       ...(options.gatewayEntryPath !== undefined
         ? { gatewayEntryPath: options.gatewayEntryPath }
@@ -413,9 +421,13 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
         : {}),
       ...(electron.openExternal ? { openExternal: electron.openExternal } : {}),
       emitToRenderer: (channel, payload) => {
-        if (rendererAvailable) window.webContents.send(channel, payload);
+        if (rendererAvailable && profiles.generation === generation)
+          window.webContents.send(channel, payload);
       },
     });
+  };
+  try {
+    host = buildHost();
   } catch (error) {
     reportStartupFailure(error);
     throw error;
@@ -443,7 +455,50 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
   for (const action of RENDERER_ACTIONS) {
     electron.ipcMain.handle(`evowork:${action}`, async (_event, payload) => {
       await hostReady;
-      return (host.actions[action] as (arg: never) => Promise<unknown>)(payload as never);
+      if (profiles.switching || quitting) throw new Error('正在切换或关闭工作空间');
+      if (action === 'switchProfile') {
+        if (!electron.openExternal) throw new Error('无法打开系统浏览器');
+        return profiles.switch(
+          () => loginCompany(options.configDir, electron.openExternal!),
+          () => host.stop(),
+          async (next) => {
+            if (quitting) throw new Error('应用正在退出');
+            host = buildHost(next);
+            await host.start();
+          },
+        );
+      }
+      if (action === 'getProfile')
+        return host.enterprise ? host.enterprise.profile() : profiles.profile;
+      if (
+        action === 'requestApp' ||
+        action === 'requestCredits' ||
+        action === 'openEnterpriseConsole'
+      ) {
+        if (!host.enterprise) throw new Error('请切换到企业工作台');
+        if (action === 'openEnterpriseConsole') {
+          if (!(await host.enterprise.profile()).manager) throw new Error('仅企业管理者可访问');
+          const origin = process.env.EVOWORK_CONSOLE_ORIGIN;
+          if (!origin || !electron.openExternal) throw new Error('尚未配置管理控制台');
+          const url = new URL(origin);
+          if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1')
+            throw new Error('请配置安全的控制台地址');
+          return electron.openExternal(url.origin);
+        }
+        await host.enterprise.request(
+          action === 'requestApp' ? 'access-requests' : 'budget/requests',
+          payload,
+        );
+        return;
+      }
+      if (host.enterprise && personalOnly.has(action))
+        throw new Error('企业工作台只使用公司模型和账号');
+      const generation = profiles.generation;
+      const result = await (host.actions[action] as (arg: never) => Promise<unknown>)(
+        payload as never,
+      );
+      if (generation !== profiles.generation) throw new Error('原工作空间已关闭');
+      return result;
     });
   }
 

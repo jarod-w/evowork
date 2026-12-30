@@ -66,7 +66,14 @@ class MediaProxyError extends Error {
 }
 
 export interface MediaProxyContext {
-  readonly identity: Identity;
+  readonly identity?: Identity;
+  readonly enterprise?: {
+    models: HostedModelConfig[];
+    reserve: (model: string, quantity: number) => Promise<boolean>;
+    imageDone: (count: number) => Promise<void>;
+    videoSubmitted: (task: string, seconds: number) => Promise<void>;
+    videoFinished: (task: string, status: string) => Promise<void>;
+  };
   readonly actor: { readonly sub: string; readonly tenant: string; readonly deviceId?: string };
   readonly allowPrivateUpstreams: boolean;
   readonly dnsResolve?: DnsResolver | undefined;
@@ -197,6 +204,7 @@ function checkAccess(
     sendJson(res, 403, { error: { code: `${prefix}_NOT_CONFIGURED`, outcomeUnknown: false } });
     return false;
   }
+  if (!ctx.identity) return Boolean(ctx.enterprise);
   const access = ctx.identity.checkHostedAccess(
     ctx.actor.sub,
     ctx.actor.tenant,
@@ -254,7 +262,8 @@ export async function handleHostedImageHttp(
 ): Promise<void> {
   const isPost = req.method === 'POST' && pathname === '/v1/evowork/image-operations';
   if (!checkAccess(res, ctx, 'IMAGE', isPost)) return;
-  const hosted = ctx.identity.listHostedModelsByKind(ctx.actor.tenant, 'image');
+  const hosted =
+    ctx.enterprise?.models ?? ctx.identity!.listHostedModelsByKind(ctx.actor.tenant, 'image');
   if (hosted.length === 0) {
     sendJson(res, 403, { error: { code: 'IMAGE_NOT_CONFIGURED', outcomeUnknown: false } });
     return;
@@ -317,6 +326,7 @@ export async function handleHostedImageHttp(
         resolve: ctx.dnsResolve,
       });
       if (!safe.ok) throw new MediaProxyError('IMAGE_ENDPOINT_INVALID', 400, false);
+      if (ctx.enterprise && !(await ctx.enterprise.reserve(target.modelId, 1))) return;
 
       let response: Response;
       try {
@@ -418,7 +428,7 @@ export async function handleHostedImageHttp(
         throw new MediaProxyError('IMAGE_INVALID_RESPONSE', 502, true);
       }
       const requestId = response.headers.get('x-request-id');
-      ctx.identity.recordMetering({
+      ctx.identity?.recordMetering({
         day: meteringDayUtc(Date.now()),
         tenant: ctx.actor.tenant,
         model: target.modelId,
@@ -428,6 +438,7 @@ export async function handleHostedImageHttp(
         tokensCached: 0,
         durationMs: Date.now() - started,
       });
+      await ctx.enterprise?.imageDone(Number(data.usage?.generated_images ?? 1));
       sendJson(res, 200, {
         b64,
         model: target.modelId,
@@ -630,7 +641,8 @@ export async function handleHostedVideoHttp(
 ): Promise<void> {
   const isSubmit = req.method === 'POST' && pathname === '/v1/evowork/video-operations';
   if (!checkAccess(res, ctx, 'VIDEO', isSubmit)) return;
-  const hosted = ctx.identity.listHostedModelsByKind(ctx.actor.tenant, 'video');
+  const hosted =
+    ctx.enterprise?.models ?? ctx.identity!.listHostedModelsByKind(ctx.actor.tenant, 'video');
   if (hosted.length === 0) {
     sendJson(res, 403, { error: { code: 'VIDEO_NOT_CONFIGURED', outcomeUnknown: false } });
     return;
@@ -686,7 +698,8 @@ export async function handleHostedVideoHttp(
         resolve: ctx.dnsResolve,
       });
       if (!safe.ok) throw new MediaProxyError('VIDEO_ENDPOINT_INVALID', 400, false);
-
+      if (ctx.enterprise && !(await ctx.enterprise.reserve(target.modelId, input.durationSec)))
+        return;
       const content: Array<Record<string, unknown>> = [{ type: 'text', text: input.prompt }];
       for (const imageUrl of input.referenceImages ?? []) {
         content.push({ type: 'image_url', image_url: { url: imageUrl } });
@@ -755,7 +768,7 @@ export async function handleHostedVideoHttp(
       }
       const statusRaw = body?.status ?? body?.data?.status ?? 'queued';
       const requestId = response.headers.get('x-request-id');
-      ctx.identity.recordMetering({
+      ctx.identity?.recordMetering({
         day: meteringDayUtc(Date.now()),
         tenant: ctx.actor.tenant,
         model: target.modelId,
@@ -765,6 +778,7 @@ export async function handleHostedVideoHttp(
         tokensCached: 0,
         durationMs: Date.now() - started,
       });
+      await ctx.enterprise?.videoSubmitted(taskIdRaw, input.durationSec);
       sendJson(res, 200, {
         providerTaskId: taskIdRaw,
         status: normalizeVideoStatus(statusRaw),
@@ -782,6 +796,7 @@ export async function handleHostedVideoHttp(
     );
     if (req.method === 'GET' && opDownload) {
       const poll = await pollUpstreamVideo(routedModel, opDownload[1]!, ctx, controller.signal);
+      await ctx.enterprise?.videoFinished(poll.providerTaskId, poll.status);
       if (poll.status !== 'succeeded' || !poll.downloadUrl) {
         throw new MediaProxyError('VIDEO_RESULT_NOT_READY', 400, false);
       }
@@ -834,6 +849,7 @@ export async function handleHostedVideoHttp(
     const opMatch = pathname.match(/^\/v1\/evowork\/video-operations\/([A-Za-z0-9._-]{4,160})$/);
     if (req.method === 'GET' && opMatch) {
       const poll = await pollUpstreamVideo(routedModel, opMatch[1]!, ctx, controller.signal);
+      await ctx.enterprise?.videoFinished(poll.providerTaskId, poll.status);
       sendJson(res, 200, {
         providerTaskId: poll.providerTaskId,
         status: poll.status,
@@ -869,6 +885,7 @@ export async function handleHostedVideoHttp(
       if (!cancelRes.ok && cancelRes.status !== 404) {
         throw new MediaProxyError('VIDEO_CANCEL_FAILED', 502, false);
       }
+      if (cancelRes.ok) await ctx.enterprise?.videoFinished(opMatch[1]!, 'cancelled');
       sendJson(res, 200, { providerTaskId: opMatch[1], cancelled: cancelRes.ok });
       return;
     }

@@ -7,7 +7,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { App } from './app.js';
+import { ShellRouter } from './enterprise-shell/index.js';
 import { TOKENS_CSS } from '@evowork/tokens';
 import { detectDesktopPlatform } from './platform.js';
 import './styles/app.css';
@@ -28,7 +28,7 @@ const bridge = window.evowork;
 createRoot(root).render(
   <StrictMode>
     {bridge ? (
-      <App bridge={bridge} />
+      <ShellRouter bridge={bridge} />
     ) : (
       <p className="ew-config-notice">
         没有连上本机服务（preload 未加载）。应用无法工作，请重新启动 EvoWork。

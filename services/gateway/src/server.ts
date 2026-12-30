@@ -10,6 +10,7 @@
  *   · `GET  /v1/evowork/models`   —— 桌面 App 读能力声明（D2「降级必须显式」的落点）
  *   · `GET  /healthz` / `/readyz` —— 部署探活
  */
+import { meteredBody } from './budget-ref.js';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 import {
@@ -76,6 +77,7 @@ import { restoreResponsesEvents } from './sensitive-stage.js';
 import { ERROR_BODY_MAX_BYTES } from './upstream-body.js';
 
 export interface ServerOptions extends PipelineDeps {
+  readonly budgetRef?: (thread?: string) => string;
   readonly requireHostedRoute?: boolean;
   readonly audit?: ConversationAudit | undefined;
   /**
@@ -462,6 +464,12 @@ export function createGatewayServer(options: ServerOptions): Server {
     );
   }
 
+  function ref(req: IncomingMessage) {
+    const thread = req.headers['thread-id'];
+    return options.budgetRef?.(
+      typeof thread === 'string' && thread.length > 0 ? thread : undefined,
+    );
+  }
   async function forwardHostedMedia(
     req: IncomingMessage,
     res: ServerResponse,
@@ -490,6 +498,7 @@ export function createGatewayServer(options: ServerOptions): Server {
         redirect: 'error',
         headers: {
           authorization: `Bearer ${fwd.accessJwt}`,
+          ...(options.budgetRef && method === 'POST' ? { 'x-evowork-budget-ref': ref(req)! } : {}),
           ...(rawBody !== undefined ? { 'content-type': 'application/json' } : {}),
         },
         ...(rawBody !== undefined ? { body: rawBody } : {}),
@@ -802,10 +811,12 @@ export function createGatewayServer(options: ServerOptions): Server {
     req.once('aborted', cancelRequest);
     res.once('close', cancelResponse);
     try {
+      const budgetRef = ref(req);
       const out = await forwardHosted({
         upstreamBaseUrl: fwd.upstreamBaseUrl,
         accessJwt: fwd.accessJwt,
-        body: raw,
+        body: budgetRef ? meteredBody(raw, budgetRef) : raw,
+        budgetRef,
         signal: abortFwd.signal,
         logger,
         // 等头的那一段没有心跳护着，用与"等首片"同一个预算

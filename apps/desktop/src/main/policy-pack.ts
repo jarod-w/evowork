@@ -52,6 +52,7 @@ export const EMPTY_POLICY_VIEW: PolicyPackView = {
 };
 
 export interface SyncPolicyDeps {
+  readonly expectedTenant?: string;
   readonly home: string;
   readonly requirementsPath: string;
   readonly identityOrigin?: string | undefined;
@@ -118,6 +119,11 @@ export async function syncEnterprisePolicy(deps: SyncPolicyDeps): Promise<Policy
     deps.logger?.warn('desktop.policy_pack.bad_sig', { reason: verified.reason });
     return EMPTY_POLICY_VIEW;
   }
+  if (
+    deps.expectedTenant &&
+    (verified.payload.tenant !== deps.expectedTenant || !verified.payload.industrial)
+  )
+    return EMPTY_POLICY_VIEW;
   writeJson(paths.envelope, envelope);
   const nowSec = deps.nowSec ?? Math.floor(Date.now() / 1000);
   const kind = evaluatePolicyPack(verified.payload, nowSec);

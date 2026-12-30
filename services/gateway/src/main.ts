@@ -9,6 +9,7 @@
  * 配置全部来自环境变量，**不读配置文件也不落盘任何密钥**（K6 / Q14）。
  * `.env` 在 `.gitignore` 里；容器里用 secret 挂载。
  */
+import { localBudgets } from './budget-ref.js';
 import { createLogger, errorFields, jsonLinesSink } from '@evowork/logging';
 
 import { jwtAuth } from '@evowork/account';
@@ -152,8 +153,8 @@ export function availableModelRegistry(): CapabilityLookup<ResolvedModel> {
   const tenant = parseTenantModels(env(TENANT_MODELS_ENV));
   return createModelRegistryFrom(
     mergeModelLayers({
-      builtin: P0_MODELS,
-      custom: specs.map(toRegistryEntry),
+      builtin: env('EVOWORK_COMPANY_ONLY') === '1' ? [] : P0_MODELS,
+      custom: env('EVOWORK_COMPANY_ONLY') === '1' ? [] : specs.map(toRegistryEntry),
       tenant: tenant.specs,
       policy: {
         disabledModelIds: policy.disabledModelIds,
@@ -311,7 +312,10 @@ export function main(): void {
     (ttsMode === 'openai-compat' ? env('OPENAI_API_KEY') : undefined) ??
     env('ARK_VIDEO_API_KEY') ??
     env('ARK_API_KEY');
+  const refDb = env('EVOWORK_BUDGET_DB');
+  const budgets = refDb ? localBudgets(refDb) : undefined;
   const server = createGatewayServer({
+    ...(budgets ? { budgetRef: budgets.resolve } : {}),
     audit: configuredAudit(process.env),
     ...(sensitive
       ? { sensitive: sensitive.stage, resolveSensitiveActor: sensitive.resolveActor }
@@ -398,6 +402,7 @@ export function main(): void {
    * 但原因只留在 stderr 里。宿主只记字节数，不记内容，于是界面上只剩
    * 「启动后立刻退出了」。这里至少把错误码写进结构化日志。
    */
+  if (budgets) server.once('close', budgets.close);
   server.on('error', (err: Error) => {
     logger.error('gateway.boot.bind_failed', errorFields(err));
     process.exit(1);

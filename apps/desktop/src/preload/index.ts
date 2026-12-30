@@ -259,6 +259,11 @@ export const RENDERER_ACTIONS = Object.freeze([
    * 账号（M10b）。**没有 password 参数**（Q33=A）：登录走系统浏览器。
    * 注销账号要再输密码，只走 WEB（Q39）。
    */
+  'getProfile',
+  'switchProfile',
+  'requestApp',
+  'requestCredits',
+  'openEnterpriseConsole',
   'startLogin',
   'logout',
   'listDevices',

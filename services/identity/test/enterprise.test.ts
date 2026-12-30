@@ -1,0 +1,327 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { Pool } from 'pg';
+import { TOTP, Secret } from 'otpauth';
+import { it, expect } from 'vitest';
+import { generateCodeVerifier, codeChallengeS256, verifyPolicyPack } from '@evowork/account';
+import { memoryMailer, isTokenMail } from '../src/mailer.js';
+import { enterpriseServer } from '../src/enterprise/server.js';
+
+it.skipIf(!process.env.EVOWORK_TEST_PG)(
+  'PostgreSQL · A1/A2 公司与授权隔离、A6 并发预占、追加与幂等结算',
+  async () => {
+    const schema = 'phase1a_' + randomBytes(8).toString('hex');
+    const connectionString = process.env.EVOWORK_TEST_PG!;
+    const admin = new Pool({ connectionString });
+    await admin.query('CREATE SCHEMA ' + schema);
+    const pool = new Pool({ connectionString, options: '-c search_path=' + schema, max: 20 });
+    const mailer = memoryMailer();
+    const otp = new TOTP({ secret: new Secret({ size: 20 }) });
+    const password = 'TestOnly!' + randomUUID();
+    const operator = { email: 'ops@example.com', password, secret: otp.secret.base32 };
+    const internalToken = randomUUID();
+    const consoleOrigin = 'https://console.example.com';
+    let upstreamCalls = 0;
+    const server = await enterpriseServer({
+      modelFetch: async (_url, init) => {
+        upstreamCalls++;
+        expect(String(init?.body)).not.toContain('private-thread');
+        return new Response(
+          JSON.stringify({
+            usage: {
+              input_tokens: 9,
+              input_tokens_details: { cached_tokens: 3 },
+              output_tokens: 1,
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+      pool,
+      master: randomBytes(32),
+      internalToken,
+      operator,
+      mailer,
+      consoleOrigin,
+      businessHubUrl: 'https://biz.example.com',
+    });
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const addr = server.address();
+      if (!addr || typeof addr === 'string') throw new Error();
+      const call = async (
+        path: string,
+        jwt = '',
+        body?: unknown,
+        expected = 200,
+        method = body ? 'POST' : 'GET',
+      ) => {
+        const res = await fetch('http://127.0.0.1:' + addr.port + path, {
+          method,
+          headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + jwt },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        const data = JSON.parse(await res.text());
+        expect(res.status, path + ' ' + JSON.stringify(data?.error ?? data?.reason)).toBe(expected);
+        return data;
+      };
+      const activate = async () => {
+        const msg = mailer.sent.at(-1)!;
+        if (!isTokenMail(msg)) throw new Error();
+        await call('/auth/v1/activate', '', { password, token: msg.token });
+      };
+      const login = async (tenantId: string, email: string, consoleMode = false) => {
+        const verifier = generateCodeVerifier();
+        const redirect_uri = consoleMode
+          ? consoleOrigin + '/callback'
+          : 'http://127.0.0.1:4000/callback';
+        const { code } = await call('/auth/v1/login', '', {
+          tenantId,
+          email,
+          password,
+          code_challenge: codeChallengeS256(verifier),
+          redirect_uri,
+        });
+        const exchange = {
+          code,
+          device_id: 'browser',
+          redirect_uri,
+          grant_type: 'authorization_code',
+          code_verifier: verifier,
+        };
+        const data = await call('/v1/oauth/token', '', exchange);
+        await call('/v1/oauth/token', '', exchange, 401);
+        return data.accessToken;
+      };
+      const opsLogin = { email: operator.email, password, otp: otp.generate() };
+      const ops = (await call('/ops/v1/login', '', opsLogin)).accessToken;
+      await call('/ops/v1/login', '', opsLogin, 401);
+      await call('/biz/v1/items', ops, undefined, 403);
+      const email = 'admin@example.com';
+      const p = { name: '镜业', seats: 5, email, industry: 'industry.eyewear-mfg', psi: true };
+      const { id: t } = await call('/ops/v1/companies', ops, p);
+      await activate();
+      const { id: t2 } = await call('/ops/v1/companies', ops, { ...p, name: '光学' });
+      await activate();
+      const account = await login(t, email, true);
+      const second = await login(t2, email, true);
+      const overview = '/tenant/v1/overview';
+      const payment = { type: 'topup', refNo: 'bank-1', amount: 10000 };
+      for (let i = 0; i < 2; i++) await call('/ops/v1/companies/' + t + '/credits', ops, payment);
+      expect((await call(overview, account)).company.available).toBe('10000');
+      expect((await call(overview, second)).company.available).toBe('0');
+      const spaces = await call('/auth/v1/login', '', { email, password });
+      expect(spaces.spaces).toHaveLength(3);
+      const personal = await login(
+        spaces.spaces.find((s: { kind: string }) => s.kind === 'personal').id,
+        email,
+      );
+      await call(overview, personal, undefined, 403);
+      await call('/ops/v1/models', ops, { personalFree: 100 }, 200, 'PUT');
+      expect((await call('/v1/quota', personal)).available).toBe('100');
+      const employee = {
+        email: 'sales@example.com',
+        position: 'sales',
+        departmentId: null,
+        seat: true,
+        role: 'member',
+        dataScope: 'self',
+        status: 'active',
+        monthlyCap: null,
+      };
+      await call('/tenant/v1/members', account, employee);
+      await activate();
+      const sales = await login(t, employee.email);
+      for (let i = 0; i < 4; i++)
+        await call(
+          '/tenant/v1/members',
+          account,
+          { ...employee, email: i + '@example.com' },
+          i === 3 ? 409 : 200,
+        );
+      expect((await call(overview, account)).members).toHaveLength(5);
+      await call(overview, sales, undefined, 403);
+      const me = await call('/tenant/v1/me', sales);
+      const authz = '/internal/v1/authz/' + t + '/' + me.userId;
+      await call(authz, sales, undefined, 403);
+      expect((await call(authz, internalToken)).grantedApps).toEqual([
+        { appId: 'psi.sales-quote', level: 'operate' },
+        { appId: 'psi.inventory', level: 'view' },
+      ]);
+      // 个人例外优先于部门，撤销两层后回到岗位模板。跨公司不能引用相同的部门 ID。
+      const departments = '/tenant/v1/departments';
+      const dept = { name: '销售部', parentId: null, type: 'dept', leadUserId: null };
+      await call(departments, account, dept);
+      const departmentId = (await call(departments, account))[0].id;
+      await call(
+        departments + '/' + departmentId,
+        account,
+        { ...dept, parentId: departmentId },
+        409,
+        'PUT',
+      );
+      await call('/tenant/v1/members', second, { ...employee, departmentId }, 403);
+      await call(
+        '/tenant/v1/members/' + me.userId,
+        account,
+        { ...employee, departmentId },
+        200,
+        'PUT',
+      );
+      const apply = async (scope: string, target: string, level: string) => {
+        const body = { scope, target, level, appId: 'psi.inventory' };
+        const { revision } = await call('/tenant/v1/grants/preview', account, body);
+        await call('/tenant/v1/grants', account, { ...body, revision });
+        return (await call(authz, internalToken)).grantedApps;
+      };
+      expect(await apply('department', departmentId, 'deny')).toHaveLength(1);
+      expect(await apply('user', me.userId, 'operate')).toContainEqual({
+        appId: 'psi.inventory',
+        level: 'operate',
+      });
+      expect(await apply('user', me.userId, 'inherit')).toHaveLength(1);
+      expect(await apply('department', departmentId, 'inherit')).toContainEqual({
+        appId: 'psi.inventory',
+        level: 'view',
+      });
+      const statusPath = '/ops/v1/companies/' + t + '/status';
+      await call(statusPath, ops, { status: 'readonly' }, 200, 'PATCH');
+      await call(
+        '/tenant/v1/access-requests',
+        sales,
+        { appId: 'psi.purchase', level: 'view' },
+        403,
+      );
+      await call(statusPath, ops, { status: 'active' }, 200, 'PATCH');
+      const { pack } = await call('/v1/policy-pack', sales);
+      const jwks = await call('/v1/jwks');
+      expect(verifyPolicyPack(pack, { jwk: jwks.keys[0] }).ok).toBe(true);
+      await call('/tenant/v1/access-requests', sales, { appId: 'psi.purchase', level: 'view' });
+      const request = (await call(overview, account)).accessRequests[0];
+      await call('/tenant/v1/access-requests/' + request.id + '/approve', account, {});
+      const grant = {
+        scope: 'user',
+        target: me.userId,
+        appId: 'psi.purchase',
+        level: 'deny',
+        canViewCost: false,
+      };
+      const preview = await call('/tenant/v1/grants/preview', account, grant);
+      expect((await call(authz, internalToken)).grantedApps).toHaveLength(3);
+      await call('/tenant/v1/grants', account, { ...grant, revision: preview.revision });
+      await call('/tenant/v1/grants', account, { ...grant, revision: preview.revision }, 409);
+      expect((await call(authz, internalToken)).can_view_cost).toBe(false);
+      expect((await call(authz, internalToken)).grantedApps).toHaveLength(2);
+      await call(
+        '/ops/v1/models',
+        ops,
+        {
+          id: 'model',
+          provider: 'openai',
+          kind: 'text',
+          upstreamModel: 'text',
+          displayName: '企业模型',
+          baseUrl: 'https://1.1.1.1',
+          apiKey: randomUUID(),
+          rounding: 'ceil',
+          prices: { token_in: '1', token_out: '2', token_cached: '0' },
+          enabled: true,
+        },
+        200,
+        'PUT',
+      );
+      await call(
+        '/tenant/v1/budget',
+        account,
+        { monthly: null, task: 10, warning: 50 },
+        200,
+        'PUT',
+      );
+      const modelCall = () =>
+        fetch('http://127.0.0.1:' + addr.port + '/v1/responses', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer ' + sales,
+            'x-evowork-budget-ref': randomUUID(),
+          },
+          body: JSON.stringify({
+            model: 'model',
+            input: [],
+            max_output_tokens: 32,
+            client_metadata: { thread: 'private-thread' },
+            prompt_cache_key: 'private-thread',
+          }),
+        });
+      expect((await modelCall()).status).toBe(402);
+      expect(upstreamCalls).toBe(0);
+      const budgetRef = randomUUID();
+      const args = {
+        tenantId: t,
+        userId: me.userId,
+        modelId: 'model',
+        requestId: randomUUID(),
+        budgetRef,
+        usage: { token_in: 11 },
+      };
+      const credits = '/internal/v1/credits/';
+      expect((await call(credits + 'reserve', internalToken, args, 402)).reason).toBe('task_cap');
+      await call('/tenant/v1/budget/requests', sales, { budgetRef, credits: 10 });
+      const cap = (await call(overview, account)).budgetRequests[0];
+      await call('/tenant/v1/budget/requests/' + cap.id + '/approve', account, {});
+      await call(credits + 'reserve', internalToken, args);
+      await call(credits + 'unknown', internalToken, args);
+      for (let i = 0; i < 2; i++)
+        await call(credits + 'settle', internalToken, { ...args, usage: { token_in: 1 } });
+      await call(
+        '/tenant/v1/budget',
+        account,
+        { monthly: null, task: null, warning: null },
+        200,
+        'PUT',
+      );
+      const modelResponse = await modelCall();
+      expect(modelResponse.status).toBe(200);
+      await modelResponse.text();
+      expect(upstreamCalls).toBe(1);
+      expect((await call(overview, account)).company.available).toBe('9991');
+      const requests = Array.from({ length: 20 }, () => ({
+        ...args,
+        requestId: randomUUID(),
+        budgetRef: randomUUID(),
+        usage: { token_in: 1000 },
+      }));
+      const results = await Promise.all(
+        requests.map((r) =>
+          fetch('http://127.0.0.1:' + addr.port + credits + 'reserve', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              authorization: 'Bearer ' + internalToken,
+            },
+            body: JSON.stringify(r),
+          }).then(async (res) => JSON.parse(await res.text())),
+        ),
+      );
+      expect(results.filter((r) => r.status === 'held')).toHaveLength(9);
+      expect(results.filter((r) => r.reason === 'balance')).toHaveLength(11);
+      expect((await call(overview, account)).company).toMatchObject({
+        available: '991',
+        reserved: '9000',
+      });
+      const held = requests[results.findIndex((r) => r.status === 'held')]!;
+      expect(
+        (await call(credits + 'settle', internalToken, { ...held, usage: { token_in: 2000 } }))
+          .loss,
+      ).toBe('9');
+      expect((await call(overview, account)).company.available).toBe('0');
+    } finally {
+      server.close();
+      await pool.end();
+      await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
+      await admin.end();
+    }
+  },
+  30000,
+);

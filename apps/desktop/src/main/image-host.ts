@@ -377,7 +377,7 @@ export function createImageHost(options: ImageHostOptions) {
       if (batch && reply.optionId === batch) return 'batch';
       return reply.optionId === choice ? 'once' : 'decline';
     },
-    submit: async (request, signal) => {
+    submit: async (request, signal, threadId) => {
       const gateway = options.gateway();
       try {
         const response = await fetch(
@@ -386,6 +386,7 @@ export function createImageHost(options: ImageHostOptions) {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              'thread-id': threadId,
               ...(gateway.token ? { Authorization: 'Bearer ' + gateway.token } : {}),
             },
             body: JSON.stringify(request),

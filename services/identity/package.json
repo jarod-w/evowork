@@ -21,10 +21,15 @@
     "@evowork/logging": "workspace:*",
     "@evowork/sensitive": "workspace:*",
     "@noble/hashes": "^1.8.0",
-    "nodemailer": "^10.3.1"
+    "nodemailer": "^10.3.1",
+    "pg": "8.16.3",
+    "otpauth": "^9.5.0",
+    "zod": "^4.3.6",
+    "@evowork/industrial-app": "workspace:*"
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.2",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "@types/pg": "^8.15.5"
   }
 }

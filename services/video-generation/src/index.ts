@@ -219,6 +219,7 @@ export interface VideoServiceOptions {
   readonly submit: (
     request: VideoSubmitRequest,
     signal: AbortSignal,
+    threadId: string,
   ) => Promise<VideoSubmitResponse>;
   readonly poll: (
     providerTaskId: string,
@@ -854,6 +855,7 @@ export function createVideoService(options: VideoServiceOptions) {
               ...(refs.length > 0 ? { referenceImages: refs.map((r) => r.dataUri) } : {}),
             },
             abort.signal,
+            context.threadId,
           );
         } catch (err) {
           const unknown = err instanceof VideoApiError ? err.outcomeUnknown : true;

@@ -128,6 +128,7 @@ export type RowAction =
   | 'delete';
 
 export interface SidebarProps {
+  readonly profileSwitch?: import('react').ReactNode;
   readonly tasks: readonly TaskRow[];
   /** 离开当前任务后仍要能点到的待办。空则不占侧栏。 */
   readonly attention?: readonly AttentionItem[] | undefined;
@@ -470,6 +471,7 @@ export function Sidebar(props: SidebarProps) {
         />
       ) : null}
 
+      {props.profileSwitch}
       <div className="ew-sidebar-nav ew-sidebar-primary-nav">
         {primaryNav.map((item) => (
           <NavItem

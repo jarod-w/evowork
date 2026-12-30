@@ -24,6 +24,16 @@ function numberEnv(name: string): number | undefined {
 }
 
 export function main(): void {
+  const pg = env('EVOWORK_IDENTITY_DATABASE_URL');
+  if (pg) {
+    void import('./enterprise/server.js')
+      .then(({ startEnterprise }) => startEnterprise(pg))
+      .catch(() => {
+        process.stderr.write('PostgreSQL identity 启动失败，请检查数据库与身份服务配置。\n');
+        process.exitCode = 1;
+      });
+    return;
+  }
   const logger = createLogger({
     service: 'identity',
     level: 'info',

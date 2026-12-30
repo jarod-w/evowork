@@ -92,6 +92,8 @@ import { basename, dirname, extname, join } from 'node:path';
 import {
   buildKernelModelCatalog,
   P0_MODELS,
+  parseTenantModels,
+  TENANT_MODELS_ENV,
   toRegistryEntry,
   type CatalogSource,
 } from '@evowork/gateway';
@@ -152,7 +154,8 @@ import type {
   UpdateQuitImpactView,
 } from '../shared/ipc.js';
 import { nextFire } from '@evowork/scheduler';
-import { createAccountSession, originsFromEnv } from './account.js';
+import { profileInfo, tenantCall, type Login } from './profile-host.js';
+import { createAccountSession, originsFromEnv, REFRESH_SECRET, DEVICE_ID_KEY } from './account.js';
 import type { DeeplinkLookup } from './deeplink.js';
 import { ensureAuditLog, ingestAuditLog } from './audit-ingest.js';
 import {
@@ -1070,6 +1073,8 @@ export function readBaseInstructions(configDir: string | undefined): string | un
 }
 
 export interface ServiceHostOptions {
+  readonly enterpriseLogin?: Login;
+  readonly personalProfile?: boolean;
   readonly resolveBrowserProxy?: ((url: string) => Promise<string>) | undefined;
   readonly normalizeImage?: ((bytes: Buffer) => Buffer) | undefined;
   readonly paths: EvoworkPaths;
@@ -1183,6 +1188,10 @@ export interface ServiceHostOptions {
 }
 
 export interface ServiceHost {
+  readonly enterprise?: {
+    profile: () => Promise<Login['profile']>;
+    request: (path: string, body: unknown) => Promise<unknown>;
+  };
   readonly store: Store;
   readonly adapter: Adapter;
   readonly logger: Logger;
@@ -1419,7 +1428,18 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
    * 现在顺序是显式的：拓扑（`app.toml`）→ 密钥库（含两个明文文件的一次性迁移）
    * → 子进程环境（密钥解密后只进环境，不落盘）。
    */
-  const baseEnv = options.env ?? process.env;
+  const login = options.enterpriseLogin;
+  const inherited = options.env ?? process.env;
+  const baseEnv = login
+    ? Object.fromEntries(
+        Object.entries(inherited).filter(
+          ([k]) =>
+            !/(?:API_KEY|AUTH_TOKEN|ACCESS_JWT|SECRET|GATEWAY_TOKEN|CUSTOM_MODELS|MODEL_PROFILES|TENANT_MODELS|RELAY_WS_URL)/i.test(
+              k,
+            ),
+        ),
+      )
+    : inherited;
   const kernelBaseUrl = readGatewayBaseUrl(options.paths.kernelHome, baseEnv);
   const modelAccess: ModelAccess = createModelAccess({
     paths: {
@@ -1447,39 +1467,40 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
    * 自定义模型的能力位走 `toRegistryEntry`（而不是用户 `models.toml` 里的原值）：
    * 认得出的型号按能力表来，用户那份可能是早期写下的 32000（df4b5cd 那次的同一条理由）。
    */
-  try {
-    const catalogModels: CatalogSource[] = [
-      ...P0_MODELS.map((model) => ({
-        id: model.id,
-        displayName: model.displayName,
-        maxContextTokens: model.capabilities.maxContextTokens,
-      })),
-      ...modelAccess.customModels().map((spec) => {
-        const resolved = toRegistryEntry(spec);
-        return {
-          id: resolved.id,
-          displayName: resolved.displayName,
-          maxContextTokens: resolved.capabilities.maxContextTokens,
-        };
-      }),
-    ];
-    if (
-      ensureKernelModelCatalog(
-        options.paths,
-        catalogModels,
-        readBaseInstructions(options.configDir),
-      )
-    ) {
-      logger.info('desktop.kernel_config.model_catalog_written', {
-        itemCount: catalogModels.length,
+  if (!login)
+    try {
+      const catalogModels: CatalogSource[] = [
+        ...P0_MODELS.map((model) => ({
+          id: model.id,
+          displayName: model.displayName,
+          maxContextTokens: model.capabilities.maxContextTokens,
+        })),
+        ...modelAccess.customModels().map((spec) => {
+          const resolved = toRegistryEntry(spec);
+          return {
+            id: resolved.id,
+            displayName: resolved.displayName,
+            maxContextTokens: resolved.capabilities.maxContextTokens,
+          };
+        }),
+      ];
+      if (
+        ensureKernelModelCatalog(
+          options.paths,
+          catalogModels,
+          readBaseInstructions(options.configDir),
+        )
+      ) {
+        logger.info('desktop.kernel_config.model_catalog_written', {
+          itemCount: catalogModels.length,
+        });
+      }
+    } catch (err) {
+      // 写不出来就算了：没有目录 = 回到内核的兜底值，而一份坏目录会让所有任务起不来
+      logger.warn('desktop.kernel_config.model_catalog_failed', {
+        errorClass: err instanceof Error ? err.name : 'UnknownError',
       });
     }
-  } catch (err) {
-    // 写不出来就算了：没有目录 = 回到内核的兜底值，而一份坏目录会让所有任务起不来
-    logger.warn('desktop.kernel_config.model_catalog_failed', {
-      errorClass: err instanceof Error ? err.name : 'UnknownError',
-    });
-  }
 
   if (modelAccess.inferredMode) {
     /*
@@ -1517,7 +1538,22 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   const fromKernel = readGatewayBaseUrl(options.paths.kernelHome, baseEnv);
   const gatewayBaseUrl = isLocalGateway(fromKernel) ? fromKernel : DEFAULT_GATEWAY_BASE_URL;
   const hostedSync: { run?: () => void } = {};
+  if (login) {
+    if (
+      modelAccess.secretBackend !== 'keychain' ||
+      !modelAccess.accountVault.set(REFRESH_SECRET, login.refresh)
+    ) {
+      store.close();
+      throw new Error('无法安全保存企业凭据');
+    }
+    writeMeta(store.db, DEVICE_ID_KEY, login.deviceId);
+  }
   const account = createAccountSession({
+    ...(login
+      ? { space: 'company' as const }
+      : options.personalProfile
+        ? { space: 'personal' as const }
+        : {}),
     onSessionChanged: async () => {
       if (stopping) return;
       hostedSync.run?.();
@@ -1533,9 +1569,11 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   });
   const composeGatewayEnv = (): NodeJS.ProcessEnv => ({
     ...modelAccess.env(),
+    EVOWORK_BUDGET_DB: options.paths.db,
     ...account.gatewayInject(),
     ...imageHost.env(),
     ...videoHost.env(),
+    ...(login ? { EVOWORK_COMPANY_ONLY: '1' } : {}),
   });
   let gatewayRuntimeEnv: NodeJS.ProcessEnv = {};
   let gatewayToken = modelAccess.token();
@@ -1554,7 +1592,9 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   }
 
   async function refreshPolicy(): Promise<void> {
+    if (options.personalProfile) return;
     policyView = await syncEnterprisePolicy({
+      ...(login ? { expectedTenant: login.profile.tenantId } : {}),
       home: options.paths.home,
       requirementsPath: options.paths.requirements,
       ...(account.origins.identityOrigin ? { identityOrigin: account.origins.identityOrigin } : {}),
@@ -1570,6 +1610,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     const sensitiveProtection = decorated.sensitiveProtection ?? policyPack.sensitive;
     return {
       ...modelAccess.view(catalog),
+      ...(login ? { providers: [], customModels: [] } : {}),
       ...decorated,
       policyPack,
       ...(sensitiveProtection !== undefined ? { sensitiveProtection } : {}),
@@ -3038,7 +3079,9 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     if (policyView.status === 'expired') throw new Error('执行策略已过期。');
     await environments.validate(cwd);
   });
-  const relayUrl = options.relayUrl?.trim() || baseEnv.EVOWORK_RELAY_WS_URL?.trim() || undefined;
+  const relayUrl = login
+    ? undefined
+    : options.relayUrl?.trim() || baseEnv.EVOWORK_RELAY_WS_URL?.trim() || undefined;
   const mobileStatusView = () => {
     const snap = mobileHost?.getStatus();
     return {
@@ -3953,6 +3996,37 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   });
 
   return {
+    ...(login
+      ? {
+          enterprise: {
+            profile: async () => {
+              const data = await profileInfo(account.origins.identityOrigin, account.accessToken());
+              if (
+                !store.db
+                  .prepare(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_budget_refs'",
+                  )
+                  .get()
+              )
+                return data;
+              const find = store.db.prepare(
+                'SELECT local_key FROM local_budget_refs WHERE budget_ref=?',
+              );
+              return {
+                ...data,
+                pauses: data.pauses.map((p) => {
+                  const row = find.get(p.budget_ref) as { local_key: string } | undefined;
+                  return row?.local_key.startsWith('task:')
+                    ? { ...p, localTaskId: row.local_key.slice(5) }
+                    : p;
+                }),
+              };
+            },
+            request: (path: string, body: unknown) =>
+              tenantCall(account.origins.identityOrigin, account.accessToken(), path, body),
+          },
+        }
+      : {}),
     store,
     adapter,
     logger,
@@ -4000,10 +4074,30 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
        * restore 立刻返回，**零出网**（11 §12 第 14 条）。
        */
       await account.restore();
+      if (login) {
+        const profile = await profileInfo(account.origins.identityOrigin, account.accessToken());
+        if (profile.tenantId !== login.profile.tenantId || profile.userId !== login.profile.userId)
+          throw new Error('企业空间不匹配');
+        const catalog = parseTenantModels(account.gatewayInject()[TENANT_MODELS_ENV]);
+        ensureKernelModelCatalog(
+          options.paths,
+          catalog.specs.map((model) => ({
+            id: model.id,
+            displayName: model.displayName,
+            maxContextTokens: model.capabilities.maxContextTokens,
+          })),
+          readBaseInstructions(options.configDir),
+        );
+      }
       if (stopping) return;
       imageHost.syncHosted();
       videoHost.syncHosted();
       await refreshPolicy();
+      if (
+        login &&
+        (!['valid', 'expiring'].includes(policyView.status) || policyView.allowCustomModels)
+      )
+        throw new Error('企业策略未通过验证');
       if (stopping) return;
       gatewayRuntimeEnv = composeGatewayEnv();
       /*
@@ -4153,7 +4247,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     async stop() {
       if (stopping) return;
       stopping = true;
-      await mobileHost?.dispose();
+      const mobileStopped = mobileHost?.dispose();
       account.dispose();
       agentWorkspaceRunner.close();
       /*
@@ -4182,6 +4276,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       nextActionsHost.close();
       skillExtractionHost.close();
       disposeSkillReviews(catalogPorts);
+      await mobileStopped;
       await computerUse.close();
       if (reconcileTimer) clearInterval(reconcileTimer);
       if (hubTimer) clearInterval(hubTimer);

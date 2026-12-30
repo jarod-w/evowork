@@ -2440,3 +2440,29 @@ export interface AgentWorkspaceActions {
     action: 'confirm' | 'stop';
   }): Promise<import('@evowork/store').AgentWorkspaceRun>;
 }
+
+/** 渲染层只接收可展示的空间信息和授权摘要。 */
+export type ProfileView =
+  | { kind: 'personal' }
+  | {
+      kind: 'enterprise';
+      tenantId: string;
+      userId: string;
+      company: string;
+      manager: boolean;
+      entitledApps: readonly string[];
+      grantedApps: readonly { appId: string; level: 'view' | 'operate' }[];
+      pauses: readonly {
+        budget_ref: string;
+        localTaskId?: string;
+        reason: string;
+        required_credits: string;
+      }[];
+    };
+export interface ProfileActions {
+  getProfile(): Promise<ProfileView>;
+  switchProfile(): Promise<ProfileView>;
+  openEnterpriseConsole(): Promise<void>;
+  requestApp(input: { appId: string; level: 'view' | 'operate' }): Promise<void>;
+  requestCredits(input: { budgetRef: string; credits: number }): Promise<void>;
+}

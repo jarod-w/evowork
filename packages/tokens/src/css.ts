@@ -55,6 +55,18 @@ export function toCssVariables(): string {
   return `/* 由 packages/tokens 生成，不要手改。数值真源是 docs/design/01-ui-design-system.md §2。 */
 :root {
   color-scheme: light;
+  --company-nav: #10392f;
+  --company-active: #206f5b;
+  --company-brand: #10775b;
+  --company-ink: #172e27;
+  --company-muted: #587069;
+  --company-edge: #e1e9e5;
+  --company-bg: #f4f7f6;
+  --company-tint: #e5f4ed;
+  --company-sidebar: 218px;
+  --company-desktop-sidebar: 207px;
+  --company-header: 60px;
+  --company-desktop-header: 58px;
 
 ${block(LIGHT_NEUTRAL)}
 

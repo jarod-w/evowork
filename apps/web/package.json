@@ -2,15 +2,16 @@
   "name": "@evowork/web",
   "version": "0.0.1",
   "private": true,
-  "description": "账号页与租户管理端（云端，M10b）。密码表单只在这里。",
+  "description": "运营、认证和公开分享独立部署。",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "prototype": "node ../../scripts/conversation-prototype.mjs",
-    "build": "vite build",
+    "build": "vite build --mode ops && vite build --mode auth && vite build --mode share",
     "test": "vitest run"
   },
   "dependencies": {
+    "@evowork/industrial-ui": "workspace:*",
     "@evowork/sensitive": "workspace:*",
     "@evowork/tokens": "workspace:*",
     "react": "^19.2.0",

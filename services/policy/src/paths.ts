@@ -257,6 +257,21 @@ export function classifyPath(
   const dataRoot = context.evoworkDataDir
     ? normalizePath(context.evoworkDataDir, context.home).replace(/\/$/, '')
     : undefined;
+  const profiles = dataRoot?.match(
+    /^(.*\/profiles)\/(?:personal|enterprise\/[^/]+(?:\/[^/]+)?)$/i,
+  )?.[1];
+  if (
+    profiles &&
+    dataRoot &&
+    hardBlockMatch(path, profiles + '/') &&
+    !hardBlockMatch(path, dataRoot + '/')
+  ) {
+    return {
+      verdict: 'hard-block',
+      rule: 'other-profile',
+      reason: '不允许读写其他工作空间的目录。',
+    };
+  }
   const defaultPrefix = '~/.evowork/';
   const rules = HARD_BLOCK_RULES.flatMap((rule): readonly BlockRule[] => {
     if (!dataRoot || !rule.prefixes.some((prefix) => prefix.startsWith(defaultPrefix)))

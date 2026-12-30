@@ -14,6 +14,7 @@ import type { StreamRestorer } from '@evowork/sensitive';
 const CHAT_ONLY_HOSTS = new Set(['api.deepseek.com', 'api.moonshot.cn', 'open.bigmodel.cn']);
 
 export interface ChatRelayUsage {
+  readonly cached?: number;
   readonly tokensIn: number;
   readonly tokensOut: number;
 }
@@ -250,6 +251,7 @@ export async function relayChatAsResponses(
   let reasoningText = '';
   let failed = false;
   const tools = new Map<number, ToolAccum>();
+  let cached = 0;
   let tokensIn = 0;
   let tokensOut = 0;
 
@@ -305,9 +307,17 @@ export async function relayChatAsResponses(
       });
       return;
     }
-    const u = chunk.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
+    const u = chunk.usage as
+      | {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          prompt_tokens_details?: { cached_tokens?: number };
+        }
+      | undefined;
     if (u) {
       if (typeof u.prompt_tokens === 'number') tokensIn = u.prompt_tokens;
+      if (typeof u.prompt_tokens_details?.cached_tokens === 'number')
+        cached = u.prompt_tokens_details.cached_tokens;
       if (typeof u.completion_tokens === 'number') tokensOut = u.completion_tokens;
     }
     const choices = Array.isArray(chunk.choices)
@@ -461,7 +471,7 @@ export async function relayChatAsResponses(
       }
     }
     res.write('data: [DONE]\n\n');
-    return { tokensIn, tokensOut };
+    return { tokensIn, tokensOut, ...(cached ? { cached } : {}) };
   }
 
   const outputItems: Record<string, unknown>[] = [];
@@ -535,5 +545,5 @@ export async function relayChatAsResponses(
     }
   }
   res.write('data: [DONE]\n\n');
-  return { tokensIn, tokensOut };
+  return { tokensIn, tokensOut, ...(cached ? { cached } : {}) };
 }

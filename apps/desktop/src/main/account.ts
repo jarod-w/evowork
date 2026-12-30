@@ -55,6 +55,7 @@ export interface AccountOrigins {
 }
 
 export interface AccountDeps extends AccountOrigins {
+  readonly space?: 'personal' | 'company';
   readonly onSessionChanged?: (() => Promise<void> | void) | undefined;
   readonly now?: (() => number) | undefined;
   readonly vault: AccountVault;
@@ -228,6 +229,20 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     expected: number,
   ): Promise<boolean> {
     if (disposed || expected !== generation) return false;
+    if (deps.space) {
+      try {
+        const claims = parseAccessClaims(
+          JSON.parse(Buffer.from(access.split('.')[1] ?? '', 'base64url').toString()),
+        );
+        if (
+          !claims ||
+          claims.aud !== (deps.space === 'company' ? 'evowork-enterprise' : 'evowork-personal')
+        )
+          return false;
+      } catch {
+        return false;
+      }
+    }
     if (!deps.vault.set(REFRESH_SECRET, refreshToken)) {
       clearMemory();
       deps.vault.remove(REFRESH_SECRET);
@@ -550,6 +565,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
       pendingLogin = loop;
       const redirectUri = `http://127.0.0.1:${port}/callback`;
       const start = new URL(`${web}/${page}`);
+      if (deps.space) start.searchParams.set('space', deps.space);
       start.searchParams.set('code_challenge', challenge);
       start.searchParams.set('code_challenge_method', 'S256');
       start.searchParams.set('redirect_uri', redirectUri);

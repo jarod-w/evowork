@@ -14,6 +14,7 @@ export interface ForwardRequest {
   readonly upstreamBaseUrl: string;
   readonly accessJwt: string;
   readonly body: string;
+  readonly budgetRef?: string | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly logger?: Logger | undefined;
   readonly model?: string | undefined;
@@ -82,6 +83,7 @@ export async function forwardHosted(req: ForwardRequest): Promise<ForwardResult>
     method: 'POST',
     headers: {
       authorization: `Bearer ${req.accessJwt}`,
+      ...(req.budgetRef ? { 'x-evowork-budget-ref': req.budgetRef } : {}),
       'content-type': 'application/json',
     },
     body: req.body,

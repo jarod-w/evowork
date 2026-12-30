@@ -47,6 +47,7 @@ class FakeChild extends EventEmitter {
   };
   readonly stderr = { resume: () => undefined };
   readonly received: string[] = [];
+  threads: unknown[] = [];
 
   constructor() {
     super();
@@ -62,7 +63,7 @@ class FakeChild extends EventEmitter {
       'permissionProfile/list': { data: [{ id: ':workspace', allowed: true }] },
       'experimentalFeature/list': { data: [] },
       'project/list': { data: [] },
-      'thread/list': { data: [], nextCursor: null },
+      'thread/list': { data: this.threads, nextCursor: null },
     };
     const result = results[message.method] ?? {};
     this.reply({ jsonrpc: '2.0', id: message.id, result });
@@ -1457,4 +1458,161 @@ describe('Composer 一次选多个文件（真实宿主接线）', () => {
     rmSync(sourceDir, { recursive: true, force: true });
     rmSync(projectDir, { recursive: true, force: true });
   });
+});
+
+it('A3 个人密钥、任务在切换企业宿主后不可见，切回可恢复', async () => {
+  const { profileRoot, ProfileHost } = await import('../src/main/profile-host.js');
+  const { generateEs256KeyPair, signAccessToken, signPolicyPack, toJwks } =
+    await import('@evowork/account');
+  const keys = generateEs256KeyPair();
+  const iat = Math.floor(Date.now() / 1000);
+  const accessToken = signAccessToken(
+    keys.privatePem,
+    {
+      aud: 'evowork-enterprise',
+      sub: 'member',
+      tenant: 'company',
+      deviceId: 'device',
+      role: 'member',
+      position: 'general',
+      data_scope: 'self',
+      scope: 'gateway',
+      quotaClass: 'default',
+      iat,
+      exp: iat + 900,
+    },
+    keys.kid,
+  );
+  const pack = signPolicyPack(
+    keys.privatePem,
+    {
+      schemaVer: 2,
+      tenant: 'company',
+      issuedAt: iat,
+      expiresAt: iat + 900,
+      models: { disabled: [], allowCustom: false },
+      disableShare: false,
+      allowManagedHooksOnly: false,
+      disabledProfiles: [],
+      disableSlots: false,
+      forceAudit: false,
+      industrial: {
+        roleCode: 'member',
+        positionCode: 'general',
+        dataScope: 'self',
+        entitledApps: [],
+        grantedApps: [],
+        canViewCost: false,
+        taskCreditLimit: 10,
+        dataMatrixVersion: 0,
+        businessHubUrl: 'https://biz.example.org',
+        allowCostToModel: false,
+        showAllGeneralTools: true,
+      },
+    },
+    keys.kid,
+  );
+  const profile = {
+    kind: 'enterprise' as const,
+    company: '公司',
+    manager: false,
+    userId: 'member',
+    tenantId: 'company',
+    grantedApps: [],
+    entitledApps: [],
+    pauses: [],
+  };
+  const replies: Record<string, unknown> = {
+    '/v1/oauth/token': { accessToken, refreshToken: 'rotated' },
+    '/tenant/v1/me': { ...profile, companyName: '公司', roleCode: 'member' },
+    '/v1/jwks': toJwks(keys),
+    '/v1/policy-pack': { pack },
+    '/v1/devices': { devices: [] },
+    '/v1/catalog': {
+      data: [
+        {
+          id: 'company-text',
+          upstreamModel: 'company-text',
+          displayName: '企业模型',
+          kind: 'text',
+          provider: 'openai',
+        },
+      ],
+    },
+    '/v1/quota': { used: 0, limit: 100 },
+  };
+  const safeStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: (text: string) => Buffer.from(text),
+    decryptString: (v: Buffer) => v.toString(),
+  };
+  const fakeFetch: typeof fetch = async (input) =>
+    Response.json(replies[new URL(String(input)).pathname] ?? {});
+  vi.stubGlobal('fetch', fakeFetch);
+  const personalTask = {
+    id: 'personal-task',
+    sessionId: 'personal-session',
+    preview: '个人任务',
+    ephemeral: false,
+    modelProvider: 'evowork',
+    createdAt: 1757000000,
+    updatedAt: 1757000000,
+    status: { type: 'idle' as const },
+    cwd: dir,
+    turns: [],
+  };
+  let boots = 0;
+  const profiles = new ProfileHost();
+  const start = async (login?: import('../src/main/profile-host.js').Login) => {
+    host = makeHost({
+      paths: resolvePaths(profileRoot(dir, login?.profile ?? { kind: 'personal' })),
+      safeStorage,
+      env: { EVOWORK_IDENTITY_ORIGIN: 'https://identity.example.org' },
+      fetchFn: fakeFetch,
+      ...(login ? { enterpriseLogin: login } : { personalProfile: true }),
+    });
+    // 启动对账以前先验证真实 SQLite，随后模拟该空间内核返回同一条历史。
+    if (boots++ === 2) {
+      expect(host.store.threads.get('personal-task')).toBeDefined();
+      child.threads = [personalTask];
+    }
+    await host.start();
+  };
+  const switchOnce = () =>
+    profiles.switch(
+      async () => ({ profile, refresh: 'initial', deviceId: 'device' }),
+      () => host!.stop(),
+      start,
+    );
+  try {
+    await start();
+    expect(
+      (
+        await host!.actions.saveProviderKey({
+          providerId: 'deepseek',
+          apiKey: 'personal-only-test-value',
+        })
+      ).ok,
+    ).toBe(true);
+    host!.store.threads.upsertFromThread(personalTask);
+    await switchOnce();
+    expect(host!.store.threads.get('personal-task')).toBeUndefined();
+    const access = await host!.actions.getModelAccess();
+    expect(access.view.providers).toEqual([]);
+    const catalog = readFileSync(
+      join(profileRoot(dir, profile), 'kernel', 'model-catalog.json'),
+      'utf8',
+    );
+    expect(catalog).toContain('company-text');
+    expect(catalog).not.toContain('deepseek');
+    expect(access.view.policyPack?.status).toBe('valid');
+    expect((await host!.enterprise?.profile())?.company).toBe('公司');
+    await switchOnce();
+    expect(host!.store.threads.get('personal-task')).toBeDefined();
+    expect(
+      (await host!.actions.getModelAccess()).view.providers.find((p) => p.id === 'deepseek')?.saved,
+    ).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

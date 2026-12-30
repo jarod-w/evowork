@@ -179,6 +179,7 @@ const MAX_ERROR_BODY_BYTES = 64 * 1024;
 const DEFAULT_ERROR_BODY_TIMEOUT_MS = 15_000;
 
 interface RelayUsage {
+  readonly cached?: number;
   readonly tokensIn: number;
   readonly tokensOut: number;
 }
@@ -189,7 +190,7 @@ interface RelayUsage {
  * 用量在流式响应里只出现在最后那条 `response.completed` 上，所以这里逐帧扫 ——
  * 扫的是**结构**（`data:` 行里的 `response.usage`），正文一个字都不留、也不进日志（Q14）。
  */
-async function relayUpstream(
+export async function relayUpstream(
   upstream: Response,
   res: ServerResponse,
   contentType: string,
@@ -327,11 +328,25 @@ async function relayUpstream(
 function usageFromJson(text: string): RelayUsage {
   try {
     const decoded = JSON.parse(text) as {
-      usage?: { input_tokens?: number; output_tokens?: number };
-      response?: { usage?: { input_tokens?: number; output_tokens?: number } };
+      usage?: {
+        input_tokens?: number;
+        output_tokens?: number;
+        input_tokens_details?: { cached_tokens?: number };
+      };
+      response?: {
+        usage?: {
+          input_tokens?: number;
+          output_tokens?: number;
+          input_tokens_details?: { cached_tokens?: number };
+        };
+      };
     };
     const usage = decoded.response?.usage ?? decoded.usage;
-    return { tokensIn: usage?.input_tokens ?? 0, tokensOut: usage?.output_tokens ?? 0 };
+    return {
+      cached: usage?.input_tokens_details?.cached_tokens ?? 0,
+      tokensIn: usage?.input_tokens ?? 0,
+      tokensOut: usage?.output_tokens ?? 0,
+    };
   } catch {
     return { tokensIn: 0, tokensOut: 0 };
   }

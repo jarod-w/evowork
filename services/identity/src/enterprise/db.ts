@@ -1,0 +1,119 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
+import { z } from 'zod';
+import { generateEs256KeyPair, type Es256KeyPair } from '@evowork/account';
+import { encryptSecret, decryptSecret } from '../secret-box.js';
+import type { Mailer } from '../mailer.js';
+import { ENTERPRISE_DDL } from './schema.js';
+
+export type Db = PoolClient;
+export interface Config {
+  pool: Pool;
+  modelFetch?: typeof fetch;
+  master: Buffer;
+  internalToken: string;
+  businessHubUrl: string;
+  consoleOrigin: string;
+  mailer: Mailer;
+  operator?: { email: string; password: string; secret: string };
+}
+export interface Context extends Config {
+  keys: Es256KeyPair;
+}
+export const id = randomUUID;
+export const token = () => randomBytes(32).toString('base64url');
+export const digest = (v: string) => createHash('sha256').update(v).digest('hex');
+export const email = z.email().max(254).toLowerCase();
+export const name = z.string().trim().min(1).max(100);
+export const amount = z.int().min(0).max(1_000_000_000_000);
+export const position = z.enum(['general', 'sales', 'buyer', 'warehouse', 'finance', 'boss']);
+export const month = () => new Date().toISOString().slice(0, 7);
+export class Problem extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly reason?: string,
+  ) {
+    super(message);
+  }
+}
+export function check(value: unknown, status = 403, message = '无访问权限'): asserts value {
+  if (!value) throw new Problem(status, message);
+}
+export async function transaction<T>(pool: Pool, fn: (db: Db) => Promise<T>) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const value = await fn(db);
+    await db.query('COMMIT');
+    return value;
+  } catch (e) {
+    await db.query('ROLLBACK');
+    throw e;
+  } finally {
+    db.release();
+  }
+}
+export async function migrate(config: Config): Promise<Context> {
+  const keys = await transaction(config.pool, async (db) => {
+    await db.query('SELECT pg_advisory_xact_lock(746112003)');
+    await db.query('CREATE TABLE IF NOT EXISTS identity_migrations (version INT PRIMARY KEY)');
+    if (
+      (await db.query('INSERT INTO identity_migrations VALUES(1) ON CONFLICT DO NOTHING')).rowCount
+    ) {
+      await db.query(ENTERPRISE_DDL);
+      const key = generateEs256KeyPair();
+      await db.query('INSERT INTO signing_keys VALUES ($1,$2)', [
+        key.kid,
+        encryptSecret(config.master, JSON.stringify(key)),
+      ]);
+    }
+    const result = await db.query('SELECT key_enc FROM signing_keys');
+    return JSON.parse(decryptSecret(config.master, result.rows[0].key_enc)) as Es256KeyPair;
+  });
+  return { ...config, keys };
+}
+export async function lockCompany(db: Db, t: string) {
+  const row = (
+    await db.query("SELECT * FROM tenants WHERE id=$1 AND kind='company' FOR UPDATE", [t])
+  ).rows[0];
+  check(row, 404, '未找到公司');
+  return row;
+}
+export async function bump(db: Db, t: string) {
+  await db.query('UPDATE tenants SET authz_version=authz_version+1 WHERE id=$1', [t]);
+  await db.query("SELECT pg_notify('identity_authz',$1)", [t]);
+}
+export async function checkSeats(db: Db, t: string) {
+  const counts = (
+    await db.query(
+      `SELECT seats_limit,(SELECT count(*) FROM memberships WHERE tenant_id=$1 AND seat_assigned) used FROM tenants WHERE id=$1`,
+      [t],
+    )
+  ).rows[0];
+  check(Number(counts.used) <= counts.seats_limit, 409, '席位不足，请联系运营增购');
+}
+export async function invite(db: Db, ctx: Context, address: string, tenant?: string) {
+  const user = (
+    await db.query(
+      'INSERT INTO users(id,email) VALUES($1,$2) ON CONFLICT(email) DO UPDATE SET email=excluded.email RETURNING id,password_hash',
+      [id(), address],
+    )
+  ).rows[0];
+  if (!tenant && user.password_hash) return;
+  const raw = token();
+  await db.query('DELETE FROM invitations WHERE user_id=$1 AND tenant_id IS NOT DISTINCT FROM $2', [
+    user.id,
+    tenant,
+  ]);
+  await db.query(
+    "INSERT INTO invitations(digest,user_id,tenant_id,expires_at) VALUES($1,$2,$3,now()+interval '48 hours')",
+    [digest(raw), user.id, tenant],
+  );
+  // 调用方完成席位、部门校验后再发送邀请。
+  return {
+    userId: String(user.id),
+    send: async () =>
+      ctx.mailer.send({ to: address, template: tenant ? 'invite' : 'verify', token: raw }),
+  };
+}

@@ -192,6 +192,8 @@ export { actionErrorText } from './action-error.js';
 import type { SettingsLeaveGuard } from './components/settings-controls.js';
 import { SettingsPage, type SettingsSection } from './views/settings.js';
 import { CreateProjectDialog, ProjectsPage } from './views/projects.js';
+import { ProfileModeBadge } from '@evowork/industrial-ui';
+import { EnterpriseHome, EnterpriseNav, type Space } from './enterprise-shell/index.js';
 import { Sidebar, type RowAction } from './views/sidebar.js';
 import { TaskSearchPalette } from './views/task-search.js';
 import { TaskWorkspace, type ResultPane } from './views/task-workspace.js';
@@ -201,6 +203,7 @@ import { currentDesktopPlatform } from './platform.js';
 /** preload 暴露的窄接口。**这就是渲染进程能做的全部事情**。 */
 export interface EvoworkBridge
   extends
+    Partial<import('../shared/ipc.js').ProfileActions>,
     MemoryImportPorts,
     Partial<AgentWorkspaceActions>,
     Partial<LibraryActions>,
@@ -655,15 +658,17 @@ const PERMISSION_LABEL: Readonly<Record<string, string>> = {
   ':danger-full-access': '完全访问',
 };
 
-const COMPOSER_DRAFT_KEY = 'evowork.composer.draft';
-const PENDING_SEND_KEY = 'evowork.composer.pending-send';
 type PendingSend = { fingerprint: string; id: string; input?: SendInput; unconfirmed?: boolean };
-function clearPendingSend(id: string): void {
+function clearPendingSend(id: string, PENDING_SEND_KEY: string): void {
   const raw = localStorage.getItem(PENDING_SEND_KEY);
   if (raw && (JSON.parse(raw) as { submission?: PendingSend }).submission?.id === id)
     localStorage.removeItem(PENDING_SEND_KEY);
 }
-function savedComposerDraft(usePendingCache = true): {
+function savedComposerDraft(
+  COMPOSER_DRAFT_KEY: string,
+  PENDING_SEND_KEY: string,
+  usePendingCache = true,
+): {
   id: string;
   text: string;
   expertId?: string;
@@ -719,8 +724,19 @@ function savedComposerDraft(usePendingCache = true): {
   return { id: crypto.randomUUID(), text: '', attachments: [], references: [] };
 }
 
-export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
-  const savedDraft = useRef(savedComposerDraft(!bridge.getPendingSend));
+export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonly space?: Space }) {
+  const enterprise =
+    space?.profile.kind === 'enterprise' ? { ...space, profile: space.profile } : undefined;
+  const [panel, setPanel] = useState<'今日工作' | '业务场景' | '任务中心'>('今日工作');
+  const suffix = enterprise
+    ? '.' + enterprise.profile.tenantId + '.' + enterprise.profile.userId
+    : '';
+  const COMPOSER_DRAFT_KEY = 'evowork.composer.draft' + suffix;
+  const PENDING_SEND_KEY = 'evowork.composer.pending-send' + suffix;
+
+  const savedDraft = useRef(
+    savedComposerDraft(COMPOSER_DRAFT_KEY, PENDING_SEND_KEY, !bridge.getPendingSend),
+  );
   const deletedTaskIds = useRef(new Set<string>());
   const refreshSkillExtraction = useRef<() => void>(() => undefined);
   const [tasks, setTasks] = useState<readonly TaskRowView[]>([]);
@@ -2956,7 +2972,7 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         if (!result.unconfirmed) {
           await bridge.acknowledgeSend?.({ submissionId: submission.id }).catch(() => undefined);
           try {
-            clearPendingSend(submission.id);
+            clearPendingSend(submission.id, PENDING_SEND_KEY);
           } catch {
             /* 宿主权威回执仍保证重试不重投。 */
           }
@@ -4285,7 +4301,29 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         platform === 'windows' ? (showWindowTopbar ? 'standalone' : 'inline') : undefined
       }
     >
-      {sidebarCollapsed ? (
+      {enterprise ? (
+        <EnterpriseNav
+          space={enterprise}
+          bridge={bridge}
+          home={() => {
+            openHomeDraft();
+            setPanel('今日工作');
+          }}
+          library={() => {
+            setLibraryInitialNav('artifacts');
+            setView('library');
+          }}
+          studio={() => setView('video-studio')}
+          active={view}
+          panel={panel}
+          select={(next) => {
+            setActiveTaskId(null);
+            setView('task');
+            setPanel(next);
+          }}
+          search={() => setSearchOpen(true)}
+        />
+      ) : sidebarCollapsed ? (
         <div className="ew-sidebar-restore">
           {platform === 'windows' ? (
             <span className="ew-brand-logo" aria-hidden="true">
@@ -4303,6 +4341,15 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
         </div>
       ) : (
         <Sidebar
+          profileSwitch={
+            space ? (
+              <ProfileModeBadge
+                profile={space.profile}
+                pending={space.pending}
+                onSwitch={space.change}
+              />
+            ) : null
+          }
           platform={platform}
           tasks={tasks}
           attention={work.items}
@@ -4860,6 +4907,47 @@ export function App({ bridge }: { readonly bridge: EvoworkBridge }) {
             setDraft(`$${creator.label} ${SKILL_CREATOR_PROMPT}`);
             setReferences([{ type: 'skill', name: 'skill-creator', path: creator.path }]);
           }}
+        />
+      ) : activeTaskId === null && enterprise ? (
+        <EnterpriseHome
+          resume={async (threadId) => {
+            if (continuingTasks.current.has(threadId)) return;
+            continuingTasks.current.add(threadId);
+            try {
+              const task = tasks.find((t) => t.id === threadId);
+              if (!task) throw new Error('请先打开对应的本机任务');
+              await bridge.openTask({ threadId });
+              setActiveTaskId(threadId);
+              await bridge.send({
+                threadId,
+                text: RESUME_TASK_REQUEST,
+                scenarioId,
+                ...(task.modelId ? { modelId: task.modelId } : {}),
+              });
+            } finally {
+              continuingTasks.current.delete(threadId);
+            }
+          }}
+          space={enterprise}
+          bridge={bridge}
+          tasks={tasks}
+          scenarios={scenarios}
+          panel={panel}
+          open={(id) => {
+            setActiveTaskId(id);
+            setView('task');
+          }}
+          choose={(s) => {
+            setScenarioId(s.id);
+            setPanel('今日工作');
+            if (s.chips[0]) changeDraft(s.chips[0].prompt);
+          }}
+          catalog={() => setView('catalog')}
+          results={() => {
+            setLibraryInitialNav('artifacts');
+            setView('library');
+          }}
+          composer={<Composer {...composer} value={draft} onChange={changeDraft} />}
         />
       ) : activeTaskId === null ? (
         <Home

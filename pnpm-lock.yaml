@@ -74,6 +74,12 @@ importers:
       '@evowork/image-generation':
         specifier: workspace:*
         version: link:../../services/image-generation
+      '@evowork/industrial-app':
+        specifier: workspace:*
+        version: link:../../packages/industrial-app
+      '@evowork/industrial-ui':
+        specifier: workspace:*
+        version: link:../../packages/industrial-ui
       '@evowork/ingest':
         specifier: workspace:*
         version: link:../../services/ingest
@@ -138,6 +144,52 @@ importers:
       '@evowork/relay':
         specifier: workspace:*
         version: link:../../services/relay
+      '@testing-library/dom':
+        specifier: ^10.4.1
+        version: 10.4.1
+      '@testing-library/react':
+        specifier: ^16.3.0
+        version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.2.18
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.2.7(@types/react@19.2.18)
+      '@vitejs/plugin-react':
+        specifier: ^5.0.4
+        version: 5.2.0(vite@7.3.6(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1))
+      jsdom:
+        specifier: ^27.0.0
+        version: 27.4.0(@noble/hashes@2.4.0)
+      vite:
+        specifier: ^7.1.9
+        version: 7.3.6(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
+
+  apps/enterprise-console:
+    dependencies:
+      '@evowork/industrial-app':
+        specifier: workspace:*
+        version: link:../../packages/industrial-app
+      '@evowork/industrial-ui':
+        specifier: workspace:*
+        version: link:../../packages/industrial-ui
+      '@evowork/sensitive':
+        specifier: workspace:*
+        version: link:../../packages/sensitive
+      '@evowork/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
+      react:
+        specifier: ^19.2.0
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.2.8(react@19.2.8)
+    devDependencies:
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.1
@@ -281,6 +333,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@evowork/industrial-ui':
+        specifier: workspace:*
+        version: link:../../packages/industrial-ui
       '@evowork/sensitive':
         specifier: workspace:*
         version: link:../../packages/sensitive
@@ -500,6 +555,9 @@ importers:
       '@evowork/account':
         specifier: workspace:*
         version: link:../../packages/account
+      '@evowork/industrial-app':
+        specifier: workspace:*
+        version: link:../../packages/industrial-app
       '@evowork/logging':
         specifier: workspace:*
         version: link:../../packages/logging
@@ -512,10 +570,22 @@ importers:
       nodemailer:
         specifier: ^10.3.1
         version: 10.3.1
+      otpauth:
+        specifier: ^9.5.0
+        version: 9.6.0
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
     devDependencies:
       '@types/nodemailer':
         specifier: ^8.0.2
         version: 8.0.2
+      '@types/pg':
+        specifier: ^8.15.5
+        version: 8.23.1
       vitest:
         specifier: ^3.2.4
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@27.4.0(@noble/hashes@1.8.0))(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
@@ -2207,6 +2277,9 @@ packages:
 
   '@types/nodemailer@8.0.2':
     resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
+
+  '@types/pg@8.23.1':
+    resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
 
   '@types/react-dom@19.2.7':
     resolution: {integrity: sha512-I8bPpDLcHBv1qiIiXDCy71Rt8eQDKJP0sMSWJphDdAcdqiJ1sGpZamavoEIRZmYzjia9LuEb2HlYdDpmoENpvQ==}
@@ -4420,6 +4493,9 @@ packages:
     resolution: {integrity: sha512-eNwHudNbO1folBP3JsZ19v9azXWtQZjICdr3Q0TDPIaeBQ3mXLrh54wM+er0+hSp+dWKf+Z8KM58CYzEyIYxYg==}
     engines: {node: '>=6'}
 
+  otpauth@9.6.0:
+    resolution: {integrity: sha512-qQXHTxcXohDhQjF1ZEbUVEpTIssFL2rd+2kHfw/McIVCbTLD6qAsbTCQxpXRLyeyUw6Ipjpykw4dWZL/zfIVqA==}
+
   p-cancelable@2.1.1:
     resolution: {integrity: sha512-BZOr3nRQHOntUjTrH8+Lh54smKHoHyur8We1V8DSMVrl5A2malOOwuJRnKRDjSnkoeBh4at6BwEnb5I7Jl31wg==}
     engines: {node: '>=8'}
@@ -5575,6 +5651,9 @@ packages:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
 
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
 snapshots:
 
   '@0no-co/graphql.web@1.3.4': {}
@@ -5815,7 +5894,7 @@ snapshots:
 
   '@babel/highlight@7.25.9':
     dependencies:
-      '@babel/helper-validator-identifier': 7.29.7
+      '@babel/helper-validator-identifier': 7.29.20
       chalk: 2.4.2
       js-tokens: 4.0.0
       picocolors: 1.1.1
@@ -6729,7 +6808,7 @@ snapshots:
 
   '@expo/json-file@11.2.1':
     dependencies:
-      '@babel/code-frame': 7.29.7
+      '@babel/code-frame': 7.29.20
       json5: 2.2.3
 
   '@expo/metro-config@54.0.17(expo@54.0.38(@babel/core@7.29.7)(react-native@0.81.5(@babel/core@7.29.7)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))':
@@ -7468,6 +7547,12 @@ snapshots:
   '@types/nodemailer@8.0.2':
     dependencies:
       '@types/node': 22.20.1
+
+  '@types/pg@8.23.1':
+    dependencies:
+      '@types/node': 22.20.1
+      pg-protocol: 1.16.1
+      pg-types: 2.2.0
 
   '@types/react-dom@19.2.7(@types/react@19.2.18)':
     dependencies:
@@ -10104,6 +10189,10 @@ snapshots:
       strip-ansi: 5.2.0
       wcwidth: 1.0.1
 
+  otpauth@9.6.0:
+    dependencies:
+      '@noble/hashes': 2.4.0
+
   p-cancelable@2.1.1: {}
 
   p-limit@2.3.0:
@@ -11335,3 +11424,5 @@ snapshots:
       yargs-parser: 21.1.1
 
   yocto-queue@0.1.0: {}
+
+  zod@4.6.7: {}

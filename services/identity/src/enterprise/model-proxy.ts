@@ -1,0 +1,262 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { z } from 'zod';
+import { bearer, verifyResourceToken, openAiResponsesBody } from '@evowork/account';
+import {
+  createMasterKeyProvider,
+  createSensitiveStage,
+  encodeSensitiveSummaryHeader,
+  parseSensitivePolicyConfig,
+  SENSITIVE_SUMMARY_HEADER,
+} from '@evowork/sensitive';
+import { decryptSecret } from '../secret-box.js';
+import { assertUpstreamSafe } from '../ssrf.js';
+import {
+  handleHostedImageHttp,
+  handleHostedVideoHttp,
+  type MediaProxyContext,
+} from '../media-proxy.js';
+import {
+  chatCompletionsTargetUrl,
+  prefersChatCompletions,
+  relayChatAsResponses,
+  responsesTargetUrl,
+  responsesToChatRequest,
+} from '../chat-adapter.js';
+import { relayUpstream } from '../http.js';
+import { currentMember } from './auth.js';
+import { check, digest, id, transaction, type Context } from './db.js';
+import { finish, reserve } from './credits.js';
+
+function paused(res: ServerResponse, reason: string) {
+  const message = (
+    {
+      balance: '公司余额不足，请联系运营充值',
+      company_monthly: '请管理员调整公司月预算',
+      member_monthly: '个人月上限不足，请申请追加',
+      task_cap: '单任务上限不足，请申请追加',
+    } as Record<string, string>
+  )[reason];
+  res.statusCode = 402;
+  res.end(
+    JSON.stringify({
+      code: 'BUDGET_PAUSED',
+      reason,
+      error: { code: 'BUDGET_PAUSED', message, reason, outcomeUnknown: false },
+    }),
+  );
+}
+
+// 预占与结算分别提交，网络往返期间不占连接、不持余额锁。
+export async function modelProxy(
+  ctx: Context,
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  read: () => Promise<unknown>,
+) {
+  const actor = verifyResourceToken(
+    bearer(req.headers.authorization) ?? '',
+    { publicPem: ctx.keys.publicPem, expectedKid: ctx.keys.kid },
+    'gateway',
+  );
+  check(actor.ok && actor.claims.aud !== 'evowork-ops');
+  const { tenant: t, sub: u, deviceId } = actor.claims;
+  const key = { tenantId: t, userId: u, requestId: id() };
+  const kind = path === '/v1/responses' ? 'text' : path.includes('/image-') ? 'image' : 'video';
+  const budgetRef =
+    req.method === 'POST' ? z.uuidv4().parse(req.headers['x-evowork-budget-ref']) : undefined;
+  const task = path.match(/^\/v1\/evowork\/video-operations\/([^/]+)/)?.[1];
+  const taskDigest = (value: string) => digest([t, u, value].join(':'));
+  const configs = await transaction(ctx.pool, async (db) => {
+    await currentMember(db, t, u, req.method !== 'GET');
+    check(
+      (
+        await db.query(
+          'SELECT 1 FROM devices WHERE tenant_id=$1 AND user_id=$2 AND device_id=$3 AND challenge IS NULL AND expires_at>now()',
+          [t, u, deviceId],
+        )
+      ).rowCount,
+      401,
+      '设备已失效',
+    );
+    const rows = (
+      await db.query(
+        `SELECT * FROM platform_models WHERE enabled AND kind=$1 AND ($2::text IS NULL OR id=(SELECT model_id FROM media_charges WHERE digest=$2))`,
+        [kind, task ? taskDigest(task) : null],
+      )
+    ).rows;
+    return rows.map((r) => ({
+      modelId: r.id,
+      displayName: r.display_name,
+      baseUrl: r.base_url,
+      apiKey: decryptSecret(ctx.master, r.api_key_enc),
+      provider: r.provider,
+      upstreamModel: r.upstream_model,
+      adapter: r.provider,
+      kind: r.kind,
+    }));
+  });
+  let held = false;
+  const hold = async (modelId: string, usage: Record<string, number>) => {
+    const result = await transaction(ctx.pool, (db) =>
+      reserve(db, { ...key, budgetRef, modelId, usage }),
+    );
+    if (result.code) {
+      paused(res, result.reason!);
+      return false;
+    }
+    held = true;
+    return true;
+  };
+  const settle = async (usage: Record<string, number>) => {
+    await transaction(ctx.pool, (db) => finish(db, 'settle', { ...key, usage }));
+    held = false;
+  };
+  try {
+    if (kind !== 'text') {
+      let modelId = '';
+      const enterprise: MediaProxyContext['enterprise'] = {
+        models: configs,
+        reserve: (model, quantity) => {
+          modelId = model;
+          return hold(model, kind === 'image' ? { image: quantity } : { video_second: quantity });
+        },
+        imageDone: (count) => settle({ image: count }),
+        videoSubmitted: async (taskId, seconds) => {
+          await ctx.pool.query('INSERT INTO media_charges VALUES($1,$2,$3,$4,$5,$6)', [
+            taskDigest(taskId),
+            t,
+            u,
+            modelId,
+            key.requestId,
+            seconds,
+          ]);
+          held = false;
+        },
+        videoFinished: async (taskId, status) => {
+          if (!['succeeded', 'failed', 'expired', 'cancelled'].includes(status)) return;
+          await transaction(ctx.pool, async (db) => {
+            const row = (
+              await db.query('SELECT request_id,seconds FROM media_charges WHERE digest=$1', [
+                taskDigest(taskId),
+              ])
+            ).rows[0];
+            check(row);
+            await finish(db, status === 'succeeded' ? 'settle' : 'release', {
+              ...key,
+              requestId: row.request_id,
+              usage: { video_second: row.seconds },
+            });
+          });
+        },
+      };
+      const handle = kind === 'image' ? handleHostedImageHttp : handleHostedVideoHttp;
+      await handle(req, res, path, {
+        enterprise,
+        actor: actor.claims,
+        allowPrivateUpstreams: false,
+      });
+      return;
+    }
+    const raw = z
+      .object({
+        model: z.string(),
+        input: z.array(z.unknown()),
+        max_output_tokens: z.int().min(1).max(1000000).default(4096),
+      })
+      .passthrough()
+      .parse(await read());
+    const model = configs.find((m) => m.modelId === raw.model);
+    check(model, 403, '企业模型不可用');
+    delete raw.client_metadata;
+    delete raw.thread_id;
+    delete raw.threadId;
+    raw.prompt_cache_key = digest(budgetRef!);
+    const stage = createSensitiveStage({
+      policyProvider: {
+        getPolicy: async () => {
+          const encrypted = (
+            await ctx.pool.query('SELECT protection_enc FROM tenants WHERE id=$1', [t])
+          ).rows[0]?.protection_enc;
+          return encrypted
+            ? parseSensitivePolicyConfig(JSON.parse(decryptSecret(ctx.master, encrypted)).policy)
+            : undefined;
+        },
+      },
+      keyProvider: createMasterKeyProvider(ctx.master),
+      onStats: (_, items) => {
+        for (const item of items)
+          void ctx.pool
+            .query(
+              `INSERT INTO sensitive_counts VALUES($1,current_date,$2,$3,$4,$5) ON CONFLICT(tenant_id,day,version,category,action) DO UPDATE SET hits=sensitive_counts.hits+excluded.hits`,
+              [t, item.policyVersion, item.category, item.action, item.count],
+            )
+            .catch(() => process.stderr.write('sensitive stats failed\n'));
+      },
+    });
+    const masked = await stage.maskRequest(raw, { tenant: t, subject: u });
+    if (masked.blocked) {
+      res.statusCode = 403;
+      res.end(JSON.stringify({ error: { code: masked.errorCode, message: masked.message } }));
+      return;
+    }
+    const summary = encodeSensitiveSummaryHeader(masked.summary);
+    if (summary) res.setHeader(SENSITIVE_SUMMARY_HEADER, summary);
+    const restorer = masked.reverseMap.size ? stage.createRestorer(masked.reverseMap) : undefined;
+    const chat = prefersChatCompletions(model.baseUrl, model.adapter);
+    const target = chat
+      ? chatCompletionsTargetUrl(model.baseUrl)
+      : responsesTargetUrl(model.baseUrl);
+    const safe = await assertUpstreamSafe(target, { allowPrivate: false });
+    check(safe.ok, 400, '上游地址无效');
+    const deep = model.provider === 'deepseek';
+    const body = JSON.stringify(
+      chat
+        ? responsesToChatRequest(masked.request, model.upstreamModel, deep)
+        : openAiResponsesBody(masked.request, model.upstreamModel),
+    );
+    if (
+      !(await hold(model.modelId, {
+        token_in: Math.ceil(Buffer.byteLength(body) / 3),
+        token_out: raw.max_output_tokens,
+      }))
+    )
+      return;
+    const cancel = new AbortController();
+    res.once('close', () => cancel.abort());
+    const response = await (ctx.modelFetch ?? fetch)(safe.url, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { authorization: 'Bearer ' + model.apiKey, 'content-type': 'application/json' },
+      body,
+      signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(300000)]),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+        await transaction(ctx.pool, (db) => finish(db, 'release', key));
+        held = false;
+      }
+      res.statusCode = response.status;
+      res.end(JSON.stringify({ error: { message: '模型调用失败，请检查模型配置或稍后再试' } }));
+      return;
+    }
+    const type = chat
+      ? 'text/event-stream'
+      : (response.headers.get('content-type') ?? 'application/json');
+    res.writeHead(200, { 'content-type': type, 'x-accel-buffering': 'no' });
+    const usage = chat
+      ? await relayChatAsResponses(response, res, restorer, deep)
+      : await relayUpstream(response, res, type, restorer);
+    const cached = usage.cached ?? 0;
+    if (usage.tokensIn || usage.tokensOut)
+      await settle({
+        token_in: usage.tokensIn - cached,
+        token_cached: cached,
+        token_out: usage.tokensOut,
+      });
+    res.end();
+  } finally {
+    if (held) await transaction(ctx.pool, (db) => finish(db, 'unknown', key));
+  }
+}

@@ -11,6 +11,7 @@
       "types": "./src/index.tsx",
       "default": "./src/index.tsx"
     },
+    "./company.css": "./src/company.css",
     "./style.css": "./src/style.css"
   },
   "scripts": {

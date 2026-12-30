@@ -609,12 +609,12 @@ export function createVideoHost(options: VideoHostOptions) {
       if (batch && reply.optionId === batch) return 'batch';
       return reply.optionId === choice;
     },
-    submit: (request, signal) =>
+    submit: (request, signal, threadId) =>
       gatewayJson<VideoSubmitResponse>(
         'evowork/video-operations',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'thread-id': threadId },
           body: JSON.stringify(request),
         },
         signal,

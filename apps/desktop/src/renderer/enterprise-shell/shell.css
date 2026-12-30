@@ -1,0 +1,250 @@
+.ew-business-nav,
+.ew-business {
+  color: var(--company-ink);
+  font: var(--font-body-size)/1.55 var(--font-cjk);
+  min-height: 0;
+  overflow: auto;
+}
+.ew-business-nav {
+  grid-area: 1/1/-1/2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: var(--company-desktop-sidebar);
+  border-right: thin solid var(--company-edge);
+  gap: var(--space-4);
+  padding: 0 var(--space-12);
+  background: var(--bg-surface);
+}
+.ew-business-nav button,
+.ew-business button:not(.ew-composer *) {
+  cursor: pointer;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.ew-business-nav button,
+.ew-business-brand,
+.ew-business-quick button,
+.ew-business-row {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+.ew-business-nav button:is([aria-current='true'], :hover),
+.ew-business .ew-business-row:hover {
+  background: var(--company-tint);
+  color: var(--company-brand);
+  font-weight: 600;
+}
+.ew-business-nav button.ew-business-new {
+  margin: var(--space-12) 0;
+  justify-content: center;
+  background: var(--company-brand);
+  color: var(--bg-surface);
+  font-weight: 600;
+}
+.ew-business-nav button.ew-business-space {
+  border: thin solid var(--company-edge);
+  font-weight: 600;
+}
+.ew-business-brand {
+  font-weight: 700;
+  font-size: 1.5em;
+  letter-spacing: -0.04em;
+  color: var(--company-nav);
+  -webkit-app-region: drag;
+}
+.ew-business-brand button,
+.ew-business header button {
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+:root[data-platform='macos'] .ew-business-nav {
+  padding-top: var(--space-32);
+}
+.ew-business-nav hr {
+  border: none;
+  border-bottom: thin solid var(--company-edge);
+  width: 100%;
+}
+.ew-business-nav footer {
+  margin-top: auto;
+  padding: var(--space-12);
+  border-top: thin solid var(--company-edge);
+}
+.ew-business {
+  grid-area: 3/2/4/3;
+  min-width: 0;
+  background: var(--company-bg);
+}
+.ew-business header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding-inline: 4%;
+  height: var(--company-desktop-header);
+  background: var(--bg-surface);
+  -webkit-app-region: drag;
+}
+.ew-business :is(header span, small, p) {
+  color: var(--company-muted);
+}
+.ew-business-body {
+  padding: var(--space-32) 3.5%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-20);
+}
+.ew-business-hero {
+  padding: var(--space-24) var(--space-32);
+  border-radius: var(--r-2xl);
+  background:
+    linear-gradient(90deg, var(--company-tint) 12%, transparent 55%),
+    url('./vista.svg') center/cover;
+}
+.ew-business-hero h1 {
+  margin: 0 0 var(--space-20);
+  font-size: 1.95em;
+  color: var(--company-nav);
+}
+.ew-business h2 {
+  margin: 0;
+  font-size: 1.2em;
+}
+.ew-business h2 button:not(.ew-composer *) {
+  float: right;
+  color: var(--company-brand);
+  font-size: 0.8em;
+}
+.ew-business-quick,
+.ew-business-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+  gap: var(--space-12);
+}
+.ew-business-grid {
+  grid-template-columns: 1.5fr 1fr;
+  gap: var(--space-20);
+}
+.ew-business-card,
+.ew-business .ew-business-quick button:not(.ew-composer *) {
+  background: var(--bg-surface);
+  border: thin solid var(--company-edge);
+  border-radius: var(--r-xl);
+  padding: var(--space-20) var(--space-12);
+  min-width: 0;
+}
+.ew-business-card {
+  padding: var(--space-24);
+}
+.ew-business-quick svg,
+.ew-business-row svg {
+  color: var(--company-brand);
+  flex-shrink: 0;
+}
+.ew-business-apps,
+.ew-business-tabs {
+  display: flex;
+  gap: var(--space-16);
+  flex-wrap: wrap;
+  color: var(--company-muted);
+}
+.ew-business-apps button:not(.ew-composer *),
+.ew-business-tabs button[aria-current='true']:not(.ew-composer *) {
+  color: var(--company-brand);
+  font-weight: 600;
+}
+.ew-business-tabs {
+  margin: var(--space-12) 0;
+}
+.ew-business button.ew-business-row:not(.ew-composer *) {
+  width: 100%;
+  border-radius: 0;
+  border-top: thin solid var(--company-edge);
+  padding: var(--space-16) 0;
+}
+.ew-business-row small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ew-space-error {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--z-toast);
+  padding: var(--space-16);
+  background: var(--danger-weak);
+  color: var(--danger-text);
+  text-align: center;
+}
+@media (max-width: 62em) {
+  .ew-business-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ew-business-brand {
+  white-space: nowrap;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-8);
+}
+.ew-business-brand button {
+  padding: var(--space-4);
+}
+.ew-business-brand:before {
+  content: '';
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  background: var(--company-brand);
+  clip-path: polygon(
+    0 16%,
+    100% 0,
+    80% 30%,
+    6% 42%,
+    9% 49%,
+    80% 37%,
+    66% 61%,
+    18% 69%,
+    20% 76%,
+    94% 64%,
+    78% 92%,
+    28% 100%,
+    0 30%
+  );
+}
+.ew-business .ew-business-hero .ew-send-button:has(.ew-icon) {
+  background: var(--company-brand);
+  color: var(--bg-surface);
+  width: auto;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
+  border-radius: var(--r-lg);
+  opacity: 1;
+  white-space: nowrap;
+}
+.ew-business-hero .ew-send-button[aria-label='发送']:before {
+  content: '交给 EvoWork';
+}
+.ew-business-hero .ew-composer-shell {
+  border-color: var(--company-edge);
+  box-shadow: none;
+  border-radius: var(--r-xl);
+}
+.ew-business-apps:empty {
+  display: none;
+}
+.ew-business-quick .ew-icon {
+  background: var(--company-tint);
+  padding: var(--space-6);
+  box-sizing: content-box;
+  border-radius: var(--r-md);
+}
+.ew-business-quick button:nth-child(3n + 1) .ew-icon {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}

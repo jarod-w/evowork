@@ -109,7 +109,7 @@ export interface ImageServiceOptions {
     signal: AbortSignal,
     batchSize: number,
   ) => Promise<'once' | 'batch' | 'decline'>;
-  submit: (request: ImageRequest, signal: AbortSignal) => Promise<ImageResponse>;
+  submit: (request: ImageRequest, signal: AbortSignal, threadId: string) => Promise<ImageResponse>;
   valid: (context: ImageContext) => boolean;
   changed?: (threadId: string) => void;
   indexed?: (threadId: string) => void;
@@ -434,6 +434,7 @@ export function createImageService(options: ImageServiceOptions) {
           ...(data.length ? { image: data.length === 1 ? data[0]! : data } : {}),
         },
         controller.signal,
+        context.threadId,
       );
       if (controller.signal.aborted || !options.valid(context) || get(op.id)?.cancelled)
         throw new ImageApiError('IMAGE_CANCELLED', true);
