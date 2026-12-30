@@ -7992,8 +7992,29 @@ html[data-platform='windows'] .ew-window-size-hint {
   gap: var(--space-6);
   padding: var(--space-8) var(--space-12) var(--space-12);
 }
-.ew-vs-tools .ew-vs-btn-primary {
-  margin-left: auto;
+.ew-vs-script-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-top: 1px solid var(--border-subtle);
+}
+.ew-vs-plan-model {
+  color: var(--text-secondary);
+  font-size: var(--font-label-size);
+  overflow-wrap: anywhere;
+}
+.ew-vs-script-actions .ew-vs-plan-model {
+  margin-right: auto;
+}
+.ew-vs-plan-failure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-bottom: var(--space-16);
+  overflow-wrap: anywhere;
 }
 .ew-vs-pick {
   field-sizing: content;
@@ -9309,6 +9330,7 @@ html[data-platform='windows'] .ew-window-size-hint {
 }
 .ew-vs-d-meta-v {
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-primary);
   font-size: var(--font-label-size);
   line-height: var(--font-label-line);

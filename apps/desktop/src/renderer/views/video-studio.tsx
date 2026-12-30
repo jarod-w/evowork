@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   FilePreviewView,
   ImportVideoStudioAssetInput,
+  ModelOptionView,
   SaveVideoBrandViInput,
   SaveVideoStudioProjectInput,
   StudioComposeLocalInput,
@@ -22,6 +23,7 @@ import type {
   VideoStudioShotView,
   VideoStudioSubtitleCue,
 } from '../../shared/ipc.js';
+import { actionErrorText } from '../action-error.js';
 import { renderIcon } from '../components/icons.js';
 import { Dialog } from '../components/primitives.js';
 
@@ -408,8 +410,9 @@ function draftShotsForBrief(
   brief: string,
   durSec: number,
   resolution: Resolution,
-  style: VideoStudioProjectView['scriptStyle'] = 'hook',
-  refTag?: string,
+  style: VideoStudioProjectView['scriptStyle'],
+  refTag: string | undefined,
+  directImport: boolean,
 ): DraftedDirectorScript {
   const trimmed = brief.trim();
   const explicitLines = trimmed
@@ -422,7 +425,8 @@ function draftShotsForBrief(
     .slice(0, 24);
   const title = titleCandidate || '新广告视频';
 
-  if (explicitLines.length >= 2) {
+  // 多行初稿先按行保留原文，除非用户选择直接导入，否则还会提交完整需求策划。
+  if (directImport || explicitLines.length >= 2) {
     return {
       title,
       brief: trimmed,
@@ -776,12 +780,14 @@ export function VideoStudioView({
   ports,
   workspacePath,
   defaultChatModelId,
+  chatModels,
   onOpenSettings,
   onOpenArtifact,
 }: {
   readonly ports: VideoStudioPorts;
   readonly workspacePath?: string | null | undefined;
   readonly defaultChatModelId?: string | undefined;
+  readonly chatModels?: readonly ModelOptionView[] | undefined;
   readonly onOpenSettings?: (() => void) | undefined;
   readonly onOpenArtifact?: ((artifactId: string) => void) | undefined;
 }) {
@@ -804,7 +810,7 @@ export function VideoStudioView({
   const [homeRes, setHomeRes] = useState<Resolution>('1080p');
   const [homeDraftImages, setHomeDraftImages] = useState<HomeDraftImage[]>([]);
   const [homeTip, setHomeTip] = useState('');
-  const [creatingScript, setCreatingScript] = useState(false);
+  const [creatingScript, setCreatingScript] = useState<'plan' | 'import' | null>(null);
 
   // 第 1 步：脚本 AI 改写与导演策划状态
   const [rewriteMenuOpen, setRewriteMenuOpen] = useState(false);
@@ -817,6 +823,9 @@ export function VideoStudioView({
   const [prevNarrations, setPrevNarrations] = useState<readonly string[] | null>(null);
   const [planningStage, setPlanningStage] = useState<'ready' | 'assets' | 'storyboard'>('ready');
   const [planningVisionUsed, setPlanningVisionUsed] = useState(false);
+  const [planFailure, setPlanFailure] = useState<{ projectId: string; message: string } | null>(
+    null,
+  );
   const [enrichingShotId, setEnrichingShotId] = useState<string | null>(null);
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
   const [showCompiledPrompt, setShowCompiledPrompt] = useState(false);
@@ -921,6 +930,9 @@ export function VideoStudioView({
     [opsByProject, project],
   );
 
+  const chatLabel = (id: string) => chatModels?.find((m) => m.id === id)?.label || id;
+  const planModelLabel = defaultChatModelId ? chatLabel(defaultChatModelId) : '默认对话模型';
+
   const effectiveWorkspace = project?.workspacePath ?? workspacePath ?? null;
 
   const findModel = useCallback(
@@ -997,6 +1009,7 @@ export function VideoStudioView({
             title: normalized.title,
             workspacePath: normalized.workspacePath,
             ...(normalized.modelId !== undefined ? { modelId: normalized.modelId } : {}),
+            lastPlanModelId: normalized.lastPlanModelId,
             aspectRatio: normalized.aspectRatio,
             resolution: normalized.resolution,
             scriptText: normalized.shots.map((s) => (s.narration ?? '').trim()).join('\n'),
@@ -1340,6 +1353,7 @@ export function VideoStudioView({
     return normalizeStudioProject({
       ...base,
       title: plan.title || base.title,
+      lastPlanModelId: plan.modelUsed,
       direction: plan.direction || base.direction,
       beauty: plan.beauty || base.beauty,
       bgmMood: plan.bgmMood || base.bgmMood,
@@ -1353,28 +1367,36 @@ export function VideoStudioView({
     });
   }
 
-  async function handleStartFromHome() {
+  function reportPlanFailure(projectId: string, error: unknown) {
+    const message = actionErrorText(error, '请检查对话模型配置和网络连接。').replace(
+      /^Error:\s*/,
+      '',
+    );
+    setPlanFailure({ projectId, message });
+  }
+
+  async function handleStartFromHome(mode: 'plan' | 'import') {
     const brief = homeBrief.trim();
     if (!brief || creatingScript) return;
-    setCreatingScript(true);
+    setCreatingScript(mode);
+    setPlanFailure(null);
     setPlanningVisionUsed(false);
     try {
-      const multiLines = brief
-        .split(/\r?\n+/)
-        .map((l) => l.trim())
-        .filter(Boolean);
       const firstRefTag = homeDraftImages.length > 0 ? 'Image1' : undefined;
-      const drafted = draftShotsForBrief(brief, homeDur, homeRes, homeStyle, firstRefTag);
+      const drafted = draftShotsForBrief(
+        brief,
+        homeDur,
+        homeRes,
+        homeStyle,
+        firstRefTag,
+        mode === 'import',
+      );
+      let fallbackError: unknown;
+      let fallbackModelId: string | undefined;
       let shots = drafted.shots;
 
-      // 若未接入 studioPlanScript 且是普通单行需求，保留兼容旧版 studioOptimizeScript 兜底
-      if (
-        multiLines.length < 2 &&
-        !ports.studioPlanScript &&
-        ports.studioOptimizeScript &&
-        !brief.includes('EvoPod Air') &&
-        !brief.includes('母子出行')
-      ) {
+      // 旧版仅有旁白优化接口时保留兼容路径，直接导入不调用任何模型。
+      if (mode === 'plan' && !ports.studioPlanScript && ports.studioOptimizeScript) {
         try {
           const opt = await ports.studioOptimizeScript({
             script: brief,
@@ -1388,18 +1410,21 @@ export function VideoStudioView({
             .split(/\r?\n+/)
             .map((l) => l.trim())
             .filter(Boolean);
-          if (aiLines.length >= 2) {
-            shots = buildShotsFromLines(aiLines, homeRes);
-          }
-        } catch {
-          showToast('未连上对话模型，已按需求先拆好初稿脚本，可直接编辑');
+          if (aiLines.length < 2) throw new Error('对话模型未返回有效的分镜脚本。');
+          shots = buildShotsFromLines(aiLines, homeRes);
+          fallbackModelId = opt.modelUsed;
+        } catch (error) {
+          fallbackError = error;
         }
+      } else if (mode === 'plan' && !ports.studioPlanScript) {
+        fallbackError = new Error('当前环境未接通 AI 分镜策划服务。');
       }
 
       const defaultVoice = settings?.ttsVoice ?? DEFAULT_TTS_VOICES[0]!.id;
       const modelId = homeModel?.id;
       const input: SaveVideoStudioProjectInput = {
         title: drafted.title,
+        lastPlanModelId: fallbackModelId,
         workspacePath: workspacePath ?? null,
         ...(modelId ? { modelId } : {}),
         aspectRatio: homeRatio,
@@ -1513,8 +1538,8 @@ export function VideoStudioView({
       setTtsConfirmOpen(false);
       setView('script');
 
-      // 单行需求且已接入两段式 AI 导演策划引擎时，执行自动看图 + 导演分镜生成
-      if (multiLines.length < 2 && ports.studioPlanScript) {
+      if (fallbackError) reportPlanFailure(saved.id, fallbackError);
+      if (mode === 'plan' && ports.studioPlanScript) {
         setPlanningStage('storyboard');
         try {
           const plan = await ports.studioPlanScript({
@@ -1538,8 +1563,8 @@ export function VideoStudioView({
           setPlanningVisionUsed(Boolean(plan.visionUsed));
           const enriched = applyDirectorPlanToProject(saved, plan);
           persistProject(enriched, true);
-        } catch {
-          showToast('未连上对话模型，已按导演模板生成结构化分镜，可直接微调');
+        } catch (error) {
+          reportPlanFailure(saved.id, error);
         } finally {
           setPlanningStage('ready');
         }
@@ -1550,7 +1575,7 @@ export function VideoStudioView({
       showToast(error instanceof Error ? error.message : '创建脚本失败，请重试');
       setPlanningStage('ready');
     } finally {
-      setCreatingScript(false);
+      setCreatingScript(null);
     }
   }
 
@@ -1558,6 +1583,7 @@ export function VideoStudioView({
     const ops = opsByProject[p.id] ?? [];
     const summary = summarizeProjectCard(p, ops);
     setActiveId(p.id);
+    setPlanningVisionUsed(false);
     setSelectedShotId(null);
     setDrawerAutoPlay(false);
     setRewritePreview(null);
@@ -1862,6 +1888,7 @@ export function VideoStudioView({
         ...(defaultChatModelId ? { modelId: defaultChatModelId } : {}),
       });
       setPlanningVisionUsed(Boolean(res.visionUsed));
+      if (mode !== 'enrich-shot') setPlanFailure(null);
       const targetProjectId = project.id;
       if (mode === 'enrich-shot' && shotId) {
         const updatedShot =
@@ -1922,7 +1949,9 @@ export function VideoStudioView({
         );
       }
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'AI 策划分镜失败，请检查对话模型配置');
+      if (mode === 'enrich-shot')
+        showToast(actionErrorText(error, '丰富镜头失败，请检查对话模型配置'));
+      else reportPlanFailure(project.id, error);
     } finally {
       setEnrichingShotId(null);
       setPlanningStage('ready');
@@ -2638,11 +2667,6 @@ export function VideoStudioView({
   /* -------------------- 渲染：首页 -------------------- */
 
   const renderHome = () => {
-    const isMultiline =
-      homeBrief
-        .trim()
-        .split(/\r?\n+/)
-        .filter((x) => x.trim()).length >= 2;
     const supportedHomeRes =
       homeModel?.supportedResolutions ?? (['480p', '720p', '1080p'] as const);
 
@@ -2664,7 +2688,7 @@ export function VideoStudioView({
           >
             <textarea
               aria-label="视频需求"
-              placeholder="写下产品、卖点或剧情；点左下角 + 上传人物/产品参考图（最多 9 张），也可直接粘贴多行现成脚本"
+              placeholder="写下视频需求，支持多行描述。已有分镜可按每行一镜粘贴后直接导入。"
               value={homeBrief}
               onChange={(e) => setHomeBrief(e.target.value)}
               onPaste={(e) => {
@@ -2831,20 +2855,28 @@ export function VideoStudioView({
                   );
                 })}
               </select>
-
+            </div>
+            <div className="ew-vs-script-actions">
+              <span className="ew-vs-plan-model" title={defaultChatModelId}>
+                分镜模型 · {planModelLabel}
+              </span>
+              <button
+                type="button"
+                className="ew-vs-btn"
+                title="每个非空行导入为一个镜头，跳过 AI 策划"
+                disabled={!homeBrief.trim() || Boolean(creatingScript)}
+                onClick={() => void handleStartFromHome('import')}
+              >
+                {creatingScript === 'import' ? '正在导入…' : '直接导入已有分镜'}
+              </button>
               <button
                 type="button"
                 className="ew-vs-btn ew-vs-btn-primary"
-                disabled={!homeBrief.trim() || creatingScript}
-                onClick={() => void handleStartFromHome()}
+                disabled={!homeBrief.trim() || Boolean(creatingScript)}
+                onClick={() => void handleStartFromHome('plan')}
               >
-                {creatingScript
-                  ? isMultiline
-                    ? '正在整理分镜'
-                    : '正在写脚本'
-                  : isMultiline
-                    ? '导入为分镜'
-                    : '写脚本'}
+                {renderIcon('sparkle')}
+                {creatingScript === 'plan' ? '正在写脚本' : '写脚本'}
               </button>
             </div>
             {homeTip && (
@@ -2959,6 +2991,7 @@ export function VideoStudioView({
     const entities = project.entities ?? [];
     const assetMappings = project.assetMappings ?? [];
     const isPlanning = planningStage !== 'ready';
+    const failure = planFailure?.projectId === project.id && !isPlanning ? planFailure : null;
     const masterText = buildMasterContinuityText(project);
     const sampleCompiled = project.shots[0]
       ? compileDirectorShotPrompt(project, project.shots[0], 0)
@@ -2976,6 +3009,9 @@ export function VideoStudioView({
               </p>
             </div>
             <div className="ew-vs-head-acts">
+              <span className="ew-vs-plan-model" title={defaultChatModelId}>
+                分镜模型 · {planModelLabel}
+              </span>
               <button
                 type="button"
                 className="ew-vs-btn ew-vs-btn-sm"
@@ -3083,6 +3119,14 @@ export function VideoStudioView({
               </div>
             </div>
           </div>
+
+          {failure && (
+            <div className="ew-vs-risk-box ew-vs-plan-failure" role="alert">
+              <strong>AI 分镜策划失败</strong>
+              <span>{failure.message}</span>
+              <span>已保留当前脚本，可继续编辑或点击「重新策划」重试。</span>
+            </div>
+          )}
 
           {rewritePreview && (
             <div className="ew-vs-compare" role="status">
@@ -3322,8 +3366,16 @@ export function VideoStudioView({
                   </div>
                 </div>
 
+                {project.lastPlanModelId && (
+                  <div className="ew-vs-d-meta-row">
+                    <span className="ew-vs-d-meta-k">上次策划</span>
+                    <div className="ew-vs-d-meta-v" title={project.lastPlanModelId}>
+                      {chatLabel(project.lastPlanModelId)}
+                    </div>
+                  </div>
+                )}
                 <div className="ew-vs-d-meta-row">
-                  <span className="ew-vs-d-meta-k">创作模型</span>
+                  <span className="ew-vs-d-meta-k">视频模型</span>
                   <div className="ew-vs-d-meta-v ew-vs-d-model-v">
                     <span>{projectModel?.name || settings?.model || '未连接视频模型'}</span>
                     {projectModel?.keySource === 'hosted' && (
@@ -3351,15 +3403,18 @@ export function VideoStudioView({
                     className={`ew-vs-d-prog-item ${
                       planningStage === 'storyboard'
                         ? 'ew-vs-d-prog-active'
-                        : planningStage === 'ready'
-                          ? 'ew-vs-d-prog-done'
-                          : ''
+                        : failure
+                          ? 'ew-vs-d-prog-wait'
+                          : planningStage === 'ready'
+                            ? 'ew-vs-d-prog-done'
+                            : ''
                     }`}
                   >
                     <span className="ew-vs-d-prog-dot">
-                      {planningStage === 'ready' ? renderIcon('check') : '2'}
+                      {failure ? '!' : planningStage === 'ready' ? renderIcon('check') : '2'}
                     </span>
                     <span className="ew-vs-d-prog-name">分镜设计</span>
+                    {failure && <span className="ew-vs-d-prog-badge">策划失败</span>}
                     {planningStage === 'storyboard' && (
                       <span className="ew-vs-d-prog-hint">生成中…</span>
                     )}

@@ -289,40 +289,74 @@ describe('桌面图片/视频宿主多模型配置管理', () => {
         expect(res.entities).toHaveLength(2);
         expect(res.shots[0]!.durationSec).toBe(4);
         expect(res.shots[1]!.durationSec).toBe(15);
+        expect(res.modelUsed).toBe('deepseek-chat');
+
+        const plan = () =>
+          host.studioPlanScript(tmpWs, {
+            brief: '车间\n演示扫码',
+            style: 'drama',
+            targetDurationSec: 15,
+            aspectRatio: '16:9',
+            referenceImages: [{ tag: 'Image1', fileName: 'ref.png', relativePath: relImg }],
+            modelId: 'deepseek-chat',
+          });
+        // 非图片能力错误不要重发，流内失败优先于已接收的部分 JSON。
+        fetchSpy
+          .mockClear()
+          .mockResolvedValueOnce(new Response('Insufficient balance', { status: 402 }))
+          .mockResolvedValueOnce(
+            new Response(
+              'data: {"type":"response.output_text.delta","delta":"{"}\n\ndata: {"type":"response.failed","response":{"error":{"code":"insufficient_quota","message":"quota"}}}\n',
+            ),
+          )
+          .mockRejectedValueOnce(new DOMException('time limit', 'TimeoutError'))
+          .mockResolvedValueOnce(
+            new Response('data: {"type":"response.output_text.delta","delta":"not json"}\n'),
+          );
+        await expect(plan()).rejects.toThrow('余额');
+        await expect(plan()).rejects.toThrow('额度不足');
+        await expect(plan()).rejects.toThrow('超时');
+        await expect(plan()).rejects.toThrow('未返回结构化导演分镜');
+        expect(fetchSpy).toHaveBeenCalledTimes(4);
       } finally {
         fetchSpy.mockRestore();
       }
 
       // 验证 saveStudioProject 持久化并返回导演字段
-      const saved = host.saveStudioProject({
-        title: '母子机场出行',
-        workspacePath: tmpWs,
-        aspectRatio: '16:9',
-        resolution: '1080p',
-        scriptText: '我们出发啦。',
-        scriptStyle: 'drama',
-        targetDurationSec: 20,
-        brief: '帮我生成一个母子出行的视频',
-        direction: '智能匹配（剧情 · 情景短剧）',
-        beauty: '真实',
-        bgmMood: '轻快温暖',
-        transition: '硬切',
-        sceneContinuity: '候机厅落地窗自然光',
-        entities: [{ id: 'E1', name: '人物A', appearance: '浅灰卫衣青年', voice: '轻松男声' }],
-        assetMappings: [
-          { tag: 'Image1', fileName: 'ref.png', binding: '人物A', note: '补充参考图' },
-        ],
-        shots: [],
-        subtitles: [],
-        voiceoverRef: null,
-        ttsVoice: 'zh_female_shuangkuaisisi_moon_bigtts',
-        ttsSpeed: 1,
-        bgmPath: '',
-        bgmName: '',
-        bgmDucking: true,
-        watermarkEnabled: true,
-      });
+      const saved = host.saveStudioProject(
+        {
+          title: '母子机场出行',
+          workspacePath: tmpWs,
+          lastPlanModelId: 'deepseek-chat',
+          aspectRatio: '16:9',
+          resolution: '1080p',
+          scriptText: '我们出发啦。',
+          scriptStyle: 'drama',
+          targetDurationSec: 20,
+          brief: '帮我生成一个母子出行的视频',
+          direction: '智能匹配（剧情 · 情景短剧）',
+          beauty: '真实',
+          bgmMood: '轻快温暖',
+          transition: '硬切',
+          sceneContinuity: '候机厅落地窗自然光',
+          entities: [{ id: 'E1', name: '人物A', appearance: '浅灰卫衣青年', voice: '轻松男声' }],
+          assetMappings: [
+            { tag: 'Image1', fileName: 'ref.png', binding: '人物A', note: '补充参考图' },
+          ],
+          shots: [],
+          subtitles: [],
+          voiceoverRef: null,
+          ttsVoice: 'zh_female_shuangkuaisisi_moon_bigtts',
+          ttsSpeed: 1,
+          bgmPath: '',
+          bgmName: '',
+          bgmDucking: true,
+          watermarkEnabled: true,
+        },
+        tmpWs,
+      );
       const reloaded = host.listStudioProjects().find((p) => p.id === saved.id);
+      expect(reloaded?.lastPlanModelId).toBe('deepseek-chat');
       expect(reloaded?.brief).toBe('帮我生成一个母子出行的视频');
       expect(reloaded?.sceneContinuity).toBe('候机厅落地窗自然光');
       expect(reloaded?.entities).toHaveLength(1);

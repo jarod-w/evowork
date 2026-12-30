@@ -5591,6 +5591,7 @@ function MainPage(props: {
           ports={props.videoPorts ?? {}}
           workspacePath={props.workingDirectory?.path ?? null}
           defaultChatModelId={props.agentWorkspaceModelId}
+          chatModels={props.agentWorkspaceModels}
           onOpenSettings={props.onOpenVideoSettings}
           onOpenArtifact={(artifactId) => {
             props.onOpenLibraryRow(artifactId);

@@ -2113,6 +2113,8 @@ export interface VideoStudioProjectView {
   title: string;
   workspacePath: string | null;
   modelId?: string | undefined;
+  /** 最近一次成功策划分镜的对话模型，与视频模型 modelId 独立。 */
+  lastPlanModelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
   resolution: '480p' | '720p' | '1080p';
   brief?: string | undefined;
@@ -2145,6 +2147,8 @@ export interface SaveVideoStudioProjectInput {
   title: string;
   workspacePath?: string | null | undefined;
   modelId?: string | undefined;
+  /** 最近一次成功策划分镜的对话模型，与视频模型 modelId 独立。 */
+  lastPlanModelId?: string | undefined;
   aspectRatio: '16:9' | '9:16' | '1:1';
   resolution: '480p' | '720p' | '1080p';
   brief?: string | undefined;

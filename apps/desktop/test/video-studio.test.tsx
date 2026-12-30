@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VideoStudioView } from '../src/renderer/views/video-studio.js';
 import type {
   SaveVideoStudioProjectInput,
+  StudioComposeLocalInput,
   StudioGenerateShotInput,
   StudioPlanScriptInput,
   StudioPlanScriptResult,
@@ -96,6 +97,7 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
     const base = sampleProject();
     const saveVideoStudioProject = makeSaveProject(base);
     const deleteVideoStudioProject = vi.fn(async () => {});
+    const studioPlanScript = vi.fn();
     const studioOptimizeScript = vi.fn(async () => ({
       optimizedScript: '开会太吵听不清？3 秒静音！\n99.2% 智能降噪，键盘声一键过滤。',
       badge: '黄金3秒强化版',
@@ -122,6 +124,7 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
           listVideoStudioProjects: async () => [base],
           saveVideoStudioProject,
           deleteVideoStudioProject,
+          studioPlanScript,
           studioOptimizeScript,
           getVideoOperations: async () => [],
         }}
@@ -137,11 +140,12 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
     fireEvent.click(screen.getByText('撤销'));
     await waitFor(() => expect(screen.getByText(base.title)).toBeTruthy());
 
-    // 粘贴两行现成脚本，按钮切换为「导入为分镜」并进入第 1 步
+    // 直接导入跳过对话模型，忽略空行。
     fireEvent.change(screen.getByLabelText('视频需求'), {
-      target: { value: '第一段开场旁白\n第二段卖点旁白' },
+      target: { value: '第一段开场旁白\n  \n第二段卖点旁白' },
     });
-    fireEvent.click(screen.getByText('导入为分镜'));
+    expect(screen.getByText('写脚本')).toBeTruthy();
+    fireEvent.click(screen.getByText('直接导入已有分镜'));
 
     expect(await screen.findByText('确认脚本')).toBeTruthy();
     expect((screen.getByLabelText('第 1 段旁白') as HTMLTextAreaElement).value).toBe(
@@ -150,6 +154,10 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
     expect((screen.getByLabelText('第 2 段旁白') as HTMLTextAreaElement).value).toBe(
       '第二段卖点旁白',
     );
+
+    expect(studioPlanScript).not.toHaveBeenCalled();
+    expect(studioOptimizeScript).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
 
     // AI 改写菜单 → 对照 → 采纳 → 撤销上次改写
     fireEvent.click(screen.getByText('让 AI 改旁白'));
@@ -212,7 +220,7 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
       segmentCount: 1,
       version: 1,
     }));
-    const studioComposeLocal = vi.fn(async () => composedOp);
+    const studioComposeLocal = vi.fn(async (_input: StudioComposeLocalInput) => composedOp);
     const importVideoStudioAsset = vi.fn(async () => ({
       fileName: 'product.png',
       relativePath: 'artifacts/videos/studio-assets/product.png',
@@ -527,6 +535,76 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
     );
   });
 
+  it('多行需求自动策划失败后保留初稿和原因，重新策划与丰富沿用当前对话模型', async () => {
+    const brief = '场景是 MES 车间\n主管指导操作员扫码';
+    const saveVideoStudioProject = makeSaveProject(sampleProject());
+    const studioGenerateShot = vi.fn();
+    const studioPlanScript = vi
+      .fn(async (input: StudioPlanScriptInput): Promise<StudioPlanScriptResult> => ({
+        title: '车间流程',
+        direction: '短剧',
+        beauty: '真实',
+        bgmMood: '轻松',
+        transition: '硬切',
+        sceneContinuity: '车间',
+        visionUsed: false,
+        modelUsed: input.modelId ?? 'chat/default',
+        assetBindings: [],
+        entities: [],
+        shots: [
+          {
+            id: 'S1',
+            title: '扫码',
+            durationSec: 5,
+            shotSize: '近景',
+            camera: '平视',
+            prompt: '扫码确认',
+            speaker: '主管',
+            narration: '请扫码。',
+            lipSync: 'lip',
+          },
+        ],
+      }))
+      .mockRejectedValueOnce(
+        new Error(
+          "Error invoking remote method 'evowork:studioPlanScript': Error: 对话模型余额不足。",
+        ),
+      );
+    const ports = { saveVideoStudioProject, studioPlanScript, studioGenerateShot };
+    const { rerender } = render(
+      <VideoStudioView defaultChatModelId="chat/default" ports={ports} />,
+    );
+    fireEvent.change(await screen.findByLabelText('视频需求'), { target: { value: brief } });
+    fireEvent.click(screen.getByText('写脚本'));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('对话模型余额不足');
+    expect(screen.getByText('策划失败')).toBeTruthy();
+    expect(alert.textContent).not.toContain('evowork:');
+    expect((screen.getByLabelText('第 2 段旁白') as HTMLTextAreaElement).value).toBe(
+      '主管指导操作员扫码',
+    );
+    expect(studioPlanScript).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'plan', modelId: 'chat/default', brief }),
+    );
+    fireEvent.click(screen.getByText('重新策划'));
+    expect(await screen.findByText('已重新策划结构化导演分镜')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(studioPlanScript.mock.calls[1]?.[0].modelId).toBe('chat/default');
+    expect(saveVideoStudioProject.mock.lastCall?.[0].lastPlanModelId).toBe('chat/default');
+    rerender(<VideoStudioView defaultChatModelId="chat/new" ports={ports} />);
+    expect(screen.getByText('分镜模型 · chat/new')).toBeTruthy();
+    expect(screen.getByText('chat/default')).toBeTruthy();
+    fireEvent.click(screen.getByText('丰富画面细节'));
+    expect(await screen.findByText('已为全部镜头补充景别、动作与细节描述')).toBeTruthy();
+    expect(studioPlanScript.mock.lastCall?.[0]).toMatchObject({
+      mode: 'enrich-all',
+      modelId: 'chat/new',
+      existingShots: [{ narration: '请扫码。' }],
+    });
+    expect(saveVideoStudioProject.mock.lastCall?.[0].lastPlanModelId).toBe('chat/new');
+    expect(studioGenerateShot).not.toHaveBeenCalled();
+  });
+
   it('导演级脚本工作室：调用两段式 AI 导演策划、实时联动生成目标，并在第 2 步拼装总纲提示词提交', async () => {
     const planResult: StudioPlanScriptResult = {
       title: '母子出行 · 候机短剧',
@@ -560,6 +638,8 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
       ],
       shots: [
         {
+          id: 'S1',
+          title: '镜头 1',
           durationSec: 4,
           shotSize: '中近景',
           camera: '正面平视机位',
@@ -570,6 +650,8 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
           refTag: 'Image1',
         },
         {
+          id: 'S2',
+          title: '镜头 2',
           durationSec: 5,
           shotSize: '特写',
           camera: '低角度平视',
@@ -765,6 +847,8 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
         entities: [{ id: 'E1', name: '主体A', appearance: '钛灰耳机与充电盒', voice: '清脆女声' }],
         shots: [
           {
+            id: 'S1',
+            title: '镜头 1',
             durationSec: 5,
             shotSize: '特写',
             camera: '微距缓推',
@@ -820,13 +904,16 @@ describe('桌面端「视频工作室」改版（首页起步 + 3 步向导 + �
     expect(screen.getByText('Image6')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('视频需求'), {
-      target: { value: '生成一条多场景产品宣传片' },
+      target: { value: '生成一条多场景产品宣传片\n先展示耳机，再展示充电盒' },
     });
     fireEvent.click(screen.getByText('写脚本'));
 
     await waitFor(() =>
       expect(studioPlanScript).toHaveBeenCalledWith(
         expect.objectContaining({
+          mode: 'plan',
+          brief: '生成一条多场景产品宣传片\n先展示耳机，再展示充电盒',
+          modelId: 'deepseek-flash',
           referenceImages: expect.arrayContaining([
             expect.objectContaining({ tag: 'Image1', fileName: 'pic-1.png' }),
             expect.objectContaining({ tag: 'Image6', fileName: 'pic-6.png' }),

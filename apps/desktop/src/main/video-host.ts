@@ -36,6 +36,11 @@ import {
   type VideoPollResponse,
   type VideoSubmitResponse,
 } from '@evowork/gateway';
+import {
+  extractResponsesError,
+  mapResponsesHttpError,
+  parseResponsesErrorBody,
+} from '@evowork/account';
 import { readMeta, writeMeta, type Store } from '@evowork/store';
 import type { Adapter } from '@evowork/kernel-adapter';
 import type { AccountVault } from './account.js';
@@ -144,6 +149,39 @@ export interface VideoHostOptions {
 
 const VALID_RESOLUTIONS = new Set(['480p', '720p', '1080p']);
 const VALID_RATIOS = new Set(['16:9', '9:16', '1:1', '4:3', '3:4']);
+
+class PlanImageUnsupportedError extends Error {}
+
+// 同时处理 HTTP 拒绝与流内失败。不要把原始响应体或鉴权信息带到脚本页。
+function directorPlanError(status: number, body: unknown): Error {
+  const { code, message } = mapResponsesHttpError(status, body);
+  const detail = extractResponsesError(body);
+  const reason = [detail.code, detail.type, message].join(' ');
+  if (
+    status === 402 ||
+    code === 'insufficient_quota' ||
+    /insufficient[_ ]balance|余额不足|额度不足/i.test(reason)
+  ) {
+    return new Error('对话模型余额或可用额度不足，请检查账户额度或切换对话模型。');
+  }
+  if (status === 401 || status === 403 || /invalid_api_key|api_key_expired/i.test(reason)) {
+    return new Error('对话模型鉴权失败或无访问权限，请检查登录状态及模型密钥。');
+  }
+  if (status === 408 || status === 504 || /timeout|timed out|超时/i.test(reason)) {
+    return new Error('对话模型响应超时，请稍后重试。');
+  }
+  if (code === 'rate_limit_exceeded') return new Error('对话模型请求过于频繁，请稍后重试。');
+  if (code === 'context_length_exceeded')
+    return new Error('输入超出模型上限，请精简需求或减少参考图。');
+  if (
+    /image_input_unsupported|不支持.{0,8}(图片|图像|视觉|多模态)|(?:unsupported|not support).{0,25}(?:image|vision)|image.{0,25}not supported/i.test(
+      reason,
+    )
+  ) {
+    return new PlanImageUnsupportedError('当前对话模型不支持图片输入。');
+  }
+  return new Error(message);
+}
 
 export function createVideoHost(options: VideoHostOptions) {
   let token = randomBytes(32).toString('base64url');
@@ -1392,6 +1430,7 @@ export function createVideoHost(options: VideoHostOptions) {
           : existing?.modelId !== undefined
             ? { modelId: existing.modelId }
             : {}),
+        lastPlanModelId: input.lastPlanModelId ?? existing?.lastPlanModelId,
         aspectRatio: input.aspectRatio,
         resolution: input.resolution,
         ...(input.brief !== undefined
@@ -1916,17 +1955,12 @@ export function createVideoHost(options: VideoHostOptions) {
           signal: AbortSignal.timeout(60_000),
           redirect: 'error',
         });
-        if (!response.ok) {
-          const errBody = (await response.text().catch(() => '')).slice(0, 240);
-          const err = new Error(
-            `对话模型策划导演脚本失败（HTTP ${response.status}）${errBody ? `：${errBody}` : ''}`,
-          );
-          (err as Error & { status?: number }).status = response.status;
-          throw err;
-        }
         const rawSse = await response.text();
+        if (!response.ok) {
+          throw directorPlanError(response.status, parseResponsesErrorBody(rawSse));
+        }
         let assembled = '';
-        let failedMessage = '';
+        let failure: Error | undefined;
         for (const line of rawSse.split(/\r?\n/)) {
           if (!line.startsWith('data:')) continue;
           const payload = line.slice(5).trim();
@@ -1936,7 +1970,8 @@ export function createVideoHost(options: VideoHostOptions) {
               type?: string;
               delta?: string;
               text?: string;
-              response?: { error?: { message?: string } };
+              response?: { error?: unknown };
+              error?: unknown;
             };
             if (evt.type === 'response.output_text.delta' && typeof evt.delta === 'string') {
               assembled += evt.delta;
@@ -1946,31 +1981,36 @@ export function createVideoHost(options: VideoHostOptions) {
               !assembled
             ) {
               assembled = evt.text;
-            } else if (evt.type === 'response.failed' && evt.response?.error?.message) {
-              failedMessage = evt.response.error.message;
+            } else if (evt.type === 'response.failed' || evt.type === 'error') {
+              failure = directorPlanError(200, evt.response?.error ?? evt.error ?? evt);
             }
           } catch {
             // 忽略非 JSON 行
           }
         }
-        if (!assembled && failedMessage) {
-          throw new Error(failedMessage);
-        }
+        if (failure) throw failure;
         return assembled;
       };
 
       let visionUsed = imageParts.length > 0;
       let rawText: string;
-      if (imageParts.length > 0) {
-        try {
-          rawText = await callGateway(true);
-        } catch {
-          // 当前对话模型不支持视觉输入时，自动降级为纯文本策划，不阻断用户创作
+      try {
+        rawText = await callGateway(visionUsed).catch((error: unknown) => {
+          if (!visionUsed || !(error instanceof PlanImageUnsupportedError)) throw error;
           visionUsed = false;
-          rawText = await callGateway(false);
+          return callGateway(false);
+        });
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'name' in error &&
+          error.name === 'TimeoutError'
+        ) {
+          throw new Error('对话模型响应超时（60 秒），请稍后重试。');
         }
-      } else {
-        rawText = await callGateway(false);
+        if (error instanceof TypeError) throw new Error('无法连接对话模型，请检查网络和模型配置。');
+        throw error;
       }
 
       const cleaned = rawText
@@ -2077,6 +2117,7 @@ export function createVideoHost(options: VideoHostOptions) {
           };
         });
 
+      if (!shots.length) throw new Error('对话模型返回的分镜格式无效，请重试或更换模型。');
       const title =
         typeof parsed.title === 'string' && parsed.title.trim()
           ? parsed.title.trim().slice(0, 28)
