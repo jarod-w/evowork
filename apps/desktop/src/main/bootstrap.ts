@@ -468,12 +468,13 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
         if (!electron.openExternal) throw new Error('无法打开系统浏览器');
         return profiles.switch(
           () => loginCompany(options.configDir, electron.openExternal!),
-          () => host.stop(),
+          () => host.stop(profiles.profile.kind === 'personal'),
           async (next) => {
             if (quitting) throw new Error('应用正在退出');
             host = buildHost(next);
             await host.start();
           },
+          payload === 'enterprise' ? 'enterprise' : payload === 'personal' ? 'personal' : undefined,
         );
       }
       if (action === 'ledgerCall') {

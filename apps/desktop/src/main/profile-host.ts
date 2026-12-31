@@ -41,6 +41,10 @@ export async function profileInfo(
     userId: string;
     industryCode?: string;
     companyName: string;
+    memberName?: string;
+    departmentName?: string;
+    positionCode?: string;
+    memberNames?: Record<string, string>;
     roleCode: string;
     entitledApps: string[];
     grantedApps: Login['profile']['grantedApps'];
@@ -51,6 +55,11 @@ export async function profileInfo(
     tenantId: data.tenantId,
     userId: data.userId,
     company: data.companyName,
+    roleCode: data.roleCode,
+    ...(data.memberName ? { memberName: data.memberName } : {}),
+    ...(data.departmentName ? { departmentName: data.departmentName } : {}),
+    ...(data.positionCode ? { positionCode: data.positionCode } : {}),
+    ...(data.memberNames ? { memberNames: data.memberNames } : {}),
     ...(data.industryCode ? { industryCode: data.industryCode } : {}),
     manager: ['boss', 'admin'].includes(data.roleCode),
     entitledApps: data.entitledApps,
@@ -141,11 +150,15 @@ export class ProfileHost {
     login: () => Promise<Login>,
     stop: () => Promise<void>,
     start: (next: Login | undefined) => Promise<void>,
+    target?: 'enterprise' | 'personal',
   ) {
     if (this.switching) throw new Error('正在切换工作空间');
     this.switching = true;
     try {
-      const next = this.profile.kind === 'personal' ? await login() : undefined;
+      const next =
+        target === 'enterprise' || (!target && this.profile.kind === 'personal')
+          ? await login()
+          : undefined;
       this.generation++;
       await stop();
       try {

@@ -7,7 +7,7 @@
  */
 import type { ReactNode } from 'react';
 
-import { BrandMark, Icon, RowMenu, type IconName } from '../components.js';
+import { BrandMark, Icon, RowMenu, type IconName } from '../../../../src/components.js';
 
 export type AdminSection =
   'overview' | 'members' | 'models' | 'usage' | 'data-protection' | 'policy' | 'conversations';

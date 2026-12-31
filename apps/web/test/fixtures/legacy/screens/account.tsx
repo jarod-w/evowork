@@ -13,7 +13,7 @@ import {
   readSession,
   type DeviceRow,
   type QuotaView,
-} from '../api.js';
+} from '../../../../src/api.js';
 import {
   Badge,
   Banner,
@@ -25,8 +25,8 @@ import {
   Icon,
   ProgressBar,
   Async,
-} from '../components.js';
-import { useAction, useAsync } from '../use-async.js';
+} from '../../../../src/components.js';
+import { useAction, useAsync } from '../../../../src/use-async.js';
 
 export function AccountTopbar(props: {
   readonly email: string;

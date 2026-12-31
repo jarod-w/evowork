@@ -155,14 +155,16 @@ function Trends({ charges }: { charges: Charge[] }) {
   );
 }
 export function Activity({
+  initialStatus,
   tab,
   members,
   countWork,
   go,
 }: {
+  initialStatus?: string;
   tab: string;
   members: Member[];
-  countWork: (n: number) => void;
+  countWork: (n: { total: number; exceptions: number }) => void;
   go: (page: string, tab?: string) => void;
 }) {
   const [data, set] = useState<Billing>(),
@@ -174,7 +176,7 @@ export function Activity({
     [dept, department] = useState(''),
     [from, start] = useState(''),
     [to, end] = useState(''),
-    [status, filter] = useState('');
+    [status, filter] = useState(initialStatus ?? '');
   useEffect(() => {
     let active = true;
     void request<Billing>('billing/detail').then(
@@ -200,16 +202,27 @@ export function Activity({
   useEffect(() => {
     if (data && !tab) {
       const linked = new Set(tasks.map((w) => w.budget_ref));
-      countWork(
-        tasks.length +
+      const paused = new Set(data.paused.map((p) => p.budget_ref));
+      countWork({
+        exceptions:
+          tasks.filter(
+            (w) =>
+              (w.budget_ref && paused.has(w.budget_ref)) ||
+              ['failed', 'waiting_data', 'budget_paused'].includes(w.status),
+          ).length + [...paused].filter((k) => !linked.has(k)).length,
+        total:
+          tasks.length +
           [...new Set([...data.charges, ...data.paused].map((c) => c.budget_ref))].filter(
             (k) => !linked.has(k),
           ).length,
-      );
+      });
     }
   }, [data, tab, tasks, countWork]);
   if (!data) return <p>{error || '加载中…'}</p>;
-  const name = (id: string) => members.find((m) => m.userId === id)?.email ?? id;
+  const name = (id: string) =>
+    members.find((m) => m.userId === id)?.member_name ||
+    members.find((m) => m.userId === id)?.email ||
+    id;
   if (tab === '充值与账单')
     return (
       <section className="card">
@@ -326,6 +339,9 @@ export function Activity({
         matches([w.id, w.budget_ref, label(w.kind), name(w.owner_user_id), w.item_id].join(' ')),
     )
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const firstRecord = new Map<string, string>();
+  for (const w of records)
+    if (w.budget_ref && !firstRecord.has(w.budget_ref)) firstRecord.set(w.budget_ref, w.id);
   return (
     <>
       {(analysis || home) && <Trends charges={charges} />}
@@ -410,12 +426,13 @@ export function Activity({
           ))
         ) : (
           records.slice(0, home ? 5 : undefined).map((w) => {
-            const costs = w.budget_ref ? (refs.get(w.budget_ref) ?? []) : [];
+            const shared = w.budget_ref && firstRecord.get(w.budget_ref) !== w.id;
+            const costs = !shared && w.budget_ref ? (refs.get(w.budget_ref) ?? []) : [];
             return (
               <details key={w.id}>
                 <summary>
                   {label(w.kind)} · {name(w.owner_user_id)} · {source[w.source]} · {state[w.status]}{' '}
-                  · {sum(costs)} 积分
+                  · {shared ? '与同一任务共用费用' : '任务合计 ' + sum(costs) + ' 积分'}
                 </summary>
                 <p>
                   {w.updated_at && time(w.updated_at)} 编号 {w.id} 发起人{' '}

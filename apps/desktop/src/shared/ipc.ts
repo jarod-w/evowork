@@ -2450,6 +2450,11 @@ export type ProfileView =
       tenantId: string;
       userId: string;
       company: string;
+      memberName?: string;
+      departmentName?: string;
+      positionCode?: string;
+      roleCode?: string;
+      memberNames?: Record<string, string>;
       manager: boolean;
       entitledApps: readonly string[];
       industryCode?: string;
@@ -2466,7 +2471,7 @@ export interface ProfileActions {
     command: import('@evowork/industrial-runtime').Command,
   ): Promise<import('@evowork/industrial-runtime').Reply>;
   getProfile(): Promise<ProfileView>;
-  switchProfile(): Promise<ProfileView>;
+  switchProfile(target?: 'enterprise' | 'personal'): Promise<ProfileView>;
   openEnterpriseConsole(): Promise<void>;
   requestApp(input: { appId: string; level: 'view' | 'operate' }): Promise<void>;
   requestCredits(input: { budgetRef: string; credits: number }): Promise<void>;

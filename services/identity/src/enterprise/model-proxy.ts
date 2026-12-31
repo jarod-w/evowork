@@ -145,6 +145,7 @@ export async function modelProxy(
       let modelId = '';
       const enterprise: MediaProxyContext['enterprise'] = {
         models: configs,
+        ...(ctx.lookupUsage ? { requestId: key.requestId } : {}),
         reserve: (model, quantity) => {
           modelId = model;
           return hold(model, kind === 'image' ? { image: quantity } : { video_second: quantity });
@@ -278,6 +279,7 @@ export async function modelProxy(
       method: 'POST',
       redirect: 'error',
       headers: {
+        ...(ctx.lookupUsage ? { 'x-client-request-id': key.requestId } : {}),
         'content-type': 'application/json',
         ...(skill
           ? {

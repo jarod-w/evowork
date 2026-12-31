@@ -57,6 +57,7 @@ export const draftSchema = z
     price: amount,
     taxPct: percent.nullable(),
     loss: percent.optional(),
+    materialRef: amount.optional(),
     orderId: text.optional(),
   })
   .transform((d) => ({ ...d, ...(d.loss !== undefined ? { loss: d.loss } : {}) }) as Draft);
@@ -103,6 +104,9 @@ export type Content = {
   formula?: Formula;
   comparison?: ReturnType<typeof strategies.compare>;
   result?: ReturnType<typeof import('@evowork/industrial-runtime').preview>;
+  requirements?: ReturnType<
+    typeof import('@evowork/industrial-runtime').quoteBatch
+  >['requirements'];
   basis?: ReturnType<typeof import('@evowork/industrial-runtime').quoteInput>;
   purchaseBasis?: Awaited<ReturnType<typeof compare>>;
   book?: string;
@@ -193,7 +197,7 @@ export async function load(c: Context) {
   c.items = (
     await c.db.query(
       `select i.*,v.on_hand_qty,v.reserved_qty,v.cost_fen,v.version,
- (select formula from biz_boms b where b.tenant_id=i.tenant_id and b.item_id=i.id order by version desc limit 1) formula
+ (select formula || jsonb_build_object('version',version) from biz_boms b where b.tenant_id=i.tenant_id and b.item_id=i.id and b.active) formula
  from biz_items i join biz_inventory v on v.tenant_id=i.tenant_id and v.item_id=i.id where i.tenant_id=$1 order by i.id`,
       t,
     )

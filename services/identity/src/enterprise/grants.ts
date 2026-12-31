@@ -208,11 +208,18 @@ export async function change(
   body: unknown,
   preview: boolean,
 ) {
-  const { revision, ...p } = grant.extend({ revision: z.string().optional() }).parse(body);
+  const { revision, ...p } = grant
+    .extend({ additional: z.array(app).max(3).optional(), revision: z.string().optional() })
+    .parse(body);
   const before = await effective(db, t);
-  check(before.entitledApps.includes(p.appId), 409, '该应用尚未开通');
+  const selected = new Set([p.appId, ...(p.additional ?? [])]);
+  check(
+    [...selected].every((k) => before.entitledApps.includes(k)),
+    409,
+    '该应用尚未开通',
+  );
   await db.query('SAVEPOINT preview');
-  await setGrant(db, t, u, p);
+  for (const appId of selected) await setGrant(db, t, u, { ...p, appId });
   const after = await effective(db, t);
   const changes = after.members.flatMap((m, i) =>
     m.apps.flatMap(({ appId, appName, level }, j) => {

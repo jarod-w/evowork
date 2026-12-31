@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import {
   sales,
+  finance,
   inventory,
   purchase,
   tools,
@@ -36,6 +37,7 @@ export function businessLedgerHost(
     if (!response.ok) throw new Error(data.error ?? '请检查当前授权和业务服务');
     return data;
   }
+  const pending = new Set<string>();
   const http = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     try {
@@ -57,15 +59,21 @@ export function businessLedgerHost(
       const { op, input, key } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Command;
       if (!tools.some((t) => t === op)) throw new Error();
       const { model, ...local } = await request({ op, input, ...(key ? { key } : {}) }, 'agent');
+      if (local.recordId) {
+        if (pending.size >= 500) pending.delete(pending.values().next().value!);
+        pending.add(local.recordId);
+      }
       if (local.draft || local.recordId)
         notify({
           ...local,
           app:
-            op === 'explode_bom' || op === 'draft_stock_doc'
-              ? inventory
-              : op === 'compare_purchase' || op === 'draft_purchase_order'
-                ? purchase
-                : sales,
+            op === 'draft_expense'
+              ? finance
+              : op === 'explode_bom' || op === 'draft_stock_doc'
+                ? inventory
+                : op === 'compare_purchase' || op === 'draft_purchase_order'
+                  ? purchase
+                  : sales,
         });
       // 受控试算只发给工作台。绝不将整个业务响应透传到工具。
       res.end(
@@ -80,8 +88,25 @@ export function businessLedgerHost(
   });
   return {
     environment,
+    // 仅用内核已完成的调用结果匹配本机刚创建的草稿。并行任务不共享“当前会话”。
+    async attachTask(result: unknown, budgetRef: string) {
+      const content = (result as { content?: { type: string; text?: string }[] } | null)?.content;
+      if (!Array.isArray(content)) return;
+      for (const x of content) {
+        if (x.type !== 'text' || !x.text) continue;
+        let id: string;
+        try {
+          id = JSON.parse(x.text).recordId;
+        } catch {
+          continue;
+        }
+        if (!pending.has(id)) continue;
+        await request({ op: 'link_budget', input: { id }, budgetRef }, 'ui');
+        pending.delete(id);
+      }
+    },
     async call(p: Command & { budgetRef?: string }) {
-      if (['archive_ticket', 'archive_finish', 'archive_prepare'].includes(p.op))
+      if (['link_budget', 'archive_ticket', 'archive_finish', 'archive_prepare'].includes(p.op))
         throw new Error('请从工作成果办理附件');
       const upload = p.op === 'archive_upload';
       if (!upload && p.op !== 'archive_download') return request(p, 'ui');

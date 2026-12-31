@@ -134,7 +134,9 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
         ? {
             price: s.price,
             ...(result ? { result } : {}),
+            ...(d.snapshot.requirements ? { requirements: d.snapshot.requirements } : {}),
             ...(comparison ? { comparison } : {}),
+            ...(s.materialRef !== undefined ? { materialRef: s.materialRef } : {}),
             ...(s.loss !== undefined ? { loss: s.loss } : {}),
           }
         : {}),
@@ -189,6 +191,16 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     : [];
   return {
     items,
+    ...(stock && manager(c) && c.cost && has(c, inventory, true)
+      ? {
+          bomVersions: (
+            await c.db.query(
+              'select item_id "itemId",version,active,formula from biz_boms where tenant_id=$1 order by item_id,version desc',
+              t,
+            )
+          ).rows,
+        }
+      : {}),
     ...(stock && has(c, inventory, true)
       ? {
           batches: (

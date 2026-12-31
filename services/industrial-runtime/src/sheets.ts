@@ -1,3 +1,4 @@
+import { Decimal } from 'decimal.js';
 import { inflateSync, strFromU8, strToU8, zipSync } from 'fflate';
 import type { CustomerQuote, Draft } from './index.js';
 
@@ -66,7 +67,7 @@ export function customerRows(q: CustomerQuote) {
 export function readSheet(bytes: Uint8Array, parse: (xml: string) => XmlNode) {
   if (bytes.length > 4194304) throw new Error('表格不得超过 4 MB');
   if (bytes[0] !== 80 || bytes[1] !== 75) return csv(strFromU8(bytes));
-  // 仅读取两个已知条目，限制解压缓冲区，拒绝加密、ZIP64 和外部引用。
+  // 仅读取首张表、共享字符串及样式，限制解压缓冲区，拒绝加密、ZIP64 和外部引用。
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const u16 = (i: number) => view.getUint16(i, true),
     u32 = (i: number) => view.getUint32(i, true);
@@ -75,6 +76,7 @@ export function readSheet(bytes: Uint8Array, parse: (xml: string) => XmlNode) {
   if (end < 0 || u32(end) !== 0x06054b50 || u16(end + 10) > 500)
     throw new Error('请使用标准 XLSX 文件');
   const entries = new Set<string>();
+  const percentages = new Set<number>();
   let strings: string[] = [],
     sheet: XmlNode | undefined;
   for (let k = 0, i = u32(end + 16); k < u16(end + 10); k++) {
@@ -86,7 +88,12 @@ export function readSheet(bytes: Uint8Array, parse: (xml: string) => XmlNode) {
       local = u32(i + 42),
       flags = u16(i + 8);
     i += 46 + u16(i + 28) + u16(i + 30) + u16(i + 32);
-    if (name !== 'xl/sharedStrings.xml' && name !== 'xl/worksheets/sheet1.xml') continue;
+    if (
+      name !== 'xl/styles.xml' &&
+      name !== 'xl/sharedStrings.xml' &&
+      name !== 'xl/worksheets/sheet1.xml'
+    )
+      continue;
     if (entries.has(name)) throw new Error('工作表条目重复');
     entries.add(name);
     if (size > 8388608 || flags & 1 || ![0, 8].includes(method) || u32(local) !== 0x04034b50)
@@ -98,7 +105,19 @@ export function readSheet(bytes: Uint8Array, parse: (xml: string) => XmlNode) {
     const source = strFromU8(raw);
     if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw new Error('不支持外部引用');
     const doc = parse(source);
-    if (name.endsWith('Strings.xml')) strings = doc.all('si').map((x) => x.value);
+    if (name === 'xl/styles.xml') {
+      const ids = new Set(['9', '10']);
+      for (const f of doc.all('numFmt')) {
+        const code = (f.attr('formatCode') ?? '').replace(/"[^"]*"|\\./g, '');
+        if (code.includes('%')) ids.add(f.attr('numFmtId') ?? '');
+      }
+      doc
+        .all('cellXfs')[0]
+        ?.all('xf')
+        .forEach((xf, i) => {
+          if (ids.has(xf.attr('numFmtId') ?? '-')) percentages.add(i);
+        });
+    } else if (name.endsWith('Strings.xml')) strings = doc.all('si').map((x) => x.value);
     else sheet = doc;
   }
   if (!sheet) throw new Error('未找到首张工作表');
@@ -115,7 +134,12 @@ export function readSheet(bytes: Uint8Array, parse: (xml: string) => XmlNode) {
           : values.length;
         if (index >= 64) throw new Error('表格列数过多');
         const value = cell.value.trim();
-        values[index] = cell.attr('t') === 's' ? (strings[Number(value)] ?? '') : value;
+        const type = cell.attr('t');
+        if (value && (!type || type === 'n') && percentages.has(Number(cell.attr('s') ?? 0))) {
+          if (!/^-?\d+(?:\.\d+)?(?:e[+-]?\d{1,3})?$/i.test(value))
+            throw new Error('请确认百分比格式');
+          values[index] = new Decimal(value).mul(100).toFixed() + '%';
+        } else values[index] = type === 's' ? (strings[Number(value)] ?? '') : value;
       }
       return values;
     })
@@ -144,10 +168,23 @@ export const templates = {
   ],
   boms: ['成品编码', '基数', '物料编码', '用量', '损耗率', '自有加工单价', '委外单价'],
   balances: ['往来单位', '方向', '金额分'],
-  quote: ['客户', '型号', '数量', '目标单价', '税率'],
+  quote: ['客户', '型号', '数量', '目标单价', '税率', '核心材料参考价', '损耗率'],
   purchase: ['供应商', '物料编码', '数量', '含税单价', '税率'],
 };
 export type Sheet = keyof typeof templates;
+// 无百分比格式的小数可能来自 CSV 导出的 Excel 底层值，交由导入人选择是否按字面值继续。
+export function ambiguousRates([header, ...rows]: string[][]) {
+  const labels = new Set<string>();
+  header?.forEach((field, index) => {
+    if (!['税率', '损耗率'].includes(field.trim())) return;
+    for (const row of rows) {
+      const value = row[index]?.trim();
+      if (value && Number(value) > 0 && Number(value) < 1)
+        labels.add(field.trim() + ' ' + value + '%');
+    }
+  });
+  return Array.from(labels);
+}
 export function imports(
   rows: string[][],
   kind: Sheet,
@@ -208,7 +245,7 @@ export function imports(
           lines: group.map((f) => ({
             itemId: f('物料编码'),
             qtyPerBase: f('用量'),
-            lossPct: f('损耗率') || undefined,
+            lossPct: f('损耗率').replace(/%$/, '') || undefined,
           })),
         };
       }),
@@ -222,6 +259,8 @@ export function imports(
       partner: f('客户', '客户名称', '供应商', '供应商名称'),
       price: f('目标单价', '含税单价', '单价', '售价', '报价'),
       qty: f('数量', '询价数量', '采购数量'),
+      ...(kind === 'quote' && f('核心材料参考价') ? { materialRef: f('核心材料参考价') } : {}),
+      ...(kind === 'quote' && f('损耗率') ? { loss: f('损耗率').replace(/%$/, '') } : {}),
       taxPct: f('税率', '税率(%)').replace(/%$/, '') || null,
     };
     if (!draft.itemId || !draft.partner || !draft.price || !draft.qty)

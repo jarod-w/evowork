@@ -19,7 +19,7 @@ import {
   type AdminUsage,
   type QuotaClassView,
   type TenantSettingsView,
-} from '../api.js';
+} from '../../../../src/api.js';
 import {
   Async,
   Badge,
@@ -29,8 +29,8 @@ import {
   Dialog,
   Field,
   ProgressBar,
-} from '../components.js';
-import { useAction, useAsync } from '../use-async.js';
+} from '../../../../src/components.js';
+import { useAction, useAsync } from '../../../../src/use-async.js';
 
 interface UsageData {
   readonly usage: AdminUsage;

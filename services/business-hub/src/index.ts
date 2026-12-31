@@ -26,13 +26,13 @@ import { review, reviewOps } from './review.js';
 import { archive, archiveOps, history, taskList } from './records.js';
 import { autoPost } from './journal.js';
 import { financial, financialOps } from './finance.js';
-import { master } from './catalog.js';
+import { activateBom, master } from './catalog.js';
 import { calculate, count, draftLines, draft, transition, handoff } from './documents.js';
 import { snapshot, queryAgent, queue } from './query.js';
 import { post } from './stock.js';
 export { migrate } from './schema.js';
 export { Fault, type Auth };
-export type Answer = Reply & { model?: unknown; work?: unknown[] };
+export type Answer = Reply & { model?: unknown; work?: unknown[]; summary?: unknown };
 const command = z.strictObject({
   budgetRef: z.uuidv4().optional(),
   op: z.string().min(1).max(48),
@@ -51,6 +51,7 @@ const read = new Set([
   'book_settings',
   'books',
   'work',
+  'work_summary',
   'journal',
   'queue',
   'snapshot',
@@ -67,6 +68,49 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
     return op === 'history' ? history(c) : taskList(c);
   }
   if (archiveOps.includes(op)) return archive(c, op, input);
+  if (op === 'link_budget') {
+    const { id } = z.strictObject({ id: z.uuid() }).parse(input);
+    const r = await c.db.query(
+      `update biz_work_records w set budget_ref=nullif(current_setting('app.budget_ref',true),'')::uuid where tenant_id=$1 and id=$2 and initiator_user_id=$3 and app_id=any($4) and (budget_ref is null or budget_ref::text=current_setting('app.budget_ref',true)) and (exists(select from biz_documents d where d.tenant_id=w.tenant_id and d.id=w.id and d.source='agent') or w.kind='expense') returning budget_ref`,
+      [
+        c.a.tenantId,
+        id,
+        c.a.userId,
+        c.a.grantedApps.filter((g) => has(c, g.appId, true)).map((g) => g.appId),
+      ],
+    );
+    check(r.rows[0]?.budget_ref);
+    return {};
+  }
+  if (op === 'work_summary') {
+    z.strictObject({}).parse(input);
+    const row = (
+      await c.db.query(
+        `select
+ count(distinct coalesce(d.group_id::text,w.id)) filter(where w.kind in ('sale','purchase'))::int orders,
+ count(distinct coalesce(d.group_id::text,w.id)) filter(where w.status='pending_approval')::int approvals,
+ count(*) filter(where w.status in ('failed','waiting_data'))::int exceptions
+ from biz_work_records w left join biz_documents d on d.tenant_id=w.tenant_id and d.id=w.linked_doc_id
+ where w.tenant_id=$1 and (w.owner_user_id=$2 or $3 or w.department_id=any($4)) and w.app_id=any($5)`,
+        [
+          c.a.tenantId,
+          c.a.userId,
+          c.a.dataScope === 'all',
+          c.a.departmentIds,
+          c.a.grantedApps.filter((g) => has(c, g.appId)).map((g) => g.appId),
+        ],
+      )
+    ).rows[0];
+    const warnings = has(c, inventory)
+      ? (
+          await c.db.query(
+            'select count(*)::int n from biz_inventory i join biz_items g on g.tenant_id=i.tenant_id and g.id=i.item_id where i.tenant_id=$1 and i.on_hand_qty-i.reserved_qty<g.safety_stock',
+            [c.a.tenantId],
+          )
+        ).rows[0].n
+      : null;
+    return { summary: { ...row, warnings } };
+  }
   if (op === 'work') {
     z.strictObject({}).parse(input);
     return {
@@ -118,6 +162,7 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
       local: Reply = {
         draft: d,
         ...(c.cost && s.result ? { calculation: s.result } : {}),
+        ...(s.requirements ? { requirements: s.requirements } : {}),
         ...(c.cost && s.comparison ? { comparison: s.comparison } : {}),
       };
     if (c.source === 'ui') return local;
@@ -125,7 +170,7 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
       status: s.result?.status ?? s.comparison?.status,
       needsApproval: s.needsApproval,
       priceIncreasePct: s.comparison?.priceIncreasePct,
-      requirements: s.result?.rows.map(({ itemId, need, gap, buyQty }) => ({
+      requirements: s.requirements?.map(({ itemId, need, gap, buyQty }) => ({
         itemId,
         need,
         gap,
@@ -135,6 +180,7 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
     return { ...local, model: c.cost && c.a.allow_cost_to_model ? local : summary };
   }
   if (op === 'handoff') return handoff(c, input);
+  if (op === 'bom_status') return activateBom(c, input);
   if (op === 'master') return master(c, input);
 
   if (op === 'draft_lines') return draftLines(c, input);
@@ -153,7 +199,7 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
       packs.some((p) => p.id === a.industryCode),
     '企业不可用或尚未配置行业包',
   );
-  const management = ['work', 'handover', ...managementOps].includes(r.op);
+  const management = ['work', 'work_summary', 'handover', ...managementOps].includes(r.op);
   if (management) check(['boss', 'admin'].includes(a.roleCode));
   if (r.op === 'handover') check(r.key === r.input.transfer);
   check(

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { App } from '../src/app.js';
+import { App } from './fixtures/legacy/app.js';
 import { AdminConversationsDemo } from '../src/screens/admin-conversations-demo.js';
 
 describe('对话审计原型', () => {

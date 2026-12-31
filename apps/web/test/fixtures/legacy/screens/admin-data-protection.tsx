@@ -28,9 +28,17 @@ import {
   formatTime,
   type AdminSensitivePolicyView,
   type AdminSensitiveStats,
-} from '../api.js';
-import { Async, Badge, Banner, Button, Checkbox, EmptyState, FilterChip } from '../components.js';
-import { useAsync } from '../use-async.js';
+} from '../../../../src/api.js';
+import {
+  Async,
+  Badge,
+  Banner,
+  Button,
+  Checkbox,
+  EmptyState,
+  FilterChip,
+} from '../../../../src/components.js';
+import { useAsync } from '../../../../src/use-async.js';
 import { SensitivePlayground } from './sensitive-playground.js';
 
 const ACTION_OPTIONS: readonly { readonly value: SensitiveAction; readonly label: string }[] = [

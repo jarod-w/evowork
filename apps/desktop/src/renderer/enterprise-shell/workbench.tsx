@@ -16,6 +16,7 @@ import {
   workbook,
   templates,
   readSheet,
+  ambiguousRates,
   imports,
   customerRows,
   type Sheet,
@@ -108,6 +109,16 @@ const blank = (kind: Draft['kind']): Draft => ({
   qty: '',
 });
 type Run = (op: string, input: Record<string, unknown>) => Promise<Reply | undefined>;
+function costSource(s: string) {
+  return (
+    (
+      { inventoryCost: '库存成本', lastBuyPrice: '最近采购价', standardCost: '标准成本' } as Record<
+        string,
+        string
+      >
+    )[s] ?? '缺成本'
+  );
+}
 function Grid({ heads, children }: { heads: string[]; children: ReactNode }) {
   return (
     <div className="psi-scroll">
@@ -238,6 +249,10 @@ export function Workbench({
   }, [app, reload]);
   useEffect(() => {
     if (!reply) return;
+    if (reply.budgetWarning) {
+      setError('草稿已保存，但关联任务积分失败，请核对消费明细。');
+      return;
+    }
     if (reply.draft && reply.app !== inventory) {
       edit(reply.draft);
       setComparison(reply.comparison);
@@ -270,7 +285,7 @@ export function Workbench({
       } else if (op === 'preview') {
         if (JSON.stringify(input) === lastDraft.current) setComparison(res.comparison);
       } else {
-        if (op !== 'rules' && op !== 'master') {
+        if (op !== 'rules' && op !== 'master' && op !== 'bom_status') {
           setTab('单据');
           more([]);
           setEditing(undefined);
@@ -298,6 +313,17 @@ export function Workbench({
         return xmlNode(doc);
       });
       const input = imports(rows, mode, fields, pack.glossary.defaultUnit);
+      const rates = ambiguousRates(rows);
+      if (
+        rates.length &&
+        !window.confirm(
+          '表中有未标明百分号的小数，将按 ' +
+            rates.slice(0, 4).join('、') +
+            (rates.length > 4 ? ' 等' : '') +
+            ' 导入。若 0.13 表示 13%，请取消并在表中填写 13%。确认继续？',
+        )
+      )
+        return;
       if ('draft' in input && input.draft) {
         if (
           (input.lines ?? [input.draft]).some(
@@ -323,22 +349,51 @@ export function Workbench({
   const operate = data?.grants.includes(app);
   const columns = fields.filter((f) => data?.items.some((i) => i.extAttrs?.[f]));
   const g = data?.items.find((i) => i.id === draft.itemId);
-  let result: ReturnType<typeof preview> | undefined;
-  if (app === sales && g && data?.cost && draft.qty && draft.price && draft.taxPct !== null) {
+  const multi = lines.length > 1;
+  const totals = data && app === sales ? quoteSummary(data, lines) : undefined;
+  const requirements = totals?.requirements ?? [];
+  const gaps = requirements.filter((r) => Number(r.gap) > 0);
+  let result = totals?.results[0];
+  if (
+    !totals &&
+    !multi &&
+    app === sales &&
+    data?.cost &&
+    g &&
+    draft.qty &&
+    draft.price &&
+    draft.taxPct !== null
+  ) {
     try {
       result = preview(data.items, data.rules, draft);
     } catch {
       result = undefined;
     }
   }
-  const multi = lines.length > 1;
-  const totals = multi
-    ? data && app === sales
-      ? quoteSummary(data, lines)
-      : undefined
-    : result?.canSubmit
-      ? result
-      : undefined;
+  const proposal = () =>
+    extraLines.length
+      ? run('draft_lines', {
+          lines,
+          ...(editing ? { refs: groupOf(data!, editing).map(toRef) } : {}),
+        })
+      : run('draft', { draft, ...(editing ? { revision: toRef(editing) } : {}) });
+  async function produce() {
+    if (
+      !totals ||
+      !window.confirm('保存并提交当前报价？超线时需负责人审批，负责人本人提交将记录直批。')
+    )
+      return;
+    const saved = await proposal();
+    if (!saved?.recordId) return;
+    const refs = (r: Reply) =>
+      r.records ? { refs: r.records } : { id: r.recordId, rowVersion: r.rowVersion };
+    const submitted = await run('submit', refs(saved));
+    if (!submitted?.recordId) return;
+    const current = (
+      await bridge.ledgerCall!({ op: 'snapshot', input: { app: sales } })
+    ).data?.docs.find((d) => d.id === submitted.recordId);
+    if (current?.status === 'approved') await run('export', refs(submitted));
+  }
   async function deliver(format: 'Excel' | 'CSV' | 'PDF') {
     if (!customerRefs || busy) return;
     setBusy(true);
@@ -402,7 +457,7 @@ export function Workbench({
               aria-current={app === a.id}
               onClick={() => select(a.id)}
             >
-              {general && a.id === inventory ? '商品库存' : a.name}
+              {a.id === inventory ? (general ? '商品库存' : '库存管理') : a.name}
             </button>
           ))}
         <span />
@@ -471,10 +526,13 @@ export function Workbench({
               {multi && totals ? (
                 <div className="psi-local">
                   <b>本机试算 · 不消耗积分</b>
+                  <p data-warning={gaps.length > 0}>
+                    整单核对 {requirements.length} 项 · {gaps.length} 项不足
+                  </p>
                   <p>
                     整单报价 {money(totals.grossSales)} · 预计差额 {money(totals.difference)}
                   </p>
-                  <p>
+                  <p data-warning={totals.needsApproval}>
                     {totals.needsApproval ? '有明细低于审批线，整单需审批' : '全部明细达到审批线'}
                   </p>
                 </div>
@@ -484,19 +542,35 @@ export function Workbench({
                   <>
                     <div className="psi-local">
                       <b>本机试算 · 不消耗积分</b>
-                      {general ? (
-                        <p>
-                          可用库存 · {g?.available} {g?.unit}
-                        </p>
-                      ) : (
-                        <>
-                          <p>物料核对 · {result.rows.length} 项</p>
-                          <p>
-                            库存核对 · {result.rows.filter((r) => Number(r.gap) > 0).length} 项缺料
+                      <details>
+                        <summary>
+                          采购助手 · {g?.hasBom ? result.rows.length + ' 项物料' : '商品成本'}
+                        </summary>
+                        {result.rows.map((r) => (
+                          <p key={r.itemId}>
+                            {r.itemId} · {money(r.unitCost!)} 元 / 单位 · {costSource(r.source)}
                           </p>
-                        </>
-                      )}
-                      <p>报价核对 · {result.needsApproval ? '低于审批线' : '已达审批线'}</p>
+                        ))}
+                        {draft.materialRef && <p>询价参考 {draft.materialRef} 元，仅供核对</p>}
+                      </details>
+                      <details>
+                        <summary>
+                          仓库助手 · {gaps.length ? '缺 ' + gaps.length + ' 项' : '库存充足'}
+                        </summary>
+                        {requirements.map((r) => (
+                          <p key={r.itemId} data-warning={Number(r.gap) > 0}>
+                            {r.itemId} 需 {r.need} · 可用 {r.available} · 缺 {r.gap} · 建议采购{' '}
+                            {r.buyQty}
+                          </p>
+                        ))}
+                      </details>
+                      <details>
+                        <summary>
+                          报价助手 · {result.needsApproval ? '低于审批线' : '已达审批线'}
+                        </summary>
+                        差额率 {Number(result.marginRatePct).toFixed(2)}% · 审批线{' '}
+                        {data?.rules.floor}%
+                      </details>
                     </div>
                     <p>
                       单位成本 {money(result.unitCost)}，预计差额 {money(result.difference)}。保持
@@ -666,6 +740,54 @@ export function Workbench({
                 ) : tab === '库存台账' ? (
                   <article>
                     <h2>库存台账</h2>
+                    {attach && !!data.bomVersions?.length && (
+                      <details>
+                        <summary>BOM 版本管理</summary>
+                        <p>首次导入自动生效，后续版本需手动启用。原单保留核价快照。</p>
+                        {data.bomVersions.map((b) => (
+                          <div key={b.itemId + b.version} className="psi-actions">
+                            <details>
+                              <summary>
+                                {b.itemId} · V{b.version} · {b.active ? '生效中' : '未生效'}
+                              </summary>
+                              基数 {b.formula.baseQty} · 自有 {b.formula.inhouse} · 委外{' '}
+                              {b.formula.outside}
+                              {b.formula.lines.map((l, i) => (
+                                <p key={i}>
+                                  {l.itemId} × {l.qtyPerBase} · 损耗{' '}
+                                  {l.lossPct == null ? '按企业规则' : l.lossPct + '%'}
+                                </p>
+                              ))}
+                            </details>
+                            <button
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    '确认' +
+                                      (b.active ? '停用' : '启用') +
+                                      b.itemId +
+                                      ' 的 V' +
+                                      b.version +
+                                      '？将影响后续核价。',
+                                  )
+                                )
+                                  void run('bom_status', {
+                                    itemId: b.itemId,
+                                    version: b.version,
+                                    current:
+                                      data.items.find((m) => m.id === b.itemId)?.formula?.version ??
+                                      null,
+                                    active: !b.active,
+                                  });
+                              }}
+                            >
+                              {b.active ? '停用' : '启用'}
+                            </button>
+                          </div>
+                        ))}
+                      </details>
+                    )}
                     <div className="psi-actions">
                       {attach && (
                         <>
@@ -917,6 +1039,7 @@ export function Workbench({
                       <ExtraLine
                         key={i}
                         index={i + 2}
+                        result={totals?.results[i + 1]}
                         bridge={bridge}
                         data={data}
                         line={lines[i + 1]!}
@@ -933,11 +1056,21 @@ export function Workbench({
                     )}
                     {!data.items.length && <p>请先在库存台账导入商品与期初库存。</p>}
                     {tab === '备料核对' && result ? (
-                      <LedgerDataTable rows={result.rows} />
+                      <>
+                        <h3>整单备料核对 · {gaps.length} 项不足</h3>
+                        <LedgerDataTable rows={requirements} />
+                        {requirements.map((r) => (
+                          <p key={r.itemId}>
+                            {r.itemId} · 包装 {data.items.find((m) => m.id === r.itemId)?.packSize}{' '}
+                            · 预计余料 {r.leftover}
+                          </p>
+                        ))}
+                      </>
                     ) : result?.canSubmit && g ? (
                       <>
                         {multi && <h3>明细 1 · {draft.itemId}</h3>}
                         <Cost
+                          gapCount={gaps.length}
                           data={data}
                           g={g}
                           result={result}
@@ -989,26 +1122,18 @@ export function Workbench({
                             !g ||
                             (app === sales && draft.taxPct === null)
                           }
-                          onClick={() =>
-                            extraLines.length
-                              ? void run('draft_lines', {
-                                  lines,
-                                  ...(editing ? { refs: groupOf(data, editing).map(toRef) } : {}),
-                                })
-                              : void run('draft', {
-                                  draft,
-                                  ...(editing
-                                    ? {
-                                        revision: {
-                                          id: editing.id,
-                                          rowVersion: editing.rowVersion,
-                                        },
-                                      }
-                                    : {}),
-                                })
-                          }
+                          onClick={() => void proposal()}
                         >
                           {editing ? '保存新版本' : app === sales ? '保存试算' : '保存采购草稿'}
+                        </button>
+                      )}
+                      {operate && app === sales && draft.kind === 'quote' && totals && (
+                        <button
+                          className="primary"
+                          disabled={busy || !draft.partner.trim()}
+                          onClick={() => void produce().catch(fault)}
+                        >
+                          {totals.needsApproval ? '提交审批' : '生成报价单'}
                         </button>
                       )}
                     </footer>
@@ -1023,6 +1148,7 @@ export function Workbench({
   );
 }
 function Cost({
+  gapCount,
   data,
   result,
   draft,
@@ -1033,13 +1159,15 @@ function Cost({
   g: Snapshot['items'][number];
   draft: Draft;
   result: Extract<ReturnType<typeof preview>, { canSubmit: true }>;
+  gapCount: number;
   stock: () => void;
 }) {
   const lines = breakdown(result, g, data.items, draft.qty);
-  const gaps = result.rows.filter((r) => Number(r.gap) > 0);
+
   return (
     <>
       <h3>成本构成</h3>
+      {draft.materialRef && <p>核心材料参考价 {draft.materialRef} 元 · 仅供核对，不替换台账成本</p>}
       <div className="psi-strip">
         {lines.map((l, i) => (
           <i key={i} style={{ flexGrow: Number(l.total) }} />
@@ -1048,7 +1176,34 @@ function Cost({
       <Grid heads={['成本项', '计算依据', '单位成本', '小计']}>
         {lines.map((l, i) => (
           <tr key={i}>
-            <td>{l.name}</td>
+            <td>
+              <details>
+                <summary>{l.name}</summary>
+                {result.rows[i] ? (
+                  <>
+                    {costSource(result.rows[i]!.source)} · {result.rows[i]!.itemId} ·{' '}
+                    {result.details
+                      .filter((x) => x.itemId === result.rows[i]!.itemId)
+                      .map(
+                        (x) =>
+                          x.lossPct +
+                          '% 损耗（' +
+                          { override: '本单', bom: 'BOM', rule: '企业规则' }[x.lossSource] +
+                          '）',
+                      )
+                      .join('、')}
+                  </>
+                ) : g.formula ? (
+                  'BOM V' + (g.formula.version ?? 1) + ' · 余料预留比例 ' + data.rules.risk + '%'
+                ) : g.inventoryCost != null ? (
+                  '库存成本'
+                ) : g.lastBuyPrice != null ? (
+                  '最近采购价'
+                ) : (
+                  '标准成本'
+                )}
+              </details>
+            </td>
             <td>{l.basis}</td>
             <td>{money(l.unit)}</td>
             <td>{money(l.total)}</td>
@@ -1069,9 +1224,14 @@ function Cost({
             (result.minimum ? '建议至少报 ' + result.minimum + ' 元。' : '')
           : '差额率达到 ' + data.rules.floor + '% 审批线。'}
       </div>
-      {!!gaps.length && (
+      <details>
+        <summary>审批依据 · 规则 V{data.rules.version}</summary>差额率 =（不含税销售额 − 总成本）÷
+        不含税销售额。低于 {data.rules.floor}% 需审批。
+        {result.minimum && <>达标价 {result.minimum} 元。</>}
+      </details>
+      {!!gapCount && (
         <button className="warn" onClick={stock}>
-          {gaps.length} 项缺料，查看采购建议 〉
+          整单 {gapCount} 项缺料，查看采购建议 〉
         </button>
       )}
     </>
@@ -1197,6 +1357,12 @@ function Documents({
                 {total.needsApproval ? '低于审批线' : '达到审批线'}
               </div>
             )}
+            {d.requirements && (
+              <details>
+                <summary>报价时整单备料核对</summary>
+                <LedgerDataTable rows={d.requirements} />
+              </details>
+            )}
             {d.comparison?.needsApproval && (
               <div className="psi-note warn">
                 {d.comparison.status === 'tax_pending'
@@ -1265,6 +1431,7 @@ function Documents({
                           taxPct: d.taxPct,
                           qty: d.qty,
                           ...(d.loss !== undefined ? { loss: d.loss } : {}),
+                          ...(d.materialRef ? { materialRef: d.materialRef } : {}),
                           ...(d.orderId ? { orderId: d.orderId } : {}),
                         },
                         d,
@@ -1536,7 +1703,7 @@ function toRef({ id, rowVersion }: RecordView) {
   return { id, rowVersion };
 }
 function asDraft(row: RecordView): Draft {
-  const { kind, itemId, qty, partner, price, taxPct, loss, orderId } = row;
+  const { kind, itemId, qty, partner, price, taxPct, loss, orderId, materialRef } = row;
   if (kind === 'stock' || kind === 'stocktake') throw new Error('请在库存台账中操作');
   return {
     kind,
@@ -1546,6 +1713,7 @@ function asDraft(row: RecordView): Draft {
     price: price ?? '',
     taxPct,
     ...(loss ? { loss } : {}),
+    ...(materialRef ? { materialRef } : {}),
     ...(orderId ? { orderId } : {}),
   };
 }
@@ -1607,6 +1775,7 @@ function Target({
   );
 }
 function ExtraLine({
+  result,
   index,
   bridge,
   data,
@@ -1614,6 +1783,7 @@ function ExtraLine({
   update,
   remove,
 }: {
+  result: ReturnType<typeof preview> | undefined;
   index: number;
   bridge: EvoworkBridge;
   data: Snapshot;
@@ -1630,14 +1800,6 @@ function ExtraLine({
     c = trial?.key === key ? trial.value : undefined;
   const goods = data.items.find((i) => i.id === line.itemId),
     buying = line.kind === 'purchase';
-  let result;
-  if (!buying && goods && data.cost && line.qty && line.price) {
-    try {
-      result = preview(data.items, data.rules, line);
-    } catch {
-      result = undefined;
-    }
-  }
   return (
     <article>
       <div className="psi-actions">
@@ -1696,6 +1858,9 @@ function ExtraLine({
           总成本 {money(result.totalCost)} · 差额率 {Number(result.marginRatePct).toFixed(2)}% ·{' '}
           {result.needsApproval ? '低于审批线' : '达到审批线'}
         </p>
+      )}
+      {data.cost && line.materialRef && (
+        <p>核心材料参考价 {line.materialRef} 元 · 仅供核对，不替换台账成本</p>
       )}
       {buying && data.cost && (
         <button

@@ -247,7 +247,7 @@ ${Object.entries({
     'monthly_credit_budget single_task_credit_cap low_balance_warn_line allow_cost_to_model',
   tenant_app_licenses: 'pack_or_app_id status expires_at',
   memberships:
-    'user_id role status department_id position_code data_scope seat_assigned can_view_cost monthly_credit_cap',
+    'user_id member_name role status department_id position_code data_scope seat_assigned can_view_cost monthly_credit_cap',
   departments: 'id name parent_id lead_user_id dept_type',
   devices: 'device_id user_id',
   position_app_templates: 'position_code app_id access_level',

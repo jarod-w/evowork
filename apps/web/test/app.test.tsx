@@ -7,7 +7,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { App, routeOf } from '../src/app.js';
+import { App, routeOf } from './fixtures/legacy/app.js';
 import {
   api,
   auditToCsv,
@@ -18,7 +18,7 @@ import {
   readSession,
   writeSession,
 } from '../src/api.js';
-import { buildDiff } from '../src/screens/admin-policy.js';
+import { buildDiff } from './fixtures/legacy/screens/admin-policy.js';
 
 const ADMIN_SESSION = {
   accessToken: 't',

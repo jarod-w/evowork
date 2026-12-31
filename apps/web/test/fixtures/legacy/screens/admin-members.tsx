@@ -20,7 +20,7 @@ import {
   type AdminUsage,
   type AdminUsageMember,
   type QuotaClassView,
-} from '../api.js';
+} from '../../../../src/api.js';
 import {
   Async,
   Badge,
@@ -34,8 +34,8 @@ import {
   RowMenu,
   SearchInput,
   type MenuItem,
-} from '../components.js';
-import { useAction, useAsync } from '../use-async.js';
+} from '../../../../src/components.js';
+import { useAction, useAsync } from '../../../../src/use-async.js';
 
 interface MembersData {
   readonly members: readonly AdminMember[];

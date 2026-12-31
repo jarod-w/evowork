@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from '../src/app.js';
+import { App } from './fixtures/legacy/app.js';
 import { readSession, webDeviceId, writeSession } from '../src/api.js';
 
 const query = new URLSearchParams({

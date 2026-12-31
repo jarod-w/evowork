@@ -12,7 +12,7 @@ import './shell.css';
 export interface Space {
   profile: ProfileView;
   pending: boolean;
-  change: () => void;
+  change: (target?: 'enterprise' | 'personal') => void;
   refresh: () => void;
   act: (request: () => Promise<unknown>) => void;
 }
@@ -31,7 +31,7 @@ export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
   useEffect(() => {
     void refresh();
   }, []);
-  async function change() {
+  async function change(target?: 'enterprise' | 'personal') {
     if (
       !window.confirm(
         '切换后会结束正在执行的任务、关闭电脑操控并断开手机连接。请先保存编辑，确定切换？',
@@ -41,7 +41,7 @@ export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
     setPending(true);
     setMessage('');
     try {
-      setProfile(await bridge.switchProfile!());
+      setProfile(await bridge.switchProfile!(target));
     } catch (e) {
       await refresh();
       setMessage(e instanceof Error ? e.message : '切换失败，请重新登录');
@@ -94,7 +94,16 @@ const reasons: Record<string, string> = {
 };
 export type CompanySpace = Space & { profile: Extract<ProfileView, { kind: 'enterprise' }> };
 type Panel = '今日工作' | '业务场景' | '任务中心' | '工作成果' | '企业管理';
+const positions: Record<string, string> = {
+  boss: '负责人',
+  sales: '业务员',
+  buyer: '采购员',
+  warehouse: '仓管',
+  finance: '财务',
+  general: '员工',
+};
 export function EnterpriseNav({
+  settings,
   space,
   home,
   studio,
@@ -105,6 +114,7 @@ export function EnterpriseNav({
 }: {
   space: CompanySpace;
   bridge: EvoworkBridge;
+  settings: () => void;
   home: () => void;
   studio: () => void;
   search: () => void;
@@ -121,15 +131,17 @@ export function EnterpriseNav({
           {renderIcon('search')}
         </button>
       </div>
-      <button
-        className="ew-business-space"
-        onClick={space.change}
-        disabled={space.pending}
-        title="切换到个人模式"
-      >
-        {renderIcon('project')}
-        {p.company} ⌄
-      </button>
+      <details className="ew-space-list">
+        <summary>
+          {renderIcon('project')} {p.company} ⌄
+        </summary>
+        <button disabled={space.pending} onClick={() => void space.change('enterprise')}>
+          切换企业…
+        </button>
+        <button disabled={space.pending} onClick={() => void space.change('personal')}>
+          切换到个人模式
+        </button>
+      </details>
       <button className="ew-business-new" onClick={home}>
         ＋ 新建任务
       </button>
@@ -170,15 +182,27 @@ export function EnterpriseNav({
         {renderIcon('catalog')}视频工作室
       </button>
       <footer>
-        <small>企业工作台</small>
-        <button disabled={space.pending} onClick={space.change}>
-          {space.pending ? '切换中…' : '切换到个人模式'}
-        </button>
+        <div className="ew-person">
+          <b>{p.memberName?.slice(0, 1) || '我'}</b>
+          <span>
+            {p.memberName ?? '企业成员'}
+            <small>
+              {p.departmentName} · {positions[p.positionCode ?? ''] ?? '员工'}
+            </small>
+          </span>
+          <button onClick={settings} aria-label="设置">
+            {renderIcon('settings')}
+          </button>
+        </div>
       </footer>
     </nav>
   );
 }
 export function EnterpriseHome({
+  showScenes,
+  showTasks,
+  video,
+  image,
   space,
   bridge,
   tasks,
@@ -198,6 +222,10 @@ export function EnterpriseHome({
   bridge: EvoworkBridge;
   tasks: readonly TaskRowView[];
   scenarios: readonly Scenario[];
+  showScenes: () => void;
+  showTasks: () => void;
+  video: () => void;
+  image: () => void;
   industrial: (app: Application, recordId?: string) => void;
   composer: ReactNode;
   panel: Panel;
@@ -237,6 +265,114 @@ export function EnterpriseHome({
     };
   }, [bridge, p, panel]);
   const [filter, setFilter] = useState('全部');
+  const [keyword, search] = useState(''),
+    [only, setOnly] = useState(false);
+  const key = 'evowork.favorites.' + p.tenantId + '.' + p.userId;
+  const [saved, save] = useState<string[] | null>(() => {
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      return Array.isArray(value) && value.every((x) => typeof x === 'string') ? value : null;
+    } catch {
+      return null;
+    }
+  });
+  type Tile = {
+    id: string;
+    name: string;
+    icon: string;
+    group: string;
+    click: (() => void) | undefined;
+    hint?: string;
+  };
+  const office: Tile[] = scenarios.map((s) => ({
+    id: 'office.' + s.id,
+    name: s.name,
+    icon: s.icon ?? 'file-text',
+    group: '通用办公',
+    click: () => choose(s),
+  }));
+  const favorites = saved ?? office.slice(0, 6).map((s) => s.id);
+  function star(id: string) {
+    const next = favorites.includes(id) ? favorites.filter((x) => x !== id) : [id, ...favorites];
+    save(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* 本次会话保留 */
+    }
+  }
+  const creative: Tile[] = [
+    { id: 'studio.image', name: '图片生成', icon: 'image', group: '图片与视频', click: image },
+    { id: 'studio.video', name: '视频工作室', icon: 'video', group: '图片与视频', click: video },
+  ];
+  const industrialCards: Tile[] = applications.map((a, i) => {
+    const id = a.id,
+      grant = p.grantedApps.find((g) => g.appId === id),
+      licensed = p.entitledApps.includes(id),
+      pending = sent.includes(id);
+    return {
+      id,
+      group: ['报价与成交', '库存与组装', '采购与履约', '财务与经营'][i]!,
+      icon: ['file-text', 'catalog', 'project', 'pie-chart'][i]!,
+      name: names[id]!,
+      hint: !licensed
+        ? '未开通 · 请联系管理员'
+        : grant
+          ? grant.level === 'view'
+            ? '查看'
+            : '操作'
+          : pending
+            ? '已申请'
+            : '申请使用',
+      click: !licensed
+        ? undefined
+        : grant
+          ? () => industrial(id)
+          : pending
+            ? undefined
+            : () =>
+                space.act(async () => {
+                  await bridge.requestApp!({ appId: id, level: 'operate' });
+                  setSent((v) => [...v, id]);
+                }),
+    };
+  });
+  const cards = [...industrialCards, ...office, ...creative];
+  const matches = (r: Tile) =>
+    (!only || favorites.includes(r.id)) &&
+    [r.name, r.id, r.group].join(' ').toLowerCase().includes(keyword.trim().toLowerCase());
+  const tile = (r: Tile) => (
+    <div className="ew-scene-tile" key={r.id}>
+      <button onClick={r.click} disabled={!r.click}>
+        {renderIcon(r.icon)}
+        <span>
+          {r.name}
+          {r.hint && <small>{r.hint}</small>}
+        </span>
+      </button>
+      <button
+        aria-pressed={favorites.includes(r.id)}
+        aria-label={'收藏' + r.name}
+        onClick={() => star(r.id)}
+      >
+        {favorites.includes(r.id) ? '★' : '☆'}
+      </button>
+    </div>
+  );
+  const localMatch = (t: TaskRowView, v: string) =>
+    v === '全部' ||
+    (v === '已完成'
+      ? t.status === 'completed'
+      : v === '待我确认'
+        ? t.status === 'pending'
+        : t.status === 'running');
+  const count = (v: string) =>
+    tasks.filter((t) => localMatch(t, v)).length +
+    (queue ?? []).filter(
+      (r) =>
+        v === '全部' ||
+        (v === '待我确认' ? r.action === '待我审批' : v === '协作中' && r.action !== '待我审批'),
+    ).length;
   const today = new Date();
   const list = (items: readonly TaskRowView[]) =>
     items.length ? (
@@ -321,51 +457,68 @@ export function EnterpriseHome({
         ))}
         {panel !== '任务中心' && (
           <>
-            <h2>
-              我的常用 <button onClick={catalog}>全部场景 〉</button>
-            </h2>
-            <div className="ew-business-quick">
-              {scenarios.slice(0, panel === '今日工作' ? 6 : scenarios.length).map((s) => (
-                <button key={s.id} onClick={() => choose(s)}>
-                  {renderIcon(s.icon ?? 'file-text')}
-                  {s.name}
-                </button>
-              ))}
-            </div>
-            <div className="ew-business-apps">
-              {[...new Set([...applications.map((a) => a.id), ...p.entitledApps])].map((appId) => {
-                const app = applications.find((a) => a.id === appId);
-                const grant = p.grantedApps.find((g) => g.appId === appId);
-                return (
-                  <div key={appId}>
-                    {app && grant ? (
-                      <button className="ew-business-enter" onClick={() => industrial(app.id)}>
-                        <b>{names[appId]} 〉</b>
-                      </button>
-                    ) : (
-                      <b>{names[appId]}</b>
-                    )}{' '}
-                    {!p.entitledApps.includes(appId) ? (
-                      <small>未开通 · 请联系管理员</small>
-                    ) : grant ? (
-                      <small>{grant.level === 'view' ? '查看' : '操作'}</small>
-                    ) : (
-                      <button
-                        disabled={sent.includes(appId)}
-                        onClick={() =>
-                          space.act(async () => {
-                            await bridge.requestApp!({ appId, level: 'operate' });
-                            setSent((v) => [...v, appId]);
-                          })
-                        }
-                      >
-                        {sent.includes(appId) ? '已申请' : '申请使用'}
-                      </button>
+            {panel === '业务场景' ? (
+              <>
+                <div className="ew-scene-head">
+                  <h1>业务场景</h1>
+                  <input
+                    type="search"
+                    value={keyword}
+                    onChange={(e) => search(e.target.value)}
+                    placeholder="搜索场景编号、应用或任务…"
+                    aria-label="搜索场景"
+                  />
+                  <button aria-pressed={only} onClick={() => setOnly(!only)}>
+                    {only ? '全部场景' : '我的常用'}
+                  </button>
+                </div>
+                <h2>业务应用</h2>
+                <div className="ew-scene-grid">
+                  {industrialCards.filter(matches).map((row) => (
+                    <section key={row.id}>
+                      <h3>{row.group}</h3>
+                      {tile(row)}
+                    </section>
+                  ))}
+                </div>
+                <h2>
+                  通用办公 <button onClick={catalog}>应用目录 〉</button>
+                </h2>
+                <div className="ew-scene-grid">{office.filter(matches).map(tile)}</div>
+                <h2>图片与视频</h2>
+                <div className="ew-scene-grid">{creative.filter(matches).map(tile)}</div>
+                {!cards.some(matches) && <p>暂无匹配场景，试试其他关键词或查看全部场景。</p>}
+              </>
+            ) : (
+              <>
+                <h2>
+                  我的常用 <button onClick={showScenes}>全部场景 〉</button>
+                </h2>
+                <div className="ew-business-quick">
+                  {favorites
+                    .map((id) => cards.find((r) => r.id === id))
+                    .map(
+                      (r) =>
+                        r && (
+                          <button key={r.id} disabled={!r.click} onClick={r.click}>
+                            {renderIcon(r.icon)}
+                            {r.name}
+                          </button>
+                        ),
                     )}
-                  </div>
-                );
-              })}
-            </div>
+                </div>
+                <div className="ew-business-apps">
+                  {industrialCards.map((row) => (
+                    <div key={row.id}>
+                      <button disabled={!row.click} onClick={row.click}>
+                        {row.name} 〉
+                      </button>{' '}
+                      <small>{row.hint}</small>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
         {panel === '任务中心' ? (
@@ -374,11 +527,13 @@ export function EnterpriseHome({
           panel !== '业务场景' && (
             <div className="ew-business-grid">
               <section className="ew-business-card">
-                <h2>工作队列</h2>
+                <h2>
+                  工作队列<button onClick={showTasks}>查看全部 〉</button>
+                </h2>
                 <div className="ew-business-tabs">
                   {['全部', '待我确认', '协作中', '已完成'].map((v) => (
                     <button key={v} aria-current={v === filter} onClick={() => setFilter(v)}>
-                      {v}
+                      {v} <small>{count(v)}</small>
                     </button>
                   ))}
                 </div>
@@ -403,17 +558,7 @@ export function EnterpriseHome({
                         <small>{r.action}</small>
                       </button>
                     ))}
-                {list(
-                  tasks.filter(
-                    (t) =>
-                      filter === '全部' ||
-                      (filter === '已完成'
-                        ? t.status === 'completed'
-                        : filter === '待我确认'
-                          ? t.status === 'pending'
-                          : t.status === 'running'),
-                  ),
-                )}
+                {list(tasks.filter((t) => localMatch(t, filter)))}
               </section>
               <section className="ew-business-card">
                 <h2>

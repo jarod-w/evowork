@@ -74,6 +74,9 @@ export function FinanceView({
     [message, notice] = useState(''),
     [error, fault] = useState(''),
     [busy, lock] = useState(false);
+  useEffect(() => {
+    if (focus && books?.expenseDrafts?.some((d) => d.id === focus)) setTab(1);
+  }, [focus, books]);
   const retry = useRef<{ hash: string; key: string } | undefined>(undefined);
   useEffect(() => {
     let active = true;
@@ -264,6 +267,38 @@ export function FinanceView({
                   </form>
                 )}
               </article>
+              {enabled &&
+                b.expenseDrafts?.map((d) => (
+                  <article key={d.id}>
+                    <h2>
+                      AI 草稿 · {d.category} · {yuan(d.amount)} 元
+                    </h2>
+                    <p>{d.reason}</p>
+                    <p>尚未入账。委外加工费请通过组装单处理。</p>
+                    <form
+                      onSubmit={form((v) =>
+                        write(
+                          'post_expense',
+                          { id: d.id, account: v.account },
+                          '从' + v.account + '登记' + d.category + '费用 ' + yuan(d.amount) + ' 元',
+                        ),
+                      )}
+                    >
+                      <div className="psi-actions">
+                        {accounts}
+                        <button disabled={!b.accounts.length}>确认入账</button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void write('discard_expense', { id: d.id }, '丢弃费用草稿')
+                          }
+                        >
+                          丢弃草稿
+                        </button>
+                      </div>
+                    </form>
+                  </article>
+                ))}
               {enabled && b.accounts.length > 0 && (
                 <article>
                   <h2>期间费用</h2>

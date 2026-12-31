@@ -122,7 +122,13 @@ export const defaults: Rules = {
   loss: String(eyewear.defaultRules.lens_loss_rate),
   risk: String(eyewear.defaultRules.pack_risk),
 };
-export type Formula = { baseQty: string; lines: BomLine[]; inhouse: string; outside: string };
+export type Formula = {
+  version?: number;
+  baseQty: string;
+  lines: BomLine[];
+  inhouse: string;
+  outside: string;
+};
 export type Goods = Item & {
   category: string;
   onHand: string;
@@ -144,6 +150,7 @@ export type Draft = {
   price: string;
   taxPct: string | null;
   loss?: string;
+  materialRef?: string;
   orderId?: string;
 };
 export function quoteInput(items: Goods[], rules: Rules, d: Draft): QuoteInput {
@@ -178,8 +185,10 @@ export function quoteInput(items: Goods[], rules: Rules, d: Draft): QuoteInput {
   };
 }
 export function preview(items: Goods[], rules: Rules, d: Draft) {
-  const input = quoteInput(items, rules, d);
-  const result = industryPack(rules.industry).engines.quote(input);
+  return price(quoteInput(items, rules, d), rules);
+}
+function price(input: QuoteInput, rules: Rules, shares?: ReadonlyMap<string, string>) {
+  const result = industryPack(rules.industry).engines.quote(input, shares);
   if (!result.canSubmit) return result;
   return {
     ...result,
@@ -209,9 +218,11 @@ export type RecordView = Omit<Draft, 'price' | 'kind'> & {
   shortages: { requested: boolean; itemId: string; gap: string; buyQty: string; held: string }[];
   canAssemble: boolean;
   comparison?: ReturnType<typeof strategies.compare>;
+  requirements?: ReturnType<typeof quoteBatch>['requirements'];
   result?: ReturnType<typeof preview>;
 };
 export type Snapshot = {
+  bomVersions?: { itemId: string; version: number; active: boolean; formula: Formula }[];
   holds?: { order: string; item: string; qty: string; groupId?: string; lineNo?: number }[];
   batches?: StockBatch[];
   demand: { itemId: string; orderId: string; buyQty: string }[];
@@ -285,6 +296,7 @@ export type WorkEntry = {
   date: string;
 };
 export type Reply = {
+  budgetWarning?: boolean;
   ticket?: { url: string; headers: Record<string, string> };
   records?: EntryRef[];
   history?: HistoryEntry[];
@@ -305,6 +317,7 @@ export type Reply = {
   customer?: CustomerQuote;
   data?: Snapshot;
   draft?: Draft;
+  requirements?: ReturnType<typeof quoteBatch>['requirements'];
   calculation?: ReturnType<typeof preview>;
   comparison?: ReturnType<typeof strategies.compare>;
 };
@@ -326,6 +339,7 @@ export const tools = [
   'draft_quotation',
   'draft_purchase_order',
   'draft_stock_doc',
+  'draft_expense',
 ] as const;
 export type Tool = (typeof tools)[number];
 export * from './sheets.js';
@@ -398,6 +412,7 @@ export type Entry = {
   change: string;
 };
 export type Books = {
+  expenseDrafts?: { id: string; category: string; amount: string; reason: string }[];
   exportCost?: boolean;
   period: string;
   current: string;
@@ -616,6 +631,68 @@ export function negotiation(d: Draft, c: NonNullable<Reply['comparison']>, targe
   };
 }
 
+// 每张单按物料合并需求，只抵一次可用量、取一次整包。按各行实际需求占比分摊余料风险，与行序无关。
+export function quoteBatch(items: Goods[], rules: Rules, lines: Draft[]) {
+  const bases = lines.map((d) => quoteInput(items, rules, d));
+  const engine = industryPack(rules.industry).engines;
+  const inventory = new Map(items.map((g) => [g.id, g]));
+  const demand = new Map<string, Decimal>();
+  const perLine = bases.map((input, i) => {
+    const rows =
+      'bom' in input
+        ? engine.inventory.explode!(input.qty, input.bom).rows
+        : [{ itemId: lines[i]!.itemId, need: input.qty }];
+    for (const row of rows)
+      demand.set(row.itemId, new D(row.need).add(demand.get(row.itemId) ?? 0));
+    return rows;
+  });
+  const remaining = new Map<string, Decimal>();
+  const requirements = Array.from(demand, ([itemId, needed]) => {
+    const g = inventory.get(itemId)!;
+    const gap = D.max(0, needed.minus(g.available));
+    const buyQty = gap.div(g.packSize).ceil().mul(g.packSize);
+    remaining.set(itemId, buyQty.minus(gap));
+    return {
+      itemId,
+      need: needed.toFixed(),
+      available: g.available,
+      gap: gap.toFixed(),
+      buyQty: buyQty.toFixed(),
+      leftover: buyQty.minus(gap).toFixed(),
+    };
+  });
+  // 明细按行序展示可用量及新增采购量，金额仍按需求占比分摊，避免调换行序改变审批结论。
+  const stock = new Map(requirements.map((r) => [r.itemId, new D(r.available)]));
+  const surplus = new Map<string, Decimal>();
+  const results = bases.map((input, i) => {
+    const shares = new Map<string, string>();
+    for (const row of perLine[i]!)
+      shares.set(
+        row.itemId,
+        remaining.get(row.itemId)!.mul(row.need).div(demand.get(row.itemId)!).toFixed(),
+      );
+    const result = price(input, rules, shares);
+    for (const row of result.rows) {
+      const id = row.itemId;
+      const available = stock.get(id)!;
+      const gap = D.max(0, new D(row.need).minus(available));
+      stock.set(id, D.max(0, available.minus(row.need)));
+      const rest = surplus.get(id) ?? new D(0);
+      const pack = inventory.get(id)!.packSize;
+      const buyQty = D.max(0, gap.minus(rest)).div(pack).ceil().mul(pack);
+      const leftover = rest.plus(buyQty).minus(gap);
+      surplus.set(id, leftover);
+      Object.assign(row, {
+        available: available.toFixed(),
+        gap: gap.toFixed(),
+        buyQty: buyQty.toFixed(),
+        leftover: leftover.toFixed(),
+      });
+    }
+    return result;
+  });
+  return { results, requirements };
+}
 export function quoteSummary(data: Snapshot, lines: Draft[]) {
   if (
     !data.cost ||
@@ -623,13 +700,14 @@ export function quoteSummary(data: Snapshot, lines: Draft[]) {
     lines.some((d) => !d.qty || !d.price || !d.itemId || d.taxPct === null || d.kind === 'purchase')
   )
     return;
+  let batch: ReturnType<typeof quoteBatch>;
   let gross = new D(0),
     net = new D(0),
     cost = new D(0),
     needsApproval = false;
   try {
-    for (const d of lines) {
-      const calc = preview(data.items, data.rules, d);
+    batch = quoteBatch(data.items, data.rules, lines);
+    for (const calc of batch.results) {
       if (!calc.canSubmit) return;
       gross = gross.add(calc.grossSales);
       net = net.add(calc.netSales);
@@ -641,6 +719,7 @@ export function quoteSummary(data: Snapshot, lines: Draft[]) {
   }
   const difference = net.sub(cost);
   return {
+    ...batch,
     grossSales: gross.toFixed(2),
     totalCost: cost.toFixed(2),
     difference: difference.toFixed(2),

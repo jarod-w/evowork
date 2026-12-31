@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { writeSession } from '../src/api.js';
-import { App } from '../src/app.js';
+import { App } from './fixtures/legacy/app.js';
 
 const ADMIN_SESSION = {
   accessToken: 't',

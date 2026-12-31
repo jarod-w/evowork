@@ -1040,11 +1040,9 @@ export function createAdapter(options: AdapterOptions) {
     return recovered;
   }
 
-  async function registerSkillRoots(): Promise<void> {
-    const extraRoots = [
-      ...new Set((options.skillRoots ?? []).filter((root) => root.trim() !== '')),
-    ];
-    if (extraRoots.length === 0) return;
+  async function registerSkillRoots(roots = options.skillRoots, refresh = false): Promise<void> {
+    const extraRoots = [...new Set((roots ?? []).filter((root) => root.trim() !== ''))];
+    if (!refresh && extraRoots.length === 0) return;
     await session.peer.request(METHOD.skillsExtraRootsSet, { extraRoots });
   }
 
@@ -1744,6 +1742,9 @@ export function createAdapter(options: AdapterOptions) {
     },
 
     /** 以 app-server 的发现结果为唯一事实源，避免 UI 自己猜技能名和路径。 */
+    async refreshSkillRoots(roots: readonly string[]) {
+      await registerSkillRoots(roots, true);
+    },
     async listSkills(
       cwds: readonly string[] = [],
       forceReload = false,

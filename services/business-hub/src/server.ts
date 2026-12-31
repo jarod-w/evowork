@@ -60,6 +60,23 @@ export function hubServer(
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.setHeader('cache-control', 'no-store');
     try {
+      if (req.url === '/biz/v1/work/summary' && req.method === 'GET') {
+        check(consoleOrigin && (!req.headers.origin || req.headers.origin === consoleOrigin));
+        const jwt = bearer(req.headers.authorization);
+        check(jwt, '需要企业账号', 401);
+        res.end(
+          JSON.stringify(
+            (
+              await transact(pool, await identity(jwt), {
+                op: 'work_summary',
+                source: 'ui',
+                input: {},
+              })
+            ).summary,
+          ),
+        );
+        return;
+      }
       const work = req.url === '/biz/v1/work';
       const settings = work || req.url === '/biz/v1/costing';
       check(

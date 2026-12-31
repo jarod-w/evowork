@@ -119,7 +119,7 @@ export async function master(c: Context, input: unknown) {
       outside: r.outside,
     };
     await c.db.query(
-      'insert into biz_boms(item_id,version,formula) select $2,coalesce(max(version),0)+1,$3 from biz_boms where tenant_id=$1 and item_id=$2',
+      'insert into biz_boms(item_id,version,formula,active) select $2,coalesce(max(version),0)+1,$3,count(*)=0 from biz_boms where tenant_id=$1 and item_id=$2',
       [c.a.tenantId, r.itemId, formula],
     );
   }
@@ -132,5 +132,38 @@ export async function master(c: Context, input: unknown) {
         [randomUUID(), r.partner, r.fen],
       );
   }
+  return {};
+}
+export async function activateBom(c: Context, input: unknown) {
+  check(c.cost && has(c, inventory, true) && manager(c));
+  const p = z
+    .strictObject({
+      itemId: text,
+      version: z.number().int().positive(),
+      current: z.number().int().positive().nullable(),
+      active: z.boolean(),
+    })
+    .parse(input);
+  const current = item(c, p.itemId).formula?.version ?? null;
+  check(
+    current === p.current && (p.active || current === p.version),
+    '生效版本已经变化，请刷新',
+    409,
+  );
+  const args = [c.a.tenantId, p.itemId];
+  await c.db.query(
+    'update biz_boms set active=false where tenant_id=$1 and item_id=$2 and active',
+    args,
+  );
+  if (p.active)
+    valid(
+      (
+        await c.db.query(
+          'update biz_boms set active=true where tenant_id=$1 and item_id=$2 and version=$3',
+          [...args, p.version],
+        )
+      ).rowCount,
+      '找不到指定版本',
+    );
   return {};
 }

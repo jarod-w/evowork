@@ -80,7 +80,7 @@ export function explodeBom(qty: string, bom: Bom) {
 
 export type Requirement = ReturnType<typeof explodeBom>['rows'][number];
 
-export function calculateQuote(input: QuoteInput) {
+export function calculateQuote(input: QuoteInput, sharedLeftovers?: ReadonlyMap<string, string>) {
   const qty = positive(input.qty);
   const gross = qty.times(value(input.salePrice));
   const tax = factor(input.taxPct);
@@ -99,7 +99,9 @@ export function calculateQuote(input: QuoteInput) {
         continue;
       }
       materials = materials.add(new D(row.need).times(row.unitCost));
-      buffer = buffer.add(new D(row.leftover).times(row.unitCost).times(risk));
+      buffer = buffer.add(
+        new D(sharedLeftovers?.get(row.itemId) ?? row.leftover).times(row.unitCost).times(risk),
+      );
     }
     processing = qty.times(value(input.laborUnitCost).add(value(input.otherUnitCost)));
   } else if (input.itemCost === null) missing = true;

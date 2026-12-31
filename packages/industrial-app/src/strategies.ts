@@ -1,10 +1,9 @@
 import { calculateQuote, comparePurchase, explodeBom, inventoryStatus } from './engine.js';
 import type { IndustryPackManifest } from './manifest.js';
 import { allocateIssueCost, type CostingMethod } from './costing.js';
-import type { QuoteInput } from './schema.js';
 
 export interface IndustrialStrategies {
-  quote: (input: QuoteInput) => ReturnType<typeof calculateQuote>;
+  quote: typeof calculateQuote;
   compare: typeof comparePurchase;
   inventory: { readonly status: typeof inventoryStatus; readonly explode?: typeof explodeBom };
   issueCost: ReturnType<typeof costingStrategy>;

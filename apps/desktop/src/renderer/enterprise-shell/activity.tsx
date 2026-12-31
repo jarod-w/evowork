@@ -118,7 +118,7 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
       ]
         .filter(Boolean)
         .join(' · '),
-      owner: t.owner === profile.userId ? '我' : t.owner,
+      owner: t.owner === profile.userId ? '我' : (profile.memberNames?.[t.owner] ?? '其他成员'),
       status: t.status,
       source: t.source,
       time: Date.parse(t.date),
@@ -140,7 +140,14 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
     (r) =>
       (!status || status === r.status) &&
       (!source || r.source === source) &&
-      [r.title, r.key, r.owner, label(r.status), label(r.source)]
+      [
+        r.title,
+        r.key,
+        r.owner,
+        r.owner === '我' ? profile.memberName : '',
+        label(r.status),
+        label(r.source),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),

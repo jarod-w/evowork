@@ -359,6 +359,13 @@ describe('Phase 1 MobileAppStore <-> Relay <-> DesktopMobileHost 6-screen E2E', 
     expect(buildTasksScreenModel(appStore.getState()).filters).toHaveLength(4);
     await appStore.toggleAutomation('auto_1');
     expect(appStore.getState().automations[0]?.enabled).toBe(false);
+    await desktopHost.dispose(true);
+    await vi.waitFor(() =>
+      expect(buildHomeScreenModel(appStore.getState()).offlineBanner).toContain(
+        '正在使用企业工作台',
+      ),
+    );
+    expect(appStore.canSendNewTask).toBe(false);
   });
 
   it('exercises Phase 2 end-to-end: scanner capture -> confirm -> chunked E2EE upload -> janitor purge -> form review/crop/approval -> artifact preview & zero retention', async () => {

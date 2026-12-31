@@ -103,6 +103,19 @@ export async function migrate(pool: Pool) {
       await c.query(closeout);
       await c.query('insert into business_migrations values(5)');
     }
+    if (!(await c.query('select 1 from business_migrations where version=6')).rowCount) {
+      await c.query(
+        createTables({
+          expense_drafts: `id uuid default gen_random_uuid(),actor text not null,category text not null,amount_fen bigint not null check(amount_fen>0),reason text not null,created_at timestamptz default now(),status text not null default 'draft' check(status in ('draft','posted','discarded')),posted_id text,primary key(tenant_id,id),foreign key(tenant_id,posted_id) references biz_stock_docs(tenant_id,id)`,
+        }),
+      );
+      await c.query(`alter table biz_boms add column active boolean not null default false;
+      alter table biz_boms no force row level security;
+      update biz_boms b set active=true where version=(select max(v.version) from biz_boms v where v.tenant_id=b.tenant_id and v.item_id=b.item_id);
+      alter table biz_boms force row level security;
+      create unique index one_active_bom on biz_boms(tenant_id,item_id) where active;
+      insert into business_migrations values(6)`);
+    }
     await c.query('commit');
   } catch (e) {
     await c.query('rollback');

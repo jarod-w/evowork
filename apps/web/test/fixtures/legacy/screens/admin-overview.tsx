@@ -17,9 +17,9 @@ import {
   type PolicyPackView,
   type PolicyReachView,
   type PublicModel,
-} from '../api.js';
-import { Async, Banner, Button, StatusDot } from '../components.js';
-import { useAsync } from '../use-async.js';
+} from '../../../../src/api.js';
+import { Async, Banner, Button, StatusDot } from '../../../../src/components.js';
+import { useAsync } from '../../../../src/use-async.js';
 
 interface OverviewData {
   readonly usage: AdminUsage;

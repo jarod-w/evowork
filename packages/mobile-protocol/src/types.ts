@@ -196,6 +196,7 @@ export type MobileApprovalDecision = 'allow_once' | 'deny';
 export type MobileRpcMethod =
   | 'mobile.hello'
   | 'desktop.capabilities'
+  | 'desktop.enterprise'
   | 'tasks.list'
   | 'tasks.detail'
   | 'tasks.events'

@@ -16,6 +16,7 @@ export interface Config {
   };
   pool: Pool;
   modelFetch?: typeof fetch;
+  lookupUsage?: (requestId: string) => Promise<Record<string, number> | undefined>;
   master: Buffer;
   internalToken: string;
   businessHubUrl: string;
@@ -82,6 +83,12 @@ export async function migrate(config: Config): Promise<Context> {
       (await db.query('INSERT INTO identity_migrations VALUES(3) ON CONFLICT DO NOTHING')).rowCount
     )
       await db.query(ACCOUNT_DDL);
+    if (
+      (await db.query('INSERT INTO identity_migrations VALUES(4) ON CONFLICT DO NOTHING')).rowCount
+    )
+      await db.query(`ALTER TABLE memberships ADD COLUMN member_name varchar(60);
+ ALTER TABLE credit_reservations ADD COLUMN lookup_after timestamptz;
+ CREATE INDEX unresolved_credits ON credit_reservations (lookup_after,expires_at) WHERE status='unknown'`);
     const result = await db.query('SELECT key_enc FROM signing_keys');
     return JSON.parse(decryptSecret(config.master, result.rows[0].key_enc)) as Es256KeyPair;
   });

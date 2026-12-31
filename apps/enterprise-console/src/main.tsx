@@ -68,6 +68,7 @@ const applications: Record<string, string> = {
   'psi.finance': '财务管理',
 };
 export interface Member {
+  member_name?: string | null;
   userId: string;
   email: string;
   department: string;
@@ -121,7 +122,7 @@ interface Summary {
   members: Member[];
   departments: Department[];
   entitledApps: string[];
-  models: { id: string; display_name: string }[];
+  models: { id: string; display_name: string; recipient: string; provider: string }[];
   accessRequests: Review[];
   budgetRequests: Review[];
 }
@@ -147,7 +148,29 @@ function Console() {
     [scope, setScope] = useState('position'),
     [target, setTarget] = useState(''),
     [preview, setPreview] = useState<Preview>();
-  const [workCount, countWork] = useState<number>(),
+  const [initialStatus, setInitialStatus] = useState('');
+  const [summary, setSummary] = useState<{
+    orders: number;
+    approvals: number;
+    warnings: number;
+    exceptions: number;
+  } | null>();
+  useEffect(() => {
+    if (!info || page !== '管理概览') return;
+    let active = true;
+    setSummary(undefined);
+    void api<NonNullable<typeof summary>>('/biz/v1/work/summary', { method: 'GET' })
+      .then((r) => {
+        if (active) setSummary(r.ok && typeof r.data?.orders === 'number' ? r.data : null);
+      })
+      .catch(() => {
+        if (active) setSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [info, page]);
+  const [workCount, countWork] = useState<{ total: number; exceptions: number }>(),
     [keyword, search] = useState(''),
     [unit, filterDept] = useState('');
   const [leaver, transfer] = useState<Member>();
@@ -178,6 +201,7 @@ function Console() {
       });
   }, []);
   function go(group: string, child = groups[group]?.[0] ?? '') {
+    setInitialStatus('');
     search('');
     filterDept('');
     countWork(undefined);
@@ -305,7 +329,7 @@ function Console() {
         ['可用积分', Number(c.available).toLocaleString(), '企业共享 · 预占 ' + c.reserved],
         ['本月消耗', Number(c.month_used).toLocaleString(), '积分'],
         page === '管理概览'
-          ? ['工作记录', workCount ?? '—', '查看全部记录']
+          ? ['工作记录', workCount?.total ?? '—', '查看全部记录']
           : [
               '待处理申请',
               accessRequests.length + budgetRequests.length,
@@ -376,6 +400,42 @@ function Console() {
           {notice && <p role="status">{notice}</p>}
           {page === '管理概览' && (
             <>
+              <section className="card">
+                <h2>业务运行</h2>
+                {summary === null ? (
+                  <p role="status">业务摘要暂时不可用，请刷新。</p>
+                ) : (
+                  <div className="metrics">
+                    <button className="metric" onClick={() => go('工作记录', '全部工作')}>
+                      经营订单<b>{summary?.orders ?? '—'}</b>
+                    </button>
+                    <button
+                      className="metric"
+                      onClick={() => {
+                        go('工作记录', '全部工作');
+                        setInitialStatus('pending_approval');
+                      }}
+                    >
+                      待审批<b>{summary?.approvals ?? '—'}</b>
+                    </button>
+                    <div className="metric">
+                      库存预警<b>{summary?.warnings ?? '—'}</b>
+                      <small>低于安全库存的档案</small>
+                    </div>
+                    <button className="metric" onClick={() => go('工作记录', '异常记录')}>
+                      待处理异常<b>{workCount?.exceptions ?? '—'}</b>
+                    </button>
+                  </div>
+                )}
+                {!members.some(
+                  (m) =>
+                    m.role === 'boss' && m.activated && m.status === 'active' && m.seat_assigned,
+                ) && (
+                  <p>
+                    尚无在职企业负责人。请在组织与成员中指定负责人并检查审批所需的应用和数据权限。
+                  </p>
+                )}
+              </section>
               {fees}
               {queue([...accessRequests, ...budgetRequests], '待处理')}
               {c.low_balance_warn_line !== null &&
@@ -461,14 +521,28 @@ function Console() {
                       .filter(
                         (m) =>
                           (!unit || m.department_id === unit) &&
-                          [m.email, m.department, positions[m.position_code], roles[m.role]]
+                          [
+                            m.member_name,
+                            m.email,
+                            m.department,
+                            positions[m.position_code],
+                            roles[m.role],
+                          ]
                             .join(' ')
                             .toLowerCase()
                             .includes(keyword.trim().toLowerCase()),
                       )
                       .map((m) => (
                         <tr key={m.userId}>
-                          <td>{m.email}</td>
+                          <td>
+                            {m.member_name && (
+                              <strong>
+                                {m.member_name}
+                                <br />
+                              </strong>
+                            )}
+                            {m.email}
+                          </td>
                           <td>{m.department ?? '未分配'}</td>
                           <td>{positions[m.position_code]}</td>
                           <td>{roles[m.role]}</td>
@@ -575,6 +649,15 @@ function Console() {
                       ),
                   )}
                 >
+                  <label>
+                    姓名
+                    <input
+                      name="memberName"
+                      maxLength={60}
+                      defaultValue={member?.member_name ?? ''}
+                      placeholder="未填写时使用邮箱前缀"
+                    />
+                  </label>
                   <h2>{member?.email ?? '邀请成员'}</h2>
                   <div className="fields">
                     {!member && (
@@ -634,6 +717,9 @@ function Console() {
                       分配席位
                     </label>
                   </div>
+                  <p>
+                    业务审批需要企业负责人角色和应用操作权。财务需要成本可见和全部数据范围，仓管请按实际交接范围授权。
+                  </p>
                   <div className="row">
                     <button className="primary" disabled={busy}>
                       {member ? '保存成员' : '发送邀请'}
@@ -727,6 +813,9 @@ function Console() {
                     void run(async () => {
                       const body = {
                         ...v,
+                        additional: info.entitledApps.filter(
+                          (k) => v['include.' + k] && k !== v.appId,
+                        ),
                         ...(scope === 'user' ? { canViewCost: !!v.canViewCost } : {}),
                       };
                       setPreview({ ...(await request<Preview>('grants/preview', body)), body });
@@ -785,6 +874,15 @@ function Console() {
                       {scope !== 'position' && <option value="inherit">恢复继承</option>}
                     </select>
                   </label>
+                  <fieldset>
+                    <legend>同时调整以下应用（同一级别）</legend>
+                    {info.entitledApps.map((k) => (
+                      <label key={k}>
+                        <input type="checkbox" name={'include.' + k} />
+                        {applications[k]}
+                      </label>
+                    ))}
+                  </fieldset>
                   {scope === 'user' && (
                     <label>
                       <input
@@ -905,7 +1003,7 @@ function Console() {
             </>
           )}
           {(page === '工作记录' || ['', '消费明细', '用量分析', '充值与账单'].includes(tab)) && (
-            <Activity {...{ tab, members, countWork, go }} />
+            <Activity key={tab + revision} {...{ tab, members, countWork, go, initialStatus }} />
           )}
           {[
             '成员管理',
@@ -968,6 +1066,16 @@ function Console() {
                   <label>
                     <input type="checkbox" name="cost" defaultChecked={c.allow_cost_to_model} />
                     允许成本数据进入模型
+                    <small>
+                      启用后，成本与毛利可能发送至所选模型的服务商。
+                      {info.models.map((m) => (
+                        <span key={m.id}>
+                          <br />
+                          {m.display_name} · {m.provider}（{m.recipient}）
+                        </span>
+                      ))}
+                      {!info.models.length && '尚未配置文本模型'}
+                    </small>
                   </label>
                 </>
                 <h2>业务红线</h2>

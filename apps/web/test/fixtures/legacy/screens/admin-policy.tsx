@@ -28,7 +28,7 @@ import {
   type PolicyPackView,
   type PolicyReachView,
   type PublicModel,
-} from '../api.js';
+} from '../../../../src/api.js';
 import {
   Async,
   Badge,
@@ -39,8 +39,8 @@ import {
   Field,
   ProgressBar,
   StatusDot,
-} from '../components.js';
-import { useAction, useAsync } from '../use-async.js';
+} from '../../../../src/components.js';
+import { useAction, useAsync } from '../../../../src/use-async.js';
 
 /** 权限档的对外文案与 `services/policy` 的 `PROFILE_COPY` 同源，别在这里另造名字。 */
 const PROFILES = [

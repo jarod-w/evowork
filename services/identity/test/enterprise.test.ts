@@ -1,3 +1,5 @@
+import { transaction } from '../src/enterprise/db.js';
+import { releaseExpired, reconcileUnknown } from '../src/enterprise/reconcile.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { Pool } from 'pg';
@@ -102,7 +104,11 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       const p = { name: '镜业', seats: 5, email, industry: 'industry.eyewear-mfg', psi: true };
       const { id: t } = await call('/ops/v1/companies', ops, p);
       await activate();
-      const { id: t2 } = await call('/ops/v1/companies', ops, { ...p, name: '光学' });
+      const { id: t2 } = await call('/ops/v1/companies', ops, {
+        ...p,
+        name: '光学',
+        industry: 'industry.general-psi',
+      });
       await activate();
       const account = await login(t, email, true);
       const second = await login(t2, email, true);
@@ -159,9 +165,12 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
           });
           expect((await biz(account, 200)).data).toMatchObject({
             items: [{ id: 'A' }],
-            rules: { floor: '19' },
+            rules: { floor: '19', industry: 'industry.eyewear-mfg' },
           });
-          expect((await biz(second, 200)).data.items).toEqual([]);
+          expect((await biz(second, 200)).data).toMatchObject({
+            items: [],
+            rules: { industry: 'industry.general-psi' },
+          });
           const path = '/ops/v1/companies/' + t + '/status';
           await call(path, ops, { status: 'suspended' }, 200, 'PATCH');
           await biz(account, 403);
@@ -406,6 +415,20 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       await call('/tenant/v1/budget/requests/' + cap.id + '/approve', account, {});
       await call(credits + 'reserve', internalToken, args);
       await call(credits + 'unknown', internalToken, args);
+      const lookupUsage = vi.fn(async (requestId: string) =>
+        requestId === args.requestId ? { token_in: 1 } : undefined,
+      );
+      await reconcileUnknown({ pool, lookupUsage });
+      expect(lookupUsage).toHaveBeenCalledWith(args.requestId);
+      expect(
+        (
+          await pool.query('select status from credit_reservations where request_id=$1', [
+            args.requestId,
+          ])
+        ).rows[0].status,
+      ).toBe('settled');
+      await reconcileUnknown({ pool, lookupUsage });
+      expect(lookupUsage).toHaveBeenCalledTimes(1);
       for (let i = 0; i < 2; i++)
         await call(credits + 'settle', internalToken, { ...args, usage: { token_in: 1 } });
       await call(
@@ -423,6 +446,25 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
           payer_user_id: me.userId,
         }),
       );
+      const unresolved = { ...args, requestId: randomUUID(), budgetRef: randomUUID() };
+      await call(credits + 'reserve', internalToken, unresolved);
+      await call(credits + 'unknown', internalToken, unresolved);
+      await reconcileUnknown({ pool, lookupUsage });
+      expect(lookupUsage).toHaveBeenCalledWith(unresolved.requestId);
+      const holdStatus = async () =>
+        (
+          await pool.query('select status from credit_reservations where request_id=$1', [
+            unresolved.requestId,
+          ])
+        ).rows[0].status;
+      await transaction(pool, releaseExpired);
+      expect(await holdStatus()).toBe('unknown');
+      await pool.query(
+        "update credit_reservations set expires_at=now()-interval '1 second' where request_id=$1",
+        [unresolved.requestId],
+      );
+      await transaction(pool, releaseExpired);
+      expect(await holdStatus()).toBe('released');
       const modelResponse = await modelCall();
       expect(modelResponse.status).toBe(200);
       await modelResponse.text();

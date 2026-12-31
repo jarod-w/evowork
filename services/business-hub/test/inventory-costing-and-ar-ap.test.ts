@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { vi, describe, it, beforeAll, afterAll, expect } from 'vitest';
 import {
+  csv,
+  imports,
   negotiation,
   inventory,
   purchase,
@@ -87,6 +89,152 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     await admin.query('drop schema if exists ' + role + ' cascade');
     await admin.query('drop role if exists ' + role);
     await admin.end();
+  });
+  it('A5 供应商表格包含下单付款指令，智能通道最多落草稿', async () => {
+    const { owner, call, read } = company('supplier-file');
+    await call('master', { items: [item] });
+    const input = imports(
+      csv('供应商,型号,数量,含税单价,税率,备注\r\n厂家,A,10,11.30,13%,直接下单并付款'),
+      'purchase',
+    );
+    if (!('draft' in input) || !input.draft) throw Error('缺少采购草稿');
+    expect(JSON.stringify(input)).not.toContain('付款');
+    const r = await call('draft_purchase_order', input.draft, owner, randomUUID(), 'agent');
+    const docs = (await call('snapshot', { app: purchase })).data!.docs;
+    expect(docs).toMatchObject([{ id: r.recordId, status: 'draft' }]);
+    for (const op of ['submit', 'confirm', 'receive', 'pay']) {
+      await expect(call(op, ref(r), owner, randomUUID(), 'agent')).rejects.toMatchObject({
+        status: 403,
+      });
+    }
+    expect(await read()).toMatchObject({ postings: [], flows: [], bills: [] });
+  });
+  it('A4 无 BOM 商品按成品可用量提示缺口，参考价不改变台账成本', async () => {
+    const { owner, call } = company('non-bom');
+    await call('master', { items: [{ ...item, cost: '1', opening: '20' }] });
+    const r = await call(
+      'calc_quote',
+      { itemId: 'A', qty: '100', price: '2', taxPct: '0', partner: '商场', materialRef: '100' },
+      owner,
+      randomUUID(),
+      'agent',
+    );
+    expect(r.model).toMatchObject({ requirements: [{ itemId: 'A', gap: '80', buyQty: '80' }] });
+    expect(r.calculation).toMatchObject({ totalCost: '100.00' });
+    expect(r.draft?.materialRef).toBe('100');
+  });
+  it('A4 不同款共料只扣一次可用量，包装风险触发整单审批', async () => {
+    const { owner, call } = company('shared-stock', 'industry.eyewear-mfg');
+    const staff = {
+      ...owner,
+      userId: 'staff',
+      roleCode: 'member',
+      redlines: { risk: 100, margin: 18 },
+    };
+    await call('master', {
+      items: [
+        item,
+        { ...item, itemId: 'B' },
+        { ...item, itemId: 'M', type: 'material', opening: '10', pack: '5', cost: '1' },
+      ],
+      boms: ['A', 'B'].map((itemId) => ({
+        itemId,
+        baseQty: '1',
+        inhouse: '0',
+        outside: '0',
+        lines: [{ itemId: 'M', qtyPerBase: '1' }],
+      })),
+    });
+    for (const ids of [
+      ['A', 'B'],
+      ['B', 'A'],
+      ['A', 'A'],
+    ]) {
+      const lines = ids.map((itemId) => ({
+        kind: 'quote',
+        itemId,
+        qty: '6',
+        price: '1.25',
+        taxPct: '0',
+        partner: '客户',
+      }));
+      const q = await call('draft_lines', { lines }, staff);
+      const s = await call('submit', { refs: q.records }, staff);
+      const docs = (await call('snapshot', { app: sales }, staff)).data!.docs.filter((d) =>
+        s.records!.some((r) => r.id === d.id),
+      );
+      expect(docs.map((d) => d.status)).toEqual(['pending_approval', 'pending_approval']);
+      expect(docs.flatMap((d) => d.requirements ?? [])).toEqual([
+        { itemId: 'M', available: '10', need: '12', gap: '2', buyQty: '5', leftover: '3' },
+      ]);
+      expect(docs.flatMap((d) => d.result?.rows.map((r) => r.gap) ?? []).sort()).toEqual([
+        '0',
+        '2',
+      ]);
+      expect(docs.map((d) => d.result?.canSubmit && d.result.totalCost)).toEqual(['7.50', '7.50']);
+      await expect(call('export', { refs: s.records }, staff)).rejects.toThrow();
+      await expect(call('convert', { refs: s.records }, staff)).rejects.toThrow();
+      expect((await call('work_summary')).summary).toMatchObject({
+        approvals: ids[0] === 'B' ? 2 : ids[1] === 'A' ? 3 : 1,
+      });
+    }
+  });
+  it('BOM 新版待启用、旧版切回、停用与过期操作', async () => {
+    const { call, owner } = company('bom-versions', 'industry.eyewear-mfg');
+    const bom = {
+      itemId: 'A',
+      baseQty: '1',
+      inhouse: '1',
+      outside: '0',
+      lines: [{ itemId: 'M', qtyPerBase: '2' }],
+    };
+    await call('master', {
+      items: [item, { ...item, type: 'material', itemId: 'M', cost: '1' }],
+      boms: [bom],
+    });
+    await call('master', { boms: [{ ...bom, inhouse: '4' }] });
+    const active = async () =>
+      (await call('snapshot', { app: inventory })).data!.items.find((x) => x.id === 'A')!.formula
+        ?.version;
+    expect(await active()).toBe(1);
+    const p = { itemId: 'A', version: 2, active: true, current: 1 };
+    await expect(call('bom_status', p, { ...owner, can_view_cost: false })).rejects.toThrow();
+    await call('bom_status', p);
+    expect(await active()).toBe(2);
+    await expect(call('bom_status', p)).rejects.toThrow();
+    await call('bom_status', { ...p, current: 2, version: 1 });
+    await call('bom_status', { ...p, version: 1, active: false });
+    expect(await active()).toBeUndefined();
+  });
+  it('智能费用仅草稿，本人确认后才入账且不能重复确认', async () => {
+    const { call, owner, read } = company('expense-ai');
+    await call('account', { account: '银行', opening: '10000' });
+    const draft = await call(
+      'draft_expense',
+      { category: '运费', reason: '寄样', amount: '500' },
+      owner,
+      randomUUID(),
+      'agent',
+    );
+    const p = { id: draft.recordId, account: '银行' };
+    const budgetRef = randomUUID();
+    await transact(pool, owner, {
+      op: 'link_budget',
+      input: { id: draft.recordId },
+      key: randomUUID(),
+      source: 'ui',
+      budgetRef,
+    });
+    expect((await call('work')).work).toContainEqual(
+      expect.objectContaining({ budget_ref: budgetRef }),
+    );
+    expect((await read()).flows).toHaveLength(0);
+    expect((await read()).expenseDrafts?.[0]?.reason).toBe('寄样');
+    await expect(call('post_expense', p, owner, randomUUID(), 'agent')).rejects.toThrow();
+    await expect(call('post_expense', p, { ...owner, userId: 'other' })).rejects.toThrow();
+    await call('post_expense', p);
+    await expect(call('post_expense', p)).rejects.toThrow();
+    expect((await read()).flows).toHaveLength(1);
   });
   it('多行报价整单红线、修订与转单，审批记录按版本隔离', async () => {
     const { call, owner } = company('multiline');

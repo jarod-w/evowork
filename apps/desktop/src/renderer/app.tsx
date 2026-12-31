@@ -4336,6 +4336,10 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
     >
       {enterprise ? (
         <EnterpriseNav
+          settings={() => {
+            setSettingsSection('general');
+            setView('settings');
+          }}
           space={enterprise}
           bridge={bridge}
           home={() => {
@@ -4946,6 +4950,14 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
         frame(<Composer {...composer} value={draft} onChange={changeDraft} />)
       ) : activeTaskId === null && enterprise ? (
         <EnterpriseHome
+          showScenes={() => setPanel('业务场景')}
+          showTasks={() => setPanel('任务中心')}
+          video={() => setView('video-studio')}
+          image={() => {
+            openHomeDraft();
+            setPanel('今日工作');
+            changeDraft('请生成一张图片，画面内容为');
+          }}
           industrial={(app, recordId) => {
             setBusiness(app);
             setLedgerReply(recordId ? { recordId } : undefined);
@@ -4992,7 +5004,14 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             setLibraryInitialNav('artifacts');
             setView('library');
           }}
-          composer={<Composer {...composer} value={draft} onChange={changeDraft} />}
+          composer={
+            <Composer
+              {...composer}
+              pickScene={() => setPanel('业务场景')}
+              value={draft}
+              onChange={changeDraft}
+            />
+          }
         />
       ) : activeTaskId === null ? (
         <Home

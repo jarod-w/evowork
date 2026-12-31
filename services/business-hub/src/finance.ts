@@ -44,6 +44,9 @@ export const financialOps = [
   'pay',
   'allocate',
   'expense',
+  'draft_expense',
+  'post_expense',
+  'discard_expense',
   'reverse_cash',
   'return_goods',
   'reverse',
@@ -102,7 +105,15 @@ export async function financial(
     const p = z.strictObject({ period: month.optional() }).parse(input);
     valid(!p.period || p.period <= c.period, '不能查看未来期间');
     const data = await books(c, p.period ?? c.period);
-    if (op === 'books') return { books: data };
+    if (op === 'books') {
+      data.expenseDrafts = (
+        await c.db.query(
+          "select id,category,amount_fen::text amount,reason from biz_expense_drafts where tenant_id=$1 and actor=$2 and status='draft' order by created_at desc",
+          [t, c.a.userId],
+        )
+      ).rows;
+      return { books: data };
+    }
     return {
       model: {
         period: data.period,
@@ -111,6 +122,49 @@ export async function financial(
         ...(c.a.allow_cost_to_model ? { reports: data.reports, bills: data.bills } : {}),
       },
     };
+  }
+  if (op === 'draft_expense') {
+    const d = expense.omit({ account: true }).parse(input);
+    const row = (
+      await c.db.query(
+        'insert into biz_expense_drafts(actor,category,amount_fen,reason) values($1,$2,$3,$4) returning id',
+        [c.a.userId, d.category, d.amount, d.reason],
+      )
+    ).rows[0];
+    await c.db.query(
+      "insert into biz_work_records(id,source,status,app_id,owner_user_id,initiator_user_id,department_id,kind) values($1,'manual','pending','psi.finance',$2,$2,$3,'expense')",
+      [row.id, c.a.userId, c.a.departmentId],
+    );
+    return { recordId: row.id };
+  }
+  if (op === 'post_expense' || op === 'discard_expense') {
+    check(c.source === 'ui');
+    const p = z.strictObject({ id: z.uuid(), account: text.optional() }).parse(input);
+    const d = (
+      await c.db.query(
+        "select * from biz_expense_drafts where tenant_id=$1 and id=$2 and actor=$3 and status='draft' for update",
+        [t, p.id, c.a.userId],
+      )
+    ).rows[0];
+    check(d, '草稿不可用或已处理', 409);
+    const posted =
+      op === 'post_expense'
+        ? await financial(c, 'expense', {
+            account: p.account,
+            category: d.category,
+            amount: d.amount_fen,
+            reason: d.reason,
+          })
+        : undefined;
+    await c.db.query(
+      'update biz_expense_drafts set status=$3,posted_id=$4 where tenant_id=$1 and id=$2',
+      [t, d.id, posted ? 'posted' : 'discarded', posted?.recordId ?? null],
+    );
+    await c.db.query(
+      "update biz_work_records set status='completed',updated_at=now() where tenant_id=$1 and id=$2",
+      [t, d.id],
+    );
+    return posted ?? {};
   }
   if (op === 'policy') {
     check(manager(c));

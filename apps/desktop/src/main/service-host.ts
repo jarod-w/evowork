@@ -1229,7 +1229,7 @@ export interface ServiceHost {
    */
   rendererSubscribed(): boolean;
   start(): Promise<void>;
-  stop(): Promise<void>;
+  stop(switchingToCompany?: boolean): Promise<void>;
   /** 对账定时器（09 §4.1：启动时 + 每 10 分钟一次） */
   readonly reconcileIntervalMs: number;
 }
@@ -1382,15 +1382,16 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     industrialSkills,
   };
   const skillRoot = join(catalogPorts.pluginsDir, 'skills');
-  const skillDirs = existsSync(skillRoot)
-    ? readdirSync(skillRoot, { withFileTypes: true })
-        .filter(
-          (e) =>
-            e.isDirectory() &&
-            (!e.name.startsWith('psi-') || industrialSkills.some((id) => id === e.name)),
-        )
-        .map((e) => join(skillRoot, e.name))
-    : [];
+  const skillDirs = (allowed: readonly string[]) =>
+    existsSync(skillRoot)
+      ? readdirSync(skillRoot, { withFileTypes: true })
+          .filter(
+            (e) =>
+              e.isDirectory() &&
+              (!e.name.startsWith('psi-') || allowed.some((id) => id === e.name)),
+          )
+          .map((e) => join(skillRoot, e.name))
+      : [];
   const installed = ensureKernelConfig(
     options.paths,
     options.configDir === undefined ? undefined : join(options.configDir, 'config.toml.template'),
@@ -1600,6 +1601,21 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   let gatewayRuntimeEnv: NodeJS.ProcessEnv = {};
   let gatewayToken = modelAccess.token();
   let policyView: PolicyPackView = EMPTY_POLICY_VIEW;
+  function budgetFor(thread: string) {
+    if (
+      !store.db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_budget_refs'")
+        .get()
+    )
+      return;
+    const r = store.db
+      .prepare(
+        `with recursive chain as (select thread_id,parent_thread_id from thread_projection where thread_id=? union select p.thread_id,p.parent_thread_id from thread_projection p join chain on chain.parent_thread_id=p.thread_id)
+ select budget_ref from local_budget_refs where local_key='task:'||coalesce((select thread_id from chain where parent_thread_id is null limit 1),?)`,
+      )
+      .get(thread, thread) as { budget_ref: string } | undefined;
+    return r?.budget_ref;
+  }
   const ledger = login
     ? businessLedgerHost(
         () => ({
@@ -1986,6 +2002,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   );
   const failedAuditTurns = new Set<string>();
   const pendingDisplay = new Map<string, Promise<void>>();
+  const liveRoots = [...skillDirs(industrialSkills), ...(options.additionalSkillRoots ?? [])];
   const adapter = createAdapter({
     ...(conversationAudit
       ? { auditSubmission: conversationAudit.submit, bindAuditTurn: conversationAudit.bind }
@@ -1996,7 +2013,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     validateCwd: environments.validate,
     store,
     logger,
-    skillRoots: [...skillDirs, ...(options.additionalSkillRoots ?? [])],
+    skillRoots: liveRoots,
     resolvePreferredSkills: async (cwd) => {
       const officialRoot = options.pluginsDir
         ? (() => {
@@ -2100,6 +2117,21 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       communicationHost.service.onEvent(event);
       nextActionsHost.service.onEvent(event);
       fileHost.onEvent(event);
+      if (
+        ledger &&
+        event.type === 'item-completed' &&
+        event.item.type === 'mcpToolCall' &&
+        event.item.server === 'business_ledger'
+      ) {
+        const ref = budgetFor(event.threadId);
+        if (ref)
+          void ledger.attachTask(event.item.result, ref).catch(() =>
+            options.emitToRenderer(IPC.uiEvent, {
+              type: 'ledger-changed',
+              reply: { budgetWarning: true },
+            } satisfies RendererEvent),
+          );
+      }
       if (event.type === 'turn-started') {
         const cwd = store.threads.get(event.threadId)?.cwd;
         if (cwd) services.watchWorkspace(cwd);
@@ -4047,26 +4079,26 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
               }
               if (!ledger) throw new Error('请切换到企业工作台');
               const { taskId, op, input, key } = p;
-              const budget =
-                taskId &&
-                store.db
-                  .prepare(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_budget_refs'",
-                  )
-                  .get()
-                  ? (store.db
-                      .prepare('select budget_ref from local_budget_refs where local_key=?')
-                      .get('task:' + taskId) as { budget_ref: string } | undefined)
-                  : undefined;
+              const budget = taskId && budgetFor(taskId);
               return ledger.call({
                 op,
                 input,
                 ...(key ? { key } : {}),
-                ...(budget ? { budgetRef: budget.budget_ref } : {}),
+                ...(budget ? { budgetRef: budget } : {}),
               });
             },
             profile: async () => {
               const data = await profileInfo(account.origins.identityOrigin, account.accessToken());
+              const next = applications.flatMap((x, i) =>
+                data.grantedApps.some((g) => g.appId === x.id) ? [pack.skillIds[i]!] : [],
+              );
+              if (next.join() !== industrialSkills.join()) {
+                const roots = [...skillDirs(next), ...(options.additionalSkillRoots ?? [])];
+                await adapter.refreshSkillRoots(roots);
+                liveRoots.splice(0, liveRoots.length, ...roots);
+                industrialSkills.splice(0, industrialSkills.length, ...next);
+                await adapter.listSkills([], true);
+              }
               if (
                 !store.db
                   .prepare(
@@ -4327,10 +4359,10 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       });
     },
 
-    async stop() {
+    async stop(switchingToCompany = false) {
       if (stopping) return;
       stopping = true;
-      const mobileStopped = mobileHost?.dispose();
+      const mobileStopped = mobileHost?.dispose(switchingToCompany);
       ledger?.close();
       account.dispose();
       agentWorkspaceRunner.close();

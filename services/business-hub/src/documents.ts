@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   quoteInput,
+  quoteBatch,
   industryPack,
-  preview,
   inventory,
   sales,
   type Draft,
@@ -35,7 +35,12 @@ import {
 } from './domain.js';
 import { sync, move, release, reserve, stockDoc } from './stock.js';
 
-export async function calculate(c: Context, d: Draft): Promise<Content> {
+export async function calculate(
+  c: Context,
+  d: Draft,
+  batch?: ReturnType<typeof quoteBatch>,
+  index = 0,
+): Promise<Content> {
   const g = item(c, d.itemId, d.qty);
   valid(d.loss === undefined || g.formula, '无物料清单时不能设置镜片损耗');
   if (d.kind === 'purchase') {
@@ -50,11 +55,13 @@ export async function calculate(c: Context, d: Draft): Promise<Content> {
     };
   }
   valid(g.itemType === 'sku' && !d.orderId && d.taxPct !== null, '销售单请选择成品并确认税率');
-  const result = preview(c.items, c.rules, d);
+  const group = batch ?? quoteBatch(c.items, c.rules, [d]);
+  const result = group.results[index]!;
   return {
     draft: d,
     rules: c.rules,
     result,
+    ...(index === 0 ? { requirements: group.requirements } : {}),
     basis: quoteInput(c.items, c.rules, d),
     needsApproval: !result.canSubmit || result.needsApproval,
     ...(g.formula ? { formula: g.formula } : {}),
@@ -132,7 +139,13 @@ async function save(
     ]);
   return { recordId: id, rowVersion: rv };
 }
-export async function draft(c: Context, input: unknown, group?: string) {
+export async function draft(
+  c: Context,
+  input: unknown,
+  group?: string,
+  batch?: ReturnType<typeof quoteBatch>,
+  index = 0,
+) {
   const p = z.strictObject({ draft: draftSchema, revision: ref.optional() }).parse(input),
     d = p.draft;
   check(
@@ -156,7 +169,7 @@ export async function draft(c: Context, input: unknown, group?: string) {
   }
   const old = p.revision ? await document(c, p.revision.id, p.revision.rowVersion) : undefined;
   if (old) check((old.group_id ?? undefined) === group, '请整单修订');
-  return save(c, d.kind, await calculate(c, d), old);
+  return save(c, d.kind, await calculate(c, d, batch, index), old);
 }
 export async function handoff(c: Context, input: unknown) {
   const p = ref.extend({ itemId: text }).parse(input);
@@ -250,6 +263,7 @@ async function lineAction(
   input: unknown,
   group?: string,
   force = false,
+  current?: Content,
 ): Promise<Reply> {
   const p = ref.parse(input);
   let d = await document(c, p.id, p.rowVersion);
@@ -264,7 +278,7 @@ async function lineAction(
     case 'submit': {
       check(d.status === 'draft', '请先保存草稿', 409);
       if (d.kind !== 'stocktake') {
-        const recalculated = await calculate(c, s);
+        const recalculated = current ?? (await calculate(c, s));
         // PostgreSQL JSONB 不保留键序，使用数据库的结构比较。
         const same = (
           await c.db.query('select $1::jsonb=$2::jsonb same', [recalculated, d.snapshot])
@@ -469,9 +483,10 @@ export async function draftLines(c: Context, input: unknown) {
   );
   const group = p.refs ? (await groupRows(c, p.refs)).group : randomUUID();
   valid(!p.refs || p.refs.length === p.lines.length, '修订时须保留原单行数');
+  const batch = p.lines[0]!.kind === 'purchase' ? undefined : quoteBatch(c.items, c.rules, p.lines);
   const records = [];
   for (const [i, line] of p.lines.entries()) {
-    const r = await draft(c, { draft: line, revision: p.refs?.[i] }, group);
+    const r = await draft(c, { draft: line, revision: p.refs?.[i] }, group, batch, i);
     if (!p.refs) await bind(c, group, i + 1, r.recordId);
     records.push({ id: r.recordId, rowVersion: r.rowVersion });
   }
@@ -486,17 +501,18 @@ export async function transition(
   const p = z.strictObject({ refs }).parse(input);
   valid(['submit', 'approve', 'reject', 'convert', 'export', 'confirm'].includes(op));
   const { group, rows } = await groupRows(c, p.refs);
-  let force = false;
+  const current: Content[] = [];
   if (op === 'submit') {
-    for (const row of rows) {
-      if ((await calculate(c, row.snapshot.draft)).needsApproval) force = true;
-    }
+    const lines = rows.map((row) => row.snapshot.draft);
+    const batch = lines[0]!.kind === 'purchase' ? undefined : quoteBatch(c.items, c.rules, lines);
+    for (const [i, line] of lines.entries()) current.push(await calculate(c, line, batch, i));
   }
+  const force = current.some((s) => s.needsApproval);
   const records = [],
     customers = [],
     next = randomUUID();
   for (const [i, line] of p.refs.entries()) {
-    const r = await lineAction(c, op, line, group, force);
+    const r = await lineAction(c, op, line, group, force, current[i]);
     if (op === 'convert') await bind(c, next, i + 1, r.recordId!);
     if (r.customer) customers.push(r.customer);
     else records.push({ id: r.recordId!, rowVersion: r.rowVersion! });

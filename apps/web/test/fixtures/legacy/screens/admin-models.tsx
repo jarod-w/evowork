@@ -9,7 +9,13 @@
  */
 import { useRef, useState } from 'react';
 
-import { api, modelKindLabel, modelKindOf, type ModelKind, type PublicModel } from '../api.js';
+import {
+  api,
+  modelKindLabel,
+  modelKindOf,
+  type ModelKind,
+  type PublicModel,
+} from '../../../../src/api.js';
 import {
   Async,
   Badge,
@@ -22,8 +28,8 @@ import {
   RowMenu,
   StatusDot,
   type Tone,
-} from '../components.js';
-import { useAction, useAsync } from '../use-async.js';
+} from '../../../../src/components.js';
+import { useAction, useAsync } from '../../../../src/use-async.js';
 
 const OPENAI_BASE_URL = 'https://api.openai.com/v1';
 const ARK_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3';

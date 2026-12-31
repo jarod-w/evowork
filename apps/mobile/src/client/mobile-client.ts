@@ -120,6 +120,11 @@ export class MobileClient {
 
   private readonly approvalReqListeners = new Set<(payload: ApprovalRequestedPayload) => void>();
   private readonly approvalResListeners = new Set<(payload: ApprovalResolvedPayload) => void>();
+  private readonly enterpriseListeners = new Set<(id: string) => void>();
+  onEnterprise(listener: (id: string) => void) {
+    this.enterpriseListeners.add(listener);
+    return () => this.enterpriseListeners.delete(listener);
+  }
   private readonly presenceListeners = new Set<(frame: RelayPresenceFrame) => void>();
   private readonly stateListeners = new Set<(state: TransportState) => void>();
 
@@ -594,7 +599,9 @@ export class MobileClient {
         return;
       }
       if (msg.kind === 'event') {
-        this.handleRpcEvent(msg);
+        if (msg.method === 'desktop.enterprise') {
+          for (const listener of this.enterpriseListeners) listener(frame.fromDeviceId);
+        } else this.handleRpcEvent(msg);
       }
     }
   }

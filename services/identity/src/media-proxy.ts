@@ -69,6 +69,7 @@ export interface MediaProxyContext {
   readonly identity?: Identity;
   readonly enterprise?: {
     models: HostedModelConfig[];
+    requestId?: string;
     reserve: (model: string, quantity: number) => Promise<boolean>;
     imageDone: (count: number) => Promise<void>;
     videoSubmitted: (task: string, seconds: number) => Promise<void>;
@@ -346,7 +347,12 @@ export async function handleHostedImageHttp(
             response = await fetch(safe.url, {
               method: 'POST',
               redirect: 'error',
-              headers: { authorization: `Bearer ${target.apiKey}` },
+              headers: {
+                ...(ctx.enterprise?.requestId
+                  ? { 'x-client-request-id': ctx.enterprise.requestId }
+                  : {}),
+                authorization: `Bearer ${target.apiKey}`,
+              },
               body: form,
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]),
             });
@@ -355,6 +361,9 @@ export async function handleHostedImageHttp(
               method: 'POST',
               redirect: 'error',
               headers: {
+                ...(ctx.enterprise?.requestId
+                  ? { 'x-client-request-id': ctx.enterprise.requestId }
+                  : {}),
                 authorization: `Bearer ${target.apiKey}`,
                 'content-type': 'application/json',
               },
@@ -372,6 +381,9 @@ export async function handleHostedImageHttp(
             method: 'POST',
             redirect: 'error',
             headers: {
+              ...(ctx.enterprise?.requestId
+                ? { 'x-client-request-id': ctx.enterprise.requestId }
+                : {}),
               authorization: `Bearer ${target.apiKey}`,
               'content-type': 'application/json',
             },
@@ -711,6 +723,9 @@ export async function handleHostedVideoHttp(
           method: 'POST',
           redirect: 'error',
           headers: {
+            ...(ctx.enterprise?.requestId
+              ? { 'x-client-request-id': ctx.enterprise.requestId }
+              : {}),
             authorization: `Bearer ${target.apiKey}`,
             'content-type': 'application/json',
           },

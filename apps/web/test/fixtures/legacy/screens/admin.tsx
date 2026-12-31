@@ -6,12 +6,12 @@
  */
 import { useState } from 'react';
 
-import { api, readSession, type AdminMember, type PublicModel } from '../api.js';
-import { Banner, Button, Toasts, useToasts } from '../components.js';
-import { useAsync } from '../use-async.js';
+import { api, readSession, type AdminMember, type PublicModel } from '../../../../src/api.js';
+import { Banner, Button, Toasts, useToasts } from '../../../../src/components.js';
+import { useAsync } from '../../../../src/use-async.js';
 import { AuthCard, ChangePasswordForm } from './auth.js';
-import { AdminConversations } from './admin-conversations.js';
-import { AdminConversationsDemo } from './admin-conversations-demo.js';
+import { AdminConversations } from '../../../../src/screens/admin-conversations.js';
+import { AdminConversationsDemo } from '../../../../src/screens/admin-conversations-demo.js';
 import { AdminDataProtection } from './admin-data-protection.js';
 import { AdminMembers } from './admin-members.js';
 import { AdminModels } from './admin-models.js';

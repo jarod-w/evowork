@@ -24,6 +24,7 @@ import { app, authorization, change, effective, policy, setGrant } from './grant
 import { requestCap, decideCap } from './credits.js';
 
 const member = z.object({
+  memberName: z.string().trim().max(60).optional(),
   departmentId: z.uuid().nullable(),
   role: z.enum(ROLES),
   position,
@@ -74,13 +75,14 @@ async function editMember(
     m.monthlyCap,
     m.status,
     cost,
+    m.memberName || null,
   ];
   if (!target) {
     const pending = await invite(db, ctx, member.extend({ email }).parse(body).email, t);
     check(pending);
     fields[1] = pending.userId;
     await db.query(
-      'INSERT INTO memberships(tenant_id,user_id,department_id,role,position_code,seat_assigned,data_scope,monthly_credit_cap,status,can_view_cost) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      'INSERT INTO memberships(tenant_id,user_id,department_id,role,position_code,seat_assigned,data_scope,monthly_credit_cap,status,can_view_cost,member_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
       fields,
     );
     await checkSeats(db, t);
@@ -90,8 +92,8 @@ async function editMember(
       (
         await db.query(
           `UPDATE memberships SET department_id=$3,role=$4,position_code=$5,seat_assigned=$6,data_scope=$7,monthly_credit_cap=$8,status=$9,
- can_view_cost=CASE WHEN position_code<>$5 THEN $10 ELSE can_view_cost END WHERE tenant_id=$1 AND user_id=$2`,
-          fields,
+ member_name=CASE WHEN $12 THEN $11 ELSE member_name END,can_view_cost=CASE WHEN position_code<>$5 THEN $10 ELSE can_view_cost END WHERE tenant_id=$1 AND user_id=$2`,
+          [...fields, m.memberName !== undefined],
         )
       ).rowCount,
       404,
@@ -196,14 +198,15 @@ async function summary(db: Db, t: string, u: string) {
   ).rows;
   const models = (
     await db.query(
-      "SELECT id,display_name FROM platform_models WHERE enabled AND kind='text' ORDER BY display_name",
+      "SELECT p.id,p.display_name,p.provider,coalesce(m.endpoint,p.base_url) endpoint FROM platform_models p left join tenant_models m on m.tenant_id=$1 and m.model_id=p.id WHERE p.enabled AND p.kind='text' ORDER BY p.display_name",
+      [t],
     )
   ).rows;
   return {
     company,
     userId: u,
     departments,
-    models,
+    models: models.map(({ endpoint, ...r }) => ({ ...r, recipient: new URL(endpoint).hostname })),
     accessRequests,
     budgetRequests,
     ...(await effective(db, t)),
@@ -223,9 +226,20 @@ export async function tenant(
   if (write) await lockCompany(db, t);
   const m = await currentMember(db, t, u, write);
   check(m.kind === 'company');
-  if (!write && path === 'me')
+  if (!write && path === 'me') {
+    const auth = await authorization(db, t, u);
+    const directory = (
+      await db.query(
+        "select m.user_id,coalesce(m.member_name,split_part(u.email,'@',1)) label,d.name department from memberships m join users u on u.id=m.user_id left join departments d on d.id=m.department_id and d.tenant_id=m.tenant_id where m.tenant_id=$1 and (m.user_id=$2 or $3 or m.department_id=any($4))",
+        [t, u, auth.dataScope === 'all', auth.departmentIds],
+      )
+    ).rows;
+    const self = directory.find((r) => r.user_id === u);
     return {
-      ...(await authorization(db, t, u)),
+      ...auth,
+      memberName: self?.label,
+      departmentName: self?.department ?? '未分配',
+      memberNames: Object.fromEntries(directory.map((r) => [r.user_id, r.label])),
       pauses: (
         await db.query(
           'SELECT budget_ref,reason,required_credits FROM credit_pauses WHERE tenant_id=$1 AND user_id=$2 AND period_month=$3',
@@ -233,6 +247,7 @@ export async function tenant(
         )
       ).rows,
     };
+  }
   if (!write && path === 'policy-pack') return { pack: await policy(db, ctx, t, u) };
   if (method === 'POST' && path === 'access-requests') {
     const p = z.object({ appId: app, level: z.enum(['view', 'operate']) }).parse(body);

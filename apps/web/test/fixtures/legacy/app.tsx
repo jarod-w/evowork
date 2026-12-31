@@ -15,8 +15,8 @@
  */
 import { useEffect, useState } from 'react';
 
-import { logoutSession, onSessionExpired, pkceSearch, readSession } from './api.js';
-import { Dialog } from './components.js';
+import { logoutSession, onSessionExpired, pkceSearch, readSession } from '../../../src/api.js';
+import { Dialog } from '../../../src/components.js';
 import {
   AccountDeletePage,
   InviteAcceptPage,

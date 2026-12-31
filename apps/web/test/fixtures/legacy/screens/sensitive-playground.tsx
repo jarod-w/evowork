@@ -16,7 +16,7 @@ import {
   type SensitivePolicyConfig,
 } from '@evowork/sensitive';
 
-import { Badge, Banner, Button } from '../components.js';
+import { Badge, Banner, Button } from '../../../../src/components.js';
 
 const PLAYGROUND_SESSION_KEY = hexToBytes(
   '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',

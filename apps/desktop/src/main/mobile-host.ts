@@ -164,7 +164,7 @@ export interface DesktopMobileHost {
   notifyApprovalRequested(payload: ApprovalRequestedPayload): void;
   /** 向所有在线已绑定手机同步审批终态（例如已在桌面处理或超时）。 */
   notifyApprovalResolved(payload: ApprovalResolvedPayload): void;
-  dispose(): Promise<void>;
+  dispose(enterprise?: boolean): Promise<void>;
 }
 
 interface ActivePairingWindow {
@@ -853,7 +853,8 @@ export function createDesktopMobileHost(options: DesktopMobileHostOptions): Desk
       broadcastEvent({ kind: 'event', method: 'approval.resolved', params: payload });
     },
 
-    async dispose(): Promise<void> {
+    async dispose(enterprise?: boolean): Promise<void> {
+      if (enterprise) broadcastEvent({ kind: 'event', method: 'desktop.enterprise', params: {} });
       offFrame();
       offState();
       activePairing = null;

@@ -1561,6 +1561,9 @@ it('A3 个人密钥、任务在切换企业宿主后不可见，切回可恢复'
     cwd: dir,
     turns: [],
   };
+  const pluginsDir = join(dir, 'enterprise-plugins');
+  const purchaseRoot = join(pluginsDir, 'skills', 'psi-purchase');
+  mkdirSync(purchaseRoot, { recursive: true });
   let boots = 0;
   const profiles = new ProfileHost();
   const start = async (login?: import('../src/main/profile-host.js').Login) => {
@@ -1569,7 +1572,7 @@ it('A3 个人密钥、任务在切换企业宿主后不可见，切回可恢复'
       safeStorage,
       env: { EVOWORK_IDENTITY_ORIGIN: 'https://identity.example.org' },
       fetchFn: fakeFetch,
-      ...(login ? { enterpriseLogin: login } : { personalProfile: true }),
+      ...(login ? { enterpriseLogin: login, pluginsDir } : { personalProfile: true }),
     });
     // 启动对账以前先验证真实 SQLite，随后模拟该空间内核返回同一条历史。
     if (boots++ === 2) {
@@ -1607,6 +1610,24 @@ it('A3 个人密钥、任务在切换企业宿主后不可见，切回可恢复'
     expect(catalog).not.toContain('deepseek');
     expect(access.view.policyPack?.status).toBe('valid');
     expect((await host!.enterprise?.profile())?.company).toBe('公司');
+    const me = replies['/tenant/v1/me'];
+    const skillRoots = () =>
+      child.received
+        .map((line) => JSON.parse(line))
+        .filter((m) => m.method === 'skills/extraRoots/set')
+        .at(-1)?.params.extraRoots;
+    replies['/tenant/v1/me'] = {
+      ...profile,
+      companyName: '公司',
+      roleCode: 'member',
+      entitledApps: ['psi.purchase'],
+      grantedApps: [{ appId: 'psi.purchase', level: 'operate' }],
+    };
+    await host!.enterprise!.profile();
+    expect(skillRoots()).toEqual([purchaseRoot]);
+    replies['/tenant/v1/me'] = me;
+    await host!.enterprise!.profile();
+    expect(skillRoots()).toEqual([]);
     await switchOnce();
     expect(host!.store.threads.get('personal-task')).toBeDefined();
     expect(

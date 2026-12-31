@@ -31,11 +31,17 @@ const tools = [
   tool(
     'calc_quote',
     '内部核价。数量、含税单价和百分数传十进制字符串，税率须确认。精确结果显示在本机工作台。',
-    form,
+    { ...form, loss: str, materialRef: str },
+    Object.keys(form),
   ),
   tool('explode_bom', '展开成品备料，计算需求、缺口与整包建议', { itemId: str, qty: str }),
   tool('compare_purchase', '供应商报价比价，税率未知填 null', form),
-  tool('draft_quotation', '按明确要求建立报价草稿，不提交', form),
+  tool(
+    'draft_quotation',
+    '按明确要求建立报价草稿，不提交。loss 为百分数，materialRef 为核心材料参考价，只用于核对',
+    { ...form, loss: str, materialRef: str },
+    Object.keys(form),
+  ),
   tool(
     'draft_purchase_order',
     '按明确要求建立采购草稿，不下单',
@@ -46,6 +52,15 @@ const tools = [
     itemId: str,
     counted: str,
   }),
+  tool(
+    'draft_expense',
+    '仅起草期间费用，金额 amount 为人民币分的正整数字符串。委外加工费不能作为期间费用。',
+    {
+      category: { type: 'string', enum: ['人工', '房租水电', '运费', '销售管理', '其他'] },
+      amount: str,
+      reason: str,
+    },
+  ),
 ];
 async function call({ name, arguments: input }) {
   if (!tools.some((t) => t.name === name)) throw new Error();

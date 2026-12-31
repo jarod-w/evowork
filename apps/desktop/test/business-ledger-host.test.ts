@@ -12,7 +12,18 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
     notify,
   );
   const backend = vi.fn(async (_url: URL, init: RequestInit) => {
-    expect(JSON.parse(String(init.body)).source).toBe('agent');
+    const payload = JSON.parse(String(init.body));
+    if (payload.op === 'link_budget') {
+      expect(payload).toMatchObject({
+        input: { id: 'expense-1' },
+        source: 'ui',
+        budgetRef: 'local-budget',
+      });
+      return Response.json({});
+    }
+    expect(payload.source).toBe('agent');
+    expect(payload.budgetRef).toBeUndefined();
+    if (payload.op === 'draft_expense') return Response.json({ recordId: 'expense-1' });
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer enterprise-test');
     return Response.json({
       model: { needsApproval: true },
@@ -41,6 +52,13 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
       { method: 'tools/list' },
       { method: 'tools/call', params: { name: 'calc_quote', arguments: {} } },
       { method: 'tools/call', params: { name: 'ship', arguments: {} } },
+      {
+        method: 'tools/call',
+        params: {
+          name: 'draft_expense',
+          arguments: { category: '运费', amount: '199', reason: '寄样' },
+        },
+      },
     ];
     child.stdin.end(
       requests.map((r, id) => JSON.stringify({ jsonrpc: '2.0', id, ...r })).join('\n') + '\n',
@@ -57,7 +75,16 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ calculation: expect.objectContaining({ minimum: '19.52' }) }),
     );
-    expect(backend).toHaveBeenCalledTimes(1);
+    expect(backend).toHaveBeenCalledTimes(2);
+    expect(messages[3].result.content[0].text).toContain('expense-1');
+    await host.attachTask(
+      { content: [{ type: 'text', text: '{"recordId":"unknown"}' }] },
+      'forged',
+    );
+    await expect(host.call({ op: 'link_budget', input: { id: 'expense-1' } })).rejects.toThrow();
+    await host.attachTask(messages[3].result, 'local-budget');
+    await host.attachTask(messages[3].result, 'duplicate');
+    expect(backend).toHaveBeenCalledTimes(3);
   } finally {
     host.close();
     vi.unstubAllGlobals();

@@ -76,3 +76,35 @@ it('企业启动失败后重建个人宿主，拒绝跨空间读写', async () =
     ).toBe('hard-block');
   }
 });
+
+it('企业间直切重新验签，取消后原企业保持可用', async () => {
+  const host = new ProfileHost();
+  const events: string[] = [];
+  const stop = async () => {
+    events.push('stop');
+  };
+  const start = async (next?: Login) => {
+    events.push(next?.profile.tenantId ?? 'personal');
+  };
+  await host.switch(async () => login, stop, start);
+  const a = profileRoot('/tmp/ew', host.profile);
+  await expect(
+    host.switch(
+      async () => {
+        throw Error('取消');
+      },
+      stop,
+      start,
+      'enterprise',
+    ),
+  ).rejects.toThrow('取消');
+  expect(profileRoot('/tmp/ew', host.profile)).toBe(a);
+  await host.switch(
+    async () => ({ ...login, profile: { ...login.profile, tenantId: 'second' } }),
+    stop,
+    start,
+    'enterprise',
+  );
+  expect(profileRoot('/tmp/ew', host.profile)).not.toBe(a);
+  expect(events).toEqual(['stop', 'tenant', 'stop', 'second']);
+});

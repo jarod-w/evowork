@@ -211,6 +211,7 @@ export interface ComposerPlugin {
 }
 
 export interface ComposerProps {
+  readonly pickScene?: (() => void) | undefined;
   readonly suggestion?: { readonly title: string; readonly prompt: string } | undefined;
   readonly suggestionBusy?: boolean | undefined;
   readonly onAcceptSuggestion?: (() => void) | undefined;
@@ -1099,6 +1100,7 @@ export function Composer(props: ComposerProps) {
                 }}
               >
                 {renderIcon('plus')}
+                {props.pickScene && '添加资料'}
               </button>
               <Popover open={addOpen} onClose={() => setAddOpen(false)}>
                 {/*
@@ -1263,6 +1265,11 @@ export function Composer(props: ComposerProps) {
               onChange={(id) => props.onWorkspaceChange?.(id)}
             />
 
+            {props.pickScene && (
+              <button type="button" className="ew-pick-scene" onClick={props.pickScene}>
+                {renderIcon('catalog')}选场景
+              </button>
+            )}
             <span className="ew-composer-tool-spacer" />
 
             {props.models ? (

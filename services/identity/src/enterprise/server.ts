@@ -1,3 +1,4 @@
+import { releaseExpired, reconcileUnknown, usageLookup } from './reconcile.js';
 import { Investigation, investigationConfig } from './investigation.js';
 import { modelProxy } from './model-proxy.js';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -272,29 +273,27 @@ export async function enterpriseServer(config: Config) {
       res.end(JSON.stringify({ error: { message: err.message } }));
     }
   });
+  let sweeping = false;
   const timer = setInterval(() => {
-    void transaction(ctx.pool, async (db) => {
-      const expired = await db.query(
-        "SELECT tenant_id,user_id,request_id FROM credit_reservations WHERE status IN ('held','unknown') AND expires_at<now() ORDER BY tenant_id LIMIT 100",
-      );
-      for (const r of expired.rows)
-        await finish(db, 'release', {
-          tenantId: r.tenant_id,
-          userId: r.user_id,
-          requestId: r.request_id,
-        });
-      await db.query('DELETE FROM account_sessions WHERE expires_at<now()');
-      await db.query('DELETE FROM devices WHERE expires_at<now()');
-      await db.query('DELETE FROM invitations WHERE expires_at<now()');
-      return (
-        await db.query(
-          `update users u set warned_month=$1 from tenants t join tenant_credit_balances b on t.id=b.tenant_id join credit_user_monthly m on t.id=m.tenant_id and m.user_id=t.owner_user_id
+    if (sweeping) return;
+    sweeping = true;
+    void reconcileUnknown(ctx)
+      .then(() =>
+        transaction(ctx.pool, async (db) => {
+          await releaseExpired(db);
+          await db.query('DELETE FROM account_sessions WHERE expires_at<now()');
+          await db.query('DELETE FROM devices WHERE expires_at<now()');
+          await db.query('DELETE FROM invitations WHERE expires_at<now()');
+          return (
+            await db.query(
+              `update users u set warned_month=$1 from tenants t join tenant_credit_balances b on t.id=b.tenant_id join credit_user_monthly m on t.id=m.tenant_id and m.user_id=t.owner_user_id
       where u.id=t.owner_user_id and t.kind='personal' and t.status='active' and m.period_month=$1 and not u.warn_opt_out and u.warned_month is distinct from $1 and m.credits_used>0 and m.credits_used>=4*(b.available+b.reserved)
       returning u.email,m.credits_used used,m.credits_used+b.available+b.reserved quota`,
-          [month()],
-        )
-      ).rows;
-    })
+              [month()],
+            )
+          ).rows;
+        }),
+      )
       .then((rows) => {
         for (const row of rows)
           sendMail(ctx.mailer, {
@@ -305,7 +304,10 @@ export async function enterpriseServer(config: Config) {
             unit: '积分',
           });
       })
-      .catch(() => process.stderr.write('identity sweep failed\n'));
+      .catch(() => process.stderr.write('identity sweep failed\n'))
+      .finally(() => {
+        sweeping = false;
+      });
   }, 60000);
   timer.unref();
   server.once('close', () => clearInterval(timer));
@@ -324,6 +326,7 @@ export async function startEnterprise(connectionString: string) {
     const server = await enterpriseServer({
       pool,
       ...investigationConfig(env),
+      ...usageLookup(env),
       master: parseMasterKey(required('EVOWORK_IDENTITY_MASTER_KEY')),
       internalToken: required('EVOWORK_IDENTITY_INTERNAL_TOKEN'),
       businessHubUrl: required('EVOWORK_BUSINESS_HUB_URL'),

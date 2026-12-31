@@ -24,9 +24,16 @@ import {
   type InviteCodeInfo,
   type InviteInfo,
   type Session,
-} from '../api.js';
-import { Banner, BrandMark, Button, Field, Icon, StrengthMeter } from '../components.js';
-import { useAction, useRetryMessage } from '../use-async.js';
+} from '../../../../src/api.js';
+import {
+  Banner,
+  BrandMark,
+  Button,
+  Field,
+  Icon,
+  StrengthMeter,
+} from '../../../../src/components.js';
+import { useAction, useRetryMessage } from '../../../../src/use-async.js';
 
 function formData(e: FormEvent<HTMLFormElement>): Record<string, string> {
   const data = new FormData(e.currentTarget);

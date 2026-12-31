@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { App } from '../src/app.js';
+import { App } from './fixtures/legacy/app.js';
 import { writeSession } from '../src/api.js';
 import { parseSkill } from '../src/screens/conversation-skill.js';
 

@@ -38,15 +38,18 @@ describe('WEB 没有内容面', () => {
    * 隔离的结构性保证在 `share-isolation.test.ts`。
    */
   it('账号应用里没有分享路由 —— 分享页是独立入口', () => {
-    const raw = readFileSync(join(SRC, 'app.tsx'), 'utf8');
+    const raw = readFileSync(join(SRC, 'auth/main.tsx'), 'utf8');
     // 先去注释：那段注释里**就在讲** `/s/<id>` 落在别处，连注释一起扫会自伤
     const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(code).not.toMatch(/\/s\//);
-    expect(raw).toContain('分享页不在这个应用里');
+    expect(code).not.toMatch(/\/admin\b/);
   });
 
   it('数据保护试跑组件纯前端运行：不引用 api.ts、不调用 fetch（26 §10.3）', () => {
-    const raw = readFileSync(join(SRC, 'screens/sensitive-playground.tsx'), 'utf8');
+    const raw = readFileSync(
+      join(SRC, '../../enterprise-console/src/screens/sensitive-playground.tsx'),
+      'utf8',
+    );
     const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(code).not.toMatch(/from\s+['"][^'"]*api(?:\.js|\.ts)?['"]/);
     expect(code).not.toMatch(/\bfetch\s*\(/);

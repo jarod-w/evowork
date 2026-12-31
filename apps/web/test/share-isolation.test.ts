@@ -80,10 +80,10 @@ describe('分享页是独立入口', () => {
 });
 
 describe('账号应用里没有分享路由', () => {
-  it('app.tsx 的代码里不出现 /s/，注释仍说明这件事', () => {
-    const raw = readFileSync(join(ROOT, 'src/app.tsx'), 'utf8');
+  it.each(['auth', 'ops'])('%s 入口不加载旧管理台和分享页', (entry) => {
+    const raw = readFileSync(join(ROOT, 'src', entry, 'main.tsx'), 'utf8');
     const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(code).not.toMatch(/\/s\//);
-    expect(raw).toContain('没有任务 / 产物');
+    expect(code).not.toMatch(/\/admin\b|screens\/admin|\/share\//);
   });
 });

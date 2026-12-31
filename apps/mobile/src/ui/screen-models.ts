@@ -79,9 +79,11 @@ export function buildHomeScreenModel(state: MobileAppState) {
     desktopOnline: online,
     offlineBanner: !desktop
       ? '尚未绑定执行电脑，请先前往「我的」扫码绑定。'
-      : !online
-        ? `${desktop.desktopName} 当前离线，暂时无法发起任务（不排队等待）。`
-        : null,
+      : !online && state.enterpriseDesktopId === desktop.desktopDeviceId
+        ? '电脑正在使用企业工作台，切回个人模式后将恢复连接。'
+        : !online
+          ? `${desktop.desktopName} 当前离线，暂时无法发起任务（不排队等待）。`
+          : null,
     projectLabel,
     approvalPolicyLabel: '请求批准' as const,
     attachmentCount: state.composerAttachmentIds.length,

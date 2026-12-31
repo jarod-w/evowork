@@ -248,3 +248,128 @@
   background: var(--bg-hover);
   color: var(--text-secondary);
 }
+
+.ew-space-list summary,
+.ew-person,
+.ew-scene-head,
+.ew-scene-tile,
+.ew-scene-tile button,
+.ew-business-hero .ew-pick-scene {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.ew-space-list summary,
+.ew-scene-tile,
+.ew-scene-head input {
+  background: var(--bg-surface);
+  border: thin solid var(--company-edge);
+  border-radius: var(--r-lg);
+  padding: var(--space-12);
+  cursor: pointer;
+}
+.ew-space-list summary::-webkit-details-marker {
+  display: none;
+}
+.ew-person > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ew-person b,
+.ew-scene-tile .ew-icon {
+  padding: var(--space-8);
+  background: var(--company-tint);
+  color: var(--company-brand);
+  border-radius: var(--r-md);
+  box-sizing: content-box;
+  flex: none;
+}
+.ew-person small,
+.ew-scene-tile small {
+  display: block;
+  color: var(--company-muted);
+  font-weight: 400;
+}
+.ew-scene-head {
+  flex-wrap: wrap;
+}
+.ew-scene-head input {
+  width: min(30em, 100%);
+  cursor: text;
+  color: inherit;
+  font: inherit;
+}
+.ew-scene-head h1 {
+  margin: 0 auto 0 0;
+}
+.ew-scene-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+.ew-scene-grid h3 {
+  font-size: 1em;
+  color: var(--company-muted);
+  margin: 0 0 var(--space-12);
+}
+.ew-scene-tile {
+  padding: 0 var(--space-12);
+  min-height: 4.5em;
+}
+.ew-scene-grid section .ew-scene-tile,
+.ew-scene-tile:hover {
+  background: var(--company-tint);
+}
+.ew-scene-grid section .ew-icon {
+  background: var(--bg-surface);
+}
+.ew-business .ew-scene-tile button:first-child {
+  flex: 1;
+  align-self: stretch;
+  text-align: left;
+  padding: var(--space-8) 0;
+  font-weight: 600;
+}
+.ew-business .ew-scene-tile button:last-child {
+  font-size: 1.35em;
+  color: var(--company-muted);
+  padding: var(--space-4);
+}
+.ew-business .ew-scene-tile button[aria-pressed='true'] {
+  color: var(--warning-text);
+}
+.ew-business-hero .ew-composer-attach,
+.ew-business-hero .ew-pick-scene {
+  width: auto;
+  white-space: nowrap;
+  gap: var(--space-4);
+  color: var(--company-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.ew-business .ew-composer-tool-row,
+.psi-chat .ew-composer-tool-row {
+  flex-wrap: wrap;
+  height: auto;
+  row-gap: var(--space-8);
+}
+.psi-left summary {
+  cursor: pointer;
+  padding-block: var(--space-6);
+}
+.psi-pane details summary {
+  cursor: pointer;
+  color: var(--company-brand);
+}
+@media (max-width: 72em) {
+  .ew-scene-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 44em) {
+  .ew-scene-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -86,6 +86,7 @@ export interface MobileAppState {
   readonly transportState: TransportState;
   readonly pairedDesktops: readonly PairedDesktop[];
   readonly selectedDesktopId: string | null;
+  readonly enterpriseDesktopId?: string | null;
   readonly onlineDesktopIds: readonly string[];
   readonly capabilities: DesktopCapabilitiesPayload | null;
   readonly selectedProjectId: string | null;
@@ -225,13 +226,27 @@ export class MobileAppStore {
       }),
     );
 
+    if (this.client.onEnterprise)
+      this.unsubs.push(
+        this.client.onEnterprise((id) =>
+          this.patch({
+            enterpriseDesktopId: id,
+            onlineDesktopIds: this.state.onlineDesktopIds.filter((v) => v !== id),
+          }),
+        ),
+      );
     this.unsubs.push(
       this.client.onPresence((frame) => {
         if (frame.deviceKind !== 'desktop') return;
         const set = new Set(this.state.onlineDesktopIds);
         if (frame.status === 'online') set.add(frame.deviceId);
         else set.delete(frame.deviceId);
-        this.patch({ onlineDesktopIds: [...set] });
+        this.patch({
+          onlineDesktopIds: [...set],
+          ...(frame.status === 'online' && this.state.enterpriseDesktopId === frame.deviceId
+            ? { enterpriseDesktopId: null }
+            : {}),
+        });
       }),
     );
 

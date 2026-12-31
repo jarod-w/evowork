@@ -76,6 +76,17 @@ afterEach(async () => {
 });
 
 describe('启动序列（09 §3.2）', () => {
+  it('授权变化后覆盖技能目录，撤回最后一个应用也显式清空', async () => {
+    await adapter.start();
+    await adapter.refreshSkillRoots(['/skills/psi-purchase']);
+    await adapter.refreshSkillRoots([]);
+    expect(
+      server.received
+        .filter((r) => r.method === 'skills/extraRoots/set')
+        .slice(-2)
+        .map((r) => r.params),
+    ).toEqual([{ extraRoots: ['/skills/psi-purchase'] }, { extraRoots: [] }]);
+  });
   it('握手 → 权限档 → 功能开关 → 能力探测；审批处理器**在 start 之前**就位', async () => {
     const catalog = await adapter.start();
 
