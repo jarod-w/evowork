@@ -8,3 +8,5 @@
 *.key
 *.mobileprovision
 *.orig.*
+
+/modules/*/android/build/

@@ -106,7 +106,7 @@ it('空间归属始终来自宿主，切换期间禁用', () => {
     />,
   );
   fireEvent.click(screen.getByRole('button'));
-  expect(onSwitch).toHaveBeenCalledTimes(1);
+  expect(onSwitch.mock.calls).toEqual([[]]);
   expect(screen.getByText(/眼镜厂/)).toBeTruthy();
 });
 it('无 BOM 的贸易商品沿用同一面板，省略损耗与备料', () => {

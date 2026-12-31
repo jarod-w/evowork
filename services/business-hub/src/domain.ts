@@ -1,3 +1,4 @@
+import { validPurchases } from './schema.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
@@ -233,7 +234,7 @@ export async function load(c: Context) {
 export async function compare(c: Context, d: Draft) {
   const last = (
     await c.db.query(
-      `select d.unit_price price,d.tax_pct "taxPct",d.partner from biz_stock_docs s join biz_documents d on d.tenant_id=s.tenant_id and d.id=s.doc_id where s.tenant_id=$1 and s.kind='purchase_in' and d.item_id=$2 order by (d.partner=$3) desc,s.created_at desc limit 1`,
+      `select d.unit_price price,d.tax_pct "taxPct",d.partner ${validPurchases} and d.item_id=$2 order by (d.partner=$3) desc,s.created_at desc,s.id desc limit 1`,
       [c.a.tenantId, d.itemId, d.partner],
     )
   ).rows[0];

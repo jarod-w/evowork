@@ -127,7 +127,13 @@ export async function modelProxy(
   let held = false;
   const hold = async (modelId: string, usage: Record<string, number>) => {
     const result = await transaction(ctx.pool, (db) =>
-      reserve(db, { ...key, budgetRef, modelId, usage }),
+      reserve(db, {
+        ...key,
+        budgetRef,
+        modelId,
+        usage,
+        appId: skill ? undefined : req.headers['x-evowork-app-id'],
+      }),
     );
     if (result.code) {
       paused(res, result.reason!);

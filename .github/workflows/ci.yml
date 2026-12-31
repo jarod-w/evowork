@@ -18,6 +18,16 @@ jobs:
   check:
     name: 格式 · lint · 类型 · 测试
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: evowork_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +67,10 @@ jobs:
           echo "$office/bin" >> "$GITHUB_PATH"
           echo "EVOWORK_OFFICE_PYTHON=$office/bin/python3" >> "$GITHUB_ENV"
 
-      - name: 测试
+      - name: 测试（含 PostgreSQL 隔离与事务回归）
+        env:
+          EVOWORK_TEST_PG: postgresql://postgres:evowork_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          EVOWORK_TEST_BUSINESS_PG: postgresql://postgres:evowork_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: pnpm run test
 
       - name: K1 内核补丁预算

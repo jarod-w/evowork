@@ -89,6 +89,14 @@ export async function migrate(config: Config): Promise<Context> {
       await db.query(`ALTER TABLE memberships ADD COLUMN member_name varchar(60);
  ALTER TABLE credit_reservations ADD COLUMN lookup_after timestamptz;
  CREATE INDEX unresolved_credits ON credit_reservations (lookup_after,expires_at) WHERE status='unknown'`);
+    if (
+      (await db.query('INSERT INTO identity_migrations VALUES(5) ON CONFLICT DO NOTHING')).rowCount
+    )
+      await db.query(`ALTER TABLE credit_reservations ADD COLUMN app_id text;
+    ALTER TABLE credit_pauses ADD COLUMN paused_at timestamptz NOT NULL DEFAULT '-infinity';
+    ALTER TABLE credit_pauses ALTER COLUMN paused_at SET DEFAULT now();
+    DROP INDEX pending_budget;
+    CREATE UNIQUE INDEX pending_budget ON budget_topup_requests(tenant_id,requested_by,budget_ref,period_month) WHERE status='pending';`);
     const result = await db.query('SELECT key_enc FROM signing_keys');
     return JSON.parse(decryptSecret(config.master, result.rows[0].key_enc)) as Es256KeyPair;
   });

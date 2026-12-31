@@ -22,6 +22,7 @@
     "test:images-e2e": "pnpm run build && node scripts/image-generation-e2e.mjs",
     "test:videos-e2e": "pnpm run build && node scripts/video-generation-e2e.mjs",
     "test:desktop-e2e": "pnpm run build && node scripts/desktop-skills-e2e.mjs",
+    "test:mvp": "pnpm run build && pnpm --dir apps/web run build && pnpm --dir apps/enterprise-console run build && node scripts/mvp-acceptance.mjs",
     "test:ui": "playwright test --project=fake",
     "test:ui-real": "playwright test --project=real",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run check:kernel-budget && pnpm run check:kernel-contract && pnpm run check:notices",

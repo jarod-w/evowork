@@ -63,6 +63,16 @@ begin
 end $$;
 create trigger trg_item_category_lock before update of item_category on biz_items for each row execute function biz_guard_item_category_lock();`;
 
+// 同一采购单可分批入库。仅排除已冲销或累计退清的入库批次。
+export const validPurchases = `from biz_stock_docs s join biz_documents d on d.tenant_id=s.tenant_id and d.id=s.doc_id
+ where s.tenant_id=$1 and s.kind='purchase_in' and not exists (
+ select 1 from biz_stock_docs r where r.tenant_id=s.tenant_id and r.kind in ('reverse','purchase_return')
+ and r.details->>'original'=s.id group by r.tenant_id
+ having bool_or(r.kind='reverse') or sum((r.details->>'qty')::numeric)>=(s.details->>'qty')::numeric)`;
+export const refreshBuyPrice = `update biz_items i set last_buy_price=(
+ select d.unit_price*100/(100+coalesce(d.tax_pct,0)) ${validPurchases} and d.item_id=i.id
+ order by s.created_at desc,s.id desc limit 1) where i.tenant_id=$1 and i.id=$2`;
+
 export async function migrate(pool: Pool) {
   const c = await pool.connect();
   try {
@@ -115,6 +125,31 @@ export async function migrate(pool: Pool) {
       alter table biz_boms force row level security;
       create unique index one_active_bom on biz_boms(tenant_id,item_id) where active;
       insert into business_migrations values(6)`);
+    }
+    if (!(await c.query('select 1 from business_migrations where version=7')).rowCount) {
+      await c.query(`alter table biz_work_records drop constraint biz_work_records_source_check,
+         add constraint biz_work_records_source_check check(source in ('manual','collab','auto','agent'));
+        alter table biz_stock_reservations add column accepted_at timestamptz;
+        alter table biz_stock_reservations alter column accepted_at set default clock_timestamp();
+        create index biz_reverse_source on biz_stock_docs(tenant_id,(details->>'original')) where kind in ('reverse','purchase_return');
+        alter table biz_stock_docs no force row level security`);
+      const tenants = await c.query(
+        `select distinct tenant_id from biz_stock_docs where kind in ('reverse','purchase_return')`,
+      );
+      await c.query('alter table biz_stock_docs force row level security');
+      for (const { tenant_id } of tenants.rows) {
+        await c.query("select set_config('app.tenant_id',$1,true)", [tenant_id]);
+        const affected = await c.query(
+          `select distinct d.item_id from biz_stock_docs r
+          join biz_stock_docs s on s.tenant_id=r.tenant_id and s.id=r.details->>'original'
+          join biz_documents d on d.tenant_id=s.tenant_id and d.id=s.doc_id
+          where r.tenant_id=$1 and r.kind in ('reverse','purchase_return') and s.kind='purchase_in'`,
+          [tenant_id],
+        );
+        for (const { item_id } of affected.rows)
+          await c.query(refreshBuyPrice, [tenant_id, item_id]);
+      }
+      await c.query('insert into business_migrations values(7)');
     }
     await c.query('commit');
   } catch (e) {

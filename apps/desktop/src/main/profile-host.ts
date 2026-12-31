@@ -48,6 +48,7 @@ export async function profileInfo(
     roleCode: string;
     entitledApps: string[];
     grantedApps: Login['profile']['grantedApps'];
+    accessRequests?: Login['profile']['accessRequests'];
     pauses: Login['profile']['pauses'];
   };
   return {
@@ -64,6 +65,7 @@ export async function profileInfo(
     manager: ['boss', 'admin'].includes(data.roleCode),
     entitledApps: data.entitledApps,
     grantedApps: data.grantedApps,
+    accessRequests: data.accessRequests ?? [],
     pauses: data.pauses,
   };
 }

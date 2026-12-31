@@ -25,6 +25,7 @@ const docQuery = `select d.*,exists(select from biz_approvals v where v.tenant_i
 export async function queue(c: Context) {
   const records = (await c.db.query<Document>(docQuery, [c.a.tenantId])).rows;
   const result: NonNullable<import('@evowork/industrial-runtime').Reply['queue']> = [];
+  const approvals = new Set<string>();
   for (const d of records) {
     if (!inScope(c, d)) continue;
     const app = appFor(d.kind),
@@ -35,9 +36,11 @@ export async function queue(c: Context) {
       d.origin_user_id !== c.a.userId &&
       d.submitted_by !== c.a.userId &&
       has(c, app, true)
-    )
-      result.push({ ...fields, app, action: '待我审批' });
-    else if (
+    ) {
+      const group = d.group_id ?? d.id;
+      if (!approvals.has(group)) result.push({ ...fields, app, action: '待我审批' });
+      approvals.add(group);
+    } else if (
       has(c, inventory, true) &&
       ['confirmed', 'partial_shipped', 'ordered', 'partial_received'].includes(d.status)
     )
@@ -218,24 +221,27 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     demand:
       app === purchase && has(c, purchase, true)
         ? holds
-            .filter(
-              (h) =>
-                h.requested &&
-                new D(h.gap).gt(0) &&
-                !records.some(
+            .filter((h) => h.requested && new D(h.gap).gt(0))
+            .flatMap((h) => {
+              const open = records
+                .filter(
                   (d) =>
                     d.kind === 'purchase' &&
                     d.parent_id === h.order_id &&
                     d.snapshot.draft.itemId === h.item_id &&
-                    !['cancelled', 'received', 'rejected'].includes(d.status),
-                ),
-            )
-            .map((h) => {
+                    !['cancelled', 'received', 'rejected', 'closed'].includes(d.status),
+                )
+                .reduce(
+                  (total, d) => total.add(new D(d.snapshot.draft.qty).minus(d.fulfilled)),
+                  new D(0),
+                );
+              const uncovered = new D(h.gap).minus(open);
+              if (!uncovered.gt(0)) return [];
               const pack = new D(item(c, h.item_id).packSize);
               return {
                 itemId: String(h.item_id),
                 orderId: String(h.order_id),
-                buyQty: new D(h.gap).div(pack).ceil().mul(pack).toFixed(),
+                buyQty: uncovered.div(pack).ceil().mul(pack).toFixed(),
               };
             })
         : [],

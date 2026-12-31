@@ -185,14 +185,14 @@ describe('MobileAuthSession (OAuth PKCE S256 + single-flight refresh + offline l
       kind: 'request',
       id: 'req_1',
       method: 'tasks.list',
-      payload: {},
+      params: {},
     });
     const decOnDesktop = desktopSession.openMessage(envFromMobile);
     expect(decOnDesktop).toEqual({
       kind: 'request',
       id: 'req_1',
       method: 'tasks.list',
-      payload: {},
+      params: {},
     });
 
     const envFromDesktop = desktopSession.sealMessage({

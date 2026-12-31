@@ -41,7 +41,12 @@ type Work = {
   updated_at: string;
   linked_doc_id: string | null;
 };
-const source: Record<string, string> = { manual: '员工交办', collab: '协作任务', auto: '自动执行' };
+const source: Record<string, string> = {
+  agent: 'AI 草稿',
+  manual: '员工交办',
+  collab: '协作任务',
+  auto: '自动执行',
+};
 const state: Record<string, string> = {
   pending: '待处理',
   running: '执行中',
@@ -53,6 +58,7 @@ const state: Record<string, string> = {
   metered: '已计费',
 };
 const names: Record<string, string> = {
+  expense: '费用单',
   quote: '报价单',
   sale: '销售订单',
   purchase: '采购订单',
@@ -260,7 +266,12 @@ export function Activity({
     home = !tab;
   const matches = (s: string) => s.toLowerCase().includes(query.trim().toLowerCase());
   const within = (s: string) => (!from || day(s) >= from) && (!to || day(s) <= to);
-  const codes = new Map(tasks.filter((w) => w.budget_ref).map((w) => [w.budget_ref, w.app_id]));
+  const codes = new Map<string, string>();
+  for (const w of tasks) {
+    if (!w.budget_ref) continue;
+    const old = codes.get(w.budget_ref);
+    codes.set(w.budget_ref, old && old !== w.app_id ? '跨应用 · 未标记' : w.app_id);
+  }
   const app = (c: Charge) => label(c.app_id ?? codes.get(c.budget_ref) ?? '通用办公');
   const charges = data.charges.filter(
     (c) =>
@@ -311,8 +322,8 @@ export function Activity({
         const c = refs.get(k)?.at(-1);
         return {
           id: k,
-          app_id: '通用办公',
-          kind: '通用办公',
+          app_id: c ? app(c) : '通用办公',
+          kind: c ? app(c) : '通用办公',
           status: 'metered',
           owner_user_id: c?.payer_user_id ?? pauses.get(k)!.user_id,
           budget_ref: k,

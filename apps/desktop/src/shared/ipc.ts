@@ -355,6 +355,8 @@ export type ModelUnavailableReason =
   'no-token' | 'no-keys' | 'unauthorized' | 'unreachable' | 'empty' | 'http' | 'broken-install';
 
 export interface SendInput {
+  /** 显式 null 表示通用办公，省略时续跑沿用上次归属。 */
+  readonly industrialApp?: import('@evowork/industrial-runtime').Application | null;
   readonly agentId?: string | undefined;
   /** 插件页选择的本机专家，只用于新任务。 */
   readonly expertId?: string | undefined;
@@ -2459,7 +2461,9 @@ export type ProfileView =
       entitledApps: readonly string[];
       industryCode?: string;
       grantedApps: readonly { appId: string; level: 'view' | 'operate' }[];
+      accessRequests?: readonly { app_id: string; status: 'pending' | 'approved' | 'rejected' }[];
       pauses: readonly {
+        decision?: 'pending' | 'approved' | 'rejected' | null;
         budget_ref: string;
         localTaskId?: string;
         reason: string;

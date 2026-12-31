@@ -1,3 +1,4 @@
+import { refreshBuyPrice } from './schema.js';
 import { z } from 'zod';
 import { inventory } from '@evowork/industrial-runtime';
 import { D, check, valid, text, qty, has, item, type Context } from './domain.js';
@@ -154,6 +155,7 @@ export async function reverse(c: Context, op: string, input: unknown) {
       );
     }
   }
+  if (purchase) await c.db.query(refreshBuyPrice, [c.a.tenantId, rows[0].item_id]);
   const k = sale ? 'ar' : 'ap';
   const b = (
     await c.db.query(

@@ -1,7 +1,7 @@
 import { Results, TaskCenter } from './activity.js';
 import { BusinessManageView } from './business-manage-view.js';
 import { applications, type Application, type Reply } from '@evowork/industrial-runtime';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 import type { ProfileView, TaskRowView } from '../../shared/ipc.js';
 import { App, type EvoworkBridge } from '../app.js';
 import type { Scenario } from '../views/home.js';
@@ -21,16 +21,32 @@ export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
     [pending, setPending] = useState(false),
     [message, setMessage] = useState('');
   const [epoch, setEpoch] = useState(0);
+  const generation = useRef(0);
   async function refresh() {
+    const current = ++generation.current;
     try {
-      setProfile(await bridge.getProfile!());
+      const next = await bridge.getProfile!();
+      if (current === generation.current)
+        setProfile((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     } catch {
-      setMessage('暂时无法读取工作空间，请重试。');
+      if (current === generation.current) setMessage('暂时无法读取工作空间，请重试。');
     }
   }
   useEffect(() => {
     void refresh();
   }, []);
+  useEffect(() => {
+    if (profile?.kind !== 'enterprise' || pending) return;
+    const update = () => {
+      if (!document.hidden) void refresh();
+    };
+    window.addEventListener('focus', update);
+    const timer = window.setInterval(update, 30000);
+    return () => {
+      window.removeEventListener('focus', update);
+      window.clearInterval(timer);
+    };
+  }, [profile?.kind, pending]);
   async function change(target?: 'enterprise' | 'personal') {
     if (
       !window.confirm(
@@ -38,6 +54,7 @@ export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
       )
     )
       return;
+    generation.current++;
     setPending(true);
     setMessage('');
     try {
@@ -238,7 +255,7 @@ export function EnterpriseHome({
   newTask: () => void;
 }) {
   const p = space.profile;
-  const [sent, setSent] = useState<string[]>([]);
+
   const [queue, setQueue] = useState<Reply['queue']>([]);
   const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -309,7 +326,8 @@ export function EnterpriseHome({
     const id = a.id,
       grant = p.grantedApps.find((g) => g.appId === id),
       licensed = p.entitledApps.includes(id),
-      pending = sent.includes(id);
+      decision = p.accessRequests?.find((r) => r.app_id === id)?.status,
+      pending = decision === 'pending';
     return {
       id,
       group: ['报价与成交', '库存与组装', '采购与履约', '财务与经营'][i]!,
@@ -323,7 +341,9 @@ export function EnterpriseHome({
             : '操作'
           : pending
             ? '已申请'
-            : '申请使用',
+            : decision === 'rejected'
+              ? '已驳回 · 重新申请'
+              : '申请使用',
       click: !licensed
         ? undefined
         : grant
@@ -333,7 +353,6 @@ export function EnterpriseHome({
             : () =>
                 space.act(async () => {
                   await bridge.requestApp!({ appId: id, level: 'operate' });
-                  setSent((v) => [...v, id]);
                 }),
     };
   });
@@ -430,29 +449,42 @@ export function EnterpriseHome({
             {r.localTaskId && (
               <p>
                 {tasks.find((t) => t.id === r.localTaskId)?.title ?? '本机任务'}{' '}
-                <button onClick={() => space.act(() => resume(r.localTaskId!))}>继续执行</button>
+                {(!['member_monthly', 'task_cap'].includes(r.reason) ||
+                  r.decision === 'approved') && (
+                  <button onClick={() => space.act(() => resume(r.localTaskId!))}>继续执行</button>
+                )}
               </p>
             )}
             <p>本次调用需要预占 {r.required_credits} 积分</p>
-            {['member_monthly', 'task_cap'].includes(r.reason) && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const credits = Number(new FormData(e.currentTarget).get('credits'));
-                  space.act(async () => {
-                    await bridge.requestCredits!({ budgetRef: r.budget_ref, credits });
-                    setSent((prev) => [...prev, r.budget_ref]);
-                  });
-                }}
-              >
-                <label>
-                  追加积分 <input type="number" min="1" name="credits" required />
-                </label>
-                <button disabled={sent.includes(r.budget_ref)}>
-                  {sent.includes(r.budget_ref) ? '已申请' : '申请追加'}
-                </button>
-              </form>
+            {r.decision && (
+              <p role="status">
+                {
+                  {
+                    pending: '追加申请待审批',
+                    approved: '追加已批准，可继续执行',
+                    rejected: '追加已驳回，可重新申请',
+                  }[r.decision]
+                }
+              </p>
             )}
+            {['member_monthly', 'task_cap'].includes(r.reason) &&
+              r.decision !== 'approved' &&
+              r.decision !== 'pending' && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const credits = Number(new FormData(e.currentTarget).get('credits'));
+                    space.act(async () => {
+                      await bridge.requestCredits!({ budgetRef: r.budget_ref, credits });
+                    });
+                  }}
+                >
+                  <label>
+                    追加积分 <input type="number" min="1" name="credits" required />
+                  </label>
+                  <button>申请追加</button>
+                </form>
+              )}
           </section>
         ))}
         {panel !== '任务中心' && (
@@ -465,7 +497,7 @@ export function EnterpriseHome({
                     type="search"
                     value={keyword}
                     onChange={(e) => search(e.target.value)}
-                    placeholder="搜索场景编号、应用或任务…"
+                    placeholder="搜索场景编号、应用或分类…"
                     aria-label="搜索场景"
                   />
                   <button aria-pressed={only} onClick={() => setOnly(!only)}>

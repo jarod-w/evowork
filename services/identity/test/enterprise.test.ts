@@ -329,6 +329,12 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       const jwks = await call('/v1/jwks');
       expect(verifyPolicyPack(pack, { jwk: jwks.keys[0] }).ok).toBe(true);
       await call('/tenant/v1/access-requests', sales, { appId: 'psi.purchase', level: 'view' });
+      const requestState = async () => (await call('/tenant/v1/me', sales)).accessRequests;
+      expect(await requestState()).toContainEqual({ app_id: 'psi.purchase', status: 'pending' });
+      const rejected = (await call(overview, account)).accessRequests[0];
+      await call('/tenant/v1/access-requests/' + rejected.id + '/reject', account, {});
+      expect(await requestState()).toContainEqual({ app_id: 'psi.purchase', status: 'rejected' });
+      await call('/tenant/v1/access-requests', sales, { appId: 'psi.purchase', level: 'view' });
       const request = (await call(overview, account)).accessRequests[0];
       await call('/tenant/v1/access-requests/' + request.id + '/approve', account, {});
       const grant = {
@@ -411,8 +417,25 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       const credits = '/internal/v1/credits/';
       expect((await call(credits + 'reserve', internalToken, args, 402)).reason).toBe('task_cap');
       await call('/tenant/v1/budget/requests', sales, { budgetRef, credits: 10 });
+      const decision = async () =>
+        (await call('/tenant/v1/me', sales)).pauses.find(
+          (p: { budget_ref: string }) => p.budget_ref === budgetRef,
+        )?.decision;
+      expect(await decision()).toBe('pending');
+      await pool.query(
+        "update budget_topup_requests set period_month='2000-01' where budget_ref=$1",
+        [budgetRef],
+      );
+      expect((await call(overview, account)).budgetRequests).toHaveLength(0);
+      await call('/tenant/v1/budget/requests', sales, { budgetRef, credits: 10 });
+      await call('/tenant/v1/budget/requests', sales, { budgetRef, credits: 10 }, 409);
+      const denied = (await call(overview, account)).budgetRequests[0];
+      await call('/tenant/v1/budget/requests/' + denied.id + '/reject', account, {});
+      expect(await decision()).toBe('rejected');
+      await call('/tenant/v1/budget/requests', sales, { budgetRef, credits: 10 });
       const cap = (await call(overview, account)).budgetRequests[0];
       await call('/tenant/v1/budget/requests/' + cap.id + '/approve', account, {});
+      expect(await decision()).toBe('approved');
       await call(credits + 'reserve', internalToken, args);
       await call(credits + 'unknown', internalToken, args);
       const lookupUsage = vi.fn(async (requestId: string) =>
@@ -446,6 +469,54 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
           payer_user_id: me.userId,
         }),
       );
+      // 模拟进程崩溃，finally 没机会把 held 转到 unknown。活跃请求不能被扫走。
+      const crashLookup = vi.fn(async (_id: string) => ({ token_in: 1 }));
+      for (const appId of ['psi.inventory', 'psi.purchase']) {
+        const requestId = randomUUID();
+        await call(credits + 'reserve', internalToken, { ...args, requestId, appId });
+        await reconcileUnknown({ pool, lookupUsage: crashLookup });
+        expect(crashLookup).not.toHaveBeenCalledWith(requestId);
+        await pool.query(
+          "update credit_reservations set expires_at=now()-interval '1 second' where request_id=$1",
+          [requestId],
+        );
+        await transaction(pool, releaseExpired);
+        await reconcileUnknown({
+          pool,
+          lookupUsage: async () => {
+            throw Error('测试回查超时');
+          },
+        });
+        await transaction(pool, releaseExpired);
+        expect(
+          (
+            await pool.query('select status from credit_reservations where request_id=$1', [
+              requestId,
+            ])
+          ).rows[0].status,
+        ).toBe('unknown');
+        await pool.query(
+          "update credit_reservations set lookup_after=now()-interval '1 second' where request_id=$1",
+          [requestId],
+        );
+        await Promise.all([
+          reconcileUnknown({ pool, lookupUsage: crashLookup }),
+          reconcileUnknown({ pool, lookupUsage: crashLookup }),
+        ]);
+        expect(crashLookup.mock.calls.filter((values) => values[0] === requestId)).toHaveLength(1);
+        expect(
+          (
+            await pool.query('select status from credit_reservations where request_id=$1', [
+              requestId,
+            ])
+          ).rows[0].status,
+        ).toBe('settled');
+      }
+      expect(
+        (await call('/tenant/v1/billing/detail', account)).charges
+          .filter((c: { budget_ref: string }) => c.budget_ref === budgetRef)
+          .map((c: { app_id: string }) => c.app_id),
+      ).toEqual([null, 'psi.inventory', 'psi.purchase']);
       const unresolved = { ...args, requestId: randomUUID(), budgetRef: randomUUID() };
       await call(credits + 'reserve', internalToken, unresolved);
       await call(credits + 'unknown', internalToken, unresolved);
@@ -463,13 +534,17 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
         "update credit_reservations set expires_at=now()-interval '1 second' where request_id=$1",
         [unresolved.requestId],
       );
-      await transaction(pool, releaseExpired);
+      await pool.query(
+        "update credit_reservations set lookup_after=now()-interval '1 second' where request_id=$1",
+        [unresolved.requestId],
+      );
+      await reconcileUnknown({ pool, lookupUsage });
       expect(await holdStatus()).toBe('released');
       const modelResponse = await modelCall();
       expect(modelResponse.status).toBe(200);
       await modelResponse.text();
       expect(upstreamCalls).toBe(1);
-      expect((await call(overview, account)).company.available).toBe('9991');
+      expect((await call(overview, account)).company.available).toBe('9989');
       const requests = Array.from({ length: 20 }, () => ({
         ...args,
         requestId: randomUUID(),
@@ -491,14 +566,14 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       expect(results.filter((r) => r.status === 'held')).toHaveLength(9);
       expect(results.filter((r) => r.reason === 'balance')).toHaveLength(11);
       expect((await call(overview, account)).company).toMatchObject({
-        available: '991',
+        available: '989',
         reserved: '9000',
       });
       const held = requests[results.findIndex((r) => r.status === 'held')]!;
       expect(
         (await call(credits + 'settle', internalToken, { ...held, usage: { token_in: 2000 } }))
           .loss,
-      ).toBe('9');
+      ).toBe('11');
       expect((await call(overview, account)).company.available).toBe('0');
       const adminId = (await call(overview, account)).userId;
       const handover = '/tenant/v1/members/' + me.userId + '/handover';

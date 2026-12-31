@@ -280,7 +280,8 @@ export async function enterpriseServer(config: Config) {
     void reconcileUnknown(ctx)
       .then(() =>
         transaction(ctx.pool, async (db) => {
-          await releaseExpired(db);
+          // 有对账服务时仅由持有回查结果的任务释放，避免清理掉未领取或正在回查的批次。
+          if (!ctx.lookupUsage) await releaseExpired(db);
           await db.query('DELETE FROM account_sessions WHERE expires_at<now()');
           await db.query('DELETE FROM devices WHERE expires_at<now()');
           await db.query('DELETE FROM invitations WHERE expires_at<now()');

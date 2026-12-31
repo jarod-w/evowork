@@ -7,6 +7,10 @@ export function localBudgets(path: string) {
   db.exec(
     'PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS local_budget_refs(local_key TEXT PRIMARY KEY, budget_ref TEXT NOT NULL UNIQUE)',
   );
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS local_billing_apps(thread_key TEXT PRIMARY KEY,app_id TEXT NOT NULL)',
+  );
+  const readApp = db.prepare('SELECT app_id FROM local_billing_apps WHERE thread_key=?');
   const root = db.prepare(`WITH RECURSIVE ancestors AS (
  SELECT thread_id,parent_thread_id FROM thread_projection WHERE thread_id=?
  UNION SELECT t.thread_id,t.parent_thread_id FROM thread_projection t JOIN ancestors a ON a.parent_thread_id=t.thread_id)
@@ -15,6 +19,11 @@ export function localBudgets(path: string) {
   const find = db.prepare('SELECT budget_ref FROM local_budget_refs WHERE local_key=?');
   return {
     close: () => db.close(),
+    appFor: (thread?: string) => {
+      if (!thread) return;
+      const app = readApp.get(String(root.get(thread)?.thread_id ?? thread))?.app_id;
+      return typeof app === 'string' ? app : undefined;
+    },
     resolve: (thread?: string) => {
       const key = thread
         ? 'task:' + String(root.get(thread)?.thread_id ?? thread)

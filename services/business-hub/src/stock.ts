@@ -121,9 +121,9 @@ async function replenish(c: Context, id: string, order: string | null) {
   const t = c.a.tenantId;
   const rows = (
     await c.db.query(
-      `select r.order_id,r.required_qty-r.consumed_qty-r.held_qty gap from biz_stock_reservations r
+      `select r.kind,r.order_id,r.required_qty-r.consumed_qty-r.held_qty gap from biz_stock_reservations r
  join biz_documents d on d.tenant_id=r.tenant_id and d.id=r.order_id where r.tenant_id=$1 and r.item_id=$2 and not r.released and r.required_qty>r.consumed_qty+r.held_qty
- order by (r.order_id=$3) desc,d.created_at,d.id for update of r`,
+ order by (r.order_id=$3) desc,coalesce(r.accepted_at,d.created_at),d.id for update of r`,
       [t, id, order],
     )
   ).rows;
@@ -143,14 +143,39 @@ async function replenish(c: Context, id: string, order: string | null) {
       [t, r.order_id, id, n.toFixed()],
     );
     available = available.minus(n);
+    if (r.kind === 'finished') {
+      const sale = await document(c, r.order_id);
+      if (sale.snapshot.formula) await resizeMaterials(c, sale, new D(r.gap).minus(n));
+    }
   }
   if (rows.length) await sync(c, id);
 }
-async function consume(c: Context, order: string, id: string, n: string, final = false) {
+// 外购成品补齐、分批组装后，按订单锁定的 BOM 保留尚待生产部分，释放多余预占。
+async function resizeMaterials(c: Context, d: Document, remaining: InstanceType<typeof D>) {
+  const required = new Map(
+    remaining.gt(0) ? needs(c, d, remaining.toFixed()).map((r) => [r.itemId, r.need] as const) : [],
+  );
+  const rows = await c.db.query(
+    "select item_id,held_qty from biz_stock_reservations where tenant_id=$1 and order_id=$2 and kind='material' and not released for update",
+    [c.a.tenantId, d.id],
+  );
+  for (const r of rows.rows) {
+    const next = required.get(r.item_id) ?? '0';
+    await c.db.query(
+      `update biz_stock_reservations set required_qty=consumed_qty+$4::numeric,held_qty=least(held_qty,$4::numeric),row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3`,
+      [c.a.tenantId, d.id, r.item_id, next],
+    );
+    if (new D(r.held_qty).gt(next)) {
+      await sync(c, r.item_id);
+      await replenish(c, r.item_id, null);
+    }
+  }
+}
+async function consume(c: Context, order: string, id: string, n: string) {
   const taken = await c.db.query(
-    `update biz_stock_reservations set held_qty=case when $5 then 0 else greatest(0,held_qty-$4) end,
- consumed_qty=least(required_qty,consumed_qty+$4),released=$5,row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3 and not released`,
-    [c.a.tenantId, order, id, n, final],
+    `update biz_stock_reservations set held_qty=greatest(0,held_qty-$4),
+ consumed_qty=least(required_qty,consumed_qty+$4),row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3 and not released`,
+    [c.a.tenantId, order, id, n],
   );
   check(taken.rowCount, '该订单未预占此物料', 409);
   await sync(c, id);
@@ -225,7 +250,8 @@ export async function post(c: Context, op: string, input: unknown) {
     for (const r of lines) {
       const actual = p.actual?.[r.itemId] ?? r.need;
       valid(new D(actual).eq(r.need) || p.reason, '领料差异须填写原因');
-      await consume(c, d.id, r.itemId, actual, n.eq(remaining));
+      // 差异量不能冲减下一批物料预占，movement 在扣账时校验可用库存。
+      await consume(c, d.id, r.itemId, D.min(actual, r.need).toFixed());
       if (new D(actual).gt(0))
         cost = cost.add(
           await move(
@@ -241,6 +267,7 @@ export async function post(c: Context, op: string, input: unknown) {
           ),
         );
     }
+    await resizeMaterials(c, d, remaining.minus(n));
     if (new D(outside).gt(0)) {
       valid(p.processor, '请填写加工商');
       await c.db.query(

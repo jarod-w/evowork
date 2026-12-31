@@ -23,7 +23,7 @@ export function ProfileModeBadge({
       className="ew-ind ew-profile"
       data-mode={profile.kind}
       disabled={pending}
-      onClick={onSwitch}
+      onClick={() => onSwitch()}
     >
       <strong>
         {profile.kind === 'personal' ? '个人模式' : profile.company + ' · 企业工作台'}
@@ -294,7 +294,9 @@ export function GrantPreviewDiffTable({ changes }: { changes: readonly GrantChan
               <td>
                 <strong
                   data-warning={
-                    r.after.level === 'none' || (!r.before.canViewCost && r.after.canViewCost)
+                    r.after.level === 'none' ||
+                    (r.before.level === 'operate' && r.after.level === 'view') ||
+                    r.before.canViewCost !== r.after.canViewCost
                   }
                 >
                   {describeGrant(r.after)}

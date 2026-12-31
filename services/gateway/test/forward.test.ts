@@ -29,10 +29,16 @@ describe('forwardHosted', () => {
     const out = await forwardHosted({
       upstreamBaseUrl: 'https://cloud.example/v1',
       accessJwt: 'jwt-placeholder',
+      budgetRef: 'test-budget',
+      billingApp: 'psi.inventory',
       body: JSON.stringify({ model: 'evowork/hosted-flash', input: secret }),
       model: 'evowork/hosted-flash',
       logger,
       fetchImpl: (async (url, init) => {
+        const headers = new Headers(init?.headers);
+        expect(headers.get('x-evowork-app-id')).toBe('psi.inventory');
+        expect(headers.get('x-evowork-budget-ref')).toBe('test-budget');
+        expect(headers.has('thread-id')).toBe(false);
         expect(String(url)).toBe('https://cloud.example/v1/responses');
         expect((init?.headers as Record<string, string>).authorization).toBe(
           'Bearer jwt-placeholder',

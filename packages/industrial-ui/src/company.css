@@ -218,6 +218,21 @@
   gap: var(--space-16);
   align-items: end;
 }
+.company .grant-apps {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
+  min-width: 0;
+  gap: var(--space-12);
+  border: 0;
+  border-top: thin solid var(--company-edge);
+  margin: 0;
+  padding: var(--space-12) 0 0;
+}
+.company .grant-apps legend {
+  color: var(--company-muted);
+  padding-inline-end: var(--space-12);
+}
 .company label {
   display: grid;
   gap: var(--space-6);

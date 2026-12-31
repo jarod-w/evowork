@@ -2952,6 +2952,9 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             ? submission.input
             : {
                 submissionId: pendingSubmission.current.id,
+                ...(space?.profile.kind === 'enterprise'
+                  ? { industrialApp: business ?? null }
+                  : {}),
                 recovery: {
                   fingerprint: submission.fingerprint,
                   attachments: gatedAttachments,
@@ -3077,6 +3080,8 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
     [
       bridge,
       draft,
+      business,
+      space?.profile.kind,
       boundSkillLabels,
       gatedAttachments,
       references,
@@ -4384,7 +4389,7 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
               <ProfileModeBadge
                 profile={space.profile}
                 pending={space.pending}
-                onSwitch={space.change}
+                onSwitch={() => space.change('enterprise')}
               />
             ) : null
           }

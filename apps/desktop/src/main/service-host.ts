@@ -3653,6 +3653,22 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       },
     },
     managedConversationAudit: Boolean(conversationAudit),
+    ...(login
+      ? {
+          bindBillingApp(thread: string, app?: string | null) {
+            if (app === undefined) return;
+            if (app && !applications.some((a) => a.id === app)) throw new Error('无效的业务应用');
+            store.db.exec(
+              'CREATE TABLE IF NOT EXISTS local_billing_apps(thread_key TEXT PRIMARY KEY,app_id TEXT NOT NULL)',
+            );
+            if (app)
+              store.db
+                .prepare('INSERT OR REPLACE INTO local_billing_apps VALUES(?,?)')
+                .run(thread, app);
+            else store.db.prepare('DELETE FROM local_billing_apps WHERE thread_key=?').run(thread);
+          },
+        }
+      : {}),
     agentWorkspaceRunner,
     fileHost,
     mediaUrl: (path, mimeType) => mediaHost.register(path, mimeType),

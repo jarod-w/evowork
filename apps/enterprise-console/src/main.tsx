@@ -811,11 +811,16 @@ function Console() {
                 onSubmit={form(
                   (v) =>
                     void run(async () => {
+                      const [appId, ...additional] = info.entitledApps.filter(
+                        (k) => v['include.' + k],
+                      );
+                      if (!appId) throw new Error('请至少勾选一个要调整的应用');
                       const body = {
-                        ...v,
-                        additional: info.entitledApps.filter(
-                          (k) => v['include.' + k] && k !== v.appId,
-                        ),
+                        scope: v.scope,
+                        target: v.target,
+                        level: v.level,
+                        appId,
+                        additional,
                         ...(scope === 'user' ? { canViewCost: !!v.canViewCost } : {}),
                       };
                       setPreview({ ...(await request<Preview>('grants/preview', body)), body });
@@ -855,16 +860,7 @@ function Console() {
                           : people}
                     </select>
                   </label>
-                  <label>
-                    应用
-                    <select required name="appId">
-                      {info.entitledApps.map((k) => (
-                        <option key={k} value={k}>
-                          {applications[k]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+
                   <label>
                     级别
                     <select name="level">
@@ -874,8 +870,8 @@ function Console() {
                       {scope !== 'position' && <option value="inherit">恢复继承</option>}
                     </select>
                   </label>
-                  <fieldset>
-                    <legend>同时调整以下应用（同一级别）</legend>
+                  <fieldset className="grant-apps" key={scope + ':' + target}>
+                    <legend>选择应用（仅调整勾选项）</legend>
                     {info.entitledApps.map((k) => (
                       <label key={k}>
                         <input type="checkbox" name={'include.' + k} />

@@ -190,6 +190,27 @@ export function Workbench({
   ];
   const [customer, setCustomer] = useState<Reply['customer']>(),
     [comparison, setComparison] = useState<Reply['comparison']>();
+  const [inventorySearch, setInventorySearch] = useState(''),
+    [inventoryFilter, setInventoryFilter] = useState('');
+  const shortageIds = new Set(
+    data?.docs.flatMap((doc) =>
+      doc.kind === 'sale'
+        ? doc.shortages.filter((r) => Number(r.gap) > 0).map((r) => r.itemId)
+        : [],
+    ),
+  );
+  const inventoryItems = (data?.items ?? []).filter(
+    (i) =>
+      [i.id, i.itemName, i.category]
+        .join(' ')
+        .toLowerCase()
+        .includes(inventorySearch.trim().toLowerCase()) &&
+      (inventoryFilter === 'short'
+        ? shortageIds.has(i.id)
+        : inventoryFilter === 'low'
+          ? i.belowSafety
+          : true),
+  );
   const lastDraft = useRef('');
   lastDraft.current = JSON.stringify(draft);
   const seq = useRef(0),
@@ -810,10 +831,30 @@ export function Workbench({
                           {importButton}
                         </>
                       )}
-                      <button onClick={() => download('库存台账', inventoryRows(data, fields))}>
+                      <input
+                        type="search"
+                        aria-label="搜索库存"
+                        placeholder="搜索编码、名称或分类"
+                        value={inventorySearch}
+                        onChange={(e) => setInventorySearch(e.target.value)}
+                      />
+                      <select
+                        aria-label="库存状态"
+                        value={inventoryFilter}
+                        onChange={(e) => setInventoryFilter(e.target.value)}
+                      >
+                        <option value="">全部库存</option>
+                        <option value="short">订单缺料</option>
+                        <option value="low">低于安全库存</option>
+                      </select>
+                      <button
+                        onClick={() => download('库存台账', inventoryRows(inventoryItems, fields))}
+                      >
                         导出台账
                       </button>
-                      <button onClick={() => report('库存台账', inventoryRows(data, fields))}>
+                      <button
+                        onClick={() => report('库存台账', inventoryRows(inventoryItems, fields))}
+                      >
                         导出 CSV
                       </button>
                     </div>
@@ -828,7 +869,7 @@ export function Workbench({
                         '',
                       ]}
                     >
-                      {data.items.map((i) => (
+                      {inventoryItems.map((i) => (
                         <tr key={i.id}>
                           <td>
                             {i.id} · {i.itemName}
@@ -863,6 +904,9 @@ export function Workbench({
                         </tr>
                       ))}
                     </Grid>
+                    {data.items.length > 0 && !inventoryItems.length && (
+                      <p role="status">没有符合条件的库存档案</p>
+                    )}
                     {!data.items.length && (
                       <p>
                         {general
@@ -1889,10 +1933,10 @@ function ExtraLine({
   );
 }
 
-function inventoryRows(data: Snapshot, fields: string[]) {
+function inventoryRows(items: Snapshot['items'], fields: string[]) {
   return [
     ['编码', '名称', '现存', '已占', '可用', '安全库存', ...fields],
-    ...data.items.map((i) => [
+    ...items.map((i) => [
       i.id,
       i.itemName,
       i.onHand,

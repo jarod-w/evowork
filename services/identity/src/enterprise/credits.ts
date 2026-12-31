@@ -103,7 +103,12 @@ async function counters(
   );
 }
 const key = z.object({ tenantId: z.uuid(), userId: z.uuid(), requestId: z.uuid() });
-export const holdInput = key.extend({ budgetRef: z.uuidv4(), modelId: z.string(), usage });
+export const holdInput = key.extend({
+  budgetRef: z.uuidv4(),
+  modelId: z.string(),
+  appId: z.enum(['psi.sales-quote', 'psi.inventory', 'psi.purchase', 'psi.finance']).optional(),
+  usage,
+});
 export async function reserve(db: Db, body: unknown) {
   const {
     tenantId: t,
@@ -111,6 +116,7 @@ export async function reserve(db: Db, body: unknown) {
     requestId: req,
     budgetRef: ref,
     modelId,
+    appId,
     usage: estimate,
   } = holdInput.parse(body);
   const member = await currentMember(db, t, u, true);
@@ -126,6 +132,7 @@ export async function reserve(db: Db, body: unknown) {
       existing.tenant_id === t &&
         existing.user_id === u &&
         existing.model_id === modelId &&
+        existing.app_id === (appId ?? null) &&
         existing.budget_ref === ref &&
         existing.same,
       409,
@@ -153,7 +160,7 @@ export async function reserve(db: Db, body: unknown) {
   const reason = insufficient(await limits(db, t, u, ref, period), n);
   if (reason) {
     await db.query(
-      `INSERT INTO credit_pauses VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(tenant_id,user_id,budget_ref) DO UPDATE SET period_month=excluded.period_month,reason=excluded.reason,required_credits=excluded.required_credits`,
+      `INSERT INTO credit_pauses(tenant_id,user_id,budget_ref,period_month,reason,required_credits) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(tenant_id,user_id,budget_ref) DO UPDATE SET paused_at=now(),period_month=excluded.period_month,reason=excluded.reason,required_credits=excluded.required_credits`,
       [t, u, ref, period, reason, n],
     );
     return { code: 'BUDGET_PAUSED', reason };
@@ -164,8 +171,8 @@ export async function reserve(db: Db, body: unknown) {
     ref,
   ]);
   await db.query(
-    `INSERT INTO credit_reservations(request_id,tenant_id,user_id,budget_ref,model_id,held_credits,period_month,status,expires_at,department_id,prices,rounding,estimate)
- VALUES($1,$2,$3,$4,$5,$6,$7,'held',now()+interval '24 hours',$8,$9,$10,$11)`,
+    `INSERT INTO credit_reservations(request_id,tenant_id,user_id,budget_ref,model_id,held_credits,period_month,status,expires_at,department_id,prices,rounding,estimate,app_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,'held',now()+interval '24 hours',$8,$9,$10,$11,$12)`,
     [
       req,
       t,
@@ -178,6 +185,7 @@ export async function reserve(db: Db, body: unknown) {
       model.prices,
       model.rounding,
       estimate,
+      appId ?? null,
     ],
   );
   await counters(db, t, u, ref, period, n, 0n);
@@ -217,8 +225,8 @@ export async function finish(db: Db, action: 'settle' | 'unknown' | 'release', b
   );
   if (action === 'settle') {
     await db.query(
-      `INSERT INTO credit_charge_records(id,tenant_id,request_id,budget_ref,payer_user_id,department_id,model_id,tokens_in,tokens_out,credits_used,period_month,step_label)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,case when (select payer_user_id from credit_charge_records where tenant_id=$2 and budget_ref=$4 order by occurred_at desc limit 1)<>$5 then 'handover_resume' when exists(select from budget_topup_requests where tenant_id=$2 and budget_ref=$4 and requested_by=$5 and status='approved') then 'topup_resume' else coalesce((select step_label from credit_charge_records where tenant_id=$2 and budget_ref=$4 order by occurred_at desc limit 1),'initial') end)`,
+      `INSERT INTO credit_charge_records(id,tenant_id,request_id,budget_ref,payer_user_id,department_id,model_id,tokens_in,tokens_out,credits_used,period_month,app_id,step_label)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,case when (select payer_user_id from credit_charge_records where tenant_id=$2 and budget_ref=$4 order by occurred_at desc limit 1)<>$5 then 'handover_resume' when exists(select from budget_topup_requests where tenant_id=$2 and budget_ref=$4 and requested_by=$5 and status='approved') then 'topup_resume' else coalesce((select step_label from credit_charge_records where tenant_id=$2 and budget_ref=$4 order by occurred_at desc limit 1),'initial') end)`,
       [
         id(),
         t,
@@ -231,6 +239,7 @@ export async function finish(db: Db, action: 'settle' | 'unknown' | 'release', b
         actual?.token_out ?? 0,
         used,
         r.period_month,
+        r.app_id,
       ],
     );
     if (due > used) await db.query("SELECT pg_notify('credit_loss',$1)", [req]);
@@ -254,10 +263,11 @@ export async function requestCap(db: Db, t: string, u: string, body: unknown) {
     409,
     '仅个人月上限和单任务上限可申请追加',
   );
-  await db.query(
-    `INSERT INTO budget_topup_requests(id,tenant_id,requested_by,budget_ref,period_month,required_credits,pause_reason,requested_credits) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+  const submitted = await db.query(
+    `INSERT INTO budget_topup_requests(id,tenant_id,requested_by,budget_ref,period_month,required_credits,pause_reason,requested_credits) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
     [id(), t, u, budgetRef, p.period_month, p.required_credits, p.reason, credits],
   );
+  check(submitted.rowCount, 409, '本月已有待审批的追加申请');
 }
 export async function decideCap(db: Db, t: string, u: string, req: string, approve: boolean) {
   await balance(db, t);

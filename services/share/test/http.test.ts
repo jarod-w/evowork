@@ -21,6 +21,12 @@ import { openShareDb } from '../src/db.js';
 import { createShareServer } from '../src/http.js';
 import { createShareService, sha256Hex } from '../src/service.js';
 
+// 所有成功、鉴权、撤回、限流和错误路径都检查原始响应。
+async function fetch(...args: Parameters<typeof globalThis.fetch>) {
+  const response = await globalThis.fetch(...args);
+  expect(response.headers.has('set-cookie')).toBe(false);
+  return response;
+}
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 let baseUrl = '';

@@ -78,6 +78,7 @@ import { ERROR_BODY_MAX_BYTES } from './upstream-body.js';
 
 export interface ServerOptions extends PipelineDeps {
   readonly budgetRef?: (thread?: string) => string;
+  readonly billingApp?: (thread?: string) => string | undefined;
   readonly requireHostedRoute?: boolean;
   readonly audit?: ConversationAudit | undefined;
   /**
@@ -812,11 +813,14 @@ export function createGatewayServer(options: ServerOptions): Server {
     res.once('close', cancelResponse);
     try {
       const budgetRef = ref(req);
+      const thread = req.headers['thread-id'];
       const out = await forwardHosted({
         upstreamBaseUrl: fwd.upstreamBaseUrl,
         accessJwt: fwd.accessJwt,
         body: budgetRef ? meteredBody(raw, budgetRef) : raw,
         budgetRef,
+        billingApp:
+          budgetRef && typeof thread === 'string' ? options.billingApp?.(thread) : undefined,
         signal: abortFwd.signal,
         logger,
         // 等头的那一段没有心跳护着，用与"等首片"同一个预算

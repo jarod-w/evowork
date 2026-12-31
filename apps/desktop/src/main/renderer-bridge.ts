@@ -548,6 +548,7 @@ export interface ProjectPorts {
 
 export interface RendererBridgeOptions {
   readonly managedConversationAudit?: boolean;
+  readonly bindBillingApp?: (thread: string, app: SendInput['industrialApp']) => void;
   readonly agentWorkspaceRunner?: AgentWorkspaceRunner | undefined;
   readonly skillExtraction?: import('./skill-extraction-host.js').SkillExtractionHost | undefined;
   readonly fileHost?: ReturnType<typeof createFileHost> | undefined;
@@ -2275,6 +2276,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
               throw new Error('这个草稿已经创建任务，不能改变读取记忆的选择；请新建任务。');
             if (!environment.sent) {
               const activateGoal = await prepareDraftGoal(environment.threadId);
+              options.bindBillingApp?.(environment.threadId, input.industrialApp);
               const sent = await adapter.sendMessage({
                 ...(input.submissionId ? { submissionId: input.submissionId } : {}),
                 desktopInteractive: true,
@@ -2349,6 +2351,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
               ...(input.modeId !== undefined ? { modeId: input.modeId } : {}),
             });
           }
+          options.bindBillingApp?.(targetThreadId, input.industrialApp);
           const sent = await adapter.sendMessage({
             desktopInteractive: true,
             ...(options.managedConversationAudit ? { auditText: input.text } : {}),
@@ -2375,10 +2378,11 @@ export function createRendererActions(options: RendererBridgeOptions) {
           input: content,
           ...(input.useMemories !== undefined ? { useMemories: input.useMemories } : {}),
           ...(goalObjective ? { goalObjective } : {}),
-          ...(environment
+          ...(environment || options.bindBillingApp
             ? {
                 onCreated: (threadId: string) => {
-                  options.environments!.bind(threadId, environment);
+                  options.bindBillingApp?.(threadId, input.industrialApp);
+                  if (environment) options.environments!.bind(threadId, environment);
                   if (input.submissionId) followUp.bindPending(input.submissionId, threadId);
                 },
               }

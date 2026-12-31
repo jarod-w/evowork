@@ -192,8 +192,8 @@ async function summary(db: Db, t: string, u: string) {
   ).rows;
   const budgetRequests = (
     await db.query(
-      "SELECT * FROM budget_topup_requests WHERE tenant_id=$1 AND status='pending' ORDER BY created_at",
-      [t],
+      "SELECT * FROM budget_topup_requests WHERE tenant_id=$1 AND period_month=$2 AND status='pending' ORDER BY created_at",
+      [t, month()],
     )
   ).rows;
   const models = (
@@ -240,9 +240,17 @@ export async function tenant(
       memberName: self?.label,
       departmentName: self?.department ?? '未分配',
       memberNames: Object.fromEntries(directory.map((r) => [r.user_id, r.label])),
+      accessRequests: (
+        await db.query(
+          `select distinct on (app_id) app_id,status from app_access_requests where tenant_id=$1 and user_id=$2 order by app_id,created_at desc`,
+          [t, u],
+        )
+      ).rows,
       pauses: (
         await db.query(
-          'SELECT budget_ref,reason,required_credits FROM credit_pauses WHERE tenant_id=$1 AND user_id=$2 AND period_month=$3',
+          `SELECT p.budget_ref,p.reason,p.required_credits,
+          (select r.status from budget_topup_requests r where r.tenant_id=p.tenant_id and r.requested_by=p.user_id and r.budget_ref=p.budget_ref and r.period_month=p.period_month and (r.status='pending' or (r.pause_reason=p.reason and r.decided_at>=p.paused_at)) order by r.created_at desc limit 1) as decision
+          FROM credit_pauses p WHERE tenant_id=$1 AND user_id=$2 AND period_month=$3`,
           [t, u, month()],
         )
       ).rows,

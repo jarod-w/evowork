@@ -6,11 +6,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from '@playwright/test';
+import { liveAdapter, verifyLive } from './mvp-deepseek.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(new URL('../services/identity/package.json', import.meta.url));
 const { Pool } = require('pg'),
@@ -24,6 +26,7 @@ const dbHost =
   new URL(connectionString).hostname;
 if (!['localhost', '127.0.0.1', '[::1]'].includes(dbHost) && !dbHost.startsWith('/'))
   throw Error('仅限本地测试库');
+const live = process.argv.includes('--live-deepseek') ? await liveAdapter() : undefined;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'evowork-acceptance-'));
 console.log('页面截图', dir);
 const modules = path.join(dir, 'modules');
@@ -45,7 +48,7 @@ await build({
 const { enterpriseServer } = require(path.join(modules, 'identity.cjs'));
 const { hubServer, identityReader } = require(path.join(modules, 'server.cjs'));
 const { migrate, transact } = require(path.join(modules, 'hub.cjs'));
-const { workbook } = require(path.join(modules, 'runtime.cjs'));
+const { workbook, industryPack } = require(path.join(modules, 'runtime.cjs'));
 const { loginCompany } = require(path.join(modules, 'profile.cjs'));
 const servers = [],
   listen = async (s, p = 0) => {
@@ -71,6 +74,7 @@ try {
   const internalToken = randomUUID();
   const port = await listen(
     await enterpriseServer({
+      ...(live ? { modelFetch: live.modelFetch } : {}),
       pool,
       master: randomBytes(32),
       internalToken,
@@ -153,7 +157,11 @@ try {
   await field('email', email);
   await field('password', password);
   await field('otp', otp.generate());
+  const opsLogin = live
+    ? page.waitForResponse((r) => r.url().endsWith('/ops/v1/login'))
+    : undefined;
   await btn('登录');
+  const opsToken = live ? (await (await opsLogin).json()).accessToken : undefined;
   await btn('＋ 新建公司');
   await field('name', '天光眼镜');
   await field('email', account);
@@ -212,6 +220,11 @@ try {
   await page.locator('input[name="include.psi.purchase"]').check();
   await btn('预览变更');
   await page.getByText('确认授权').waitFor();
+  if (
+    (await page.locator('.ew-grants tbody tr').count()) !== 1 ||
+    !(await page.locator('.ew-grants tbody').innerText()).includes('采购管理')
+  )
+    throw Error('预览包含未勾选的应用');
   await shot('grants');
   await btn('确认授权');
   await page.getByText('已保存').waitFor();
@@ -238,7 +251,46 @@ try {
     !trade.entitledApps.includes('psi.inventory')
   )
     throw Error('行业或企业权益错误');
+  const template = (
+    await pool.query(
+      "select app_id,access_level from position_app_templates where tenant_id=$1 and position_code='sales'",
+      [factory.tenantId],
+    )
+  ).rows;
+  for (const [id, level] of [
+    ['psi.sales-quote', 'operate'],
+    ['psi.inventory', 'view'],
+    ['psi.purchase', 'view'],
+  ]) {
+    if (!template.some((r) => r.app_id === id && r.access_level === level))
+      throw Error('销售岗位权限异常 ' + id);
+  }
   console.log('DESKTOP LOOPBACK PASS');
+  const child = spawn(
+    createRequire(import.meta.url)('electron'),
+    [path.join(root, 'scripts/mvp-electron.mjs'), dir],
+    { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], timeout: 65000 },
+  );
+  try {
+    const exit = once(child, 'exit');
+    const msg = await Promise.race([
+      once(child, 'message'),
+      exit.then(() => {
+        throw Error('切换时未收到登录请求');
+      }),
+    ]);
+    const url = new URL(msg[0].url);
+    if (url.origin !== process.env.EVOWORK_WEB_ORIGIN) throw Error('登录来源错误');
+    await page.goto(url.href);
+    await field('email', account);
+    await field('password', password);
+    await btn('登录 EvoWork');
+    await btn('天光眼镜');
+    if ((await exit)[0] !== 0) throw Error('Electron 空间切换失败');
+    console.log('ELECTRON PERSONAL → LOGIN → ENTERPRISE → PERSONAL PASS');
+  } finally {
+    if (child.exitCode === null) child.kill();
+  }
   // 以下仅替换 Electron 预加载桥和授权上下文，业务台账使用受 RLS 约束的事务。
   const a = {
     tenantId: trade.tenantId,
@@ -322,7 +374,46 @@ try {
   });
   page.on('dialog', (d) => d.accept());
   await page.goto('http://127.0.0.1:5177/');
+  // 仅替换服务端返回状态，焦点刷新、权限按钮和预算操作使用实际桌面渲染代码。
+  await page.evaluate(() => {
+    const profile = window.evowork.getProfile;
+    window.reviewDecision = async (decision) => {
+      const original = await profile();
+      window.evowork.getProfile = async () =>
+        decision
+          ? {
+              ...original,
+              accessRequests: [{ app_id: 'psi.purchase', status: decision }],
+              grantedApps: original.grantedApps.filter(
+                (g) => decision === 'approved' || g.appId !== 'psi.purchase',
+              ),
+              pauses: [
+                {
+                  budget_ref: 'test-approval',
+                  localTaskId: 'paused-task',
+                  required_credits: '10',
+                  reason: 'task_cap',
+                  decision,
+                },
+              ],
+            }
+          : original;
+      window.dispatchEvent(new Event('focus'));
+    };
+  });
   await btn('业务场景');
+  await page.evaluate(() => window.reviewDecision('pending'));
+  await page.getByText('追加申请待审批').waitFor();
+  await page.getByText('已申请', { exact: true }).first().waitFor();
+  if (await page.getByRole('button', { name: '继续执行' }).count())
+    throw Error('未批准就出现继续执行');
+  await page.evaluate(() => window.reviewDecision('rejected'));
+  await page.getByText('已驳回 · 重新申请').waitFor();
+  await page.getByRole('button', { name: '申请追加' }).waitFor();
+  await page.evaluate(() => window.reviewDecision('approved'));
+  await page.getByRole('button', { name: '继续执行' }).waitFor();
+  await page.evaluate(() => window.reviewDecision(null));
+  await page.getByText('追加已批准，可继续执行').waitFor({ state: 'hidden' });
   await shot('scenes');
   await page.getByLabel('搜索场景').fill('销售报价');
   await page.getByLabel('收藏销售报价').click();
@@ -342,6 +433,15 @@ try {
     ['编码', '名称', '类型', '单位', '标准成本', '期初数量', '大类', '品牌', '条码', '规格'],
     ['A01', '收纳盒', '商品', '件', '10', '40', '收纳', '青山', '000134', '中号'],
   ]);
+  await page.getByText('A01 · 收纳盒').first().waitFor();
+  await page.getByLabel('搜索库存').fill('不存在的库存编码');
+  await page.getByText('没有符合条件的库存档案').waitFor();
+  await page.getByLabel('搜索库存').fill('A01');
+  await page.getByLabel('库存状态').selectOption('low');
+  await page.getByText('没有符合条件的库存档案').waitFor();
+  await page.getByLabel('库存状态').selectOption('short');
+  await page.getByText('没有符合条件的库存档案').waitFor();
+  await page.getByLabel('库存状态').selectOption('');
   await page.getByText('A01 · 收纳盒').first().waitFor();
   await shot('trade-stock-2');
   await btn('AI 报价');
@@ -550,16 +650,48 @@ try {
       },
     ],
   });
-  await call('assemble', {
-    ...(await confirmedOrder('sale', '10', '10', '0')),
-    qty: '10',
-    processor: '外协',
+  const production = await confirmedOrder('sale', '150', '10', '0');
+  await call('handoff', { ...production, itemId: 'B' });
+  const snapshot = async (app) => (await call('snapshot', { app })).data;
+  if (!(await snapshot('psi.purchase')).demand.some((d) => d.itemId === 'B' && d.buyQty === '140'))
+    throw Error('欠料交办数量错误');
+  const materials = await call('draft', {
+    draft: {
+      kind: 'purchase',
+      qty: '140',
+      price: '1',
+      taxPct: '0',
+      itemId: 'B',
+      partner: '厂家',
+      orderId: production.id,
+    },
   });
+  const purchase = ref(await call('confirm', ref(await call('submit', ref(materials)))));
+  await call('receive', { ...purchase, qty: '140' });
+  const ready = await call('assemble', { ...production, qty: '150', processor: '外协' });
+  const finished = (await snapshot('psi.inventory')).items.find((i) => i.id === 'A');
+  if (finished.onHand !== '150' || finished.reserved !== '150' || finished.available !== '0')
+    throw Error('150 件成品预占不守恒');
+  console.log('A5 PURCHASE → RECEIPT → ASSEMBLY 150 PASS');
+  await call('ship', { ...ref(ready), qty: '150' });
+  if ((await snapshot('psi.inventory')).items.find((i) => i.id === 'A').onHand !== '0')
+    throw Error('出库数量错误');
   await financePage();
-  await statement('subcontractor', '外协', '10.00');
+  await statement('subcontractor', '外协', '150.00');
   if (errors.length) throw errors[0];
   if (elapsed >= 50) throw Error('改价到下一动画帧超过 50ms');
   console.log('UI PASS');
+  if (live)
+    await verifyLive({
+      port,
+      ops: opsToken,
+      account,
+      password,
+      profiles: [factory, trade],
+      industryPack,
+      live,
+      pool,
+    });
 } finally {
   await browser.close();
   for (const s of servers) s.close();

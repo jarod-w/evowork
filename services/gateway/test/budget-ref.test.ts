@@ -14,6 +14,16 @@ it('预算编号在进程重启后保留，子任务继承，转发不携带本�
     );
     db.close();
     const a = localBudgets(path);
+    const writer = new DatabaseSync(path);
+    const set = writer.prepare(
+      "insert or replace into local_billing_apps values('private-root',?)",
+    );
+    set.run('psi.inventory');
+    expect(a.appFor('private-sub')).toBe('psi.inventory');
+    set.run('psi.purchase');
+    expect(a.appFor('private-root')).toBe('psi.purchase');
+    expect(a.appFor('another')).toBeUndefined();
+    writer.close();
     const ref = a.resolve('private-sub');
     expect(ref).toBe(a.resolve('private-root'));
     expect(ref).not.toBe(a.resolve());

@@ -53,3 +53,8 @@ build/office/*-*/
 
 # NSIS 许可协议文件要求保留 UTF-8 BOM 与 CRLF 换行
 build/license_*.txt
+
+# Expo 和 Android 本地生成目录
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/modules/*/android/build/

@@ -66,7 +66,11 @@ test('DeepSeek 对话调用 Seedream 生成天空图片并落盘', async ({ page
     await page.waitForTimeout(1000);
   }
   expect(approved, '应出现图片费用确认卡').toBe(true);
-  expect(op, '图片操作应完成').toMatchObject({ status: 'completed', model: imageModel, submitted: true });
+  expect(op, '图片操作应完成').toMatchObject({
+    status: 'completed',
+    model: imageModel,
+    submitted: true,
+  });
   const results = await page.evaluate(
     (id) => window.evowork.getTaskResults({ threadId: id }),
     threadId,
@@ -76,6 +80,8 @@ test('DeepSeek 对话调用 Seedream 生成天空图片并落盘', async ({ page
   const bytes = readFileSync(file);
   expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
   writeFileSync(info.outputPath('deepseek-seedream.png'), bytes);
-  await expect(page.getByLabel('AI 图片操作').getByRole('img', { name: 'AI 生成的图片' })).toBeVisible();
+  await expect(
+    page.getByLabel('AI 图片操作').getByRole('img', { name: 'AI 生成的图片' }),
+  ).toBeVisible();
   await page.screenshot({ path: info.outputPath('completed-window.png') });
 });

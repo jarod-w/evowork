@@ -48,7 +48,12 @@ export async function effective(db: Db, t: string, user?: string) {
         }),
       }));
       return {
-        ...(m as { can_view_cost: boolean; email: string; department: string | null }),
+        ...(m as {
+          can_view_cost: boolean;
+          email: string;
+          member_name?: string;
+          department: string | null;
+        }),
         userId: String(m.user_id),
         apps,
       };
@@ -231,7 +236,7 @@ export async function change(
           appId,
           appName,
           memberId: m.userId,
-          name: m.email,
+          name: m.member_name ? m.member_name + ' · ' + m.email : m.email,
           department: m.department ?? '未分配',
           before: { level: prev, canViewCost: old.can_view_cost },
           after: { level, canViewCost: m.can_view_cost },

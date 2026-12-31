@@ -132,8 +132,8 @@ export async function financial(
       )
     ).rows[0];
     await c.db.query(
-      "insert into biz_work_records(id,source,status,app_id,owner_user_id,initiator_user_id,department_id,kind) values($1,'manual','pending','psi.finance',$2,$2,$3,'expense')",
-      [row.id, c.a.userId, c.a.departmentId],
+      "insert into biz_work_records(id,source,status,app_id,owner_user_id,initiator_user_id,department_id,kind) values($1,$4,'pending','psi.finance',$2,$2,$3,'expense')",
+      [row.id, c.a.userId, c.a.departmentId, c.source === 'agent' ? 'agent' : 'manual'],
     );
     return { recordId: row.id };
   }

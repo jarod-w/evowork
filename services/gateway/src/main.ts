@@ -315,7 +315,7 @@ export function main(): void {
   const refDb = env('EVOWORK_BUDGET_DB');
   const budgets = refDb ? localBudgets(refDb) : undefined;
   const server = createGatewayServer({
-    ...(budgets ? { budgetRef: budgets.resolve } : {}),
+    ...(budgets ? { budgetRef: budgets.resolve, billingApp: budgets.appFor } : {}),
     audit: configuredAudit(process.env),
     ...(sensitive
       ? { sensitive: sensitive.stage, resolveSensitiveActor: sensitive.resolveActor }
