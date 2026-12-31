@@ -729,7 +729,9 @@ function savedComposerDraft(
 export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonly space?: Space }) {
   const enterprise =
     space?.profile.kind === 'enterprise' ? { ...space, profile: space.profile } : undefined;
-  const [panel, setPanel] = useState<'今日工作' | '业务场景' | '任务中心' | '企业管理'>('今日工作');
+  const [panel, setPanel] = useState<
+    '今日工作' | '业务场景' | '任务中心' | '工作成果' | '企业管理'
+  >('今日工作');
   const [business, setBusiness] = useState<Application>();
   const [ledgerReply, setLedgerReply] = useState<Reply>();
   function closeLedger() {
@@ -4341,11 +4343,6 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             openHomeDraft();
             setPanel('今日工作');
           }}
-          library={() => {
-            closeLedger();
-            setLibraryInitialNav('artifacts');
-            setView('library');
-          }}
           studio={() => {
             closeLedger();
             setView('video-studio');
@@ -4986,6 +4983,11 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             if (s.chips[0]) changeDraft(s.chips[0].prompt);
           }}
           catalog={() => setView('catalog')}
+          newTask={() => {
+            openHomeDraft();
+            setPanel('今日工作');
+          }}
+          showResults={() => setPanel('工作成果')}
           results={() => {
             setLibraryInitialNav('artifacts');
             setView('library');

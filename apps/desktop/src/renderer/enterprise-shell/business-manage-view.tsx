@@ -110,6 +110,19 @@ export function RuleEditor({
             </label>
           ))}
         </div>
+        <label>
+          盘点差异审批起点（元）
+          <input
+            type="number"
+            name="countLimit"
+            min="0"
+            max="10000000000"
+            step="0.01"
+            required
+            defaultValue={rules.countLimit ?? 0}
+          />
+          <small>按差异数量 × 账面单位成本计算，填 0 表示全部差异提审。</small>
+        </label>
         {error && <p role="alert">{error}</p>}
         <footer>
           规则 V{rules.version}
@@ -121,6 +134,11 @@ export function RuleEditor({
       </form>
       {preview && (
         <Modal title="发布前验证" close={() => show(undefined)}>
+          {preview.input.countLimit !== (rules.countLimit ?? 0) && (
+            <p>
+              盘点差异审批起点 {rules.countLimit ?? 0} 元 → {preview.input.countLimit} 元
+            </p>
+          )}
           {visible.map(
             ([k, name, key]) =>
               Number(rules[key]) !== preview.input[k] && (

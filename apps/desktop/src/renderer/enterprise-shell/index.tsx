@@ -1,3 +1,4 @@
+import { Results, TaskCenter } from './activity.js';
 import { BusinessManageView } from './business-manage-view.js';
 import { applications, type Application, type Reply } from '@evowork/industrial-runtime';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -92,11 +93,10 @@ const reasons: Record<string, string> = {
   task_cap: '单任务额度不足',
 };
 export type CompanySpace = Space & { profile: Extract<ProfileView, { kind: 'enterprise' }> };
-type Panel = '今日工作' | '业务场景' | '任务中心' | '企业管理';
+type Panel = '今日工作' | '业务场景' | '任务中心' | '工作成果' | '企业管理';
 export function EnterpriseNav({
   space,
   home,
-  library,
   studio,
   active,
   panel,
@@ -106,7 +106,6 @@ export function EnterpriseNav({
   space: CompanySpace;
   bridge: EvoworkBridge;
   home: () => void;
-  library: () => void;
   studio: () => void;
   search: () => void;
   active: string;
@@ -146,7 +145,10 @@ export function EnterpriseNav({
       >
         {renderIcon('catalog')}业务场景
       </button>
-      <button aria-current={active === 'library'} onClick={library}>
+      <button
+        aria-current={active === 'library' || (active === 'task' && panel === '工作成果')}
+        onClick={() => select('工作成果')}
+      >
         {renderIcon('file-text')}工作成果
       </button>
       {p.manager && (
@@ -189,6 +191,8 @@ export function EnterpriseHome({
   choose,
   catalog,
   results,
+  showResults,
+  newTask,
 }: {
   space: CompanySpace;
   bridge: EvoworkBridge;
@@ -202,6 +206,8 @@ export function EnterpriseHome({
   choose: (s: Scenario) => void;
   catalog: () => void;
   results: () => void;
+  showResults: () => void;
+  newTask: () => void;
 }) {
   const p = space.profile;
   const [sent, setSent] = useState<string[]>([]);
@@ -244,6 +250,8 @@ export function EnterpriseHome({
     ) : (
       <p>暂无本机任务</p>
     );
+  const activity = { bridge, tasks, industrial, open, profile: p, newTask };
+  if (panel === '工作成果') return <Results {...activity} library={results} />;
   if (panel === '企业管理' && p.manager)
     return (
       <BusinessManageView
@@ -258,9 +266,20 @@ export function EnterpriseHome({
       <header>
         <b>{panel}</b>
         <span>
-          {today.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })}
+          {panel === '任务中心'
+            ? '跟进当前工作、等待原因和验收记录。'
+            : today.toLocaleDateString('zh-CN', {
+                month: 'long',
+                day: 'numeric',
+                weekday: 'short',
+              })}
         </span>
         <button onClick={space.refresh}>刷新</button>
+        {panel === '任务中心' && (
+          <button className="ew-business-enter" onClick={newTask}>
+            ＋ 新建任务
+          </button>
+        )}
       </header>
       <div className="ew-business-body">
         {panel === '今日工作' && (
@@ -349,57 +368,61 @@ export function EnterpriseHome({
             </div>
           </>
         )}
-        {panel !== '业务场景' && (
-          <div className="ew-business-grid">
-            <section className="ew-business-card">
-              <h2>工作队列</h2>
-              <div className="ew-business-tabs">
-                {['全部', '待我确认', '协作中', '已完成'].map((v) => (
-                  <button key={v} aria-current={v === filter} onClick={() => setFilter(v)}>
-                    {v}
-                  </button>
-                ))}
-              </div>
-              {offline && <p>暂时无法读取企业单据，请刷新或核对授权。</p>}
-              {filter !== '已完成' &&
-                queue
-                  ?.filter(
-                    (r) =>
-                      filter === '全部' ||
-                      (filter === '待我确认' ? r.action === '待我审批' : r.action !== '待我审批'),
-                  )
-                  .slice(0, panel === '今日工作' ? 5 : undefined)
-                  .map((r) => (
-                    <button
-                      className="ew-business-row"
-                      key={r.id}
-                      onClick={() => industrial(r.app, r.id)}
-                    >
-                      {renderIcon('file-text')}
-                      {r.itemId}
-                      {!r.id.includes(':') && ' · ' + r.id.slice(0, 8)}
-                      <small>{r.action}</small>
+        {panel === '任务中心' ? (
+          <TaskCenter {...activity} queue={queue ?? []} />
+        ) : (
+          panel !== '业务场景' && (
+            <div className="ew-business-grid">
+              <section className="ew-business-card">
+                <h2>工作队列</h2>
+                <div className="ew-business-tabs">
+                  {['全部', '待我确认', '协作中', '已完成'].map((v) => (
+                    <button key={v} aria-current={v === filter} onClick={() => setFilter(v)}>
+                      {v}
                     </button>
                   ))}
-              {list(
-                tasks.filter(
-                  (t) =>
-                    filter === '全部' ||
-                    (filter === '已完成'
-                      ? t.status === 'completed'
-                      : filter === '待我确认'
-                        ? t.status === 'pending'
-                        : t.status === 'running'),
-                ),
-              )}
-            </section>
-            <section className="ew-business-card">
-              <h2>
-                最近成果 <button onClick={results}>查看全部 〉</button>
-              </h2>
-              {list(tasks.filter((t) => t.hasArtifacts))}
-            </section>
-          </div>
+                </div>
+                {offline && <p>暂时无法读取企业单据，请刷新或核对授权。</p>}
+                {filter !== '已完成' &&
+                  queue
+                    ?.filter(
+                      (r) =>
+                        filter === '全部' ||
+                        (filter === '待我确认' ? r.action === '待我审批' : r.action !== '待我审批'),
+                    )
+                    .slice(0, panel === '今日工作' ? 5 : undefined)
+                    .map((r) => (
+                      <button
+                        className="ew-business-row"
+                        key={r.id}
+                        onClick={() => industrial(r.app, r.id)}
+                      >
+                        {renderIcon('file-text')}
+                        {r.itemId}
+                        {!r.id.includes(':') && ' · ' + r.id.slice(0, 8)}
+                        <small>{r.action}</small>
+                      </button>
+                    ))}
+                {list(
+                  tasks.filter(
+                    (t) =>
+                      filter === '全部' ||
+                      (filter === '已完成'
+                        ? t.status === 'completed'
+                        : filter === '待我确认'
+                          ? t.status === 'pending'
+                          : t.status === 'running'),
+                  ),
+                )}
+              </section>
+              <section className="ew-business-card">
+                <h2>
+                  最近成果 <button onClick={showResults}>查看全部 〉</button>
+                </h2>
+                {list(tasks.filter((t) => t.hasArtifacts))}
+              </section>
+            </div>
+          )
         )}
       </div>
     </main>

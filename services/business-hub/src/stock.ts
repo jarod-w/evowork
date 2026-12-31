@@ -73,7 +73,7 @@ export async function stockDoc(c: Context, kind: string, id: string | null, deta
   return stock;
 }
 export { move };
-async function sync(c: Context, id: string) {
+export async function sync(c: Context, id: string) {
   await c.db.query(
     `update biz_inventory i set version=version+1,reserved_qty=(select coalesce(sum(held_qty),0) from biz_stock_reservations where tenant_id=$1 and item_id=$2 and not released) where i.tenant_id=$1 and i.item_id=$2`,
     [c.a.tenantId, id],

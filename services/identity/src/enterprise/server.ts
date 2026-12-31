@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { Pool } from 'pg';
 import { ZodError } from 'zod';
 import { bearer, timingSafeEqual, toJwks, verifyResourceToken } from '@evowork/account';
-import { configuredMailer } from '../mailer.js';
+import { sendMail, configuredMailer } from '../mailer.js';
 import { createRateLimiter, clientIp } from '../rate-limit.js';
 import { parseMasterKey } from '../secret-box.js';
 import { auth, bootstrapOps, currentMember } from './auth.js';
@@ -283,9 +283,29 @@ export async function enterpriseServer(config: Config) {
           userId: r.user_id,
           requestId: r.request_id,
         });
+      await db.query('DELETE FROM account_sessions WHERE expires_at<now()');
       await db.query('DELETE FROM devices WHERE expires_at<now()');
       await db.query('DELETE FROM invitations WHERE expires_at<now()');
-    }).catch(() => process.stderr.write('identity sweep failed\n'));
+      return (
+        await db.query(
+          `update users u set warned_month=$1 from tenants t join tenant_credit_balances b on t.id=b.tenant_id join credit_user_monthly m on t.id=m.tenant_id and m.user_id=t.owner_user_id
+      where u.id=t.owner_user_id and t.kind='personal' and t.status='active' and m.period_month=$1 and not u.warn_opt_out and u.warned_month is distinct from $1 and m.credits_used>0 and m.credits_used>=4*(b.available+b.reserved)
+      returning u.email,m.credits_used used,m.credits_used+b.available+b.reserved quota`,
+          [month()],
+        )
+      ).rows;
+    })
+      .then((rows) => {
+        for (const row of rows)
+          sendMail(ctx.mailer, {
+            template: 'quota-warn',
+            to: row.email,
+            used: Number(row.used),
+            limit: Number(row.quota),
+            unit: '积分',
+          });
+      })
+      .catch(() => process.stderr.write('identity sweep failed\n'));
   }, 60000);
   timer.unref();
   server.once('close', () => clearInterval(timer));

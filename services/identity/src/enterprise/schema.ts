@@ -272,3 +272,7 @@ ${Object.entries({
   )
   .join('\n')}
 `;
+
+export const ACCOUNT_DDL = `alter table users add column warn_opt_out boolean not null default false,add column warned_month text;
+      create table account_sessions(digest text primary key,user_id text not null references users(id),expires_at timestamptz not null);
+      create index account_sessions_user on account_sessions(user_id);`;

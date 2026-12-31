@@ -96,3 +96,41 @@
   width: auto;
   margin-right: var(--space-8);
 }
+.ew-activity-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  margin: var(--space-16) 0;
+}
+.ew-activity-tools input {
+  flex: 1;
+  min-width: 0;
+}
+.ew-trace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-self: start;
+  position: sticky;
+  top: var(--space-12);
+  padding: var(--space-16);
+  background: var(--company-tint);
+  border-radius: var(--r-xl);
+}
+.ew-trace input {
+  min-width: 0;
+  max-width: 100%;
+}
+.ew-manage .ew-business-row[aria-current='true'] {
+  color: var(--company-brand);
+  background: var(--company-tint);
+}
+
+.ew-business header button.ew-business-enter {
+  margin-left: 0;
+  padding: var(--space-8) var(--space-12);
+  background: var(--company-brand);
+  color: var(--bg-surface);
+  border-radius: var(--r-md);
+  white-space: nowrap;
+}

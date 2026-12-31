@@ -19,6 +19,7 @@ import { balances } from './reports.js';
 const pct = z.number().min(0).max(100);
 const proposed = z.strictObject({
   version: z.int(),
+  countLimit: z.number().nonnegative().max(1e10).multipleOf(0.01).optional(),
   margin: pct,
   increase: pct,
   loss: pct,
@@ -46,7 +47,7 @@ async function backtest(c: Context, input: unknown): Promise<Comparison> {
   const engines = industryPack(c.a.industryCode).engines;
   const docs = (
     await c.db.query<Document>(
-      `select * from biz_documents where tenant_id=$1 and kind in ('quote','sale','purchase') and status not in ('cancelled','draft') order by created_at desc,id`,
+      `select * from biz_documents where tenant_id=$1 and kind in ('quote','sale','purchase','stocktake') and status not in ('cancelled','draft') order by created_at desc,id`,
       [c.a.tenantId],
     )
   ).rows;
@@ -60,7 +61,17 @@ async function backtest(c: Context, input: unknown): Promise<Comparison> {
     const s = d.snapshot;
     let before = '',
       after = '';
-    if (d.kind === 'purchase') {
+    if (d.kind === 'stocktake') {
+      if (!c.cost) continue;
+      if (s.countValue == null || s.book === undefined) {
+        skip('盘点单缺少历史差异金额');
+        continue;
+      }
+      const rule = (limit: number) =>
+        decision(!new D(s.book!).eq(s.draft.qty) && new D(s.countValue!).gte(limit));
+      before = rule(c.rules.countLimit ?? 0);
+      after = rule(p.countLimit ?? c.rules.countLimit ?? 0);
+    } else if (d.kind === 'purchase') {
       const rate = s.comparison?.priceIncreasePct;
       if (rate == null) {
         skip('采购缺少同口径原价或税率');

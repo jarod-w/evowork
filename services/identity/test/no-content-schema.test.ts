@@ -8,14 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { ENTERPRISE_DDL, GOVERNANCE_DDL } from '../src/enterprise/schema.js';
+import { ACCOUNT_DDL, ENTERPRISE_DDL, GOVERNANCE_DDL } from '../src/enterprise/schema.js';
 import { IDENTITY_DDL } from '../src/schema.js';
 
 const FORBIDDEN = ['thread_id', 'threadId', 'prompt', 'artifact', 'workspace', 'title', 'cwd'];
 
 describe('identity schema 没有内容面', () => {
   it('DDL 里没有任务 / 产物 / prompt 列', () => {
-    const lower = (IDENTITY_DDL + ENTERPRISE_DDL + GOVERNANCE_DDL).toLowerCase();
+    const lower = (ACCOUNT_DDL + IDENTITY_DDL + ENTERPRISE_DDL + GOVERNANCE_DDL).toLowerCase();
     const hits = FORBIDDEN.filter((word) => lower.includes(word.toLowerCase().trim()));
     expect(hits, `identity DDL 出现了内容面列：${hits.join(', ')}`).toEqual([]);
   });

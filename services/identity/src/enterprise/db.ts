@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { generateEs256KeyPair, type Es256KeyPair } from '@evowork/account';
 import { encryptSecret, decryptSecret } from '../secret-box.js';
 import type { Mailer } from '../mailer.js';
-import { ENTERPRISE_DDL, GOVERNANCE_DDL } from './schema.js';
+import { ACCOUNT_DDL, ENTERPRISE_DDL, GOVERNANCE_DDL } from './schema.js';
 
 export type Db = PoolClient;
 export interface Config {
@@ -78,6 +78,10 @@ export async function migrate(config: Config): Promise<Context> {
       (await db.query('INSERT INTO identity_migrations VALUES(2) ON CONFLICT DO NOTHING')).rowCount
     )
       await db.query(GOVERNANCE_DDL);
+    if (
+      (await db.query('INSERT INTO identity_migrations VALUES(3) ON CONFLICT DO NOTHING')).rowCount
+    )
+      await db.query(ACCOUNT_DDL);
     const result = await db.query('SELECT key_enc FROM signing_keys');
     return JSON.parse(decryptSecret(config.master, result.rows[0].key_enc)) as Es256KeyPair;
   });

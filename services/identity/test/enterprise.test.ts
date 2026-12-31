@@ -228,6 +228,20 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       await call(overview, personal, undefined, 403);
       await call('/ops/v1/models', ops, { personalFree: 100 }, 200, 'PUT');
       expect((await call('/v1/quota', personal)).available).toBe('100');
+      const self = async (action: string, fields: Record<string, unknown> = {}, expected = 200) =>
+        call('/auth/v1/account', '', { session: sessionId, action, ...fields }, expected);
+      const sessionId = (await call('/auth/v1/login', '', { email, password, account: true }))
+        .session;
+      expect((await self('read')).available).toBe('100');
+      expect((await self('alerts', { enabled: false })).alerts).toBe(false);
+      await self('close', { email, password }, 409);
+      await self('revoke', {
+        tenant: spaces.spaces.find((s: { kind: string }) => s.kind === 'personal').id,
+        device: 'browser',
+      });
+      await call('/v1/quota', personal, undefined, 401);
+      await self('logout');
+      await self('read', {}, 401);
       const employee = {
         email: 'sales@example.com',
         position: 'sales',
@@ -471,6 +485,23 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       await call('/tenant/v1/devices/revoke', account, { user: adminId, device: 'browser' });
       await call(overview, account, undefined, 401);
       await call(overview, second);
+      const personalEmail = 'personal@example.com';
+      await call('/auth/v1/register', '', { email: personalEmail });
+      await activate();
+      const signIn = async (pw: string) =>
+        (await call('/auth/v1/login', '', { email: personalEmail, password: pw, account: true }))
+          .session;
+      const sid = await signIn(password),
+        next = password + '9';
+      await call('/auth/v1/account', '', { session: sid, action: 'password', password, next });
+      await call('/auth/v1/account', '', { session: sid, action: 'read' }, 401);
+      await call('/auth/v1/account', '', {
+        session: await signIn(next),
+        action: 'close',
+        password: next,
+        email: personalEmail,
+      });
+      await call('/auth/v1/login', '', { email: personalEmail, password: next }, 401);
     } finally {
       server.close();
       await pool.end();

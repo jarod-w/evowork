@@ -21,7 +21,7 @@ import {
   type Context,
   type Document,
 } from './domain.js';
-const docQuery = `select d.*,(select a.actor from biz_approvals a where a.tenant_id=d.tenant_id and a.doc_id=d.id and a.content_version=d.content_version and a.decision='submitted' limit 1) submitted_by from biz_documents d where d.tenant_id=$1 order by d.created_at desc`;
+const docQuery = `select d.*,exists(select from biz_approvals v where v.tenant_id=d.tenant_id and v.doc_id=d.id and v.content_version=d.content_version and v.self_decided) as direct,(select a.actor from biz_approvals a where a.tenant_id=d.tenant_id and a.doc_id=d.id and a.content_version=d.content_version and a.decision='submitted' limit 1) submitted_by from biz_documents d where d.tenant_id=$1 order by d.created_at desc`;
 export async function queue(c: Context) {
   const records = (await c.db.query<Document>(docQuery, [c.a.tenantId])).rows;
   const result: NonNullable<import('@evowork/industrial-runtime').Reply['queue']> = [];
@@ -68,6 +68,7 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     )
   ).rows;
   const records = (await c.db.query<Document>(docQuery, t)).rows;
+  const scoped = new Map(records.filter((d) => inScope(c, d)).map((d) => [d.id, d]));
   for (const d of records) {
     const relevant = appFor(d.kind) === app;
     const { draft: s, result, comparison, formula } = d.snapshot;
@@ -95,6 +96,21 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
       id: d.id,
       kind: d.kind,
       source: d.source,
+      ...(d.group_id ? { groupId: d.group_id, lineNo: d.line_no! } : {}),
+      canDirect: c.a.roleCode === 'boss' && d.origin_user_id === c.a.userId,
+      ...(d.direct ? { direct: true } : {}),
+      ...(d.kind === 'stocktake'
+        ? {
+            countBook: d.snapshot.book!,
+            ...(c.cost && d.snapshot.countValue != null
+              ? { countValue: d.snapshot.countValue }
+              : {}),
+            reductions: Object.fromEntries(
+              Object.entries(d.snapshot.reductions ?? {}).filter(([id]) => scoped.has(id)),
+            ),
+            reason: d.snapshot.reason ?? '',
+          }
+        : {}),
       status: d.status,
       rowVersion: d.row_version,
       contentVersion: d.content_version,
@@ -212,6 +228,21 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
             })
         : [],
     docs,
+    ...(stock && has(c, inventory, true)
+      ? {
+          holds: holds
+            .filter((h) => new D(h.held_qty).gt(0) && scoped.has(h.order_id))
+            .map((h) => {
+              const row = scoped.get(h.order_id);
+              return {
+                item: h.item_id,
+                order: h.order_id,
+                qty: h.held_qty,
+                ...(row?.group_id ? { groupId: row.group_id, lineNo: row.line_no! } : {}),
+              };
+            }),
+        }
+      : {}),
     rules: c.rules,
     readonly: c.readonly,
     cost: c.cost,

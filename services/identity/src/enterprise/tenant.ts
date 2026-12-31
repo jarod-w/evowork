@@ -312,12 +312,25 @@ export async function tenant(
   } else if (method === 'POST' && path === 'redlines') {
     const pct = z.number().min(0).max(100);
     const p = z
-      .strictObject({ version: z.number().int(), margin: pct, increase: pct, loss: pct, risk: pct })
+      .strictObject({
+        version: z.number().int(),
+        margin: pct,
+        increase: pct,
+        loss: pct,
+        risk: pct,
+        countLimit: z.number().nonnegative().max(1e10).multipleOf(0.01).optional(),
+      })
       .parse(body);
     check(m.authz_version === p.version, 409, '规则已经更新，请刷新');
-    await db.query('UPDATE tenants SET redlines=$2 WHERE id=$1', [
+    await db.query('UPDATE tenants SET redlines=redlines||$2::jsonb WHERE id=$1', [
       t,
-      { margin: p.margin, increase: p.increase, loss: p.loss, risk: p.risk },
+      {
+        margin: p.margin,
+        increase: p.increase,
+        loss: p.loss,
+        risk: p.risk,
+        countLimit: p.countLimit,
+      },
     ]);
   } else if (method === 'PUT' && path === 'settings') {
     const pct = z.number().min(0).max(100).nullable();

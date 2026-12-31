@@ -59,7 +59,8 @@ export function customerRows(q: CustomerQuote) {
     ['产品报价单', q.number],
     ['客户', q.customer],
     ['型号', '商品', '单位', '数量', '含税单价', '税率 (%)', '合计'],
-    [q.item, q.name, q.unit, q.qty, q.price, q.taxPct, q.total],
+    ...(q.lines ?? [q]).map((r) => [r.item, r.name, r.unit, r.qty, r.price, r.taxPct, r.total]),
+    ...(q.lines ? [['合计', '', '', '', '', '', q.total]] : []),
   ];
 }
 export function readSheet(bytes: Uint8Array, parse: (xml: string) => XmlNode) {
@@ -213,17 +214,31 @@ export function imports(
       }),
     };
   }
-  if (data.length !== 1) throw new Error('请每次选择一行询价或供应商报价');
-  const f = data[0]!;
-  const draft: Draft = {
-    kind,
-    itemId: f('物料编码', '型号', '款号', '商品编码', '编码', 'SKU'),
-    partner: f('客户', '客户名称', '供应商', '供应商名称'),
-    price: f('目标单价', '含税单价', '单价', '售价', '报价'),
-    qty: f('数量', '询价数量', '采购数量'),
-    taxPct: f('税率', '税率(%)').replace(/%$/, '') || null,
-  };
-  if (!draft.itemId || !draft.partner || !draft.price || !draft.qty)
-    throw new Error('请按模板提供客户或供应商、编码、数量及单价');
-  return { draft };
+  if (data.length > 100) throw new Error('每张单据最多 100 行');
+  const drafts = data.map((f) => {
+    const draft: Draft = {
+      kind,
+      itemId: f('物料编码', '型号', '款号', '商品编码', '编码', 'SKU'),
+      partner: f('客户', '客户名称', '供应商', '供应商名称'),
+      price: f('目标单价', '含税单价', '单价', '售价', '报价'),
+      qty: f('数量', '询价数量', '采购数量'),
+      taxPct: f('税率', '税率(%)').replace(/%$/, '') || null,
+    };
+    if (!draft.itemId || !draft.partner || !draft.price || !draft.qty)
+      throw new Error('请按模板提供客户或供应商、编码、数量及单价');
+    return draft;
+  });
+  const first = drafts[0]!;
+  if (drafts.some((d) => d.partner !== first.partner))
+    throw new Error('一张单据只能有一个客户或供应商');
+  return { draft: first, ...(drafts.length > 1 ? { lines: drafts } : {}) };
+}
+
+export function csvReport(rows: string[][]) {
+  const cell = (s: string) =>
+    '"' +
+    (/^\s*[=+@-]/.test(s) && !/^[-+]\d+(\.\d+)?$/.test(s) ? "'" : '') +
+    s.replaceAll('"', '""') +
+    '"';
+  return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }

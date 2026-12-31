@@ -1,3 +1,5 @@
+import { balance } from './credits.js';
+import { month } from './db.js';
 import { TOTP } from 'otpauth';
 import { z } from 'zod';
 import {
@@ -134,7 +136,7 @@ async function activate(db: Db, body: unknown) {
       u,
       await hash(input.password),
     ]);
-    if (inv.reset) await db.query('DELETE FROM devices WHERE user_id=$1', [u]);
+    if (inv.reset) await invalidate(db, u);
   }
   const personal = id();
   if (
@@ -168,6 +170,7 @@ const device = z.string().regex(/^[a-zA-Z0-9_.:-]{1,128}$/);
 async function login(db: Db, ctx: Context, body: unknown) {
   const input = credentials
     .extend({
+      account: z.boolean().optional(),
       tenantId: z.uuid().optional(),
       redirect_uri: z.string().max(512).optional(),
       code_challenge: z
@@ -183,8 +186,19 @@ async function login(db: Db, ctx: Context, body: unknown) {
     401,
     '邮箱或密码错误',
   );
-  if (!input.tenantId)
+  if (!input.tenantId) {
+    const session = input.account ? token() : undefined;
+    if (session)
+      check(
+        (
+          await db.query(
+            "insert into account_sessions select $1,id,now()+interval '15 minutes' from users where id=$2 and password_hash=$3 for update",
+            [digest(session), user.id, user.password_hash],
+          )
+        ).rowCount,
+      );
     return {
+      session,
       spaces: (
         await db.query(
           `SELECT t.id,t.name,t.kind,m.role FROM tenants t JOIN memberships m ON t.id=m.tenant_id
@@ -193,6 +207,7 @@ async function login(db: Db, ctx: Context, body: unknown) {
         )
       ).rows,
     };
+  }
   const m = await currentMember(db, input.tenantId, user.id);
   const uri = input.redirect_uri;
   check(uri && input.code_challenge, 400, '需要 PKCE 授权');
@@ -269,6 +284,8 @@ async function exchange(db: Db, ctx: Context, body: unknown) {
 
 export async function auth(db: Db, ctx: Context, path: string, body: unknown) {
   switch (path) {
+    case '/auth/v1/account':
+      return account(db, body);
     case '/ops/v1/login':
       return opsLogin(db, ctx, body);
     case '/v1/oauth/token':
@@ -304,4 +321,105 @@ export async function auth(db: Db, ctx: Context, path: string, body: unknown) {
     default:
       check(false, 404, '未知入口');
   }
+}
+async function invalidate(db: Db, u: string) {
+  await db.query('delete from devices where user_id=$1', [u]);
+  await db.query('delete from account_sessions where user_id=$1', [u]);
+}
+async function account(db: Db, body: unknown) {
+  const p = z
+    .discriminatedUnion('action', [
+      z.object({ action: z.enum(['read', 'logout', 'revoke_all']) }),
+      z.object({ action: z.literal('revoke'), tenant: z.uuid(), device }),
+      z.object({ action: z.literal('alerts'), enabled: z.boolean() }),
+      z.object({ action: z.literal('password'), password, next: password }),
+      z.object({ action: z.literal('close'), email, password }),
+    ])
+    .parse(body);
+  const key = digest(z.object({ session: z.string().length(43) }).parse(body).session);
+  const user = (
+    await db.query(
+      `select u.*,t.id personal from account_sessions s join users u on s.user_id=u.id join tenants t on t.owner_user_id=u.id and t.kind='personal' and t.status='active' where s.digest=$1 and s.expires_at>now() for update of u,s`,
+      [key],
+    )
+  ).rows[0];
+  check(user, 401, '登录已过期，请重新登录');
+  const u = user.id;
+  if (p.action === 'logout') {
+    await db.query('delete from account_sessions where digest=$1', [key]);
+    return { ok: true };
+  }
+  if (p.action === 'password' || p.action === 'close') {
+    check(await verifyPasswordAsync(p.password, user.password_hash), 403, '当前密码错误');
+    if (p.action === 'password') {
+      const strength = validatePasswordStrength(p.next);
+      if (!strength.ok) check(false, 400, strength.message);
+      await db.query('update users set password_hash=$2 where id=$1', [u, await hash(p.next)]);
+    } else {
+      check(p.email === user.email, 400, '请输入当前账号邮箱');
+      check(
+        !(
+          await db.query(
+            "select from memberships m join tenants t on t.id=m.tenant_id where user_id=$1 and m.status='active' and t.kind='company'",
+            [u],
+          )
+        ).rowCount,
+        409,
+        '请先由企业管理员办理成员交接和停用',
+      );
+      const b = await balance(db, user.personal);
+      check(b.reserved === '0', 409, '仍有未结算任务，请稍后重试');
+      await db.query(
+        "update memberships set status='disabled',seat_assigned=false where user_id=$1",
+        [u],
+      );
+      await db.query("update tenants set status='suspended' where id=$1", [user.personal]);
+      await db.query('update users set email=$2,password_hash=null,warn_opt_out=true where id=$1', [
+        u,
+        id() + '@closed.invalid',
+      ]);
+    }
+    await db.query('delete from invitations where user_id=$1 and (reset or $2)', [
+      u,
+      p.action === 'close',
+    ]);
+    await invalidate(db, u);
+    return { signedOut: true };
+  }
+  if (p.action === 'alerts') {
+    user.warn_opt_out = !p.enabled;
+    await db.query('update users set warn_opt_out=$2 where id=$1', [u, user.warn_opt_out]);
+  }
+  if (p.action === 'revoke_all') {
+    await db.query('delete from devices where user_id=$1', [u]);
+    await db.query('delete from account_sessions where user_id=$1 and digest<>$2', [u, key]);
+  }
+  if (p.action === 'revoke')
+    await db.query('delete from devices where user_id=$1 and tenant_id=$2 and device_id=$3', [
+      u,
+      p.tenant,
+      p.device,
+    ]);
+  const b = await balance(db, user.personal);
+  const devices = (
+    await db.query(
+      `select d.tenant_id tenant,t.name,d.device_id device,max(d.issued_at) issued,max(d.expires_at) expires from devices d join tenants t on d.tenant_id=t.id where d.user_id=$1 and d.expires_at>now() and d.challenge is null group by d.tenant_id,t.name,d.device_id order by issued desc`,
+      [u],
+    )
+  ).rows;
+  const used =
+    (
+      await db.query(
+        'select credits_used from credit_user_monthly where tenant_id=$1 and user_id=$2 and period_month=$3',
+        [user.personal, u, month()],
+      )
+    ).rows[0]?.credits_used ?? '0';
+  return {
+    email: user.email,
+    alerts: !user.warn_opt_out,
+    devices,
+    used,
+    available: b.available,
+    reserved: b.reserved,
+  };
 }

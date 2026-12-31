@@ -1,7 +1,14 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { describe, it, beforeAll, afterAll, expect } from 'vitest';
-import { inventory, purchase, sales, statement, type Reply } from '@evowork/industrial-runtime';
+import { vi, describe, it, beforeAll, afterAll, expect } from 'vitest';
+import {
+  negotiation,
+  inventory,
+  purchase,
+  sales,
+  statement,
+  type Reply,
+} from '@evowork/industrial-runtime';
 import { migrate, transact, type Auth } from '../src/index.js';
 
 const uri = process.env.EVOWORK_TEST_BUSINESS_PG;
@@ -80,6 +87,194 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     await admin.query('drop schema if exists ' + role + ' cascade');
     await admin.query('drop role if exists ' + role);
     await admin.end();
+  });
+  it('多行报价整单红线、修订与转单，审批记录按版本隔离', async () => {
+    const { call, owner } = company('multiline');
+    await call('master', { items: [{ ...item, cost: '2', opening: '10' }] });
+    const member = { ...owner, userId: 'worker', roleCode: 'member' };
+    const q = { kind: 'quote', itemId: 'A', qty: '2', price: '1', taxPct: '0', partner: '甲' };
+    const lines = [q, { ...q, price: '8' }];
+    await expect(
+      call('draft_lines', { lines: [q, { ...q, itemId: 'unknown' }] }, member),
+    ).rejects.toThrow();
+    expect((await call('history')).history).toHaveLength(0);
+    const draft = await call('draft_lines', { lines }, member);
+    const submit = await call('submit', { refs: draft.records }, member);
+    expect(
+      (await call('tasks')).tasks!.filter((t) => t.kind === 'quote').map((t) => t.status),
+    ).toEqual(['pending_approval', 'pending_approval']);
+    await expect(call('approve', submit.records![0])).rejects.toThrow();
+    await expect(call('export', { refs: submit.records })).rejects.toThrow();
+    const accepted = await call('approve', { refs: submit.records });
+    expect((await call('export', { refs: accepted.records })).customer).toMatchObject({
+      total: '18.00',
+      lines: [{ item: 'A' }, { item: 'A' }],
+    });
+    const rev = await call(
+      'draft_lines',
+      { refs: accepted.records, lines: [q, { ...q, price: '9' }] },
+      member,
+    );
+    await expect(call('export', { refs: accepted.records })).rejects.toThrow();
+    await expect(call('export', { refs: rev.records })).rejects.toThrow();
+    const pending = await call('submit', { refs: rev.records }, member);
+    const approved = await call('approve', { refs: pending.records });
+    const sale = await call('convert', { refs: approved.records });
+    expect(sale.records).toHaveLength(2);
+    const history = (await call('history')).history!;
+    expect(history.filter((h) => h.kind === 'quote' && h.status === 'historical')).toHaveLength(2);
+    expect(
+      history
+        .filter((h) => h.kind === 'sale')
+        .map((h) => h.parent)
+        .sort(),
+    ).toEqual(approved.records!.map((r) => r.id).sort());
+    const limited = (await call('history', {}, { ...member, can_view_cost: false })).history!;
+    expect(limited.some((h) => h.price || h.margin || h.cost || h.canUpload)).toBe(false);
+    await expect(call('tasks', {}, { ...member, grantedApps: [] })).rejects.toThrow();
+    const restricted = { ...member, grantedApps: [{ appId: purchase, level: 'view' as const }] };
+    expect((await call('tasks', {}, restricted)).tasks).toHaveLength(0);
+  });
+  it('多行采购逐行收货，议价同税率折算，负责人直批与管理员提审分开', async () => {
+    const { call, order, owner } = company('negotiate');
+    await call('master', { items: [{ ...item, cost: '2', opening: '10' }] });
+    await call('receive', { ...(await order('purchase', '2', '10', '0')), qty: '2' });
+    const d = {
+      kind: 'purchase' as const,
+      itemId: 'A',
+      price: '15',
+      taxPct: '13',
+      qty: '2',
+      partner: '厂家',
+    };
+    const { comparison } = await call('preview', d);
+    expect(comparison).toMatchObject({
+      status: 'compared',
+      targetPrice: '11.3',
+      needsApproval: true,
+    });
+    expect(negotiation(d, comparison!, '12')).toMatchObject({
+      before: '22.60',
+      offer: '30.00',
+      proposed: '24.00',
+      saved: '6.00',
+      increase: '1.40',
+    });
+    const draft = await call('draft_lines', { lines: [d, { ...d, price: '10' }] });
+    const approved = await call('submit', { refs: draft.records });
+    const confirmed = await call('confirm', { refs: approved.records });
+    await call('receive', { ...confirmed.records![1], qty: '1' });
+    const history = (await call('history')).history!;
+    expect(history.filter((h) => h.decisions.includes('direct'))).toHaveLength(2);
+    expect(history.find((h) => h.id === confirmed.records![1]!.id)?.status).toBe(
+      'partial_received',
+    );
+    const admin = { ...owner, roleCode: 'admin', userId: 'admin' };
+    const pending = await call('submit', ref(await call('draft', { draft: d }, admin)), admin);
+    await expect(call('approve', ref(pending), admin)).rejects.toThrow();
+    await call('approve', ref(pending));
+  });
+  it('盘亏精确分配到选中订单，差异金额触线提审，过账前不动预占', async () => {
+    const { call, owner, order } = company('reduce');
+    await call('master', { items: [{ ...item, cost: '2', opening: '10' }] });
+    const a = await order('sale', '4', '9', '0'),
+      b = await order('sale', '2', '9', '0');
+    const worker = { ...owner, userId: 'worker', roleCode: 'member', redlines: { countLimit: 20 } };
+    const count = { itemId: 'A', counted: '3', reason: '损坏' };
+    const snapshot = async () => (await call('snapshot', { app: inventory })).data!;
+    await expect(call('count', count, worker)).rejects.toThrow('预占');
+    await expect(
+      call('count', { ...count, reductions: [{ order: b.id, qty: '3' }] }, worker),
+    ).rejects.toThrow('预占');
+    const stale = await call(
+      'count',
+      {
+        ...count,
+        reductions: [
+          { order: a.id, qty: '1' },
+          { order: b.id, qty: '2' },
+        ],
+      },
+      worker,
+    );
+    const doc = await call('count', { ...count, reductions: [{ order: a.id, qty: '3' }] }, worker);
+    const approved = await call('submit', ref(doc), worker);
+    expect(Number((await snapshot()).items[0]?.reserved)).toBe(6);
+    await call('adjust', ref(approved), worker);
+    await expect(call('submit', ref(stale), worker)).rejects.toThrow('重新盘点');
+    const revision = (await call('history')).history!.find((r) => r.id === doc.recordId);
+    expect(revision).toMatchObject({ countValue: '14.00', released: { [a.id]: '3' } });
+    const result = await call('backtest', {
+      version: 0,
+      margin: 18,
+      increase: 5,
+      loss: 0,
+      risk: 0,
+      countLimit: 20,
+    });
+    expect(result.backtest!.examples.some((r) => r.label.includes(doc.recordId!))).toBe(true);
+    const s = await snapshot();
+    expect(Number(s.items[0]?.onHand)).toBe(3);
+    expect(Number(s.items[0]?.reserved)).toBe(3);
+    expect(Number(s.holds!.find((h) => h.order === a.id)?.qty)).toBe(1);
+    expect(Number(s.holds!.find((h) => h.order === b.id)?.qty)).toBe(2);
+    const pending = await call(
+      'submit',
+      ref(await call('count', { itemId: 'A', counted: '13' }, worker)),
+      worker,
+    );
+    await expect(call('adjust', ref(pending), worker)).rejects.toThrow();
+    await call('approve', ref(pending));
+  });
+  it('对象存储签名、租户权限、哈希校验、已批报价归档与下载', async () => {
+    const { call, owner } = company('attachments');
+    await call('master', { items: [{ ...item, cost: '2', opening: '10' }] });
+    const draft = await call('draft', {
+      draft: { kind: 'quote', qty: '2', itemId: 'A', price: '1', taxPct: '0', partner: '甲' },
+    });
+    const approved = await call('submit', ref(draft));
+    const sha256 = createHash('sha256').update('abc').digest('hex');
+    const file = { doc: draft.recordId, version: 1, name: '清单.csv', size: 3, sha256 };
+    try {
+      for (const [key, val] of Object.entries({
+        BUCKET_URL: 'https://storage.example.test/bucket',
+        ACCESS_KEY_ID: 'test',
+        SECRET_ACCESS_KEY: 'secret',
+        REGION: 'test-1',
+      }))
+        vi.stubEnv('EVOWORK_S3_' + key, val);
+      const prepared = await call('archive_prepare', file);
+      const input = { id: prepared.file!.id };
+      const url = (await call('archive_ticket', input)).ticket!;
+      expect(url.url).toContain('/bucket/tenants/attachments/');
+      expect(new URL(url.url).searchParams.get('X-Amz-Expires')).toBe('120');
+      expect(new URL(url.url).searchParams.get('X-Amz-SignedHeaders')).toContain(
+        'x-amz-checksum-sha256',
+      );
+      await expect(company('other').call('archive_ticket', input)).rejects.toThrow();
+      await expect(
+        call('archive_ticket', input, { ...owner, can_view_cost: false }),
+      ).rejects.toThrow();
+      const mock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response('xyz', { headers: { 'content-length': '3' } }))
+        .mockResolvedValueOnce(new Response('abc', { headers: { 'content-length': '3' } }))
+        .mockResolvedValueOnce(new Response(''));
+      vi.stubGlobal('fetch', mock);
+      await expect(call('archive_finish', input)).rejects.toThrow('校验');
+      expect((await call('history')).history![0]?.files).toEqual([]);
+      await call('archive_finish', input);
+      expect((await call('archive_ticket', input)).ticket!.headers).toEqual({});
+      await call('archive_quote', ref(approved));
+      expect(mock.mock.calls[2]?.[1].method).toBe('PUT');
+      expect((await call('history')).history![0]?.files).toHaveLength(2);
+      expect(
+        (await call('history', {}, { ...owner, can_view_cost: false })).history![0]?.files,
+      ).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
   it('个别计价仅消耗指定批次，毛利及逾期催办来自实际单据，回测不改历史', async () => {
     const { call, owner, order, read } = company('specific');
@@ -379,11 +574,12 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
       draft: { kind: 'purchase', itemId: 'B', qty: '10', price: '3', partner: '厂家', taxPct: '0' },
     });
     const submitted = await call('submit', ref(draft));
-    const approved = await call('approve', ref(submitted), {
-      ...boss,
-      tenantId: 'specific-period',
-      userId: 'other',
-    });
+    const approved = submitted;
+    expect(
+      (await call('snapshot', { app: purchase })).data!.docs.find(
+        (d) => d.id === approved.recordId,
+      ),
+    ).toMatchObject({ direct: true, status: 'approved' });
     await call('receive', { ...ref(await call('confirm', ref(approved))), qty: '10' });
     const batches = (await call('snapshot', { app: inventory })).data!.batches!;
     await call('ship', { ...ref(assembly), qty: '2', batches: { A: [batches[1]!.id] } });

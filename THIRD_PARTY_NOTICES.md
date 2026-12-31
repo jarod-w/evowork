@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 693 个包。
+共 694 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -278,6 +278,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `assert` | 2.1.0 | MIT |
 | `async-limiter` | 1.0.1 | MIT |
 | `available-typed-arrays` | 1.0.7 | MIT |
+| `aws4` | 1.13.2 | MIT |
 | `babel-jest` | 29.7.0 | MIT |
 | `babel-plugin-istanbul` | 6.1.1 | BSD-3-Clause |
 | `babel-plugin-jest-hoist` | 29.6.3 | MIT |

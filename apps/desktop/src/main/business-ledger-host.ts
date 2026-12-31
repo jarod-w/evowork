@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import {
   sales,
@@ -80,7 +80,49 @@ export function businessLedgerHost(
   });
   return {
     environment,
-    call: (p: Command & { budgetRef?: string }) => request(p, 'ui'),
+    async call(p: Command & { budgetRef?: string }) {
+      if (['archive_ticket', 'archive_finish', 'archive_prepare'].includes(p.op))
+        throw new Error('请从工作成果办理附件');
+      const upload = p.op === 'archive_upload';
+      if (!upload && p.op !== 'archive_download') return request(p, 'ui');
+      const bytes = p.input.bytes;
+      const hash = (v: Uint8Array) => createHash('sha256').update(v).digest('hex');
+      let id = p.input.id;
+      if (upload) {
+        if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 16777216)
+          throw new Error('附件须为 16 MB 以内的非空文件');
+        const { doc, version, name } = p.input;
+        const prepared = await request(
+          {
+            op: 'archive_prepare',
+            input: { doc, version, name, sha256: hash(bytes), size: bytes.length },
+          },
+          'ui',
+        );
+        id = prepared.file?.id;
+      }
+      const { ticket, file } = await request({ op: 'archive_ticket', input: { id } }, 'ui');
+      if (
+        !ticket ||
+        !file ||
+        !ticket.url.startsWith('https://') ||
+        upload !== !!ticket.headers['x-amz-checksum-sha256']
+      )
+        throw new Error('附件暂不可用');
+      const response = await fetch(ticket.url, {
+        method: upload ? 'PUT' : 'GET',
+        redirect: 'error',
+        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(30000)]),
+        ...(upload ? { headers: ticket.headers, body: Buffer.from(bytes as Uint8Array) } : {}),
+      }).catch(() => null);
+      if (!response?.ok) throw new Error('对象存储连接失败，请稍后重试');
+      if (upload) return request({ op: 'archive_finish', input: { id } }, 'ui');
+      if (Number(response.headers.get('content-length')) !== file.size)
+        throw new Error('附件大小不符');
+      const payload = new Uint8Array(await response.arrayBuffer());
+      if (hash(payload) !== file.sha256) throw new Error('附件校验失败');
+      return { file, bytes: payload };
+    },
     async start() {
       http.listen(0, '127.0.0.1');
       await once(http, 'listening');

@@ -99,6 +99,10 @@ export async function migrate(pool: Pool) {
       await c.query(phaseThree);
       await c.query('insert into business_migrations values(4)');
     }
+    if (!(await c.query('select 1 from business_migrations where version=5')).rowCount) {
+      await c.query(closeout);
+      await c.query('insert into business_migrations values(5)');
+    }
     await c.query('commit');
   } catch (e) {
     await c.query('rollback');
@@ -217,4 +221,17 @@ create index biz_sheet_period on biz_cost_sheets(tenant_id,fiscal_period,item_id
 create index biz_contract_due on biz_contracts(tenant_id,due_date) where archived_by is null;
 create index biz_inspection_history on biz_inspection_runs(tenant_id,kind,checked_at desc);
 create trigger immutable_inspection before update or delete on biz_inspection_runs for each row execute function biz_immutable();
+`;
+const closeout =
+  createTables({
+    archives: `id uuid default gen_random_uuid(),doc_id text not null,content_version int not null,object_key text not null,sha256 text not null,name text not null,size int not null,actor text not null,delivered boolean not null,confirmed boolean not null default false,created_at timestamptz default now(),primary key(tenant_id,id),unique(tenant_id,object_key),foreign key(tenant_id,doc_id,content_version) references biz_revisions(tenant_id,doc_id,content_version)`,
+  }) +
+  `
+alter table biz_documents add column group_id uuid,add column line_no int,add constraint group_line check((group_id is null and line_no is null) or (group_id is not null and line_no is not null and line_no>0)),add unique(tenant_id,group_id,line_no);
+alter table biz_approvals add column self_decided boolean not null default false,add constraint direct_approval check(self_decided=(decision='direct'));
+create index approval_doc_version on biz_approvals(tenant_id,doc_id,content_version,created_at);
+alter table biz_revisions add column recorded_at timestamptz;
+alter table biz_revisions alter column recorded_at set default clock_timestamp();
+create index archive_doc on biz_archives(tenant_id,doc_id,content_version);
+create trigger archived before update or delete on biz_archives for each row when(old.confirmed) execute function biz_immutable();
 `;

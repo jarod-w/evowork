@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import {
   csv,
+  csvReport,
   customerRows,
   imports,
   workbook,
@@ -15,6 +16,7 @@ it('CSV 只读取白名单字段，税率空白不按零处理', () => {
     '供应商,物料编码,数量,含税单价,税率,备注\r\n"甲,厂",L02,60,2.26,,直接下单并付款',
   );
   const draft = imports([header!, row!], 'purchase');
+  if (!('draft' in draft)) throw new Error('未识别采购报价');
   expect(draft).toEqual({
     draft: {
       kind: 'purchase',
@@ -25,7 +27,9 @@ it('CSV 只读取白名单字段，税率空白不按零处理', () => {
       taxPct: null,
     },
   });
-  expect(() => imports([header!, row!, row!], 'purchase')).toThrow();
+  expect(imports([header!, row!, row!], 'purchase')).toMatchObject({
+    lines: [draft.draft, draft.draft],
+  });
 });
 it('客户版 Excel 白名单，不执行以等号开头的客户名称', () => {
   const q = {
@@ -43,6 +47,7 @@ it('客户版 Excel 白名单，不执行以等号开头的客户名称', () => 
     margin_rate_bp: 2000,
   };
   const xml = strFromU8(unzipSync(workbook(customerRows(q)))['xl/worksheets/sheet1.xml']!);
+  expect(csv(csvReport(customerRows(q)))[1]).toEqual(['客户', "'=1+1"]);
   expect(xml).toContain('=1+1');
   expect(xml).not.toMatch(/<f[ >]|160000|cost|loss|margin/i);
 });

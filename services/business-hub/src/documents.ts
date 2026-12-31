@@ -22,6 +22,7 @@ import {
   has,
   item,
   quantity,
+  qty,
   batches,
   ref,
   text,
@@ -32,7 +33,7 @@ import {
   type Content,
   type Document,
 } from './domain.js';
-import { move, release, reserve, stockDoc } from './stock.js';
+import { sync, move, release, reserve, stockDoc } from './stock.js';
 
 export async function calculate(c: Context, d: Draft): Promise<Content> {
   const g = item(c, d.itemId, d.qty);
@@ -131,7 +132,7 @@ async function save(
     ]);
   return { recordId: id, rowVersion: rv };
 }
-export async function draft(c: Context, input: unknown) {
+export async function draft(c: Context, input: unknown, group?: string) {
   const p = z.strictObject({ draft: draftSchema, revision: ref.optional() }).parse(input),
     d = p.draft;
   check(
@@ -153,12 +154,9 @@ export async function draft(c: Context, input: unknown) {
     );
     valid(related.rowCount, '关联订单没有此缺口');
   }
-  return save(
-    c,
-    d.kind,
-    await calculate(c, d),
-    p.revision ? await document(c, p.revision.id, p.revision.rowVersion) : undefined,
-  );
+  const old = p.revision ? await document(c, p.revision.id, p.revision.rowVersion) : undefined;
+  if (old) check((old.group_id ?? undefined) === group, '请整单修订');
+  return save(c, d.kind, await calculate(c, d), old);
 }
 export async function handoff(c: Context, input: unknown) {
   const p = ref.extend({ itemId: text }).parse(input);
@@ -175,7 +173,16 @@ export async function handoff(c: Context, input: unknown) {
 export async function count(c: Context, input: unknown) {
   check(has(c, inventory, true));
   const p = z
-      .strictObject({ itemId: text, counted: quantity, batches: batches.optional() })
+      .strictObject({
+        itemId: text,
+        counted: quantity,
+        batches: batches.optional(),
+        reductions: z
+          .array(z.strictObject({ order: text, qty }))
+          .max(500)
+          .default([]),
+        reason: text.optional(),
+      })
       .parse(input),
     g = item(c, p.itemId, p.counted);
   const shortage = new D(g.onHand).sub(p.counted);
@@ -192,24 +199,61 @@ export async function count(c: Context, input: unknown) {
       '请核对盘亏批次和剩余数量',
     );
   }
+  const required = D.max(0, new D(g.reserved).sub(p.counted));
+  const reductions: Record<string, string> = {};
+  let total = new D(0);
+  for (const r of p.reductions) {
+    valid(
+      !Object.hasOwn(reductions, r.order) && new D(r.qty).dp() <= g.qtyPrecision,
+      '请核对预占调整数量',
+    );
+    const order = await document(c, r.order);
+    check(inScope(c, order) && order.kind === 'sale');
+    const hold = await c.db.query(
+      'select 1 from biz_stock_reservations where tenant_id=$1 and order_id=$2 and item_id=$3 and not released and held_qty>=$4',
+      [c.a.tenantId, r.order, g.id, r.qty],
+    );
+    valid(hold.rowCount, '不能超出该订单的预占量');
+    reductions[r.order] = r.qty;
+    total = total.add(r.qty);
+  }
+  valid(total.eq(required), '请指定需要释放的订单预占，合计 ' + required.toFixed());
   return save(c, 'stocktake', {
+    reductions,
+    ...(p.reason ? { reason: p.reason } : {}),
     draft: { kind: 'sale', itemId: g.id, qty: p.counted, price: '0', taxPct: '0', partner: '盘点' },
     rules: c.rules,
     book: g.onHand,
     stockVersion: g.version,
     ...(p.batches ? { batches: p.batches } : {}),
-    needsApproval: !new D(g.onHand).eq(p.counted),
+    ...countApproval(c, g, p.counted),
   });
+}
+function countApproval(c: Context, g: ReturnType<typeof item>, counted: string) {
+  const n = new D(g.onHand).sub(counted).abs();
+  const price = g.inventoryCost ?? g.lastBuyPrice ?? g.standardCost;
+  const value = price == null ? null : n.mul(price).toDecimalPlaces(2);
+  return {
+    countValue: value?.toFixed(2) ?? null,
+    needsApproval: !n.isZero() && (value === null || value.gte(c.rules.countLimit ?? 0)),
+  };
 }
 async function decision(c: Context, d: Document, label: string) {
   await c.db.query(
-    'insert into biz_approvals(doc_id,content_version,content_digest,decision,actor) values($1,$2,$3,$4,$5)',
-    [d.id, d.content_version, d.content_digest, label, c.a.userId],
+    'insert into biz_approvals(doc_id,content_version,content_digest,decision,actor,self_decided) values($1,$2,$3,$4,$5,$6)',
+    [d.id, d.content_version, d.content_digest, label, c.a.userId, label === 'direct'],
   );
 }
-export async function transition(c: Context, op: string, input: unknown): Promise<Reply> {
+async function lineAction(
+  c: Context,
+  op: string,
+  input: unknown,
+  group?: string,
+  force = false,
+): Promise<Reply> {
   const p = ref.parse(input);
   let d = await document(c, p.id, p.rowVersion);
+  check((d.group_id ?? undefined) === group || op === 'cancel', '请整单操作');
   const app = appFor(d.kind);
   check(visible(c, d) && has(c, app, op !== 'export' || !c.readonly));
   const { draft: s } = d.snapshot;
@@ -234,9 +278,34 @@ export async function transition(c: Context, op: string, input: unknown): Promis
           '缺少成本或税率待确认，不能提审',
         );
       }
-      status = d.snapshot.needsApproval ? 'pending_approval' : 'approved';
+      if (d.kind === 'stocktake') {
+        check(d.snapshot.stockVersion === g.version, '账面数量已变化，请重新盘点', 409);
+        if (
+          d.snapshot.countValue === undefined ||
+          (d.snapshot.rules.countLimit ?? 0) !== (c.rules.countLimit ?? 0)
+        ) {
+          const next = await save(
+            c,
+            d.kind,
+            { ...d.snapshot, rules: c.rules, ...countApproval(c, g, s.qty) },
+            d,
+          );
+          d = await document(c, d.id, next.rowVersion);
+        }
+      }
+      const direct =
+        c.a.roleCode === 'boss' && c.source === 'ui' && d.origin_user_id === c.a.userId;
+      status = (force || d.snapshot.needsApproval) && !direct ? 'pending_approval' : 'approved';
       accept = status === 'approved';
-      await decision(c, d, accept ? 'within_limit' : 'submitted');
+      await decision(
+        c,
+        d,
+        direct && (force || d.snapshot.needsApproval)
+          ? 'direct'
+          : accept
+            ? 'within_limit'
+            : 'submitted',
+      );
       break;
     }
     case 'approve':
@@ -319,7 +388,21 @@ export async function transition(c: Context, op: string, input: unknown): Promis
         !delta.gt(0) || g.inventoryCost != null || g.lastBuyPrice != null || g.standardCost != null,
         '请先维护物料成本',
       );
-      const stock = await stockDoc(c, 'adjust', d.id, { book: g.onHand, count: s.qty });
+      const changes = Object.entries(d.snapshot.reductions ?? {});
+      for (const [order, n] of changes) {
+        const changed = await c.db.query(
+          'update biz_stock_reservations set held_qty=held_qty-$4,row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3 and not released and held_qty>=$4',
+          [c.a.tenantId, order, g.id, n],
+        );
+        check(changed.rowCount, '订单预占已变化，请重新盘点', 409);
+      }
+      if (changes.length) await sync(c, g.id);
+      const stock = await stockDoc(c, 'adjust', d.id, {
+        book: g.onHand,
+        count: s.qty,
+        reductions: d.snapshot.reductions,
+        reason: d.snapshot.reason,
+      });
       if (!delta.isZero())
         await move(
           c,
@@ -346,4 +429,81 @@ export async function transition(c: Context, op: string, input: unknown): Promis
     [c.a.tenantId, d.id, status, accept],
   );
   return { recordId: d.id, rowVersion: d.row_version + 1 };
+}
+// 同一单号的所有行共享审批边界。收货、发货和取消余量仍沿用各行的数量、版本和预占。
+const refs = z.array(ref).min(2).max(100);
+async function groupRows(c: Context, lines: z.infer<typeof refs>) {
+  const first = await document(c, lines[0]!.id);
+  check(first.group_id);
+  const rows = (
+    await c.db.query<Document>(
+      'select * from biz_documents where tenant_id=$1 and group_id=$2 order by line_no for update',
+      [c.a.tenantId, first.group_id],
+    )
+  ).rows;
+  check(
+    rows.length === lines.length &&
+      rows.every(
+        (r, i) => visible(c, r) && r.id === lines[i]!.id && r.row_version === lines[i]!.rowVersion,
+      ),
+    '单据行或版本变化，请刷新',
+    409,
+  );
+  return { group: first.group_id, rows };
+}
+async function bind(c: Context, group: string, line: number, id: string) {
+  await c.db.query('update biz_documents set group_id=$3,line_no=$4 where tenant_id=$1 and id=$2', [
+    c.a.tenantId,
+    id,
+    group,
+    line,
+  ]);
+}
+export async function draftLines(c: Context, input: unknown) {
+  const p = z
+    .strictObject({ lines: z.array(draftSchema).min(2).max(100), refs: refs.optional() })
+    .parse(input);
+  valid(
+    p.lines.every((d) => d.partner === p.lines[0]!.partner && d.kind === p.lines[0]!.kind),
+    '请按往来单位和单据类型分单',
+  );
+  const group = p.refs ? (await groupRows(c, p.refs)).group : randomUUID();
+  valid(!p.refs || p.refs.length === p.lines.length, '修订时须保留原单行数');
+  const records = [];
+  for (const [i, line] of p.lines.entries()) {
+    const r = await draft(c, { draft: line, revision: p.refs?.[i] }, group);
+    if (!p.refs) await bind(c, group, i + 1, r.recordId);
+    records.push({ id: r.recordId, rowVersion: r.rowVersion });
+  }
+  return { recordId: records[0]!.id, records };
+}
+export async function transition(
+  c: Context,
+  op: string,
+  input: Record<string, unknown>,
+): Promise<Reply> {
+  if (!input.refs) return lineAction(c, op, input);
+  const p = z.strictObject({ refs }).parse(input);
+  valid(['submit', 'approve', 'reject', 'convert', 'export', 'confirm'].includes(op));
+  const { group, rows } = await groupRows(c, p.refs);
+  let force = false;
+  if (op === 'submit') {
+    for (const row of rows) {
+      if ((await calculate(c, row.snapshot.draft)).needsApproval) force = true;
+    }
+  }
+  const records = [],
+    customers = [],
+    next = randomUUID();
+  for (const [i, line] of p.refs.entries()) {
+    const r = await lineAction(c, op, line, group, force);
+    if (op === 'convert') await bind(c, next, i + 1, r.recordId!);
+    if (r.customer) customers.push(r.customer);
+    else records.push({ id: r.recordId!, rowVersion: r.rowVersion! });
+  }
+  if (customers.length) {
+    const total = customers.reduce((a, x) => a.add(x.total), new D(0)).toFixed(2);
+    return { customer: { ...customers[0]!, number: group, lines: customers, total } };
+  }
+  return { records, recordId: records[0]!.id };
 }

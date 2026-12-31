@@ -63,3 +63,62 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
     vi.unstubAllGlobals();
   }
 });
+
+it('主进程归档时只向业务库传元数据，下载检查摘要且不暴露签名地址', async () => {
+  const host = businessLedgerHost(
+    () => ({ origin: 'https://business.example.org', jwt: 'enterprise-test' }),
+    vi.fn(),
+  );
+  const bytes = new TextEncoder().encode('abc');
+  const file = {
+    id: 'f',
+    name: 'test.csv',
+    size: 3,
+    sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  };
+  let complete = false,
+    corrupt = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string | URL, init: RequestInit) => {
+      if (String(url).startsWith('https://bucket.example.org/')) {
+        expect(new Headers(init.headers).has('authorization')).toBe(false);
+        if (init.method === 'PUT') {
+          expect(Buffer.from(init.body as Uint8Array).toString()).toBe('abc');
+          return new Response(null);
+        }
+        return new Response(corrupt ? 'abd' : 'abc', { headers: { 'content-length': '3' } });
+      }
+      const { op, input } = JSON.parse(String(init.body));
+      expect(input).not.toHaveProperty('bytes');
+      if (op === 'archive_prepare') expect(input.sha256).toBe(file.sha256);
+      if (op === 'archive_ticket')
+        return Response.json({
+          file,
+          ticket: {
+            url: 'https://bucket.example.org/f',
+            headers: complete ? {} : { 'x-amz-checksum-sha256': 'checksum' },
+          },
+        });
+      if (op === 'archive_finish') complete = true;
+      return Response.json({ file });
+    }),
+  );
+  try {
+    const input = { id: 'f' };
+    await expect(host.call({ op: 'archive_ticket', input })).rejects.toThrow();
+    expect(
+      await host.call({
+        op: 'archive_upload',
+        input: { doc: 'd', version: 1, name: file.name, bytes },
+      }),
+    ).toEqual({ file });
+    expect(complete).toBe(true);
+    expect(await host.call({ op: 'archive_download', input })).toEqual({ file, bytes });
+    corrupt = true;
+    await expect(host.call({ op: 'archive_download', input })).rejects.toThrow('校验');
+  } finally {
+    host.close();
+    vi.unstubAllGlobals();
+  }
+});

@@ -107,6 +107,7 @@ export function industryPack(code = eyewear.id) {
 }
 const D = Decimal.clone({ precision: 60 });
 export type Rules = {
+  countLimit?: number;
   industry?: string;
   version: number;
   floor: string;
@@ -186,6 +187,14 @@ export function preview(items: Goods[], rules: Rules, d: Draft) {
   };
 }
 export type RecordView = Omit<Draft, 'price' | 'kind'> & {
+  groupId?: string;
+  lineNo?: number;
+  direct?: boolean;
+  canDirect?: boolean;
+  countBook?: string;
+  countValue?: string;
+  reductions?: Record<string, string>;
+  reason?: string;
   kind: Draft['kind'] | 'stocktake' | 'stock';
   id: string;
   rowVersion: number;
@@ -203,6 +212,7 @@ export type RecordView = Omit<Draft, 'price' | 'kind'> & {
   result?: ReturnType<typeof preview>;
 };
 export type Snapshot = {
+  holds?: { order: string; item: string; qty: string; groupId?: string; lineNo?: number }[];
   batches?: StockBatch[];
   demand: { itemId: string; orderId: string; buyQty: string }[];
   items: Goods[];
@@ -215,6 +225,7 @@ export type Snapshot = {
   movements: { itemId: string; qty: string; kind: string; date: string; orderId: string }[];
 };
 export type CustomerQuote = {
+  lines?: CustomerQuote[];
   number: string;
   customer: string;
   item: string;
@@ -225,7 +236,61 @@ export type CustomerQuote = {
   total: string;
   taxPct: string;
 };
+export type EntryRef = { id: string; rowVersion: number };
+export type HistoryEntry = {
+  id: string;
+  kind: RecordView['kind'];
+  version: number;
+  status: string;
+  item: string;
+  qty: string;
+  partner: string;
+  app: Application;
+  parent?: string;
+  groupId?: string;
+  lineNo?: number;
+  price?: string;
+  taxPct?: string | null;
+  countValue?: string;
+  book?: string;
+  decisions: string[];
+  files: ArchiveFile[];
+  canUpload: boolean;
+  date: string;
+  loss?: string;
+  cost?: string;
+  margin?: string;
+  increase?: string | null;
+  reason?: string;
+  released?: Record<string, string>;
+};
+export type ArchiveFile = {
+  delivered?: boolean;
+  id: string;
+  name: string;
+  size: number;
+  sha256: string;
+};
+export type WorkEntry = {
+  groupId?: string | null;
+  lineNo?: number | null;
+  id: string;
+  app: Application;
+  source: string;
+  status: string;
+  owner: string;
+  kind: string;
+  item: string | null;
+  doc: string | null;
+  date: string;
+};
 export type Reply = {
+  ticket?: { url: string; headers: Record<string, string> };
+  records?: EntryRef[];
+  history?: HistoryEntry[];
+  tasks?: WorkEntry[];
+  file?: ArchiveFile;
+  bytes?: Uint8Array;
   management?: Management;
   backtest?: Comparison;
   review?: Review;
@@ -527,3 +592,59 @@ export type StockBatch = {
   order_id: string | null;
   day: string;
 };
+
+/** 以本次税率折算历史单价，议价试算不修改单据。 */
+export function negotiation(d: Draft, c: NonNullable<Reply['comparison']>, target: string) {
+  if (
+    c.status !== 'compared' ||
+    !c.targetPrice ||
+    !/^\d{1,12}(\.\d{1,6})?$/.test(target) ||
+    new D(target).lte(0)
+  )
+    return;
+  const total = (price: string) => new D(price).times(d.qty).toDecimalPlaces(2);
+  const before = total(c.targetPrice),
+    offer = total(d.price),
+    proposed = total(target);
+  return {
+    before: before.toFixed(2),
+    offer: offer.toFixed(2),
+    proposed: proposed.toFixed(2),
+    saved: offer.sub(proposed).toFixed(2),
+    increase: proposed.sub(before).toFixed(2),
+    script: `您好，${d.itemId} 本次计划采购 ${d.qty}，贵方含税报价为 ${d.price} 元/单位。参考近期同口径采购价，希望能按含税 ${target} 元/单位成交，请确认交期与付款条件是否可维持不变。`,
+  };
+}
+
+export function quoteSummary(data: Snapshot, lines: Draft[]) {
+  if (
+    !data.cost ||
+    !lines.length ||
+    lines.some((d) => !d.qty || !d.price || !d.itemId || d.taxPct === null || d.kind === 'purchase')
+  )
+    return;
+  let gross = new D(0),
+    net = new D(0),
+    cost = new D(0),
+    needsApproval = false;
+  try {
+    for (const d of lines) {
+      const calc = preview(data.items, data.rules, d);
+      if (!calc.canSubmit) return;
+      gross = gross.add(calc.grossSales);
+      net = net.add(calc.netSales);
+      cost = cost.add(calc.totalCost);
+      needsApproval ||= calc.needsApproval;
+    }
+  } catch {
+    return;
+  }
+  const difference = net.sub(cost);
+  return {
+    grossSales: gross.toFixed(2),
+    totalCost: cost.toFixed(2),
+    difference: difference.toFixed(2),
+    marginRatePct: net.gt(0) ? difference.div(net).times(100).toFixed(6) : null,
+    needsApproval,
+  };
+}

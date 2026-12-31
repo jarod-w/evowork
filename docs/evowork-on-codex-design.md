@@ -1475,3 +1475,7 @@ O0 须固定包/语言/渲染器清单与样本，验证离线可搬运、实际
 真实 MiMo 的受控本机命令证实：`turn/interrupt` 结束回合后，统一执行的后台进程仍可能运行，不能据此声称节点执行已完全停止。工作台的停止/失败收尾与启动恢复经适配层追加官方实验接口 `thread/backgroundTerminals/list` 与 `thread/backgroundTerminals/terminate`，按节点 threadId 枚举并终止不透明 processId，复查清空；不使用 OS pid 猜测、额外 shell kill 或修改内核。实验方法缺失、终止失败或复查仍有进程时明确显示停止未确认，不伪装成功。不新增出网路径。
 
 本次核对：`codex-rs/app-server-protocol/src/protocol/common.rs:752` / `:757` 声明两方法；`protocol/v2/thread.rs:1209` / `:1245` 定义 camelCase 参数；`app-server/src/request_processors/thread_processor.rs:2406` 按 threadId 加载任务后终止目标后台进程；`core/src/unified_exec/process_manager.rs:1835` 等待 `terminate_confirmed`。内核目录只读。
+
+### 工业应用 MVP 收尾补充
+
+按 [30 篇 §3、§4、§8、§9](design/30-industrial-app-agent.md) 执行。业务库用单号和行号关联各单据行，复用行级版本、库存和资金链；整单操作在同一个企业事务中校验。负责人本人直批独立记账留痕。企业上传附件和归档交付件由业务服务按当前成员、企业、单据版本签发短期 S3 兼容地址，桌面主进程传输并核对校验和。密钥不下发，个人模式不创建业务服务。个人账号在认证站点使用独立短期会话，管理个人额度、提醒和设备；变更密码或注销须重新验证。

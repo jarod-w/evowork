@@ -23,10 +23,11 @@ import {
 } from './domain.js';
 import { manage, managementOps } from './management.js';
 import { review, reviewOps } from './review.js';
+import { archive, archiveOps, history, taskList } from './records.js';
 import { autoPost } from './journal.js';
 import { financial, financialOps } from './finance.js';
 import { master } from './catalog.js';
-import { calculate, count, draft, transition, handoff } from './documents.js';
+import { calculate, count, draftLines, draft, transition, handoff } from './documents.js';
 import { snapshot, queryAgent, queue } from './query.js';
 import { post } from './stock.js';
 export { migrate } from './schema.js';
@@ -40,6 +41,9 @@ const command = z.strictObject({
   source: z.enum(['agent', 'ui']),
 });
 const read = new Set([
+  'history',
+  'tasks',
+  'archive_ticket',
   'management',
   'backtest',
   'review',
@@ -58,6 +62,11 @@ const read = new Set([
   ...tools.filter((t) => t.startsWith('query_')),
 ]);
 async function execute(c: Context, op: string, input: Record<string, unknown>): Promise<Answer> {
+  if (op === 'history' || op === 'tasks') {
+    z.strictObject({}).parse(input);
+    return op === 'history' ? history(c) : taskList(c);
+  }
+  if (archiveOps.includes(op)) return archive(c, op, input);
   if (op === 'work') {
     z.strictObject({}).parse(input);
     return {
@@ -109,7 +118,7 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
       local: Reply = {
         draft: d,
         ...(c.cost && s.result ? { calculation: s.result } : {}),
-        ...(s.comparison ? { comparison: s.comparison } : {}),
+        ...(c.cost && s.comparison ? { comparison: s.comparison } : {}),
       };
     if (c.source === 'ui') return local;
     const summary = {
@@ -128,6 +137,7 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
   if (op === 'handoff') return handoff(c, input);
   if (op === 'master') return master(c, input);
 
+  if (op === 'draft_lines') return draftLines(c, input);
   if (op === 'draft') return draft(c, input);
   if (op === 'count' || op === 'draft_stock_doc') return count(c, input);
   if (op === 'draft_quotation' || op === 'draft_purchase_order')
@@ -204,7 +214,14 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
     };
     if (
       !management &&
-      r.op !== 'queue' &&
+      ![
+        'queue',
+        'tasks',
+        'history',
+        'archive_prepare',
+        'archive_ticket',
+        'archive_finish',
+      ].includes(r.op) &&
       (!financialOps.includes(r.op) || ['return_goods', 'reverse', 'fee_adjust'].includes(r.op))
     )
       await load(ctx);

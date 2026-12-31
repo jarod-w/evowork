@@ -498,6 +498,9 @@ importers:
       '@evowork/industrial-runtime':
         specifier: workspace:*
         version: link:../industrial-runtime
+      aws4:
+        specifier: 1.13.2
+        version: 1.13.2
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0

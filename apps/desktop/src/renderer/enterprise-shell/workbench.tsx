@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { KpiStatGrid, LedgerDataTable } from '@evowork/industrial-ui';
 import {
   applications,
+  negotiation,
+  csvReport,
+  quoteSummary,
   finance,
   industryPack,
   trade,
@@ -37,6 +40,16 @@ function xmlNode(node: Document | Element): XmlNode {
     attr: (k) => ('getAttribute' in node ? node.getAttribute(k) : null),
     all: (k) => Array.from(node.getElementsByTagNameNS('*', k), xmlNode),
   };
+}
+function saveBlob(filename: string, blob: Blob) {
+  const a = document.createElement('a');
+  a.download = filename;
+  a.href = URL.createObjectURL(blob);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function report(name: string, rows: string[][]) {
+  saveBlob(name + '.csv', new Blob([csvReport(rows)], { type: 'text/csv;charset=utf-8' }));
 }
 function download(name: string, rows: string[][]) {
   const link = document.createElement('a');
@@ -157,8 +170,17 @@ export function Workbench({
   const [draft, setDraft] = useState<Draft>(blank(app === purchase ? 'purchase' : 'quote')),
     [editing, setEditing] = useState<RecordView>(),
     [sheet, setSheet] = useState<Sheet>('items');
+  const [extraLines, more] = useState<Draft[]>([]),
+    [customerRefs, keepRefs] = useState<Record<string, unknown>>(),
+    [notice, say] = useState('');
+  const lines = [
+    draft,
+    ...extraLines.map((d) => ({ ...d, kind: draft.kind, partner: draft.partner })),
+  ];
   const [customer, setCustomer] = useState<Reply['customer']>(),
     [comparison, setComparison] = useState<Reply['comparison']>();
+  const lastDraft = useRef('');
+  lastDraft.current = JSON.stringify(draft);
   const seq = useRef(0),
     locked = useRef(false),
     retry = useRef<{ hash: string; key: string } | undefined>(undefined);
@@ -182,6 +204,13 @@ export function Workbench({
   const seed = useRef<Draft | undefined>(undefined);
   const [expanded, setExpanded] = useState(true);
   function edit(d: Draft, doc?: RecordView) {
+    more(
+      doc?.groupId && data
+        ? groupOf(data, doc)
+            .slice(1)
+            .map((row) => asDraft(row))
+        : [],
+    );
     setExpanded(!!doc || d.kind === 'purchase' || !d.itemId || d.taxPct === null);
     setDraft(d);
     setEditing(doc);
@@ -191,6 +220,8 @@ export function Workbench({
     setTab(d.kind === 'purchase' ? '采购比价' : '报价试算');
   }
   useEffect(() => {
+    more([]);
+    say('');
     setData(undefined);
     setComparison(undefined);
     setCustomer(undefined);
@@ -220,6 +251,7 @@ export function Workbench({
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
+    say('');
     setError('');
     try {
       const hash = JSON.stringify([op, input]),
@@ -227,13 +259,20 @@ export function Workbench({
       retry.current = { hash, key };
       const res = await bridge.ledgerCall!({ op, input, key, taskId: taskId ?? null });
       retry.current = undefined;
+      if (op === 'archive_quote') {
+        say('已归档至工作成果');
+        return res;
+      }
       if (res.customer) {
+        keepRefs(input);
         setCustomer(res.customer);
         setTab('客户报价单');
-      } else if (op === 'preview') setComparison(res.comparison);
-      else {
+      } else if (op === 'preview') {
+        if (JSON.stringify(input) === lastDraft.current) setComparison(res.comparison);
+      } else {
         if (op !== 'rules' && op !== 'master') {
           setTab('单据');
+          more([]);
           setEditing(undefined);
         }
         await reload();
@@ -260,7 +299,11 @@ export function Workbench({
       });
       const input = imports(rows, mode, fields, pack.glossary.defaultUnit);
       if ('draft' in input && input.draft) {
-        if (!data?.items.some((i) => i.id === input.draft.itemId))
+        if (
+          (input.lines ?? [input.draft]).some(
+            (line) => !data?.items.some((i) => i.id === line.itemId),
+          )
+        )
           throw new Error('未找到该编码，请先导入档案');
         edit({
           ...input.draft,
@@ -268,6 +311,7 @@ export function Workbench({
             ? { orderId: draft.orderId }
             : {}),
         });
+        more(input.lines?.slice(1) ?? []);
       } else if (
         window.confirm('确认导入 ' + (rows.length - 1) + ' 行？期初库存及往来将立即入账。')
       )
@@ -285,6 +329,38 @@ export function Workbench({
       result = preview(data.items, data.rules, draft);
     } catch {
       result = undefined;
+    }
+  }
+  const multi = lines.length > 1;
+  const totals = multi
+    ? data && app === sales
+      ? quoteSummary(data, lines)
+      : undefined
+    : result?.canSubmit
+      ? result
+      : undefined;
+  async function deliver(format: 'Excel' | 'CSV' | 'PDF') {
+    if (!customerRefs || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await bridge.ledgerCall!({
+        op: format === 'PDF' ? 'quote_pdf' : 'export',
+        input: customerRefs,
+      });
+      if (res.pdf)
+        saveBlob(
+          '产品报价单.pdf',
+          new Blob([new Uint8Array(res.pdf)], { type: 'application/pdf' }),
+        );
+      else if (res.customer)
+        (format === 'CSV' ? report : download)('产品报价单', customerRows(res.customer));
+      else throw new Error('请重新生成客户报价单');
+    } catch (e) {
+      setCustomer(undefined);
+      fault(e);
+    } finally {
+      setBusy(false);
     }
   }
   const tabs: Tab[] =
@@ -363,50 +439,71 @@ export function Workbench({
           {!active && (
             <div className="psi-feed">
               <strong>EvoWork</strong>
-              <h2>{g ? g.id + ' · ' + manifest.name : manifest.name}</h2>
+              <h2>
+                {multi
+                  ? manifest.name + ' · ' + lines.length + ' 行明细'
+                  : g
+                    ? g.id + ' · ' + manifest.name
+                    : manifest.name}
+              </h2>
               <p>
                 {app === finance
                   ? '按往来单位核对原单、退货抵减和收付款。核销前先确认流水与单据。'
                   : app === sales
-                    ? result?.canSubmit && g
-                      ? draft.partner +
-                        ' · ' +
-                        draft.qty +
-                        ' ' +
-                        g.unit +
-                        ' · 每' +
-                        g.unit +
-                        ' ' +
-                        draft.price +
-                        ' 元'
-                      : '填写询价条件，或将询价表拖到右侧。'
+                    ? multi
+                      ? draft.partner + ' · 整单试算'
+                      : result?.canSubmit && g
+                        ? draft.partner +
+                          ' · ' +
+                          draft.qty +
+                          ' ' +
+                          g.unit +
+                          ' · 每' +
+                          g.unit +
+                          ' ' +
+                          draft.price +
+                          ' 元'
+                        : '填写询价条件，或将询价表拖到右侧。'
                     : app === inventory
                       ? '查看库存和订单缺口，核对备料后办理出入库。'
                       : '导入供应商报价，对照上次采购价核对涨幅。'}
               </p>
-              {result?.canSubmit && (
-                <>
-                  <div className="psi-local">
-                    <b>本机试算 · 不消耗积分</b>
-                    {general ? (
-                      <p>
-                        可用库存 · {g?.available} {g?.unit}
-                      </p>
-                    ) : (
-                      <>
-                        <p>物料核对 · {result.rows.length} 项</p>
-                        <p>
-                          库存核对 · {result.rows.filter((r) => Number(r.gap) > 0).length} 项缺料
-                        </p>
-                      </>
-                    )}
-                    <p>报价核对 · {result.needsApproval ? '低于审批线' : '已达审批线'}</p>
-                  </div>
+              {multi && totals ? (
+                <div className="psi-local">
+                  <b>本机试算 · 不消耗积分</b>
                   <p>
-                    单位成本 {money(result.unitCost)}，预计差额 {money(result.difference)}。保持 20%
-                    毛利至少报 {result.target && money(result.target)}。
+                    整单报价 {money(totals.grossSales)} · 预计差额 {money(totals.difference)}
                   </p>
-                </>
+                  <p>
+                    {totals.needsApproval ? '有明细低于审批线，整单需审批' : '全部明细达到审批线'}
+                  </p>
+                </div>
+              ) : (
+                !multi &&
+                result?.canSubmit && (
+                  <>
+                    <div className="psi-local">
+                      <b>本机试算 · 不消耗积分</b>
+                      {general ? (
+                        <p>
+                          可用库存 · {g?.available} {g?.unit}
+                        </p>
+                      ) : (
+                        <>
+                          <p>物料核对 · {result.rows.length} 项</p>
+                          <p>
+                            库存核对 · {result.rows.filter((r) => Number(r.gap) > 0).length} 项缺料
+                          </p>
+                        </>
+                      )}
+                      <p>报价核对 · {result.needsApproval ? '低于审批线' : '已达审批线'}</p>
+                    </div>
+                    <p>
+                      单位成本 {money(result.unitCost)}，预计差额 {money(result.difference)}。保持
+                      20% 毛利至少报 {result.target && money(result.target)}。
+                    </p>
+                  </>
+                )
               )}
               <div className="psi-actions">
                 {(app === finance
@@ -494,6 +591,7 @@ export function Workbench({
                 )}
                 {tab === '单据' ? (
                   <Documents
+                    buying={app === purchase}
                     focus={reply?.recordId}
                     data={data}
                     run={run}
@@ -521,12 +619,28 @@ export function Workbench({
                         {customerRows(customer).map((row, i) => (
                           <p key={i}>{row.join(' · ')}</p>
                         ))}
-                        <button
-                          className="primary"
-                          onClick={() => download('产品报价单', customerRows(customer))}
-                        >
-                          导出客户版 Excel
-                        </button>
+                        {(['Excel', 'CSV', 'PDF'] as const).map((f) => (
+                          <button
+                            className={f === 'Excel' ? 'primary' : ''}
+                            key={f}
+                            disabled={busy}
+                            onClick={() => void deliver(f)}
+                          >
+                            导出客户版 {f}
+                          </button>
+                        ))}
+                        {data.cost && operate && customerRefs && (
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              if (confirm('将已审批的客户版 Excel 归档到企业对象存储？'))
+                                void run('archive_quote', customerRefs);
+                            }}
+                          >
+                            归档报价单
+                          </button>
+                        )}
+                        {notice && <p role="status">{notice}</p>}
                       </>
                     ) : (
                       <>
@@ -574,23 +688,11 @@ export function Workbench({
                           {importButton}
                         </>
                       )}
-                      <button
-                        onClick={() =>
-                          download('库存台账', [
-                            ['编码', '名称', '现存', '已占', '可用', '安全库存', ...fields],
-                            ...data.items.map((i) => [
-                              i.id,
-                              i.itemName,
-                              i.onHand,
-                              i.reserved,
-                              i.available,
-                              i.safetyStock,
-                              ...fields.map((f) => String(i.extAttrs?.[f] ?? '')),
-                            ]),
-                          ])
-                        }
-                      >
+                      <button onClick={() => download('库存台账', inventoryRows(data, fields))}>
                         导出台账
+                      </button>
+                      <button onClick={() => report('库存台账', inventoryRows(data, fields))}>
+                        导出 CSV
                       </button>
                     </div>
                     <Grid
@@ -626,6 +728,8 @@ export function Workbench({
                             {operate && (
                               <Posting
                                 op="count"
+                                holds={data.holds?.filter((h) => h.item === i.id)}
+                                reserved={i.reserved}
                                 batches={data.batches?.filter((b) => b.item === i.id)}
                                 input={{ itemId: i.id }}
                                 initial={i.onHand}
@@ -649,7 +753,10 @@ export function Workbench({
                   <article>
                     <div className={general ? 'psi-hero psi-general' : 'psi-hero'}>
                       <div>
-                        <small>{editing?.id.slice(0, 8) ?? manifest.name} · 内部试算</small>
+                        <small>
+                          {(editing?.groupId ?? editing?.id)?.slice(0, 8) ?? manifest.name} ·
+                          内部试算{multi && ' · 明细 1 / 共 ' + lines.length + ' 行'}
+                        </small>
                         <h1>
                           {g ? g.id + ' ' + g.itemName : app === sales ? '新建询价' : '供应商报价'}
                         </h1>
@@ -659,20 +766,32 @@ export function Workbench({
                         </small>
                       </div>
                     </div>
-                    {result?.canSubmit && (
+                    {multi && app === sales && (
+                      <div className={'psi-note ' + (totals?.needsApproval ? 'warn' : '')}>
+                        {!totals
+                          ? '请补齐各行试算条件'
+                          : totals.needsApproval
+                            ? '整单汇总 · 有明细低于审批线，整单需审批'
+                            : '整单汇总 · 全部明细达到审批线'}
+                      </div>
+                    )}
+                    {totals && (
                       <KpiStatGrid
                         items={[
-                          { label: '报价总额', value: money(result.grossSales) },
-                          { label: '直接成本', value: money(result.totalCost) },
+                          { label: '报价总额', value: money(totals.grossSales) },
+                          { label: '直接成本', value: money(totals.totalCost) },
                           {
                             label: '预计差额',
-                            value: money(result.difference),
-                            warning: Number(result.difference) < 0,
+                            value: money(totals.difference),
+                            warning: Number(totals.difference) < 0,
                           },
                           {
                             label: '差额率',
-                            value: Number(result.marginRatePct).toFixed(2) + '%',
-                            warning: result.needsApproval,
+                            value:
+                              totals.marginRatePct === null
+                                ? '—'
+                                : Number(totals.marginRatePct).toFixed(2) + '%',
+                            warning: totals.needsApproval,
                           },
                         ]}
                       />
@@ -702,14 +821,15 @@ export function Workbench({
                       {importButton}
                     </div>
                     <div hidden={!expanded && !!result?.canSubmit}>
-                      <div className="psi-form" onChange={() => setComparison(undefined)}>
+                      <div className="psi-form">
                         {app === sales && (
                           <label>
                             单据类型
                             <select
+                              disabled={!!editing}
                               value={draft.kind}
                               onChange={(e) =>
-                                edit({ ...draft, kind: e.target.value as Draft['kind'] })
+                                setDraft({ ...draft, kind: e.target.value as Draft['kind'] })
                               }
                             >
                               <option value="quote">报价单</option>
@@ -721,7 +841,10 @@ export function Workbench({
                           {app === sales ? '客户' : '供应商'}
                           <input
                             value={draft.partner}
-                            onChange={(e) => setDraft({ ...draft, partner: e.target.value })}
+                            onChange={(e) => {
+                              setComparison(undefined);
+                              setDraft({ ...draft, partner: e.target.value });
+                            }}
                           />
                         </label>
                         <label>
@@ -734,6 +857,7 @@ export function Workbench({
                             value={draft.itemId}
                             onChange={(e) => {
                               const { orderId: _, ...rest } = draft;
+                              setComparison(undefined);
                               setDraft({ ...rest, itemId: e.target.value });
                             }}
                           >
@@ -773,6 +897,7 @@ export function Workbench({
                               value={draft[k] ?? ''}
                               onChange={(e) => {
                                 const value = e.target.value;
+                                setComparison(undefined);
                                 setDraft({
                                   ...draft,
                                   [k]:
@@ -788,20 +913,42 @@ export function Workbench({
                         ))}
                       </div>
                     </div>
+                    {extraLines.map((_, i) => (
+                      <ExtraLine
+                        key={i}
+                        index={i + 2}
+                        bridge={bridge}
+                        data={data}
+                        line={lines[i + 1]!}
+                        update={(v) => more(extraLines.map((r, n) => (i === n ? v : r)))}
+                        remove={
+                          editing ? undefined : () => more(extraLines.filter((_, n) => n !== i))
+                        }
+                      />
+                    ))}
+                    {operate && !editing && lines.length < 100 && (
+                      <button onClick={() => more([...extraLines, blank(draft.kind)])}>
+                        ＋ 添加明细
+                      </button>
+                    )}
                     {!data.items.length && <p>请先在库存台账导入商品与期初库存。</p>}
                     {tab === '备料核对' && result ? (
                       <LedgerDataTable rows={result.rows} />
                     ) : result?.canSubmit && g ? (
-                      <Cost
-                        data={data}
-                        g={g}
-                        result={result}
-                        draft={draft}
-                        stock={() => setTab('备料核对')}
-                      />
+                      <>
+                        {multi && <h3>明细 1 · {draft.itemId}</h3>}
+                        <Cost
+                          data={data}
+                          g={g}
+                          result={result}
+                          draft={draft}
+                          stock={() => setTab('备料核对')}
+                        />
+                      </>
                     ) : result?.status === 'missing_cost' ? (
                       <div className="psi-note warn">缺少成本，请先补齐物料价格。</div>
                     ) : null}
+                    <Negotiation draft={draft} comparison={comparison} />
                     {comparison && (
                       <div className={'psi-note ' + (comparison.needsApproval ? 'warn' : '')}>
                         {comparison.status === 'tax_pending'
@@ -829,19 +976,36 @@ export function Workbench({
                           className="primary"
                           disabled={
                             busy ||
-                            !draft.partner ||
+                            lines.some(
+                              (l) =>
+                                !l.partner ||
+                                !l.price ||
+                                !l.qty ||
+                                !l.itemId ||
+                                (app === sales && l.taxPct === null),
+                            ) ||
                             !draft.price ||
                             !draft.qty ||
                             !g ||
                             (app === sales && draft.taxPct === null)
                           }
                           onClick={() =>
-                            void run('draft', {
-                              draft,
-                              ...(editing
-                                ? { revision: { id: editing.id, rowVersion: editing.rowVersion } }
-                                : {}),
-                            })
+                            extraLines.length
+                              ? void run('draft_lines', {
+                                  lines,
+                                  ...(editing ? { refs: groupOf(data, editing).map(toRef) } : {}),
+                                })
+                              : void run('draft', {
+                                  draft,
+                                  ...(editing
+                                    ? {
+                                        revision: {
+                                          id: editing.id,
+                                          rowVersion: editing.rowVersion,
+                                        },
+                                      }
+                                    : {}),
+                                })
                           }
                         >
                           {editing ? '保存新版本' : app === sales ? '保存试算' : '保存采购草稿'}
@@ -914,6 +1078,7 @@ function Cost({
   );
 }
 function Documents({
+  buying,
   focus,
   data,
   busy,
@@ -924,6 +1089,7 @@ function Documents({
   data: Snapshot;
   busy: boolean;
   run: Run;
+  buying: boolean;
   focus?: string | undefined;
   edit: (d: Draft, r: RecordView) => void;
   buy: (order: string, item: string, n: string) => void;
@@ -931,11 +1097,38 @@ function Documents({
   const [filter, setFilter] = useState('');
   const docs = data.docs
     .filter((d) => !filter || d.status === filter)
-    .sort((a, b) => Number(b.id === focus) - Number(a.id === focus));
+    .sort(
+      (a, b) =>
+        Number(b.id === focus) - Number(a.id === focus) ||
+        (a.groupId && a.groupId === b.groupId ? (a.lineNo ?? 0) - (b.lineNo ?? 0) : 0),
+    );
+  const purchases = () => [
+    ['采购单号', '行号', '版本', '供应商', '编码', '数量', '含税单价', '税率 (%)', '已收', '状态'],
+    ...docs
+      .filter((d) => d.kind === 'purchase')
+      .map((d) => [
+        d.groupId ?? d.id,
+        String(d.lineNo ?? 1),
+        String(d.contentVersion),
+        d.partner,
+        d.itemId,
+        d.qty,
+        d.price ?? '',
+        d.taxPct ?? '',
+        d.fulfilled,
+        states[d.status] ?? d.status,
+      ]),
+  ];
   return (
     <>
       <div className="psi-actions">
         <b>单据列表</b>
+        {buying && data.cost && data.grants.includes(purchase) && !!docs.length && (
+          <>
+            <button onClick={() => download('采购报表', purchases())}>导出 Excel</button>
+            <button onClick={() => report('采购报表', purchases())}>导出 CSV</button>
+          </>
+        )}
         <span />
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">全部状态</option>
@@ -949,6 +1142,8 @@ function Documents({
       {!docs.length && <article>暂无单据</article>}
       {docs.map((d) => {
         const { id, rowVersion, kind, status } = d;
+        const group = groupOf(data, d),
+          head = group[0]?.id === d.id;
         const ref = { id, rowVersion },
           can = data.grants.includes(
             kind === 'purchase'
@@ -966,11 +1161,12 @@ function Documents({
             className={op === 'reject' || op === 'cancel' ? '' : 'primary'}
             onClick={() => {
               if (
-                ['approve', 'reject', 'confirm', 'convert', 'cancel', 'adjust'].includes(op) &&
+                (['approve', 'reject', 'confirm', 'convert', 'cancel', 'adjust'].includes(op) ||
+                  (op === 'submit' && group.some((r) => r.needsApproval && r.canDirect))) &&
                 !window.confirm('确认' + name + '？')
               )
                 return;
-              void run(op, ref);
+              void run(op, d.groupId && op !== 'cancel' ? { refs: group.map(toRef) } : ref);
             }}
           >
             {name}
@@ -982,7 +1178,9 @@ function Documents({
           <article key={id}>
             <div className="psi-actions">
               <b>
-                {kinds[d.kind]} · {id.slice(0, 8)} · V{d.contentVersion}
+                {kinds[d.kind]} · {(d.groupId ?? id).slice(0, 8)}{' '}
+                {d.groupId && ' · 第 ' + d.lineNo + ' 行 · ' + id.slice(0, 8)} · V{d.contentVersion}
+                {d.direct && ' · 负责人直批'}
               </b>
               <span />
               {d.source === 'agent' && <small>AI 草稿来源</small>}
@@ -1031,8 +1229,26 @@ function Documents({
                   ))}
               </div>
             ))}
+            <Negotiation
+              draft={d.kind === 'purchase' && d.price ? asDraft(d) : undefined}
+              comparison={d.comparison}
+            />
+            {d.countBook !== undefined && (
+              <p>
+                账面 {d.countBook} · 实盘 {d.qty}{' '}
+                {d.countValue != null && ' · 差异金额 ' + money(d.countValue)}{' '}
+                {d.reason && ' · ' + d.reason}
+                {Object.entries(d.reductions ?? {}).map(([order, n]) => (
+                  <small key={order}>
+                    {' '}
+                    · 释放 {order.slice(0, 8)} 预占 {n}
+                  </small>
+                ))}
+              </p>
+            )}
             <footer>
-              {can &&
+              {head &&
+                can &&
                 ['draft', 'pending_approval', 'approved', 'rejected'].includes(status) &&
                 kind !== 'stocktake' &&
                 kind !== 'stock' &&
@@ -1058,19 +1274,30 @@ function Documents({
                     调整条件
                   </button>
                 )}
-              {can &&
+              {head &&
+                can &&
                 status === 'draft' &&
-                act('submit', d.needsApproval ? '提交审批' : '提交确认')}
-              {can && d.canReview && (
+                act(
+                  'submit',
+                  (d.groupId ? '整单' : '') +
+                    (group.some((r) => r.needsApproval)
+                      ? group.every((r) => r.canDirect)
+                        ? '负责人直批'
+                        : '提交审批'
+                      : '提交确认'),
+                )}
+              {head && can && d.canReview && (
                 <>
                   {act('reject', '驳回')}
                   {act('approve', '批准')}
                 </>
               )}
-              {kind === 'quote' &&
+              {head &&
+                kind === 'quote' &&
                 ['approved', 'converted'].includes(status) &&
                 act('export', '生成客户报价单')}
-              {can &&
+              {head &&
+                can &&
                 status === 'approved' &&
                 (kind === 'quote'
                   ? act('convert', '转销售订单')
@@ -1123,6 +1350,8 @@ function Posting({
   initial,
   materials = [],
   batches = [],
+  holds = [],
+  reserved = '0',
   run,
   disabled,
 }: {
@@ -1131,17 +1360,24 @@ function Posting({
   initial: string;
   materials?: string[];
   batches?: Snapshot['batches'];
+  holds?: Snapshot['holds'];
+  reserved?: string | undefined;
   run: Run;
   disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [physical, count] = useState(initial);
   const name = { assemble: '组装入库', ship: '发货出库', receive: '收货入库', count: '盘点' }[op];
   return (
     <>
       <button
         disabled={disabled}
         className={op === 'count' ? '' : 'primary'}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          count(initial);
+          dialog.current?.querySelector('form')?.reset();
+          dialog.current?.showModal();
+        }}
       >
         {name}
       </button>
@@ -1173,7 +1409,15 @@ function Posting({
               ...(Object.keys(selected).length
                 ? { batches: op === 'count' ? selected[String(input.itemId)] : selected }
                 : {}),
-              ...(op === 'count' ? { counted: qty } : { qty }),
+              ...(op === 'count'
+                ? {
+                    counted: qty,
+                    reductions: holds
+                      .map((h) => ({ order: h.order, qty: f.get('release-' + h.order) }))
+                      .filter((h) => Number(h.qty) > 0),
+                    ...(f.get('reason') ? { reason: f.get('reason') } : {}),
+                  }
+                : { qty }),
               ...extra,
               ...(f.get('due') ? { due: f.get('due') } : {}),
               ...(f.get('expiry') ? { expiry: f.get('expiry') } : {}),
@@ -1184,8 +1428,44 @@ function Posting({
           <div className="psi-form">
             <label>
               {op === 'count' ? '实盘数量' : '本次数量'}
-              <input required name="qty" defaultValue={initial} inputMode="decimal" />
+              <input
+                required
+                name="qty"
+                defaultValue={initial}
+                onChange={(e) => count(e.target.value)}
+                inputMode="decimal"
+              />
             </label>
+            {op === 'count' && (
+              <label>
+                盘点差异原因
+                <input name="reason" maxLength={100} />
+              </label>
+            )}
+            {op === 'count' && Number(physical) < Number(reserved) && (
+              <fieldset className="psi-batches">
+                <legend>选择释放预占的订单</legend>
+                <p>
+                  已预占 {reserved}，需释放{' '}
+                  {Number((Number(reserved) - Number(physical)).toFixed(4))}
+                </p>
+                {holds.map((h) => (
+                  <label key={h.order}>
+                    订单 {(h.groupId ?? h.order).slice(0, 8)}{' '}
+                    {h.lineNo ? '第 ' + h.lineNo + ' 行 · ' + h.order.slice(0, 8) : ''} · 已占{' '}
+                    {h.qty}
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.0001"
+                      max={h.qty}
+                      name={'release-' + h.order}
+                    />
+                  </label>
+                ))}
+                {!holds.length && <small>请联系可查看相关订单的负责人办理。</small>}
+              </fieldset>
+            )}
             {batches.length > 0 && (
               <fieldset className="psi-batches">
                 <legend>指定批次 / 工单{op === 'count' ? '（仅盘亏）' : ''}</legend>
@@ -1243,4 +1523,218 @@ function Posting({
       </dialog>
     </>
   );
+}
+
+function groupOf(data: Snapshot, d: RecordView) {
+  return d.groupId
+    ? data.docs
+        .filter((row) => row.groupId === d.groupId)
+        .sort((a, b) => (a.lineNo ?? 0) - (b.lineNo ?? 0))
+    : [d];
+}
+function toRef({ id, rowVersion }: RecordView) {
+  return { id, rowVersion };
+}
+function asDraft(row: RecordView): Draft {
+  const { kind, itemId, qty, partner, price, taxPct, loss, orderId } = row;
+  if (kind === 'stock' || kind === 'stocktake') throw new Error('请在库存台账中操作');
+  return {
+    kind,
+    itemId,
+    qty,
+    partner,
+    price: price ?? '',
+    taxPct,
+    ...(loss ? { loss } : {}),
+    ...(orderId ? { orderId } : {}),
+  };
+}
+function Negotiation({
+  draft,
+  comparison,
+}: {
+  draft: Draft | undefined;
+  comparison: Reply['comparison'];
+}) {
+  if (!draft || comparison?.status !== 'compared' || !comparison.targetPrice) return null;
+  return (
+    <Target
+      key={JSON.stringify([draft, comparison])}
+      draft={draft}
+      comparison={comparison}
+      initial={comparison.targetPrice}
+    />
+  );
+}
+function Target({
+  draft,
+  comparison,
+  initial,
+}: {
+  draft: Draft;
+  comparison: Extract<NonNullable<Reply['comparison']>, { status: 'compared' }>;
+  initial: string;
+}) {
+  const [target, setTarget] = useState(initial);
+  const totals = negotiation(draft, comparison, target);
+  return (
+    <div className="psi-note warn">
+      <b>议价建议</b>
+      <p>
+        同口径参考价 ¥{initial} · 预警线上限 ¥{comparison.ceilingPrice}
+      </p>
+      <label>
+        目标含税单价（元）
+        <input value={target} inputMode="decimal" onChange={(e) => setTarget(e.target.value)} />
+      </label>
+      {totals ? (
+        <>
+          <p>
+            原采购金额 {money(totals.before)} · 供应商报价 {money(totals.offer)} · 目标采购金额{' '}
+            {money(totals.proposed)}
+          </p>
+          <p>
+            相对报价预计节省 {money(totals.saved)} · 相对原价增支 {money(totals.increase)}
+          </p>
+          <b>建议话术</b>
+          <p>{totals.script}</p>
+          <small>仅供沟通参考，调整目标不会更改单据或发送消息。</small>
+        </>
+      ) : (
+        <p>请输入大于零的单价，最多六位小数</p>
+      )}
+    </div>
+  );
+}
+function ExtraLine({
+  index,
+  bridge,
+  data,
+  line,
+  update,
+  remove,
+}: {
+  index: number;
+  bridge: EvoworkBridge;
+  data: Snapshot;
+  line: Draft;
+  update: (d: Draft) => void;
+  remove: (() => void) | undefined;
+}) {
+  const [trial, setTrial] = useState<{
+    key: string;
+    value?: Reply['comparison'];
+    error?: string;
+  }>();
+  const key = JSON.stringify(line),
+    c = trial?.key === key ? trial.value : undefined;
+  const goods = data.items.find((i) => i.id === line.itemId),
+    buying = line.kind === 'purchase';
+  let result;
+  if (!buying && goods && data.cost && line.qty && line.price) {
+    try {
+      result = preview(data.items, data.rules, line);
+    } catch {
+      result = undefined;
+    }
+  }
+  return (
+    <article>
+      <div className="psi-actions">
+        <b>明细 {index}</b>
+        <span />
+        {remove && <button onClick={remove}>删除明细</button>}
+      </div>
+      <div className="psi-form">
+        <label>
+          {buying ? '采购编码' : '商品编码'}
+          <select
+            value={line.itemId}
+            onChange={(e) => {
+              const { orderId: _, ...d } = line;
+              update({ ...d, itemId: e.target.value });
+            }}
+          >
+            <option value="">请选择</option>
+            {data.items
+              .filter((i) => buying || i.itemType === 'sku')
+              .map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.id} · {i.itemName}
+                </option>
+              ))}
+          </select>
+        </label>
+        {(['qty', 'price', 'taxPct', 'loss'] as const).map((k) =>
+          k === 'loss' && (!goods?.hasBom || buying) ? null : (
+            <label key={k}>
+              {
+                {
+                  qty: '数量',
+                  price: '含税单价（元）',
+                  taxPct: '税率（%）',
+                  loss: '镜片损耗（%）',
+                }[k]
+              }
+              <input
+                inputMode="decimal"
+                value={line[k] ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  update({
+                    ...line,
+                    [k]: k === 'taxPct' && !v ? null : k === 'loss' && !v ? undefined : v,
+                  });
+                }}
+              />
+            </label>
+          ),
+        )}
+      </div>
+      {result?.canSubmit && (
+        <p>
+          总成本 {money(result.totalCost)} · 差额率 {Number(result.marginRatePct).toFixed(2)}% ·{' '}
+          {result.needsApproval ? '低于审批线' : '达到审批线'}
+        </p>
+      )}
+      {buying && data.cost && (
+        <button
+          onClick={() =>
+            void bridge.ledgerCall!({ op: 'preview', input: { ...line } })
+              .then((r) => setTrial({ key, value: r.comparison }))
+              .catch(() => setTrial({ key, error: '请核对明细后重试' }))
+          }
+        >
+          比价试算
+        </button>
+      )}
+      {trial?.key === key && trial.error}
+      {c && (
+        <p>
+          {c.status === 'compared'
+            ? '同口径涨幅 ' + Number(c.priceIncreasePct).toFixed(2) + '%'
+            : c.status === 'tax_pending'
+              ? '税率待确认'
+              : '缺少原价参考'}{' '}
+          · {c.needsApproval ? '需审批' : '未超过预警线'}
+        </p>
+      )}
+      <Negotiation draft={line} comparison={c} />
+    </article>
+  );
+}
+
+function inventoryRows(data: Snapshot, fields: string[]) {
+  return [
+    ['编码', '名称', '现存', '已占', '可用', '安全库存', ...fields],
+    ...data.items.map((i) => [
+      i.id,
+      i.itemName,
+      i.onHand,
+      i.reserved,
+      i.available,
+      i.safetyStock,
+      ...fields.map((f) => String(i.extAttrs?.[f] ?? '')),
+    ]),
+  ];
 }

@@ -1,3 +1,4 @@
+import { PersonalAccount } from './personal-account.js';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TOKENS_CSS } from '@evowork/tokens';
@@ -20,6 +21,11 @@ function Auth() {
   const [msg, setMsg] = useState(''),
     [pending, setPending] = useState(false),
     [spaces, setSpaces] = useState<Space[]>();
+  const [session, authorize] = useState('');
+  if (session && spaces && !uri)
+    return (
+      <PersonalAccount session={session} spaces={spaces} exit={() => location.replace('/signin')} />
+    );
   const title = activate
     ? action === '/invite'
       ? '接受企业邀请'
@@ -61,6 +67,7 @@ function Auth() {
               body: JSON.stringify({
                 email: fields.get('email'),
                 password: fields.get('password'),
+                ...(!uri && endpoint === 'login' ? { account: true } : {}),
                 token: invite,
                 ...(tenantId
                   ? {
@@ -80,6 +87,7 @@ function Auth() {
               target.searchParams.set('state', query.get('state') ?? '');
               location.replace(target.href);
             } else if (data.spaces) {
+              if (!uri && data.session) authorize(data.session);
               setSpaces(data.spaces.filter((s: Space) => !mode || mode === s.kind));
             } else if (activate) location.replace('/signin?' + continuation);
             else setMsg('请查收邮箱中的确认链接。');

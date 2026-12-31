@@ -156,6 +156,16 @@ export function comparePurchase(input: PurchaseComparison) {
   const delta = offer.price.times(ref.tax).minus(before).times(100);
   return {
     status: 'compared' as const,
+    ...(delta.gt(before.times(warning))
+      ? {
+          targetPrice: before.div(ref.tax).toDecimalPlaces(6, Decimal.ROUND_FLOOR).toFixed(),
+          ceilingPrice: before
+            .mul(factor(input.warningPct))
+            .div(ref.tax)
+            .toDecimalPlaces(6, Decimal.ROUND_FLOOR)
+            .toFixed(),
+        }
+      : {}),
     reference: input.sameSupplier ? 'supplier' : 'recent',
     priceIncreasePct: delta.div(before).toFixed(6),
     needsApproval: delta.gt(before.times(warning)),

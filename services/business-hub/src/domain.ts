@@ -64,7 +64,13 @@ export type Auth = {
   tenantId: string;
   userId: string;
   industryCode: string;
-  redlines?: { margin?: number; increase?: number; loss?: number; risk?: number };
+  redlines?: {
+    countLimit?: number;
+    margin?: number;
+    increase?: number;
+    loss?: number;
+    risk?: number;
+  };
   authz_version?: number;
   companyStatus: string;
   licenseExpiresAt: string | null;
@@ -102,8 +108,14 @@ export type Content = {
   book?: string;
   batches?: string[];
   stockVersion?: number;
+  countValue?: string | null;
+  reductions?: Record<string, string>;
+  reason?: string;
 };
 export type Document = {
+  direct?: boolean;
+  group_id?: string | null;
+  line_no?: number | null;
   source: string;
   submitted_by?: string | null;
   id: string;
@@ -169,6 +181,7 @@ export function rulesFor(a: Auth): Rules {
   return {
     industry: a.industryCode,
     version: a.authz_version ?? 0,
+    countLimit: r?.countLimit ?? 0,
     floor: String(r?.margin ?? defaults.floor),
     warn: String(r?.increase ?? defaults.warn),
     loss: String(r?.loss ?? defaults.loss),

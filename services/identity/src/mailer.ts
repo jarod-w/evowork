@@ -31,6 +31,7 @@ export interface QuotaMail extends MailBase {
   readonly template: 'quota-warn' | 'quota-exhausted';
   readonly used: number;
   readonly limit: number;
+  readonly unit?: '积分';
   /** 汇总给管理员时带上是谁；给本人时省略。 */
   readonly subject?: string;
 }
@@ -167,7 +168,7 @@ function messageText(message: MailMessage, webOrigin: string): { subject: string
   }
   return {
     subject: 'EvoWork · 额度提醒',
-    text: `${message.subject ?? ''}\n已用 ${message.used} / ${message.limit} tokens。`,
+    text: `${message.subject ?? ''}\n已用 ${message.used} / ${message.limit} ${message.unit ?? 'tokens'}。`,
   };
 }
 

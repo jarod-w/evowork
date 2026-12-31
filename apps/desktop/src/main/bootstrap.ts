@@ -15,7 +15,13 @@
  * 然后把它们传进 `bootstrap()`。
  */
 import { join } from 'node:path';
-import { statement, parties, type Party, type Command } from '@evowork/industrial-runtime';
+import {
+  customerRows,
+  statement,
+  parties,
+  type Party,
+  type Command,
+} from '@evowork/industrial-runtime';
 
 import { LAYOUT, LIGHT_NEUTRAL } from '@evowork/tokens';
 
@@ -474,6 +480,14 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
         if (!host.enterprise) throw new Error('请切换到企业工作台');
         const generation = profiles.generation;
         const cmd = payload as Command;
+        if (cmd.op === 'quote_pdf') {
+          const { customer } = await host.enterprise.ledger({ op: 'export', input: cmd.input });
+          if (!customer || !electron.statementPdf || generation !== profiles.generation)
+            throw new Error('无法生成该客户报价单');
+          const pdf = await electron.statementPdf(customerRows(customer));
+          if (generation !== profiles.generation) throw new Error('原工作空间已关闭');
+          return { pdf };
+        }
         const exporting = cmd.op === 'statement_pdf';
         const result = await host.enterprise.ledger(
           exporting ? { op: 'books', input: { period: cmd.input.period } } : cmd,
