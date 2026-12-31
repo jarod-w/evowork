@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { Pool } from 'pg';
 import { TOTP, Secret } from 'otpauth';
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { generateCodeVerifier, codeChallengeS256, verifyPolicyPack } from '@evowork/account';
 import { memoryMailer, isTokenMail } from '../src/mailer.js';
 import { enterpriseServer } from '../src/enterprise/server.js';
@@ -178,6 +178,47 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       for (let i = 0; i < 2; i++) await call('/ops/v1/companies/' + t + '/credits', ops, payment);
       expect((await call(overview, account)).company.available).toBe('10000');
       expect((await call(overview, second)).company.available).toBe('0');
+      await call('/tenant/v1/conversations/search', account, {}, 403);
+      const state = () => call('/tenant/v1/governance', account);
+      const g = await state();
+      expect(g.devices.length).toBeGreaterThan(0);
+      await call('/tenant/v1/backup', account, {});
+      const snapshot = (await state()).backups[0];
+      await call('/tenant/v1/restore', second, { id: snapshot.id }, 404);
+      const policy = {
+        version: g.version,
+        settings: { ...g.settings, switches: { ...g.settings.switches, cloud: true } },
+      };
+      await call('/tenant/v1/policy', account, policy);
+      await call('/tenant/v1/policy', account, policy, 409);
+      await call('/tenant/v1/restore', account, { id: snapshot.id });
+      expect((await state()).settings).toEqual(g.settings);
+      await call('/tenant/v1/external', account, {
+        partner: '审计服务商',
+        scope: '配置复核',
+        expires: new Date(Date.now() + 60000).toISOString(),
+      });
+      const externalGrant = (await state()).external[0];
+      await call('/tenant/v1/external/revoke', second, { id: externalGrant.id }, 409);
+      await call('/tenant/v1/external/revoke', account, { id: externalGrant.id });
+      expect((await state()).external[0].status).toBe('已收回');
+      expect((await call('/tenant/v1/billing/detail', account)).ledger[0].ref_no).toBe('bank-1');
+      expect((await call('/tenant/v1/audit', account)).events.length).toBeGreaterThan(0);
+      const manage = '/ops/v1/governance';
+      await call(
+        manage,
+        ops,
+        { action: 'channel', name: '区域', region: '华东', contact: '联系人', enabled: true },
+        200,
+        'PUT',
+      );
+      const ch = (await call(manage, ops)).channels[0];
+      await call(manage, ops, { action: 'assign', channel: ch.id, company: t }, 200, 'PUT');
+      expect(
+        (await call('/ops/v1/overview', ops)).ranking.find((r: { id: string }) => r.id === t)
+          .channel,
+      ).toBe('区域');
+      expect(JSON.stringify((await call(manage, ops)).events)).not.toContain(password);
       const spaces = await call('/auth/v1/login', '', { email, password });
       expect(spaces.spaces).toHaveLength(3);
       const personal = await login(
@@ -305,6 +346,18 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
         200,
         'PUT',
       );
+      const apiKey = randomUUID();
+      await call('/tenant/v1/models/connect', account, {
+        model: 'model',
+        endpoint: 'https://1.1.1.1',
+        upstream: 'custom',
+        apiKey,
+      });
+      expect((await call('/v1/catalog', account)).data[0].upstreamModel).toBe('custom');
+      expect((await call('/v1/catalog', second)).data[0].upstreamModel).toBe('text');
+      expect(JSON.stringify(await state())).not.toContain(apiKey);
+      expect(JSON.stringify(await call('/tenant/v1/audit', account))).not.toContain(apiKey);
+      await call('/tenant/v1/models/disconnect', account, { model: 'model' });
       const modelCall = () =>
         fetch('http://127.0.0.1:' + addr.port + '/v1/responses', {
           method: 'POST',
@@ -348,6 +401,14 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
         200,
         'PUT',
       );
+      const charges = (await call('/tenant/v1/billing/detail', account)).charges;
+      expect(charges).toContainEqual(
+        expect.objectContaining({
+          budget_ref: budgetRef,
+          step_label: 'topup_resume',
+          payer_user_id: me.userId,
+        }),
+      );
       const modelResponse = await modelCall();
       expect(modelResponse.status).toBe(200);
       await modelResponse.text();
@@ -383,6 +444,33 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
           .loss,
       ).toBe('9');
       expect((await call(overview, account)).company.available).toBe('0');
+      const adminId = (await call(overview, account)).userId;
+      const handover = '/tenant/v1/members/' + me.userId + '/handover';
+      const input = { next: adminId, reason: '离职交接' };
+      await call(handover, sales, input, 403);
+      await call(handover, account, { ...input, next: me.userId }, 409);
+      const originalFetch = globalThis.fetch;
+      const transfers: string[] = [];
+      vi.stubGlobal('fetch', async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        if (String(url) !== 'https://biz.example.com/biz/v1/ledger')
+          return originalFetch(url, init);
+        const body = JSON.parse(String(init?.body));
+        transfers.push(body.input.transfer);
+        return new Response('{}', { status: transfers.length === 1 ? 503 : 200 });
+      });
+      try {
+        await call(handover, account, input, 503);
+        expect((await state()).pending).toHaveLength(1);
+        await call('/tenant/v1/me', sales, undefined, 401);
+        await call(handover, account, input);
+        expect(transfers).toEqual([transfers[0], transfers[0]]);
+        expect((await state()).pending).toHaveLength(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      await call('/tenant/v1/devices/revoke', account, { user: adminId, device: 'browser' });
+      await call(overview, account, undefined, 401);
+      await call(overview, second);
     } finally {
       server.close();
       await pool.end();

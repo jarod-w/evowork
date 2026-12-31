@@ -131,7 +131,9 @@ export function Workbench({
   reply,
   suggest,
   active,
+  taskId,
 }: {
+  taskId?: string | null;
   active: boolean;
   app: Application;
   select: (app: Application) => void;
@@ -222,7 +224,7 @@ export function Workbench({
       const hash = JSON.stringify([op, input]),
         key = retry.current?.hash === hash ? retry.current.key : crypto.randomUUID();
       retry.current = { hash, key };
-      const res = await bridge.ledgerCall!({ op, input, key });
+      const res = await bridge.ledgerCall!({ op, input, key, taskId: taskId ?? null });
       retry.current = undefined;
       if (res.customer) {
         setCustomer(res.customer);

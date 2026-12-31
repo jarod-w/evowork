@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { ConversationContext } from './conversation-source.js';
+import { useContext, useState } from 'react';
 import { api, formatTime } from '../api.js';
 import { Banner, Button, Dialog } from '../components.js';
 import { useAsync } from '../use-async.js';
@@ -15,8 +16,9 @@ interface AccessRecord {
 // Load reasons only while the dialog is open. The server scopes every page to
 // the authenticated investigator, independent of the member being inspected.
 function AccessPage({ before, more }: { before: string | undefined; more: (id: string) => void }) {
+  const request = useContext(ConversationContext).transport ?? api;
   const { state, reload } = useAsync(() =>
-    api<{ items: AccessRecord[]; more: boolean }>('/v1/admin/conversations/history', {
+    request<{ items: AccessRecord[]; more: boolean }>('/v1/admin/conversations/history', {
       method: 'POST',
       body: JSON.stringify({ before }),
     }),

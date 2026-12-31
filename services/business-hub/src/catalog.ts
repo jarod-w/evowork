@@ -125,7 +125,7 @@ export async function master(c: Context, input: unknown) {
   }
   if (p.balances.length) {
     check(has(c, 'psi.finance', true));
-    await stockDoc(c, 'opening_balance', null, { count: p.balances.length });
+    await stockDoc(c, 'opening_balance', null, { balances: p.balances });
     for (const r of p.balances)
       await c.db.query(
         `insert into biz_${r.kind}(id,partner,kind,amount_fen,net_fen) values($1,$2,'opening',$3,$3)`,

@@ -1,3 +1,4 @@
+import { restriction } from '@evowork/sensitive';
 import { z } from 'zod';
 import { evaluateAppGrant, expandLicenses, PSI_APPS } from '@evowork/industrial-app';
 import { signPolicyPack, type PolicyPackIndustrialExt } from '@evowork/account';
@@ -16,7 +17,7 @@ export async function effective(db: Db, t: string, user?: string) {
   );
   const members = (
     await db.query(
-      `SELECT m.*,u.email,d.name department FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN departments d ON d.id=m.department_id
+      `SELECT m.*,u.email,d.name department,coalesce((select credits_used from credit_user_monthly where tenant_id=m.tenant_id and user_id=m.user_id and period_month=to_char(now() at time zone 'UTC','YYYY-MM')),0) month_used FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN departments d ON d.id=m.department_id
  WHERE m.tenant_id=$1 AND ($2::text IS NULL OR m.user_id=$2) ORDER BY m.user_id`,
       [t, user],
     )
@@ -57,8 +58,8 @@ export async function effective(db: Db, t: string, user?: string) {
 export async function authorization(db: Db, t: string, u: string) {
   const row = (
     await db.query(
-      `SELECT t.redlines,t.industry_code,t.name,t.status company_status,t.license_expires_at,t.authz_version,m.*,p.single_task_credit_cap,p.allow_cost_to_model
- FROM memberships m JOIN tenants t ON t.id=m.tenant_id JOIN tenant_budget_policies p ON p.tenant_id=t.id WHERE t.id=$1 AND user_id=$2`,
+      `SELECT x.settings,x.matrix_version,pf.managed_hooks,pf.block_sharing,t.redlines,t.industry_code,t.name,t.status company_status,t.license_expires_at,t.authz_version,m.*,p.single_task_credit_cap,p.allow_cost_to_model
+ FROM memberships m JOIN tenants t ON t.id=m.tenant_id JOIN tenant_budget_policies p ON p.tenant_id=t.id left join data_policy_matrix x on x.tenant_id=t.id cross join platform_config pf WHERE t.id=$1 AND user_id=$2`,
       [t, u],
     )
   ).rows[0];
@@ -96,7 +97,12 @@ export async function authorization(db: Db, t: string, u: string) {
     entitledApps,
     grantedApps,
     can_view_cost: active && row.can_view_cost,
-    allow_cost_to_model: active && row.allow_cost_to_model,
+    matrixVersion: row.matrix_version ?? 0,
+    managedHooks: row.managed_hooks,
+    blockSharing: row.block_sharing || !!(row.settings && !row.settings.switches.send),
+    exportCost: !row.settings || !!row.settings.switches.export,
+    allow_cost_to_model:
+      active && row.allow_cost_to_model && (!row.settings || restriction(row.settings, 3, 0) === 0),
     departmentIds: active ? depts.filter((d) => d.within_scope).map((d) => d.id) : [],
     leadDepartmentIds: active ? depts.filter((d) => d.lead_user_id === u).map((d) => d.id) : [],
     authz_version: row.authz_version,
@@ -116,7 +122,7 @@ export async function policy(db: Db, ctx: Context, t: string, u: string) {
     grantedApps: a.grantedApps,
     canViewCost: a.can_view_cost,
     taskCreditLimit: a.taskCreditLimit,
-    dataMatrixVersion: 0,
+    dataMatrixVersion: a.matrixVersion,
     businessHubUrl: ctx.businessHubUrl,
     allowCostToModel: a.allow_cost_to_model,
     showAllGeneralTools: true,
@@ -131,8 +137,8 @@ export async function policy(db: Db, ctx: Context, t: string, u: string) {
       issuedAt,
       expiresAt: issuedAt + 3600,
       models: { disabled: [], allowCustom: false },
-      allowManagedHooksOnly: false,
-      disableShare: false,
+      allowManagedHooksOnly: a.managedHooks,
+      disableShare: a.blockSharing,
       disableSlots: false,
       forceAudit: false,
       disabledProfiles: [],

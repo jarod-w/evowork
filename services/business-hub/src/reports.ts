@@ -272,6 +272,7 @@ export async function books(c: Context, period: string): Promise<Books> {
   }
   return {
     period,
+    exportCost: c.a.exportCost !== false,
     current: c.period,
     operate: has(c, finance, true) && !c.readonly,
     stockWrite: has(c, 'psi.inventory', true),

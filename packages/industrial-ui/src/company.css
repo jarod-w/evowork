@@ -309,3 +309,50 @@
 .company > aside :is(small, footer) {
   color: var(--company-tint);
 }
+.company .dual {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  gap: var(--space-16);
+}
+.company .dual svg {
+  width: 100%;
+  display: block;
+}
+.company .card details {
+  padding-block: var(--space-12);
+  border-bottom: thin solid var(--company-edge);
+  overflow-x: auto;
+}
+.company .card summary {
+  cursor: pointer;
+  color: var(--company-ink);
+  font-weight: 500;
+}
+.company .card .spread + .spread {
+  padding-top: var(--space-12);
+  margin-top: var(--space-12);
+  border-top: thin solid var(--company-edge);
+}
+.company .card textarea {
+  border: thin solid var(--company-edge);
+  border-radius: var(--r-md);
+  padding: var(--space-8);
+  font: inherit;
+}
+.company .card progress {
+  accent-color: var(--company-brand);
+}
+.company .card :is(td, p, summary) {
+  overflow-wrap: anywhere;
+}
+.company button.metric {
+  text-align: left;
+  padding: var(--space-20);
+  border-radius: var(--r-lg);
+  color: var(--company-muted);
+}
+.company .card h2 > button {
+  float: right;
+  font-size: var(--font-body-size);
+  font-weight: 400;
+}

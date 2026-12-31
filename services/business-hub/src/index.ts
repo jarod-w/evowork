@@ -21,6 +21,7 @@ import {
   type Auth,
   type Context,
 } from './domain.js';
+import { autoPost } from './journal.js';
 import { financial, financialOps } from './finance.js';
 import { master } from './catalog.js';
 import { calculate, count, draft, transition, handoff } from './documents.js';
@@ -28,8 +29,9 @@ import { snapshot, queryAgent, queue } from './query.js';
 import { post } from './stock.js';
 export { migrate } from './schema.js';
 export { Fault, type Auth };
-export type Answer = Reply & { model?: unknown };
+export type Answer = Reply & { model?: unknown; work?: unknown[] };
 const command = z.strictObject({
+  budgetRef: z.uuidv4().optional(),
   op: z.string().min(1).max(48),
   input: z.record(z.string(), z.unknown()),
   key: z.string().uuid().optional(),
@@ -38,6 +40,8 @@ const command = z.strictObject({
 const read = new Set([
   'book_settings',
   'books',
+  'work',
+  'journal',
   'queue',
   'snapshot',
   'export',
@@ -48,6 +52,35 @@ const read = new Set([
   ...tools.filter((t) => t.startsWith('query_')),
 ]);
 async function execute(c: Context, op: string, input: Record<string, unknown>): Promise<Answer> {
+  if (op === 'work') {
+    z.strictObject({}).parse(input);
+    return {
+      work: (
+        await c.db.query(
+          `select w.*,d.status as doc_status,d.item_id,d.qty from biz_work_records w left join biz_documents d on w.tenant_id=d.tenant_id and w.linked_doc_id=d.id where w.tenant_id=$1 and (w.owner_user_id=$2 or $3 or w.department_id=any($4)) and w.app_id=any($5) order by w.updated_at desc`,
+          [
+            c.a.tenantId,
+            c.a.userId,
+            c.a.dataScope === 'all',
+            c.a.departmentIds,
+            c.a.grantedApps
+              .filter((g) => ['view', 'operate'].includes(g.level))
+              .map((g) => g.appId),
+          ],
+        )
+      ).rows,
+    };
+  }
+  if (op === 'handover') {
+    const p = z.strictObject({ transfer: z.uuid() }).parse(input);
+    const target = c.a.transfers?.find((r) => r.id === p.transfer);
+    check(target);
+    await c.db.query(
+      `update biz_documents set owner_user_id=$2,department_id=$3,row_version=row_version+1 where tenant_id=$1 and coalesce(owner_user_id,origin_user_id)=$4 and status not in ('cancelled','posted','shipped','received','converted')`,
+      [c.a.tenantId, target.next_id, target.department_id, target.previous_id],
+    );
+    return {};
+  }
   if (financialOps.includes(op)) return financial(c, op, input);
   if (op === 'queue') {
     z.strictObject({}).parse(input);
@@ -102,7 +135,13 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
       packs.some((p) => p.id === a.industryCode),
     '企业不可用或尚未配置行业包',
   );
-  check(a.grantedApps.some((g) => [sales, inventory, purchase, finance].includes(g.appId)));
+  const management = ['work', 'handover'].includes(r.op);
+  if (management) check(['boss', 'admin'].includes(a.roleCode));
+  if (r.op === 'handover') check(r.key === r.input.transfer);
+  check(
+    management ||
+      a.grantedApps.some((g) => [sales, inventory, purchase, finance].includes(g.appId)),
+  );
   const write = !read.has(r.op);
   const readonly =
     a.companyStatus === 'readonly' ||
@@ -128,7 +167,11 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
         ])
       ).rows[0];
       if (prev) {
-        check(prev.actor === a.userId && prev.digest === hash, '幂等键已用于其他请求', 409);
+        check(
+          (prev.actor === a.userId || r.op === 'handover') && prev.digest === hash,
+          '幂等键已用于其他请求',
+          409,
+        );
         await db.query('commit');
         return prev.result;
       }
@@ -137,7 +180,9 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
         [a.tenantId],
       );
     }
+    if (r.budgetRef) await db.query("select set_config('app.budget_ref',$1,true)", [r.budgetRef]);
     const ctx: Context = {
+      events: [],
       a,
       period: (
         await db.query("select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM') period")
@@ -150,11 +195,13 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
       items: [],
     };
     if (
+      !management &&
       r.op !== 'queue' &&
       (!financialOps.includes(r.op) || ['return_goods', 'reverse', 'fee_adjust'].includes(r.op))
     )
       await load(ctx);
     const result = await execute(ctx, r.op, r.input);
+    if (ctx.events.length) await autoPost(ctx);
     if (write)
       await db.query('insert into biz_requests(id,actor,digest,result) values($1,$2,$3,$4)', [
         r.key,

@@ -6,10 +6,11 @@ import {
   statement,
   yuan,
   type Books,
+  type Journal,
   type Party,
 } from '@evowork/industrial-runtime';
 import type { EvoworkBridge } from '../app.js';
-const tabs = ['往来核对', '资金流水', '退货与调整', '经营报表', '月度关账'];
+const tabs = ['往来核对', '资金流水', '退货与调整', '经营报表', '月度关账', '总账与凭证'];
 const labels: Record<string, string> = {
   sale_out: '销售出库',
   purchase_in: '采购入库',
@@ -313,6 +314,7 @@ export function FinanceView({
                   <h2>{r.name}</h2>
                   <span />
                   <button
+                    disabled={b.exportCost === false}
                     onClick={() =>
                       download(r.name + '-' + b.period, [
                         [b.period, r.name, '经营管理口径 · 元'],
@@ -327,6 +329,13 @@ export function FinanceView({
                 <Report rows={r.rows} />
               </article>
             ))}
+          {tab === 5 && (
+            <GeneralLedger
+              key={b.period + tick}
+              {...{ bridge, b, write, form, download }}
+              enabled={!!enabled}
+            />
+          )}
           {tab === 4 && (
             <article>
               <h2>计价与关账</h2>
@@ -436,7 +445,7 @@ function Reconcile({
             ))}
           </select>
           <span />
-          {partner && (
+          {partner && b.exportCost !== false && (
             <>
               <button onClick={() => download(partner + '-对账单-' + b.period, rows)}>
                 导出对账单
@@ -778,6 +787,295 @@ function Report({ rows }: { rows: string[][] }) {
             )}
         />
       )}
+    </>
+  );
+}
+function GeneralLedger({
+  bridge,
+  b,
+  write,
+  form,
+  enabled,
+  download,
+}: {
+  bridge: EvoworkBridge;
+  b: Books;
+  write: Write;
+  form: (action: (v: Form) => Promise<void>) => (e: FormEvent<HTMLFormElement>) => void;
+  enabled: boolean;
+  download: (name: string, rows: string[][]) => void;
+}) {
+  const [data, set] = useState<Journal>(),
+    [error, fail] = useState(''),
+    [view, show] = useState('会计科目'),
+    [count, resize] = useState(2);
+  useEffect(() => {
+    let active = true;
+    void bridge.ledgerCall!({ op: 'journal', input: { period: b.period } }).then(
+      (r) => {
+        if (active) set(r.journal);
+      },
+      (e) => {
+        if (active) fail(e.message);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [bridge, b.period]);
+  if (!data) return <p>{error || '正在读取总账…'}</p>;
+  if (!data.start)
+    return (
+      <article>
+        <h2>期初建账</h2>
+        <p>
+          以当前往来、资金与库存结存作为起点，差额计入利润分配。历史流水不重复入账，请财务核实期初余额与科目后确认。
+        </p>
+        <Table
+          rows={[
+            ['编码', '科目', '借方', '贷方'],
+            ...data.opening.map((r) => [
+              r.code,
+              r.name,
+              BigInt(r.fen) > 0n ? yuan(r.fen) : '—',
+              BigInt(r.fen) < 0n ? yuan(String(-BigInt(r.fen))) : '—',
+            ]),
+          ]}
+        />
+        {!data.opening.length && <p>当前无期初余额</p>}
+        <button
+          disabled={!enabled || !b.configure}
+          onClick={() =>
+            void write('start_book', { revision: data.revision }, '以当前余额建账并启用自动记账')
+          }
+        >
+          确认期初并启用总账
+        </button>
+      </article>
+    );
+  const entries = data.entries;
+  function exportTo(vendor: string) {
+    const kingdee = vendor === '金蝶';
+    download(vendor + '-凭证-' + b.period, [
+      kingdee
+        ? [
+            '日期',
+            '凭证字',
+            '凭证号',
+            '分录号',
+            '摘要',
+            '科目代码',
+            '科目名称',
+            '借方金额',
+            '贷方金额',
+            '核算项目',
+          ]
+        : [
+            '会计期间',
+            '凭证类别',
+            '凭证编号',
+            '制单日期',
+            '分录号',
+            '科目编码',
+            '摘要',
+            '借方本币金额',
+            '贷方本币金额',
+            '辅助核算',
+          ],
+      ...entries.map((r) => [
+        ...(kingdee
+          ? [r.day, '记', r.voucher_no, String(r.line_no), r.summary, r.account_code, r.name]
+          : [b.period, '记', r.voucher_no, r.day, String(r.line_no), r.account_code, r.summary]),
+        yuan(r.debit_fen),
+        yuan(r.credit_fen),
+        JSON.stringify(r.aux),
+      ]),
+    ]);
+  }
+  const trial = [
+    ['科目', '期初（借正贷负）', '本期借方', '本期贷方', '期末（借正贷负）'],
+    ...data.trial.map((a) => [
+      a.code + ' ' + a.name,
+      ...[a.before, a.debit, a.credit, a.balance].map(yuan),
+    ]),
+    [
+      '合计',
+      ...(['before', 'debit', 'credit', 'balance'] as const).map((k) =>
+        total(data.trial.map((a) => a[k])),
+      ),
+    ],
+  ];
+  return (
+    <>
+      <div className="psi-actions">
+        {['会计科目', '记账凭证', '试算平衡', ...data.statements.map((s) => s.name)].map((k) => (
+          <button key={k} aria-pressed={view === k} onClick={() => show(k)}>
+            {k}
+          </button>
+        ))}
+      </div>
+      <small>
+        建账于 {data.start} · {b.closed ? '已结转' : '未关账'} · 科目、报表及导入模板待财务复核
+      </small>
+      {view === '会计科目' && (
+        <article>
+          {enabled && b.configure && (
+            <form onSubmit={form((v) => write('new_account', v, '新增科目'))}>
+              <input required name="code" placeholder="科目编码" pattern="[0-9]{4,12}" />
+              <input required name="name" placeholder="科目名称" />
+              <select name="category">
+                {['资产', '负债', '权益', '收入', '费用'].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              <button>新增科目</button>
+            </form>
+          )}
+          <Table
+            rows={[
+              ['编码', '科目名称', '类别'],
+              ...data.trial.map((a) => [a.code, a.name, a.category]),
+            ]}
+          />
+        </article>
+      )}
+      {view === '记账凭证' && (
+        <article>
+          {enabled && (
+            <details>
+              <summary>新增凭证</summary>
+              <form
+                onSubmit={form((v) =>
+                  write(
+                    v.draft ? 'voucher_draft' : 'voucher',
+                    {
+                      summary: v.summary,
+                      lines: Array.from({ length: count }, (_, i) => ({
+                        code: v['code' + i],
+                        fen: fen((v['dir' + i] === '贷' ? '-' : '') + v['value' + i]),
+                      })),
+                    },
+                    v.draft ? '保存凭证草稿' : '过账凭证',
+                  ),
+                )}
+              >
+                <input name="summary" placeholder="凭证摘要" required />
+                {Array.from({ length: count }, (_, i) => (
+                  <div key={i} className="psi-actions">
+                    <select name={'code' + i}>
+                      {data.trial.map((a) => (
+                        <option key={a.code} value={a.code}>
+                          {a.code} {a.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select name={'dir' + i} defaultValue={i ? '贷' : '借'}>
+                      <option>借</option>
+                      <option>贷</option>
+                    </select>
+                    <input
+                      name={'value' + i}
+                      required
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="金额"
+                    />
+                  </div>
+                ))}
+                <button type="button" disabled={count >= 100} onClick={() => resize(count + 1)}>
+                  ＋ 分录
+                </button>
+                <button type="button" disabled={count <= 2} onClick={() => resize(count - 1)}>
+                  删除末行
+                </button>
+                <label>
+                  <input type="checkbox" name="draft" />
+                  暂存草稿
+                </label>
+                <button>确认</button>
+              </form>
+            </details>
+          )}
+          <div className="psi-actions">
+            {data.drafts.map((d) => (
+              <details key={d.id}>
+                <summary>草稿 · {d.summary}</summary>
+                <Table
+                  rows={[
+                    ['科目', '借方', '贷方'],
+                    ...d.lines.map((r) => [
+                      r.code,
+                      BigInt(r.fen) > 0n ? yuan(r.fen) : '—',
+                      BigInt(r.fen) < 0n ? yuan(String(-BigInt(r.fen))) : '—',
+                    ]),
+                  ]}
+                />
+                <small>制单人 {d.author}</small>
+                {d.editable && b.operate && !b.closed && (
+                  <div className="psi-actions">
+                    <button onClick={() => void write('post_draft', { id: d.id }, '过账该凭证')}>
+                      过账
+                    </button>
+                    <button
+                      onClick={() => void write('discard_draft', { id: d.id }, '删除该凭证草稿')}
+                    >
+                      删除草稿
+                    </button>
+                  </div>
+                )}
+              </details>
+            ))}
+            {['金蝶', '用友'].map((v) => (
+              <button
+                key={v}
+                disabled={!entries.length || b.exportCost === false}
+                onClick={() => exportTo(v)}
+              >
+                导出{v}模板
+              </button>
+            ))}
+          </div>
+          <Table
+            rows={[
+              ['日期', '凭证号', '摘要', '科目', '借方', '贷方', '来源单据', '记账人', '状态'],
+              ...entries.map((r) => [
+                r.day,
+                r.voucher_no,
+                r.summary,
+                r.name,
+                yuan(r.debit_fen),
+                yuan(r.credit_fen),
+                r.source_id ?? '—',
+                r.posted_by,
+                r.status === 'closed' ? '已结账' : '已过账',
+              ]),
+            ]}
+          />
+        </article>
+      )}
+      {(view === '试算平衡'
+        ? [{ name: view, rows: trial }]
+        : data.statements
+            .filter((s) => s.name === view)
+            .map((s) => ({ ...s, rows: [['项目', '金额（元）'], ...s.rows] }))
+      ).map((s) => (
+        <article key={s.name}>
+          <div className="psi-actions">
+            <h2>{s.name}</h2>
+            <span />
+            <button
+              disabled={b.exportCost === false}
+              onClick={() =>
+                download(s.name + '-' + b.period, [[b.period, s.name, '待复核'], ...s.rows])
+              }
+            >
+              导出 Excel
+            </button>
+          </div>
+          <Table rows={s.rows} />
+        </article>
+      ))}
     </>
   );
 }

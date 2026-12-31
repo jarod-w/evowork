@@ -217,8 +217,8 @@ export async function finish(db: Db, action: 'settle' | 'unknown' | 'release', b
   );
   if (action === 'settle') {
     await db.query(
-      `INSERT INTO credit_charge_records(id,tenant_id,request_id,budget_ref,payer_user_id,department_id,model_id,tokens_in,tokens_out,credits_used,period_month)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      `INSERT INTO credit_charge_records(id,tenant_id,request_id,budget_ref,payer_user_id,department_id,model_id,tokens_in,tokens_out,credits_used,period_month,step_label)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,case when (select payer_user_id from credit_charge_records where tenant_id=$2 and budget_ref=$4 order by occurred_at desc limit 1)<>$5 then 'handover_resume' when exists(select from budget_topup_requests where tenant_id=$2 and budget_ref=$4 and requested_by=$5 and status='approved') then 'topup_resume' else coalesce((select step_label from credit_charge_records where tenant_id=$2 and budget_ref=$4 order by occurred_at desc limit 1),'initial') end)`,
       [
         id(),
         t,

@@ -43,6 +43,7 @@ interface ExtractRequest {
 }
 export interface ConversationSource {
   demo?: boolean;
+  transport?: typeof api;
   search(
     query: Filters & { cursor: Cursor | undefined },
   ): Promise<ApiResult<{ items: Submission[]; more: boolean }>>;

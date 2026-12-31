@@ -47,7 +47,7 @@ export async function queue(c: Context) {
       });
     else if (
       visible(c, d) &&
-      d.origin_user_id === c.a.userId &&
+      (d.owner_user_id ?? d.origin_user_id) === c.a.userId &&
       ['approved', 'rejected'].includes(d.status)
     )
       result.push({ ...fields, app, action: d.status === 'approved' ? '审批通过' : '待修改' });

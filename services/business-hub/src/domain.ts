@@ -72,8 +72,11 @@ export type Auth = {
   grantedApps: { appId: string; level: string }[];
   can_view_cost: boolean;
   allow_cost_to_model: boolean;
+  exportCost?: boolean;
+  transfers?: { id: string; previous_id: string; next_id: string; department_id: string | null }[];
 };
 export type Context = {
+  events: string[];
   period: string;
   db: PoolClient;
   a: Auth;
@@ -97,6 +100,7 @@ export type Document = {
   source: string;
   submitted_by?: string | null;
   id: string;
+  owner_user_id?: string | null;
   origin_user_id: string;
   department_id: string | null;
   kind: 'quote' | 'purchase' | 'sale' | 'stocktake' | 'stock';
@@ -124,7 +128,7 @@ export function visible(c: Context, d: Document) {
 }
 export function inScope(c: Context, d: Document) {
   return (
-    d.origin_user_id === c.a.userId ||
+    (d.owner_user_id ?? d.origin_user_id) === c.a.userId ||
     c.a.dataScope === 'all' ||
     (d.department_id !== null && c.a.departmentIds.includes(d.department_id))
   );

@@ -21,10 +21,36 @@ import {
   type Document,
 } from './domain.js';
 
+export async function requireSettledInventory(c: Context) {
+  check(
+    !(
+      await c.db.query(
+        `select 1 from biz_inventory_ledger l join biz_fiscal_periods f on f.tenant_id=l.tenant_id and f.period=l.fiscal_period where l.tenant_id=$1 and l.fiscal_period<$2 and not f.closed and exists (select from biz_costing_policies p where p.tenant_id=l.tenant_id and p.fiscal_year=left(l.fiscal_period,4) and p.costing_method='period_weighted_avg') limit 1`,
+        [c.a.tenantId, c.period],
+      )
+    ).rowCount,
+    '月末一次加权需先完成上一库存期间的关账',
+    409,
+  );
+}
 export async function stockDoc(c: Context, kind: string, id: string | null, details: unknown) {
   const stock = randomUUID(),
     period = c.period;
   const params = [c.a.tenantId, period];
+  if (
+    [
+      'sale_out',
+      'purchase_in',
+      'assembly',
+      'adjust',
+      'opening',
+      'fee_adjust',
+      'sale_return',
+      'purchase_return',
+      'reverse',
+    ].includes(kind)
+  )
+    await requireSettledInventory(c);
   await c.db.query('insert into biz_fiscal_periods(period) values($1) on conflict do nothing', [
     period,
   ]);
@@ -42,6 +68,7 @@ export async function stockDoc(c: Context, kind: string, id: string | null, deta
     'insert into biz_stock_docs(id,doc_id,kind,actor,fiscal_period,details) values($1,$2,$3,$4,$5,$6)',
     [stock, id, kind, c.a.userId, period, details],
   );
+  c.events.push(stock);
   return stock;
 }
 export { move };

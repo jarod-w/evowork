@@ -3,7 +3,8 @@ export type { AdminSensitivePolicyView, AdminSensitiveStats } from '../../web/sr
 export { formatTime } from '../../web/src/api.js';
 
 const redirect_uri = location.origin + '/callback';
-const device_id = 'console';
+const device_id = sessionStorage.getItem('console-device') ?? 'console-' + crypto.randomUUID();
+sessionStorage.setItem('console-device', device_id);
 const encode = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
     .replaceAll('+', '-')
@@ -74,6 +75,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<ApiR
       await refreshing;
       res = await fetchData();
     }
+    if (res.ok && res.headers.get('content-type')?.startsWith('text/event-stream'))
+      return { ok: true, data: (await res.text()) as T };
     const data = await res.json();
     return res.ok ? { ok: true, data } : { ok: false, error: data.error, status: res.status };
   } catch {

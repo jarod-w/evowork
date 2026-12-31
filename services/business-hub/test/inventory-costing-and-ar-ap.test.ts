@@ -81,6 +81,129 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     await admin.query('drop role if exists ' + role);
     await admin.end();
   });
+  it('F2 期初校验、出入库、收款、退货、试算与关账', async () => {
+    const { call, read, order, owner } = company('journal');
+    const period = (await read()).period,
+      journal = async () => (await call('journal', { period })).journal!;
+    const first = await journal();
+    await call('master', { items: [{ ...item, opening: '2', cost: '1' }] });
+    await expect(call('start_book', { revision: first.revision })).rejects.toThrow('期初余额');
+    await call('start_book', { revision: (await journal()).revision });
+    await call('account', { account: '银行', opening: '300' });
+    await call('receive', { ...(await order('purchase', '3', '1.13')), qty: '3' });
+    await call('ship', { ...(await order('sale', '2', '2.26')), qty: '2' });
+    const bill = (await read()).bills.find((r) => r.kind === 'customer')!;
+    await call('pay', {
+      account: '银行',
+      partner: '商场',
+      kind: 'customer',
+      amount: '452',
+      allocations: [{ id: bill.id, amount: '452' }],
+    });
+    await call('return_goods', {
+      original: (await read()).postings.find((r) => r.kind === 'sale_out')!.stock,
+      qty: '1',
+      reason,
+    });
+    await expect(
+      call('voucher', {
+        summary: '检查',
+        lines: [
+          { code: '1002', fen: '10' },
+          { code: '6001', fen: '-9' },
+        ],
+      }),
+    ).rejects.toThrow('借贷不平');
+    await expect(call('journal', { period }, { ...owner, can_view_cost: false })).rejects.toThrow();
+    const data = await journal();
+    expect(data.trial.find((a) => a.code === '1405')?.balance).toBe('400');
+    expect(data.statements[1]?.rows.at(-1)).toEqual(['净利润', '1.00']);
+    expect(data.statements[2]?.rows.at(-1)).toEqual(['期末资金', '7.52']);
+    await call('close', { period });
+    const closed = await journal();
+    expect(closed.entries.every((e) => e.status === 'closed')).toBe(true);
+    expect(closed.statements[1]).toEqual(data.statements[1]);
+    expect(closed.trial.find((a) => a.code === '4103')?.balance).toBe('-100');
+    expect(closed.trial.find((a) => a.code === '6001')?.balance).toBe('0');
+  });
+  it('凭证在数据库提交时校验平衡、禁止追加过账分录及跨企业访问', async () => {
+    const { read, call } = company('invariants');
+    const period = (await read()).period;
+    await call('start_book', { revision: (await call('journal', { period })).journal!.revision });
+    await call('voucher_draft', {
+      summary: '测试',
+      lines: [
+        { code: '1002', fen: '100' },
+        { code: '4104', fen: '-100' },
+      ],
+    });
+    const draft = (await call('journal', { period })).journal!;
+    expect(draft.entries).toHaveLength(0);
+    await expect(call('close', { period })).rejects.toThrow('草稿');
+    const id = draft.drafts[0]!.id;
+    await call('post_draft', { id });
+    await expect(call('post_draft', { id })).rejects.toThrow('草稿已处理');
+    const db = await pool.connect();
+    try {
+      await db.query("begin; set local app.tenant_id='invariants'");
+      await db.query(
+        "insert into biz_vouchers(voucher_no,voucher_date,fiscal_period,summary,posted_by,kind) values('incomplete',to_date($1||'-01','YYYY-MM-DD'),$1,'test','actor','manual')",
+        [period],
+      );
+      await expect(db.query('commit')).rejects.toThrow('unbalanced voucher');
+      await db.query("begin; set local app.tenant_id='invariants'");
+      await expect(
+        db.query(
+          "insert into biz_voucher_lines(voucher_no,line_no,account_code,debit_fen,credit_fen,aux) select voucher_no,3,'1002',1,0,'{}' from biz_vouchers",
+        ),
+      ).rejects.toThrow('posted voucher');
+      await db.query('rollback');
+      await db.query("begin; set local app.tenant_id='other'");
+      expect((await db.query('select from biz_vouchers')).rowCount).toBe(0);
+      expect((await db.query('select from biz_voucher_lines')).rowCount).toBe(0);
+    } finally {
+      await db.query('rollback');
+      db.release();
+    }
+  });
+  it('交接验证授权、保留发起人并支持跨管理者重试', async () => {
+    const { call, order, owner } = company('handover');
+    await call('master', { items: [item] });
+    const d = await order('purchase', '1', '1');
+    const id = randomUUID(),
+      a = {
+        ...owner,
+        transfers: [{ id, previous_id: 'employee', next_id: 'replacement', department_id: null }],
+      };
+    await expect(call('handover', { transfer: id }, owner, id)).rejects.toThrow();
+    await call('handover', { transfer: id }, a, id);
+    await call('handover', { transfer: id }, { ...a, userId: 'other' }, id);
+    expect((await call('work')).work).toContainEqual(
+      expect.objectContaining({
+        id: d.id,
+        owner_user_id: 'replacement',
+        initiator_user_id: 'employee',
+        source: 'collab',
+      }),
+    );
+    await expect(call('work', {}, { ...owner, roleCode: 'member' })).rejects.toThrow();
+  });
+  it('月末一次加权在本月最后入库后重算销售成本与结存，并同步总账', async () => {
+    const { order, call, read } = company('period-weighted');
+    await call('policy', { method: 'period_weighted_avg' });
+    await call('master', { items: [{ ...item, opening: '10', cost: '2' }] });
+    const period = (await read()).period;
+    const journal = async () => (await call('journal', { period })).journal!;
+    await call('start_book', { revision: (await journal()).revision });
+    await call('ship', { ...(await order('sale', '5', '8', '0')), qty: '5' });
+    await call('receive', { ...(await order('purchase', '10', '4', '0')), qty: '10' });
+    expect((await journal()).trial.find((a) => a.code === '1405')?.balance).toBe('5000');
+    await call('close', { period });
+    const closed = await journal();
+    expect(closed.trial.find((a) => a.code === '1405')?.balance).toBe('4500');
+    expect(closed.statements[1]?.rows.at(-1)).toEqual(['净利润', '25.00']);
+    expect((await read()).reports[0]?.rows).toContainEqual(['销售成本', '15.00']);
+  });
   it.each(['fifo', 'fefo', 'moving_weighted_avg'])(
     '%s 并发出清与原路冲销',
     async (method) => {
@@ -268,6 +391,9 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
   });
   it('眼镜组装与在库和已售加工费调整、费用和三类对账', async () => {
     const { order, call, read } = company('factory', boss.industryCode);
+    const period = (await read()).period;
+    const journal = async () => (await call('journal', { period })).journal!;
+    await call('start_book', { revision: (await journal()).revision });
     await call('master', {
       items: [
         { ...item, attrs: { 框型: '圆' } },
@@ -318,5 +444,9 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
         .at(-1)
         ?.at(-1),
     ).toBe('15.00');
+    const ledger = await journal();
+    expect(ledger.trial.find((a) => a.code === '2202')?.balance).toBe('-1500');
+    expect(ledger.trial.find((a) => a.code === '1405')?.balance).toBe('3000');
+    expect(ledger.statements[1]?.rows.at(-1)).toEqual(['净利润', '20.00']);
   });
 });

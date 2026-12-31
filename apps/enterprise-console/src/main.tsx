@@ -7,19 +7,36 @@ import '../../web/src/app.css';
 import '@evowork/industrial-ui/style.css';
 import '@evowork/industrial-ui/company.css';
 import { callback, request, signin } from './api.js';
+import { api } from './api.js';
+import { AdminConversations } from '../../web/src/screens/admin-conversations.js';
+import {
+  ConversationContext,
+  type ConversationSource,
+} from '../../web/src/screens/conversation-source.js';
 import { Costing } from './costing.js';
 import { AdminDataProtection } from './screens/admin-data-protection.js';
 
+const investigation: ConversationSource = {
+  transport: (path, init) => api(path.replace('/v1/admin/', '/tenant/v1/'), init),
+  search: (q) =>
+    api('/tenant/v1/conversations/search', { method: 'POST', body: JSON.stringify(q) }),
+  read: (id, reason) =>
+    api('/tenant/v1/conversations/read', { method: 'POST', body: JSON.stringify({ id, reason }) }),
+  extract: (q, signal) =>
+    api('/tenant/v1/conversations/extract', { method: 'POST', signal, body: JSON.stringify(q) }),
+};
 const style = document.createElement('style');
 style.textContent = TOKENS_CSS;
 document.head.append(style);
+import { Activity } from './activity.js';
+import { GovernancePanel } from './governance.js';
 const groups: Record<string, string[]> = {
   管理概览: [],
   组织与成员: ['成员管理', '组织架构', '席位管理'],
-  权限管理: ['应用授权', '角色与数据'],
-  订阅与费用: ['订阅权益', '积分账户', '额度控制'],
-  工作记录: ['全部工作', '异常记录'],
-  系统与安全: ['企业设置', '业务红线', '敏感信息保护'],
+  权限管理: ['应用授权', '角色与数据', 'AI 执行授权', '外部授权'],
+  订阅与费用: ['订阅权益', '积分账户', '用量分析', '消费明细', '额度控制', '充值与账单'],
+  工作记录: ['全部工作', '员工交办', '协作任务', '自动执行', '异常记录'],
+  系统与安全: ['企业设置', '模型与连接', '数据策略', '登录与设备', '操作日志', '备份与恢复'],
 };
 const icons: IconName[] = ['overview', 'members', 'shield', 'usage', 'models', 'policy'];
 const roles: Record<string, string> = {
@@ -50,7 +67,7 @@ const applications: Record<string, string> = {
   'psi.purchase': '采购管理',
   'psi.finance': '财务管理',
 };
-interface Member {
+export interface Member {
   userId: string;
   email: string;
   department: string;
@@ -61,6 +78,7 @@ interface Member {
   activated: boolean;
   status: string;
   can_view_cost: boolean;
+  month_used: string;
   monthly_credit_cap: string | null;
   data_scope: string;
   apps: { appId: string; level: string }[];
@@ -129,10 +147,16 @@ function Console() {
     [scope, setScope] = useState('position'),
     [target, setTarget] = useState(''),
     [preview, setPreview] = useState<Preview>();
+  const [workCount, countWork] = useState<number>(),
+    [keyword, search] = useState(''),
+    [unit, filterDept] = useState('');
+  const [leaver, transfer] = useState<Member>();
   const [member, setMember] = useState<Member | null>(),
     [dept, setDept] = useState<Department | null>();
+  const [revision, reload] = useState(0);
   const load = async () => {
     setInfo(await request<Summary>('overview'));
+    reload((n) => n + 1);
   };
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -154,6 +178,10 @@ function Console() {
       });
   }, []);
   function go(group: string, child = groups[group]?.[0] ?? '') {
+    search('');
+    filterDept('');
+    countWork(undefined);
+    transfer(undefined);
     setPage(group);
     setTab(child);
     setMember(undefined);
@@ -164,7 +192,15 @@ function Console() {
   }
   function save(path: string, body: unknown, method = 'POST') {
     return run(async () => {
-      await request(path, body, method);
+      try {
+        await request(path, body, method);
+      } catch (e) {
+        if (path.endsWith('/handover')) {
+          transfer(undefined);
+          await load();
+        }
+        throw e;
+      }
       await load();
       go(page, tab);
       setNotice('已保存');
@@ -217,6 +253,9 @@ function Console() {
     <section className="card">
       <h2>
         {title} <span className="tag">{list.length}</span>
+        {page === '管理概览' && (
+          <button onClick={() => go('工作记录', '异常记录')}>异常记录 ›</button>
+        )}
       </h2>
       {!list.length ? (
         <small>暂无待处理申请</small>
@@ -265,18 +304,30 @@ function Console() {
         ],
         ['可用积分', Number(c.available).toLocaleString(), '企业共享 · 预占 ' + c.reserved],
         ['本月消耗', Number(c.month_used).toLocaleString(), '积分'],
-        [
-          '待处理申请',
-          accessRequests.length + budgetRequests.length,
-          '应用 ' + accessRequests.length + ' · 额度 ' + budgetRequests.length,
-        ],
+        page === '管理概览'
+          ? ['工作记录', workCount ?? '—', '查看全部记录']
+          : [
+              '待处理申请',
+              accessRequests.length + budgetRequests.length,
+              '应用 ' + accessRequests.length + ' · 额度 ' + budgetRequests.length,
+            ],
       ].map(([label, value, desc], i) => (
-        <div className="metric" key={label}>
+        <button
+          type="button"
+          className="metric"
+          key={label}
+          onClick={() => {
+            if (i === 0) go('组织与成员', '席位管理');
+            else if (i === 1) go('订阅与费用', '积分账户');
+            else if (i === 2) go('订阅与费用', '消费明细');
+            else go(page === '管理概览' ? '工作记录' : '管理概览');
+          }}
+        >
           {label}
           <Icon name={icons[i + 1]!} />
           <b>{value}</b>
           <small>{desc}</small>
-        </div>
+        </button>
       ))}
     </div>
   );
@@ -305,7 +356,7 @@ function Console() {
           <span className="tag">{c.name}</span>
           <button onClick={() => location.replace('/')}>退出登录</button>
         </header>
-        <div className="content" key={tab + c.authz_version}>
+        <div className="content" key={tab + c.authz_version + '-' + revision}>
           <div className="spread">
             <h1>{page}</h1>
             <button onClick={() => void run(load)} disabled={busy}>
@@ -327,59 +378,185 @@ function Console() {
             <>
               {fees}
               {queue([...accessRequests, ...budgetRequests], '待处理')}
-              <div className="card">
-                <h2>企业应用</h2>
-                <div className="row">
-                  {info.entitledApps.map((k) => (
-                    <span className="tag" key={k}>
-                      {applications[k]}
-                    </span>
-                  ))}
-                  {!info.entitledApps.length && '尚未开通进销存套件'}
-                </div>
-              </div>
+              {c.low_balance_warn_line !== null &&
+                BigInt(c.available) <= BigInt(c.low_balance_warn_line) && (
+                  <div className="card spread">
+                    积分余额预警
+                    <button onClick={() => go('订阅与费用', '充值与账单')}>联系运营充值</button>
+                  </div>
+                )}
             </>
           )}
-          {tab === '席位管理' && fees}
-          {['成员管理', '席位管理', '角色与数据'].includes(tab) && (
+          {tab === '席位管理' && (
+            <section className="card">
+              <div className="spread">
+                <h2>软件席位</h2>
+                <button onClick={() => go('组织与成员')}>分配与回收席位</button>
+              </div>
+              <div className="fields">
+                <span>
+                  授权有效期{' '}
+                  {c.license_expires_at
+                    ? new Date(Date.parse(c.license_expires_at) - 1).toLocaleDateString()
+                    : '长期'}
+                </span>
+                <span>
+                  已分配 {seats} / {c.seats_limit}
+                </span>
+                <span>可分配 {c.seats_limit - seats}</span>
+                <span>已停用账号 {members.filter((m) => m.status === 'disabled').length}</span>
+              </div>
+              <p>重新分配席位不重复赠分。增购席位请联系运营。</p>
+            </section>
+          )}
+          {['成员管理', '角色与数据'].includes(tab) && (
             <>
               <section className="card">
                 <div className="spread">
-                  <h2>企业成员 · {members.length}</h2>
-                  <button className="primary" onClick={() => setMember(null)}>
+                  <h2>
+                    {tab === '成员管理' ? '全部成员' : '岗位与数据范围'} · {members.length}
+                  </h2>
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      transfer(undefined);
+                      setMember(null);
+                    }}
+                  >
                     ＋ 邀请成员
                   </button>
+                </div>
+                <div className="row">
+                  <input
+                    type="search"
+                    placeholder="搜索姓名、部门或角色"
+                    value={keyword}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                  <select value={unit} onChange={(e) => filterDept(e.target.value)}>
+                    <option value="">全部部门</option>
+                    {deptOpts}
+                  </select>
                 </div>
                 <table>
                   <thead>
                     <tr>
-                      {['成员', '部门', '岗位', '角色', '数据范围', '席位', '状态', '操作'].map(
-                        (v) => (
-                          <th key={v}>{v}</th>
-                        ),
-                      )}
+                      {[
+                        '成员',
+                        '部门',
+                        '岗位',
+                        '角色',
+                        '数据范围',
+                        '席位',
+                        '本月积分 / 限额',
+                        '状态',
+                        '操作',
+                      ].map((v) => (
+                        <th key={v}>{v}</th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {members.map((m) => (
-                      <tr key={m.userId}>
-                        <td>{m.email}</td>
-                        <td>{m.department ?? '未分配'}</td>
-                        <td>{positions[m.position_code]}</td>
-                        <td>{roles[m.role]}</td>
-                        <td>{scopes[m.data_scope]}</td>
-                        <td>{m.seat_assigned ? '已分配' : '未分配'}</td>
-                        <td>
-                          {m.status === 'disabled' ? '已停用' : m.activated ? '已激活' : '待接受'}
-                        </td>
-                        <td>
-                          {m === user ? '本人' : <button onClick={() => setMember(m)}>编辑</button>}
-                        </td>
-                      </tr>
-                    ))}
+                    {members
+                      .filter(
+                        (m) =>
+                          (!unit || m.department_id === unit) &&
+                          [m.email, m.department, positions[m.position_code], roles[m.role]]
+                            .join(' ')
+                            .toLowerCase()
+                            .includes(keyword.trim().toLowerCase()),
+                      )
+                      .map((m) => (
+                        <tr key={m.userId}>
+                          <td>{m.email}</td>
+                          <td>{m.department ?? '未分配'}</td>
+                          <td>{positions[m.position_code]}</td>
+                          <td>{roles[m.role]}</td>
+                          <td>{scopes[m.data_scope]}</td>
+                          <td>{m.seat_assigned ? '已分配' : '未分配'}</td>
+                          <td>
+                            {m.month_used} / {m.monthly_credit_cap ?? '—'}
+                          </td>
+                          <td>
+                            {m.status === 'disabled' ? '已停用' : m.activated ? '已激活' : '待接受'}
+                          </td>
+                          <td>
+                            {m === user ? (
+                              '本人'
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    transfer(undefined);
+                                    setMember(m);
+                                  }}
+                                >
+                                  编辑
+                                </button>
+                                {tab === '成员管理' &&
+                                  m.status === 'active' &&
+                                  m.seat_assigned &&
+                                  m.activated && (
+                                    <button
+                                      onClick={() => {
+                                        setMember(undefined);
+                                        transfer(m);
+                                      }}
+                                    >
+                                      离职交接
+                                    </button>
+                                  )}
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </section>
+              {leaver && (
+                <form
+                  className="card"
+                  onSubmit={form((v) => {
+                    if (window.confirm('确认停用该账号、收回席位和设备，并转交未完成单据？'))
+                      void save('members/' + leaver.userId + '/handover', v);
+                  })}
+                >
+                  <h2>离职交接 · {leaver.email}</h2>
+                  <p>回收 1 席，转移未归档台账事项和部门负责权。历史成果保留原作者。</p>
+                  <div className="fields">
+                    <label>
+                      交接原因
+                      <input name="reason" defaultValue="员工离职" required />
+                    </label>
+                    <label>
+                      交接给
+                      <select name="next" required>
+                        <option value="">选择接收人</option>
+                        {members
+                          .filter(
+                            (r) =>
+                              r !== leaver &&
+                              r.activated &&
+                              r.seat_assigned &&
+                              r.status === 'active',
+                          )
+                          .map((r) => (
+                            <option key={r.userId} value={r.userId}>
+                              {r.email}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </div>
+                  <button className="primary" disabled={busy}>
+                    确认交接
+                  </button>
+                  <button type="button" onClick={() => transfer(undefined)}>
+                    取消
+                  </button>
+                </form>
+              )}
               {member !== undefined && (
                 <form
                   key={member?.userId ?? 'new'}
@@ -727,14 +904,32 @@ function Console() {
               {queue(budgetRequests, '追加额度申请')}
             </>
           )}
-          {page === '工作记录' && (
+          {(page === '工作记录' || ['', '消费明细', '用量分析', '充值与账单'].includes(tab)) && (
+            <Activity {...{ tab, members, countWork, go }} />
+          )}
+          {[
+            '成员管理',
+            'AI 执行授权',
+            '外部授权',
+            '模型与连接',
+            '数据策略',
+            '登录与设备',
+            '操作日志',
+            '备份与恢复',
+          ].includes(tab) && <GovernancePanel {...{ tab, members, save }} />}
+          {tab === '模型与连接' && (
             <section className="card">
-              <h2>{tab}</h2>
-              <p>业务中心尚未接入，当前无法查询工作记录。</p>
+              <h2>云端模型</h2>
+              {info.models.map((m) => (
+                <div className="spread" key={m.id}>
+                  {m.display_name}
+                  {m.id === c.default_model && <span className="tag">默认</span>}
+                </div>
+              ))}
             </section>
           )}
           {config && info.entitledApps.includes('psi.finance') && <Costing />}
-          {(config || tab === '业务红线') && (
+          {config && (
             <form
               className="card"
               onSubmit={form(
@@ -742,14 +937,11 @@ function Console() {
                   void save(
                     'settings',
                     {
-                      name: config ? v.name : c.name,
-                      defaultModel: config ? v.model || null : c.default_model,
-                      allowCost: config ? !!v.cost : c.allow_cost_to_model,
+                      name: v.name,
+                      defaultModel: v.model || null,
+                      allowCost: !!v.cost,
                       redlines: Object.fromEntries(
-                        ['margin', 'increase', 'loss'].map((k) => [
-                          k,
-                          config ? (c.redlines[k] ?? null) : num(v[k]),
-                        ]),
+                        ['margin', 'increase', 'loss'].map((k) => [k, num(v[k])]),
                       ),
                     },
                     'PUT',
@@ -757,53 +949,76 @@ function Console() {
               )}
             >
               <div className="fields">
-                {config ? (
-                  <>
-                    <label>
-                      企业名称
-                      <input name="name" required defaultValue={c.name} />
-                    </label>
-                    <label>
-                      默认模型
-                      <select name="model" defaultValue={c.default_model ?? ''}>
-                        <option value="">平台目录</option>
-                        {info.models.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.display_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <input type="checkbox" name="cost" defaultChecked={c.allow_cost_to_model} />
-                      允许成本数据进入模型
-                    </label>
-                  </>
-                ) : (
-                  Object.entries({
-                    margin: '差额率审批线',
-                    increase: '采购涨幅预警线',
-                    ...(c.industry_code === 'industry.eyewear-mfg' ? { loss: '损耗率' } : {}),
-                  }).map(([k, v]) => (
-                    <label key={k}>
-                      {v}（%）
-                      <input
-                        name={k}
-                        type="number"
-                        step="any"
-                        min="0"
-                        max="100"
-                        defaultValue={c.redlines[k] ?? ''}
-                      />
-                    </label>
-                  ))
-                )}
+                <>
+                  <label>
+                    企业名称
+                    <input name="name" required defaultValue={c.name} />
+                  </label>
+                  <label>
+                    默认模型
+                    <select name="model" defaultValue={c.default_model ?? ''}>
+                      <option value="">平台目录</option>
+                      {info.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input type="checkbox" name="cost" defaultChecked={c.allow_cost_to_model} />
+                    允许成本数据进入模型
+                  </label>
+                </>
+                <h2>业务红线</h2>
+                {Object.entries({
+                  margin: '差额率审批线',
+                  increase: '采购涨幅预警线',
+                  ...(c.industry_code === 'industry.eyewear-mfg' ? { loss: '损耗率' } : {}),
+                }).map(([k, v]) => (
+                  <label key={k}>
+                    {v}（%）
+                    <input
+                      name={k}
+                      type="number"
+                      step="any"
+                      min="0"
+                      max="100"
+                      defaultValue={c.redlines[k] ?? ''}
+                    />
+                  </label>
+                ))}
               </div>
               <button disabled={busy}>保存设置</button>
               <small>当前策略版本 {c.authz_version} · 按成员签发</small>
             </form>
           )}
-          {tab === '敏感信息保护' && (
+          {tab === '操作日志' && (
+            <details className="card">
+              <summary>对话审计</summary>
+              <p>仅供独立授权的调阅人员使用。调阅和提炼将记录事由。</p>
+              <ConversationContext.Provider value={investigation}>
+                <AdminConversations
+                  members={members.map((m) => ({
+                    id: m.userId,
+                    email: m.email,
+                    role: m.role === 'admin' || m.role === 'boss' ? 'admin' : 'member',
+                    quotaClass: '',
+                  }))}
+                  models={info.models.map((m) => ({
+                    id: m.id,
+                    displayName: m.display_name,
+                    kind: 'text',
+                    provider: '',
+                    adapter: '',
+                    upstreamModel: m.id,
+                    credentialSource: 'hosted',
+                  }))}
+                />
+              </ConversationContext.Provider>
+            </details>
+          )}
+          {tab === '数据策略' && (
             <AdminDataProtection onGo={() => go('系统与安全')} onToast={setNotice} />
           )}
         </div>

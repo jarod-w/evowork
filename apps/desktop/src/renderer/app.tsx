@@ -4304,6 +4304,7 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
   const frame = (children: import('react').ReactNode) =>
     enterprise && business ? (
       <Workbench
+        taskId={activeTaskId}
         active={activeTaskId !== null}
         space={enterprise}
         bridge={bridge}

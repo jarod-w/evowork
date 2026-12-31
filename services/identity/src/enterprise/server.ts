@@ -1,3 +1,4 @@
+import { Investigation, investigationConfig } from './investigation.js';
 import { modelProxy } from './model-proxy.js';
 import { createServer, type IncomingMessage } from 'node:http';
 import { Pool } from 'pg';
@@ -52,7 +53,27 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
     const target = /^\/internal\/v1\/authz\/([\w-]+)\/([\w-]+)$/.exec(path);
     if (method === 'GET' && target) {
       await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-      return authorization(db, target[1]!, target[2]!);
+      const device = new URL(req.url!, 'http://localhost').searchParams.get('device');
+      if (device !== null)
+        check(
+          (
+            await db.query(
+              'select 1 from devices where tenant_id=$1 and user_id=$2 and device_id=$3 and challenge is null and expires_at>now()',
+              [target[1], target[2], device],
+            )
+          ).rowCount,
+          404,
+          '设备已失效',
+        );
+      const rights = await authorization(db, target[1]!, target[2]!);
+      if (!['boss', 'admin'].includes(rights.roleCode)) return rights;
+      const transfers = (
+        await db.query(
+          "select h.id,h.previous_id,h.next_id,m.department_id from handovers h join memberships m on h.tenant_id=m.tenant_id and m.user_id=h.next_id where h.tenant_id=$1 and h.completed_at is null and m.activated and m.status='active' and m.seat_assigned",
+          [target[1]],
+        )
+      ).rows;
+      return { ...rights, transfers };
     }
     if (method === 'POST') {
       if (path === '/internal/v1/credits/reserve') return reserve(db, body);
@@ -76,6 +97,16 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
   if (!result.ok)
     throw new Problem(result.reason === 'forbidden' ? 403 : 401, '请使用对应空间的有效凭据');
   const c = result.claims;
+  if (!['GET', 'HEAD'].includes(method))
+    await db.query(
+      "select set_config('ew.actor',$1,true),set_config('ew.scope',$2,true),set_config('ew.company',$3,true),set_config('ew.action',$4,true)",
+      [
+        c.sub,
+        c.aud === 'evowork-ops' ? 'ops' : 'tenant',
+        c.aud === 'evowork-ops' ? '' : c.tenant,
+        path.split('/v1/').at(-1),
+      ],
+    );
   if (c.aud === 'evowork-ops') return operations(db, ctx, c, method, path, body);
   const { tenant: t, sub: u } = c;
   if (method === 'GET') await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
@@ -89,6 +120,12 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
     401,
     '设备已失效',
   );
+  const operation = /^\/tenant\/v1\/conversations\/(search|read|extract|history)$/.exec(path)?.[1];
+  if (operation && method === 'POST') {
+    const member = await currentMember(db, t, u);
+    check(member.kind === 'company' && ['admin', 'boss'].includes(member.role));
+    return new Investigation(t, u, operation);
+  }
   if (path.startsWith('/tenant/v1/'))
     return tenant(
       db,
@@ -108,8 +145,8 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
       return {
         data: (
           await db.query(
-            `SELECT id,display_name AS "displayName",kind,provider,upstream_model AS "upstreamModel" FROM platform_models WHERE enabled ORDER BY (id=$1) DESC,id`,
-            [m.default_model],
+            `SELECT p.id,p.display_name AS "displayName",p.kind,p.provider,coalesce(m.upstream,p.upstream_model) AS "upstreamModel" FROM platform_models p left join tenant_models m on p.id=m.model_id and m.tenant_id=$2 WHERE p.enabled ORDER BY (p.id=coalesce($1,(select default_model from platform_config))) DESC,p.id`,
+            [m.default_model, t],
           )
         ).rows,
       };
@@ -184,6 +221,33 @@ export async function enterpriseServer(config: Config) {
       }
       const body = await read(req);
       const result = await transaction(ctx.pool, (db) => dispatch(db, ctx, req, path, body));
+      if (result instanceof Investigation) {
+        await result.handle(ctx, req, res, body);
+        return;
+      }
+      if (result && 'transfer' in result && typeof result.transfer === 'string') {
+        const transfer = result.transfer;
+        const response = await fetch(new URL('/biz/v1/ledger', ctx.businessHubUrl), {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: req.headers.authorization!,
+          },
+          body: JSON.stringify({
+            op: 'handover',
+            source: 'ui',
+            key: transfer,
+            input: { transfer },
+          }),
+        }).catch(() => null);
+        check(response?.ok, 503, '已停用离职成员，业务移交待重试，请刷新成员管理');
+        await ctx.pool.query(
+          'update handovers set completed_at=now() where id=$1 and completed_at is null',
+          [transfer],
+        );
+      }
       if (result && 'code' in result && result.code === 'BUDGET_PAUSED') res.statusCode = 402;
       res.end(JSON.stringify(result));
     } catch (e) {
@@ -239,6 +303,7 @@ export async function startEnterprise(connectionString: string) {
   try {
     const server = await enterpriseServer({
       pool,
+      ...investigationConfig(env),
       master: parseMasterKey(required('EVOWORK_IDENTITY_MASTER_KEY')),
       internalToken: required('EVOWORK_IDENTITY_INTERNAL_TOKEN'),
       businessHubUrl: required('EVOWORK_BUSINESS_HUB_URL'),

@@ -1,7 +1,10 @@
+import { gatewayHeaders, prepareSkillRequest } from '../conversation-skill.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { bearer, verifyResourceToken, openAiResponsesBody } from '@evowork/account';
 import {
+  restriction,
+  createDefaultSensitivePolicy,
   createMasterKeyProvider,
   createSensitiveStage,
   encodeSensitiveSummaryHeader,
@@ -53,6 +56,7 @@ export async function modelProxy(
   res: ServerResponse,
   path: string,
   read: () => Promise<unknown>,
+  skill?: { origin: string; token: string; material: string },
 ) {
   const actor = verifyResourceToken(
     bearer(req.headers.authorization) ?? '',
@@ -63,10 +67,34 @@ export async function modelProxy(
   const { tenant: t, sub: u, deviceId } = actor.claims;
   const key = { tenantId: t, userId: u, requestId: id() };
   const kind = path === '/v1/responses' ? 'text' : path.includes('/image-') ? 'image' : 'video';
-  const budgetRef =
-    req.method === 'POST' ? z.uuidv4().parse(req.headers['x-evowork-budget-ref']) : undefined;
+  const budgetRef = skill
+    ? id()
+    : req.method === 'POST'
+      ? z.uuidv4().parse(req.headers['x-evowork-budget-ref'])
+      : undefined;
   const task = path.match(/^\/v1\/evowork\/video-operations\/([^/]+)/)?.[1];
   const taskDigest = (value: string) => digest([t, u, value].join(':'));
+  const matrix = (
+    await ctx.pool.query(
+      'select settings,matrix_version from data_policy_matrix where tenant_id=$1',
+      [t],
+    )
+  ).rows[0];
+  const category = z
+    .enum(['public', 'office', 'contract', 'cost', 'payroll'])
+    .parse(skill ? 'office' : (req.headers['x-evowork-data-class'] ?? 'office'));
+  const guard = matrix
+    ? restriction(
+        matrix.settings,
+        ['public', 'office', 'contract', 'cost', 'payroll'].indexOf(category),
+        0,
+      )
+    : 0;
+  check(
+    (!skill || guard === 0) && guard < 2 && (kind === 'text' || !guard || req.method === 'GET'),
+    403,
+    '企业资料策略不允许本次模型请求',
+  );
   const configs = await transaction(ctx.pool, async (db) => {
     await currentMember(db, t, u, req.method !== 'GET');
     check(
@@ -81,8 +109,8 @@ export async function modelProxy(
     );
     const rows = (
       await db.query(
-        `SELECT * FROM platform_models WHERE enabled AND kind=$1 AND ($2::text IS NULL OR id=(SELECT model_id FROM media_charges WHERE digest=$2))`,
-        [kind, task ? taskDigest(task) : null],
+        `SELECT p.id,p.display_name,p.kind,p.provider,coalesce(m.endpoint,p.base_url) base_url,coalesce(m.upstream,p.upstream_model) upstream_model,coalesce(m.api_key_enc,p.api_key_enc) api_key_enc FROM platform_models p left join tenant_models m on p.id=m.model_id and m.tenant_id=$3 WHERE p.enabled AND p.kind=$1 AND ($2::text IS NULL OR p.id=(SELECT model_id FROM media_charges WHERE digest=$2 and tenant_id=$3))`,
+        [kind, task ? taskDigest(task) : null, t],
       )
     ).rows;
     return rows.map((r) => ({
@@ -178,9 +206,18 @@ export async function modelProxy(
           const encrypted = (
             await ctx.pool.query('SELECT protection_enc FROM tenants WHERE id=$1', [t])
           ).rows[0]?.protection_enc;
-          return encrypted
+          const policy = encrypted
             ? parseSensitivePolicyConfig(JSON.parse(decryptSecret(ctx.master, encrypted)).policy)
             : undefined;
+          if (!guard) return policy;
+          return {
+            ...(policy?.enabled ? policy : createDefaultSensitivePolicy()),
+            enabled: true,
+            executionMode: 'cloud' as const,
+            failMode: 'closed' as const,
+            blockImages: true,
+            version: matrix.matrix_version,
+          };
         },
       },
       keyProvider: createMasterKeyProvider(ctx.master),
@@ -203,17 +240,30 @@ export async function modelProxy(
     const summary = encodeSensitiveSummaryHeader(masked.summary);
     if (summary) res.setHeader(SENSITIVE_SUMMARY_HEADER, summary);
     const restorer = masked.reverseMap.size ? stage.createRestorer(masked.reverseMap) : undefined;
-    const chat = prefersChatCompletions(model.baseUrl, model.adapter);
+    if (skill) {
+      const prepared = await prepareSkillRequest(
+        skill.origin,
+        req.headers.authorization!,
+        { model: raw.model, material: skill.material },
+        skill.token,
+      );
+      Object.assign(raw, prepared);
+    }
+    const chat = !skill && prefersChatCompletions(model.baseUrl, model.adapter);
     const target = chat
       ? chatCompletionsTargetUrl(model.baseUrl)
       : responsesTargetUrl(model.baseUrl);
-    const safe = await assertUpstreamSafe(target, { allowPrivate: false });
+    const safe = skill
+      ? { ok: true, url: new URL('/v1/responses', skill.origin).href }
+      : await assertUpstreamSafe(target, { allowPrivate: false });
     check(safe.ok, 400, '上游地址无效');
     const deep = model.provider === 'deepseek';
     const body = JSON.stringify(
-      chat
-        ? responsesToChatRequest(masked.request, model.upstreamModel, deep)
-        : openAiResponsesBody(masked.request, model.upstreamModel),
+      skill
+        ? raw
+        : chat
+          ? responsesToChatRequest(masked.request, model.upstreamModel, deep)
+          : openAiResponsesBody(masked.request, model.upstreamModel),
     );
     if (
       !(await hold(model.modelId, {
@@ -227,7 +277,16 @@ export async function modelProxy(
     const response = await (ctx.modelFetch ?? fetch)(safe.url, {
       method: 'POST',
       redirect: 'error',
-      headers: { authorization: 'Bearer ' + model.apiKey, 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(skill
+          ? {
+              authorization: req.headers.authorization!,
+              'x-evowork-require-audit': '1',
+              ...gatewayHeaders(skill.token),
+            }
+          : { authorization: 'Bearer ' + model.apiKey }),
+      },
       body,
       signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(300000)]),
     });

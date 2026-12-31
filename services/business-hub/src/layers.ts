@@ -1,10 +1,11 @@
 import { allocateIssueCost, type CostingMethod } from '@evowork/industrial-app';
 import { industryPack } from '@evowork/industrial-runtime';
 import { D, check, valid, item, type Context } from './domain.js';
+type Method = CostingMethod | 'period_weighted_avg';
 type N = InstanceType<typeof D>;
 export type Part = { layerId: string; qty: string; costFen: string };
 export const portion = (total: string, n: N, base: string) => n.mul(total).div(base).toFixed(0);
-export async function method(c: Context, category: string, lock = false): Promise<CostingMethod> {
+export async function method(c: Context, category: string, lock = false): Promise<Method> {
   const args = [c.a.tenantId, c.period.slice(0, 4), category];
   const policy = (
     await c.db.query(
@@ -26,7 +27,7 @@ export async function deductible(c: Context) {
   return (await c.db.query('select deductible from biz_books where tenant_id=$1', [c.a.tenantId]))
     .rows[0].deductible as boolean;
 }
-export async function configure(c: Context, category: string, code: CostingMethod, tax?: boolean) {
+export async function configure(c: Context, category: string, code: Method, tax?: boolean) {
   const t = c.a.tenantId,
     year = c.period.slice(0, 4);
   if (tax !== undefined) {
@@ -104,7 +105,8 @@ export async function movement(
   ).rows[0];
   const count = new D(v.on_hand_qty).add(delta);
   check(count.gte(v.reserved_qty), '可用库存不足，不能占用其他订单的预占', 409);
-  const code = await method(c, g.category, delta.lt(0));
+  const selected = await method(c, g.category, delta.lt(0));
+  const code = selected === 'period_weighted_avg' ? 'moving_weighted_avg' : selected;
   const parts: Part[] = [];
   let cost = delta.lt(0) ? new D(0) : new D(incoming);
   if (restore) {

@@ -7,3 +7,4 @@ export * from './generators.js';
 export * from './mask.js';
 export * from './restore.js';
 export * from './engine.js';
+export * from './matrix.js';

@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-const methods = { moving_weighted_avg: '移动加权平均', fifo: '先进先出', fefo: '近效期先出' };
+const methods = {
+  moving_weighted_avg: '移动加权平均',
+  period_weighted_avg: '月末一次加权',
+  fifo: '先进先出',
+  fefo: '近效期先出',
+};
 type Settings = {
   period: string;
   operate: boolean;

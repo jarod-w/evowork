@@ -227,6 +227,7 @@ export type CustomerQuote = {
 export type Reply = {
   pdf?: Uint8Array;
   books?: Books;
+  journal?: Journal;
   queue?: { id: string; app: Application; itemId: string; action: string }[];
   app?: Application;
   recordId?: string;
@@ -237,7 +238,12 @@ export type Reply = {
   calculation?: ReturnType<typeof preview>;
   comparison?: ReturnType<typeof strategies.compare>;
 };
-export type Command = { op: string; input: Record<string, unknown>; key?: string };
+export type Command = {
+  taskId?: string | null;
+  op: string;
+  input: Record<string, unknown>;
+  key?: string;
+};
 export const tools = [
   'query_finance',
   'query_inventory',
@@ -282,6 +288,7 @@ export function breakdown(
 export const parties = { customer: '客户', supplier: '供应商', subcontractor: '加工商' } as const;
 export const methods = {
   moving_weighted_avg: '移动加权平均',
+  period_weighted_avg: '月末一次加权',
   fifo: '先进先出',
   fefo: '近效期先出',
 } as const;
@@ -320,6 +327,7 @@ export type Entry = {
   change: string;
 };
 export type Books = {
+  exportCost?: boolean;
   period: string;
   current: string;
   closed: boolean;
@@ -362,3 +370,40 @@ export function statement(b: Books, kind: Party, partner: string) {
   rows.push(['', '', '期末欠款（负数为预收付）', '', yuan(balance.toFixed())]);
   return rows;
 }
+export type Journal = {
+  drafts: {
+    id: string;
+    author: string;
+    summary: string;
+    editable: boolean;
+    lines: { code: string; fen: string }[];
+  }[];
+  start: string | null;
+  opening: { code: string; name: string; fen: string }[];
+  revision: string;
+  trial: {
+    code: string;
+    name: string;
+    category: string;
+    before: string;
+    debit: string;
+    credit: string;
+    balance: string;
+  }[];
+  entries: {
+    kind: string;
+    status: 'posted' | 'closed';
+    voucher_no: string;
+    day: string;
+    summary: string;
+    source_id: string | null;
+    posted_by: string;
+    line_no: number;
+    account_code: string;
+    name: string;
+    debit_fen: string;
+    credit_fen: string;
+    aux: Record<string, string>;
+  }[];
+  statements: Books['reports'];
+};

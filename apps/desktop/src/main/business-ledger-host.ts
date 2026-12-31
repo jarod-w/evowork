@@ -17,7 +17,10 @@ export function businessLedgerHost(
   const secret = randomUUID(),
     stop = new AbortController();
   const environment: NodeJS.ProcessEnv = {};
-  async function request({ op, input, key }: Command, source: 'agent' | 'ui') {
+  async function request(
+    { op, input, key, budgetRef }: Command & { budgetRef?: string },
+    source: 'agent' | 'ui',
+  ) {
     const { origin, jwt } = credentials();
     if (!origin || !jwt || stop.signal.aborted) throw new Error('请重新登录企业工作台');
     const url = new URL('/biz/v1/ledger', origin);
@@ -27,7 +30,7 @@ export function businessLedgerHost(
       redirect: 'error',
       signal: AbortSignal.any([stop.signal, AbortSignal.timeout(15000)]),
       headers: { authorization: 'Bearer ' + jwt, 'content-type': 'application/json' },
-      body: JSON.stringify({ op, input, key: key ?? randomUUID(), source }),
+      body: JSON.stringify({ op, input, budgetRef, key: key ?? randomUUID(), source }),
     });
     const data = (await response.json()) as Reply & { model?: unknown; error?: string };
     if (!response.ok) throw new Error(data.error ?? '请检查当前授权和业务服务');
@@ -77,7 +80,7 @@ export function businessLedgerHost(
   });
   return {
     environment,
-    call: (p: Command) => request(p, 'ui'),
+    call: (p: Command & { budgetRef?: string }) => request(p, 'ui'),
     async start() {
       http.listen(0, '127.0.0.1');
       await once(http, 'listening');

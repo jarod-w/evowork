@@ -208,3 +208,67 @@ CREATE UNIQUE INDEX pending_access ON app_access_requests(tenant_id,user_id,app_
 CREATE UNIQUE INDEX pending_budget ON budget_topup_requests(tenant_id,requested_by,budget_ref) WHERE status='pending';
 CREATE INDEX active_holds ON credit_reservations(expires_at) WHERE status IN ('held','unknown');
 `;
+
+export const GOVERNANCE_DDL = `
+alter table tenants add column arrears boolean not null default false;
+create table channel_partners(id text primary key,name text unique not null,region text not null,contact text not null,enabled boolean not null);
+alter table platform_config add column block_sharing boolean not null default false, add column managed_hooks boolean not null default false,add column default_model text references platform_models(id);
+alter table devices add column issued_at timestamptz not null default now();
+create table data_policy_matrix(tenant_id text primary key references tenants(id),matrix_version integer not null,settings jsonb not null);
+create table external_grants(id text primary key,tenant_id text not null references tenants(id),partner_name text not null,scope text not null,expires_at timestamptz not null,revoked_at timestamptz,created_by text not null,created_at timestamptz not null default now());
+create table tenant_models(tenant_id text not null references tenants(id),model_id text not null references platform_models(id),endpoint text not null,upstream text not null,api_key_enc text not null,primary key(tenant_id,model_id));
+create table tenant_sources(id text primary key,tenant_id text not null references tenants(id),name text not null,endpoint text not null,verification_key text not null,enabled boolean not null,unique(tenant_id,endpoint));
+create table tenant_backups(id text primary key,tenant_id text not null references tenants(id),settings jsonb not null,created_by text not null,created_at timestamptz not null default now());
+create table handovers(id text primary key,tenant_id text not null references tenants(id),previous_id text not null,next_id text not null,actor text not null,reason text not null,created_at timestamptz not null default now(),completed_at timestamptz,foreign key(tenant_id,previous_id) references memberships(tenant_id,user_id),foreign key(tenant_id,next_id) references memberships(tenant_id,user_id));
+create unique index handover_pending on handovers(tenant_id,previous_id) where completed_at is null;
+create table admin_audit_diffs(id bigint generated always as identity primary key,scope text not null,tenant_id text,actor_id text not null,action text not null,before_values jsonb,after_values jsonb,created_at timestamptz not null default clock_timestamp());
+create index tenant_events on admin_audit_diffs(scope,tenant_id,created_at);
+-- 列白名单，禁止记录口令、模型密钥、设备凭据、敏感词表或公司业务数据。
+create function record_admin_change() returns trigger language plpgsql as $$
+declare a text:=current_setting('ew.actor',true); s text:=current_setting('ew.scope',true); k text; b jsonb:='{}'; n jsonb:='{}';
+begin
+ if coalesce(a,'')='' then return null; end if;
+ foreach k in array TG_ARGV loop
+ if (to_jsonb(old)->k) is distinct from (to_jsonb(new)->k) or k in ('id','user_id','scope_id','model_id','app_id','device_id','position_code') then
+ if TG_OP<>'INSERT' then b:=b||jsonb_build_object(k,to_jsonb(old)->k); end if;
+ if TG_OP<>'DELETE' then n:=n||jsonb_build_object(k,to_jsonb(new)->k); end if;
+ end if;
+ end loop;
+ if b<>n or TG_TABLE_NAME in ('platform_models','tenant_sources','tenant_models') or current_setting('ew.action',true)='data-protection' then
+ insert into admin_audit_diffs(scope,tenant_id,actor_id,action,before_values,after_values)
+ values(s,nullif(current_setting('ew.company',true),''),a,current_setting('ew.action',true)||' · '||TG_TABLE_NAME,b,n);
+ end if;
+ return null;
+end $$;
+${Object.entries({
+  tenants:
+    'id name default_model redlines sensitive_enabled seats_limit license_expires_at status arrears channel_partner_id',
+  tenant_budget_policies:
+    'monthly_credit_budget single_task_credit_cap low_balance_warn_line allow_cost_to_model',
+  tenant_app_licenses: 'pack_or_app_id status expires_at',
+  memberships:
+    'user_id role status department_id position_code data_scope seat_assigned can_view_cost monthly_credit_cap',
+  departments: 'id name parent_id lead_user_id dept_type',
+  devices: 'device_id user_id',
+  position_app_templates: 'position_code app_id access_level',
+  app_grants: 'scope_id app_id effect',
+  app_access_requests: 'id status',
+  budget_topup_requests: 'id status requested_credits',
+  platform_config: 'personal_free default_model managed_hooks block_sharing',
+  platform_models: 'id display_name kind provider upstream_model enabled rounding',
+  model_credit_prices: 'model_id unit credits_per_unit effective_from',
+  tenant_credit_ledger: 'id tenant_id entry_type credit_delta paid_amount_fen ref_no',
+  channel_partners: 'id name region contact enabled',
+  data_policy_matrix: 'matrix_version settings',
+  external_grants: 'id partner_name scope expires_at revoked_at',
+  tenant_models: 'model_id upstream',
+  tenant_sources: 'id name enabled',
+  tenant_backups: 'id created_at',
+  handovers: 'id previous_id next_id completed_at',
+})
+  .map(
+    ([table, fields]) =>
+      `create trigger log_changes after insert or update or delete on ${table} for each row execute function record_admin_change('${fields.split(' ').join("','")}');`,
+  )
+  .join('\n')}
+`;

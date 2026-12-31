@@ -19,6 +19,7 @@ import {
   type Context,
 } from './db.js';
 import { currentMember } from './auth.js';
+import { governance } from './governance.js';
 import { app, authorization, change, effective, policy, setGrant } from './grants.js';
 import { requestCap, decideCap } from './credits.js';
 
@@ -40,6 +41,17 @@ async function editMember(
   body: unknown,
 ) {
   const m = member.parse(body);
+  if (target)
+    check(
+      !(
+        await db.query(
+          'select 1 from handovers where tenant_id=$1 and $2 in(previous_id,next_id) and completed_at is null',
+          [t, target],
+        )
+      ).rowCount,
+      409,
+      '请先完成待处理交接',
+    );
   check(target !== u, 409, '不能修改自己的管理权限或席位');
   if (m.departmentId)
     check(
@@ -236,6 +248,8 @@ export async function tenant(
     return { ok: true };
   }
   check(['boss', 'admin'].includes(m.role));
+  const managed = await governance(db, t, u, method, path, body, ctx.master);
+  if (managed) return managed;
   if (!write && path === 'data-protection/stats') {
     const items = (
       await db.query(

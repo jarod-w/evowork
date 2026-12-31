@@ -4046,7 +4046,24 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
                 return {};
               }
               if (!ledger) throw new Error('请切换到企业工作台');
-              return ledger.call(p);
+              const { taskId, op, input, key } = p;
+              const budget =
+                taskId &&
+                store.db
+                  .prepare(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_budget_refs'",
+                  )
+                  .get()
+                  ? (store.db
+                      .prepare('select budget_ref from local_budget_refs where local_key=?')
+                      .get('task:' + taskId) as { budget_ref: string } | undefined)
+                  : undefined;
+              return ledger.call({
+                op,
+                input,
+                ...(key ? { key } : {}),
+                ...(budget ? { budgetRef: budget.budget_ref } : {}),
+              });
             },
             profile: async () => {
               const data = await profileInfo(account.origins.identityOrigin, account.accessToken());

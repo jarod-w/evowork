@@ -36,7 +36,15 @@ export function identityReader(origin: string, internal: string) {
       }
       const c = v.claims;
       check(c.aud === 'evowork-enterprise' && /^[\w-]+$/.test(c.tenant) && /^[\w-]+$/.test(c.sub));
-      const a = (await read('/internal/v1/authz/' + c.tenant + '/' + c.sub, internal)) as Auth;
+      const a = (await read(
+        '/internal/v1/authz/' +
+          c.tenant +
+          '/' +
+          c.sub +
+          '?device=' +
+          encodeURIComponent(c.deviceId),
+        internal,
+      )) as Auth;
       check(c.tenant === a.tenantId && c.sub === a.userId);
       return a;
     }
@@ -52,7 +60,8 @@ export function hubServer(
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.setHeader('cache-control', 'no-store');
     try {
-      const settings = req.url === '/biz/v1/costing';
+      const work = req.url === '/biz/v1/work';
+      const settings = work || req.url === '/biz/v1/costing';
       check(
         req.method === 'POST' &&
           (settings
@@ -76,7 +85,7 @@ export function hubServer(
             'op' in raw &&
             'source' in raw &&
             raw.source === 'ui' &&
-            (raw.op === 'policy' || raw.op === 'book_settings'),
+            (work ? raw.op === 'work' : raw.op === 'policy' || raw.op === 'book_settings'),
         );
       const result = await transact(pool, await identity(token), raw);
       res.end(JSON.stringify(result));

@@ -483,6 +483,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
           if (
             !electron.statementPdf ||
             !result.books ||
+            result.books.exportCost === false ||
             typeof partner !== 'string' ||
             typeof kind !== 'string' ||
             !Object.hasOwn(parties, kind) ||

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { finance, methods, type Reply, type Books } from '@evowork/industrial-runtime';
 import { D, check, valid, text, has, manager, type Context } from './domain.js';
+import { adjustPeriod } from './period-cost.js';
+import { closeJournal, journal } from './journal.js';
 import { configure } from './layers.js';
 import { stockDoc } from './stock.js';
 import { books, balances } from './reports.js';
@@ -27,6 +29,13 @@ const policy = z.strictObject({
   deductible: z.boolean().optional(),
 });
 export const financialOps = [
+  'journal',
+  'voucher',
+  'voucher_draft',
+  'post_draft',
+  'discard_draft',
+  'new_account',
+  'start_book',
   'book_settings',
   'books',
   'query_finance',
@@ -46,12 +55,25 @@ export async function financial(
   op: string,
   input: unknown,
 ): Promise<Reply & { model?: unknown; settings?: unknown }> {
-  const read = op === 'book_settings' || op === 'books' || op === 'query_finance';
+  const read =
+    op === 'journal' || op === 'book_settings' || op === 'books' || op === 'query_finance';
   check(
     has(c, finance, !read) && c.cost && c.a.dataScope === 'all',
     '需要财务权限、成本可见及全公司数据范围',
   );
   const t = c.a.tenantId;
+  if (
+    [
+      'journal',
+      'voucher',
+      'voucher_draft',
+      'post_draft',
+      'discard_draft',
+      'new_account',
+      'start_book',
+    ].includes(op)
+  )
+    return journal(c, op, input);
   if (op === 'book_settings') {
     check(manager(c));
     z.strictObject({}).parse(input);
@@ -100,11 +122,17 @@ export async function financial(
   if (op === 'close') {
     const p = z.strictObject({ period: month }).parse(input);
     valid(p.period <= c.period, '不能提前关闭未来月份');
+    await adjustPeriod(c, p.period);
+    await closeJournal(c, p.period);
     const result = await c.db.query(
       `insert into biz_fiscal_periods(period,closed,closed_by,closed_at) values($1,true,$2,now()) on conflict(tenant_id,period) do update set closed=true,closed_by=$2,closed_at=now() where not biz_fiscal_periods.closed`,
       [p.period, c.a.userId],
     );
     check(result.rowCount, '本月已关账', 409);
+    await c.db.query(
+      "update biz_vouchers set status='closed' where tenant_id=$1 and fiscal_period=$2 and status='posted'",
+      [t, p.period],
+    );
     if (p.period.endsWith('-12'))
       await c.db.query(
         `insert into biz_costing_policies(fiscal_year,item_category,costing_method,updated_by) select ($2::int+1)::text,item_category,costing_method,$3 from biz_costing_policies where tenant_id=$1 and fiscal_year=$2::text on conflict do nothing`,

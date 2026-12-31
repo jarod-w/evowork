@@ -82,6 +82,19 @@ export async function migrate(pool: Pool) {
       await c.query(createTables(financeTables) + financeDdl);
       await c.query('insert into business_migrations values(2)');
     }
+    if (!(await c.query('select 1 from business_migrations where version=3')).rowCount) {
+      await c.query(phaseTwo);
+      await c.query('alter table biz_documents no force row level security');
+      const companies = await c.query('select distinct tenant_id from biz_documents');
+      await c.query('alter table biz_documents force row level security');
+      for (const { tenant_id } of companies.rows) {
+        await c.query("select set_config('app.tenant_id',$1,true)", [tenant_id]);
+        await c.query('update biz_documents set owner_user_id=null where tenant_id=$1', [
+          tenant_id,
+        ]);
+      }
+      await c.query('insert into business_migrations values(3)');
+    }
     await c.query('commit');
   } catch (e) {
     await c.query('rollback');
@@ -129,4 +142,60 @@ begin
 end $$;
 create trigger ledger_lock before insert on biz_inventory_ledger for each row execute function biz_open_period();
 create trigger stock_lock before insert on biz_stock_docs for each row execute function biz_open_period();
+`;
+const phaseTwo =
+  createTables({
+    work_records: `id text not null,work_no text generated always as (id) stored,source text not null check(source in ('manual','collab','auto')),status text not null check(status in ('pending','running','pending_approval','budget_paused','waiting_data','completed','failed')),app_id text not null,budget_ref uuid,owner_user_id text not null,initiator_user_id text not null,department_id text,linked_doc_id text,kind text not null,created_at timestamptz not null default clock_timestamp(),updated_at timestamptz not null default clock_timestamp(),primary key(tenant_id,id),foreign key(tenant_id,linked_doc_id) references biz_documents(tenant_id,id)`,
+    chart: `code text not null,name text not null,category text not null check(category in ('资产','负债','权益','收入','费用')),primary key(tenant_id,code)`,
+    journals: `start_period text not null,primary key(tenant_id)`,
+    voucher_drafts: `id uuid not null default gen_random_uuid(),fiscal_period text not null,author text not null,summary text not null,lines jsonb not null,created_at timestamptz not null default clock_timestamp(),primary key(tenant_id,id),foreign key(tenant_id,fiscal_period) references biz_fiscal_periods(tenant_id,period)`,
+    vouchers: `created_at timestamptz not null default clock_timestamp(),voucher_no varchar(24) not null,voucher_date date not null,fiscal_period text not null,summary text not null,posted_by text not null,status text not null default 'posted' check(status in ('posted','closed')),source_id text,kind text not null,primary key(tenant_id,voucher_no),unique(tenant_id,source_id),foreign key(tenant_id,source_id) references biz_stock_docs(tenant_id,id),foreign key(tenant_id,fiscal_period) references biz_fiscal_periods(tenant_id,period),check(to_char(voucher_date,'YYYY-MM')=fiscal_period)`,
+    voucher_lines: `voucher_no varchar(24) not null,line_no int not null,account_code text not null,debit_fen bigint not null,credit_fen bigint not null,aux jsonb not null,primary key(tenant_id,voucher_no,line_no),foreign key(tenant_id,voucher_no) references biz_vouchers(tenant_id,voucher_no),foreign key(tenant_id,account_code) references biz_chart(tenant_id,code),check((debit_fen>0 and credit_fen=0) or (credit_fen>0 and debit_fen=0))`,
+  }) +
+  `
+create index biz_work_time on biz_work_records(tenant_id,updated_at desc);
+create index biz_work_budget on biz_work_records(tenant_id,budget_ref) where budget_ref is not null;
+create index biz_period_vouchers on biz_vouchers(tenant_id,fiscal_period,voucher_no);
+alter table biz_documents add column owner_user_id text;
+alter table biz_costing_policies drop constraint biz_costing_policies_costing_method_check,add check(costing_method in ('moving_weighted_avg','fifo','fefo','period_weighted_avg'));
+create function biz_track_work() returns trigger language plpgsql as $$
+begin
+ insert into biz_work_records(id,source,status,app_id,budget_ref,owner_user_id,initiator_user_id,department_id,linked_doc_id,kind,created_at)
+ values(new.id,case when new.parent_id is not null or new.owner_user_id is not null then 'collab' else 'manual' end,
+ case when new.status in ('converted','cancelled','received','shipped','posted') then 'completed' when new.status='rejected' then 'failed' when new.status='draft' then 'pending' when new.status='pending_approval' then new.status else 'running' end,
+ case new.kind when 'purchase' then 'psi.purchase' when 'stocktake' then 'psi.inventory' else 'psi.sales-quote' end,nullif(current_setting('app.budget_ref',true),'')::uuid,coalesce(new.owner_user_id,new.origin_user_id),new.origin_user_id,new.department_id,new.id,new.kind,new.created_at)
+ on conflict(tenant_id,id) do update set status=excluded.status,budget_ref=coalesce(biz_work_records.budget_ref,excluded.budget_ref),owner_user_id=excluded.owner_user_id,department_id=excluded.department_id,source=case when biz_work_records.source='collab' then 'collab' else excluded.source end,updated_at=clock_timestamp();
+ return new;
+end $$;
+create trigger work after insert or update on biz_documents for each row execute function biz_track_work();
+create function biz_track_collaboration() returns trigger language plpgsql as $$
+begin
+ update biz_work_records set source='collab',updated_at=clock_timestamp() where tenant_id=new.tenant_id and id=new.order_id;
+ return new;
+end $$;
+create trigger collaboration after update on biz_stock_reservations for each row when (new.requested and not old.requested) execute function biz_track_collaboration();
+create trigger draft_period before insert on biz_voucher_drafts for each row execute function biz_open_period();
+create trigger journal_period before insert on biz_vouchers for each row execute function biz_open_period();
+create function biz_mark_closed() returns trigger language plpgsql as $$
+begin
+ if old.status='posted' and new.status='closed' and to_jsonb(old)-'status'=to_jsonb(new)-'status'
+ and exists(select from biz_fiscal_periods where tenant_id=new.tenant_id and period=new.fiscal_period and closed)
+ then return new; end if;
+ raise exception 'posted voucher';
+end $$;
+create trigger fixed_voucher before update on biz_vouchers for each row execute function biz_mark_closed();
+create trigger no_voucher_delete before delete on biz_vouchers for each row execute function biz_immutable();
+create trigger fixed_line before update or delete on biz_voucher_lines for each row execute function biz_immutable();
+create function biz_balanced() returns trigger language plpgsql as $$
+begin
+ if (select count(*)<2 or sum(debit_fen-credit_fen)<>0 from biz_voucher_lines where tenant_id=new.tenant_id and voucher_no=new.voucher_no) then raise exception 'unbalanced voucher'; end if;
+ return new;
+end $$;
+create constraint trigger trial after insert on biz_vouchers deferrable initially deferred for each row execute function biz_balanced();
+create function biz_new_line() returns trigger language plpgsql as $$
+begin
+ if not exists(select from biz_vouchers where tenant_id=new.tenant_id and voucher_no=new.voucher_no and status='posted' and xmin=pg_current_xact_id()::xid) then raise exception 'posted voucher'; end if;
+ return new;
+end $$;
+create trigger fixed_entries before insert on biz_voucher_lines for each row execute function biz_new_line();
 `;

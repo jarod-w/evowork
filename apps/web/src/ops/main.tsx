@@ -2,12 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TOKENS_CSS } from '@evowork/tokens';
 import '@evowork/industrial-ui/company.css';
+import { Overview, Governance, type Ranking, type Data } from './panels.js';
 const style = document.createElement('style');
 style.textContent = TOKENS_CSS + 'body{margin:0}';
 document.head.append(style);
 type Company = {
   id: string;
   name: string;
+  arrears: boolean;
   status: string;
   seats_used: string;
   seats_limit: number;
@@ -45,6 +47,7 @@ const types: Record<string, string> = { topup: '线下充值', grant: '赠分', 
 const units: Record<string, string[]> = {
   text: ['token_in', 'token_cached', 'token_out'],
   image: ['image'],
+
   video: ['video_second'],
 };
 const labels: Record<string, string> = {
@@ -56,6 +59,9 @@ const labels: Record<string, string> = {
   tts_char: '语音每字',
 };
 function Ops() {
+  const [ranking, rank] = useState<Ranking[]>([]),
+    [gov, manage] = useState<Data>(),
+    [defaultModel, choose] = useState('');
   const [jwt, setJwt] = useState(''),
     [page, setPage] = useState('/companies'),
     [error, setError] = useState(''),
@@ -98,6 +104,8 @@ function Ops() {
   async function load(path: string, auth = jwt) {
     if (path !== '/companies/new') {
       const data = await call(path, 'GET', undefined, auth);
+      if (data.ranking) rank(data.ranking);
+      if (data.channels) manage(data);
       if (data.companies) setCompanies(data.companies);
       if (data.company) {
         setDetail(data.company);
@@ -106,6 +114,7 @@ function Ops() {
       if (data.models) {
         setModels(data.models);
         setFree(data.personalFree);
+        choose(data.defaultModel ?? '');
         setEditing(undefined);
         setKind('text');
       }
@@ -185,11 +194,17 @@ function Ops() {
       <aside>
         <b className="brand">EvoWork</b>
         <small>运营平台</small>
-        <button aria-current={!pool} onClick={() => go('/companies')}>
+        <button aria-current={page === '/overview'} onClick={() => go('/overview')}>
+          平台总览
+        </button>
+        <button aria-current={page.startsWith('/companies')} onClick={() => go('/companies')}>
           企业客户
         </button>
         <button aria-current={pool} onClick={() => go('/models')}>
           平台模型
+        </button>
+        <button aria-current={page === '/governance'} onClick={() => go('/governance')}>
+          平台治理
         </button>
       </aside>
       <main>
@@ -199,7 +214,22 @@ function Ops() {
         </header>
         <div className="content" key={page}>
           {error && <p role="alert">{error}</p>}
-          {page === '/companies' ? (
+          {page === '/overview' ? (
+            <Overview rows={ranking} go={go} />
+          ) : page === '/governance' ? (
+            gov && (
+              <Governance
+                key={gov.events[0]?.id}
+                data={gov}
+                save={(body) =>
+                  void run(async () => {
+                    await call(page, 'PUT', body);
+                    await load(page);
+                  })
+                }
+              />
+            )
+          ) : page === '/companies' ? (
             <>
               <div className="spread">
                 <h1>企业客户</h1>
@@ -260,6 +290,28 @@ function Ops() {
           ) : pool ? (
             <>
               <h1>平台模型</h1>
+              <form
+                className="card"
+                onSubmit={submit(async (d) => {
+                  await call(page, 'PUT', { defaultModel: d.model || null });
+                  await load(page);
+                })}
+              >
+                <label>
+                  平台默认模型
+                  <select key={defaultModel} name="model" defaultValue={defaultModel}>
+                    <option value="">按目录顺序</option>
+                    {models
+                      .filter((m) => m.enabled && m.kind === 'text')
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <button>保存默认模型</button>
+              </form>
               <form
                 className="card"
                 onSubmit={submit(async (d) => {
@@ -452,6 +504,18 @@ function Ops() {
                     <div className="spread">
                       已分配席位 {c.seats_used} / {c.seats_limit} · 可用积分 {c.available} · 预占{' '}
                       {c.reserved}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (confirm(c.arrears ? '确认欠费已结清？' : '确认该企业存在欠费？'))
+                            void run(async () => {
+                              await call(page + '/arrears', 'PATCH', { arrears: !c.arrears });
+                              await load(page);
+                            });
+                        }}
+                      >
+                        {c.arrears ? '确认结清' : '标记欠费'}
+                      </button>
                       <select
                         value={c.status}
                         onChange={(e) => {

@@ -1,3 +1,4 @@
+import { changes } from './governance.js';
 import { z } from 'zod';
 import { creditsForPayment, type OpsClaims } from '@evowork/account';
 import { positionDefaults } from '@evowork/industrial-app';
@@ -202,10 +203,85 @@ export async function operations(
     ).rowCount,
   );
   const root = op.role === 'super_ops';
+  if (path === '/ops/v1/overview' && method === 'GET') {
+    const rows = (
+      await db.query(`select t.id,t.name,t.status,t.arrears,t.seats_limit,t.license_expires_at<=now() expired, b.available,
+    (select count(*) from memberships m where m.tenant_id=t.id and seat_assigned) seats,
+    coalesce(sum(x.credits_used),0) used,count(x.id)>0 active,c.name channel
+    from tenants t join tenant_credit_balances b on b.tenant_id=t.id left join channel_partners c on c.id=t.channel_partner_id
+    left join credit_charge_records x on x.tenant_id=t.id and x.period_month=to_char(now() at time zone 'UTC','YYYY-MM')
+    where t.kind='company' group by t.id,b.available,c.name order by coalesce(sum(x.credits_used),0) desc,t.name`)
+    ).rows;
+    return { ranking: rows };
+  }
+  if (path === '/ops/v1/audit' || path === '/ops/v1/governance') {
+    check(root);
+    if (method === 'GET')
+      return {
+        events: await changes(db),
+        channels: (await db.query('select * from channel_partners order by name')).rows,
+        clients: (
+          await db.query(
+            "select id,name,channel_partner_id from tenants where kind='company' order by name",
+          )
+        ).rows,
+        baseline: (await db.query('select managed_hooks,block_sharing from platform_config'))
+          .rows[0],
+      };
+    check(method === 'PUT' && path.endsWith('governance'));
+    const p = z
+      .discriminatedUnion('action', [
+        z.strictObject({
+          action: z.literal('channel'),
+          id: z.uuid().optional(),
+          name: z.string().trim().min(1).max(100),
+          region: z.string().trim().min(1).max(100),
+          contact: z.string().trim().min(1).max(100),
+          enabled: z.boolean(),
+        }),
+        z.strictObject({
+          action: z.literal('assign'),
+          company: z.uuid(),
+          channel: z.uuid().nullable(),
+        }),
+        z.strictObject({ action: z.literal('baseline'), block: z.boolean(), managed: z.boolean() }),
+      ])
+      .parse(body);
+    if (p.action === 'baseline')
+      await db.query('update platform_config set managed_hooks=$1,block_sharing=$2', [
+        p.managed,
+        p.block,
+      ]);
+    else if (p.action === 'channel')
+      await db.query(
+        'insert into channel_partners values($1,$2,$3,$4,$5) on conflict(id) do update set name=$2,region=$3,contact=$4,enabled=$5',
+        [p.id ?? id(), p.name, p.region, p.contact, p.enabled],
+      );
+    else {
+      await lockCompany(db, p.company);
+      if (p.channel)
+        check(
+          (
+            await db.query('select 1 from channel_partners where id=$1 and enabled for update', [
+              p.channel,
+            ])
+          ).rowCount,
+          409,
+          '渠道不可用',
+        );
+      await db.query('update tenants set channel_partner_id=$2 where id=$1', [
+        p.company,
+        p.channel,
+      ]);
+    }
+    return { ok: true };
+  }
   if (path === '/ops/v1/models') {
     check(root);
     if (method === 'GET')
       return {
+        defaultModel: (await db.query('select default_model from platform_config')).rows[0]
+          .default_model,
         models: (
           await db.query(
             `SELECT id,display_name,kind,provider,upstream_model,base_url,enabled,rounding,${priceSql} prices FROM platform_models m ORDER BY id`,
@@ -215,22 +291,35 @@ export async function operations(
           .personal_free,
       };
     check(method === 'PUT');
-    if (typeof body === 'object' && body && 'personalFree' in body)
+    if (typeof body === 'object' && body && 'defaultModel' in body) {
+      const selected = z.string().min(1).nullable().parse(body.defaultModel);
+      if (selected)
+        check(
+          (
+            await db.query(
+              "select 1 from platform_models where id=$1 and enabled and kind='text'",
+              [selected],
+            )
+          ).rowCount,
+          409,
+          '请选择已启用的文本模型',
+        );
+      await db.query('update platform_config set default_model=$1', [selected]);
+    } else if (typeof body === 'object' && body && 'personalFree' in body)
       await db.query('UPDATE platform_config SET personal_free=$1', [
         amount.parse(body.personalFree),
       ]);
     else await saveModel(db, ctx, body);
     return { ok: true };
   }
-  const match = /^\/ops\/v1\/companies(?:\/([\w-]+)(?:\/(status|entitlements|credits))?)?$/.exec(
-    path,
-  );
+  const match =
+    /^\/ops\/v1\/companies(?:\/([\w-]+)(?:\/(status|entitlements|credits|arrears))?)?$/.exec(path);
   check(match, 404, '未找到接口');
   const [, t, action] = match;
   if (method === 'GET') {
     const rows = (
       await db.query(
-        `SELECT t.id,t.name,t.status,t.seats_limit,t.industry_code,(t.license_expires_at::date-1)::text expires_at,b.available,b.reserved,
+        `SELECT t.id,t.name,t.status,t.arrears,t.seats_limit,t.industry_code,(t.license_expires_at::date-1)::text expires_at,b.available,b.reserved,
  EXISTS(SELECT 1 FROM tenant_app_licenses l WHERE l.tenant_id=t.id AND l.pack_or_app_id='pack.psi-core' AND l.status='active') psi,
  (SELECT count(*) FROM memberships WHERE tenant_id=t.id AND seat_assigned) seats_used
  FROM tenants t JOIN tenant_credit_balances b ON b.tenant_id=t.id WHERE kind='company' AND ($1::text IS NULL OR t.id=$1) ORDER BY t.name`,
@@ -249,7 +338,12 @@ export async function operations(
       ).rows,
     };
   }
-  check(root || (action === 'credits' ? op.role === 'finance_ops' : op.role === 'sales_ops'));
+  check(
+    root ||
+      (action === 'credits' || action === 'arrears'
+        ? op.role === 'finance_ops'
+        : op.role === 'sales_ops'),
+  );
   if (!t && method === 'POST') {
     const p = company.parse(body);
     check(root || !p.initialCredits);
@@ -257,7 +351,15 @@ export async function operations(
   }
   check(t);
   await lockCompany(db, t);
-  if (action === 'status' && method === 'PATCH') {
+  if (action === 'arrears' && method === 'PATCH') {
+    const { arrears } = z.strictObject({ arrears: z.boolean() }).parse(body);
+    check(
+      (await db.query("update tenants set arrears=$2 where kind='company' and id=$1", [t, arrears]))
+        .rowCount,
+      404,
+      '未找到公司',
+    );
+  } else if (action === 'status' && method === 'PATCH') {
     const { status } = z
       .object({ status: z.enum(['active', 'suspended', 'readonly']) })
       .parse(body);
