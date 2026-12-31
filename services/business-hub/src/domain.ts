@@ -40,6 +40,10 @@ export const text = z
   .regex(/^[^\p{Cc}]+$/u);
 export const amount = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/);
 export const percent = amount.refine((n) => new D(n).lte(100));
+export const batches = z
+  .array(z.string().regex(/^[1-9]\d{0,18}$/))
+  .min(1)
+  .max(500);
 export const quantity = z.string().regex(/^\d{1,10}(\.\d{1,4})?$/);
 export const qty = quantity.refine((n) => new D(n).gt(0));
 export const version = z.number().int().positive();
@@ -93,7 +97,10 @@ export type Content = {
   formula?: Formula;
   comparison?: ReturnType<typeof strategies.compare>;
   result?: ReturnType<typeof import('@evowork/industrial-runtime').preview>;
+  basis?: ReturnType<typeof import('@evowork/industrial-runtime').quoteInput>;
+  purchaseBasis?: Awaited<ReturnType<typeof compare>>;
   book?: string;
+  batches?: string[];
   stockVersion?: number;
 };
 export type Document = {
@@ -157,17 +164,19 @@ export function item(c: Context, id: string, n?: string) {
   if (n !== undefined) valid(new D(n).dp() <= v.qtyPrecision, '数量不符合物料精度');
   return v;
 }
-export async function load(c: Context) {
-  const t = [c.a.tenantId];
-  const r = c.a.redlines;
-  c.rules = {
-    industry: c.a.industryCode,
-    version: c.a.authz_version ?? 0,
+export function rulesFor(a: Auth): Rules {
+  const r = a.redlines;
+  return {
+    industry: a.industryCode,
+    version: a.authz_version ?? 0,
     floor: String(r?.margin ?? defaults.floor),
     warn: String(r?.increase ?? defaults.warn),
     loss: String(r?.loss ?? defaults.loss),
     risk: String(r?.risk ?? defaults.risk),
   };
+}
+export async function load(c: Context) {
+  const t = [c.a.tenantId];
   c.items = (
     await c.db.query(
       `select i.*,v.on_hand_qty,v.reserved_qty,v.cost_fen,v.version,
@@ -211,11 +220,11 @@ export async function compare(c: Context, d: Draft) {
       [c.a.tenantId, d.itemId, d.partner],
     )
   ).rows[0];
-  return industryPack(c.a.industryCode).engines.compare({
+  return {
     offer: { price: d.price, taxPct: d.taxPct },
     warningPct: c.rules.warn,
     ...(last?.partner === d.partner ? { sameSupplier: last } : last ? { recent: last } : {}),
-  });
+  };
 }
 export function receivable(d: Draft, units: string) {
   const gross = new D(d.price).mul(units).mul(100);

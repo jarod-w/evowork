@@ -1,3 +1,4 @@
+import { reminders } from './management.js';
 import { z } from 'zod';
 import {
   inventory,
@@ -52,7 +53,7 @@ export async function queue(c: Context) {
     )
       result.push({ ...fields, app, action: d.status === 'approved' ? '审批通过' : '待修改' });
   }
-  return { queue: result };
+  return { queue: [...result, ...(await reminders(c))] };
 }
 export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
   const { app } = z.strictObject({ app: z.enum([sales, inventory, purchase]) }).parse(input);
@@ -172,6 +173,19 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     : [];
   return {
     items,
+    ...(stock && has(c, inventory, true)
+      ? {
+          batches: (
+            await c.db.query(
+              `select l.id,l.item_id item,l.remaining_qty qty,l.stock_id stock,case when $3 then s.doc_id end order_id,to_char(l.in_time at time zone 'UTC','YYYY-MM-DD') as "day"
+    from biz_inventory_cost_layers l join biz_items i on i.tenant_id=l.tenant_id and i.id=l.item_id
+    left join biz_stock_docs s on s.tenant_id=l.tenant_id and s.id=l.stock_id
+    where l.tenant_id=$1 and l.remaining_qty>0 and (select p.costing_method from biz_costing_policies p where p.tenant_id=l.tenant_id and p.fiscal_year=$2 and p.item_category in ('',i.item_category) order by p.item_category desc limit 1)='specific_id' order by l.in_time,l.id`,
+              [...t, c.period.slice(0, 4), c.a.dataScope === 'all'],
+            )
+          ).rows,
+        }
+      : {}),
     // 授权采购员只接收明确交办的编码与缺口，不随交办扩大销售单的可见范围。
     demand:
       app === purchase && has(c, purchase, true)

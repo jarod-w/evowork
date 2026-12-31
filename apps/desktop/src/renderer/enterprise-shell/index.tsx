@@ -1,3 +1,4 @@
+import { BusinessManageView } from './business-manage-view.js';
 import { applications, type Application, type Reply } from '@evowork/industrial-runtime';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ProfileView, TaskRowView } from '../../shared/ipc.js';
@@ -91,10 +92,9 @@ const reasons: Record<string, string> = {
   task_cap: '单任务额度不足',
 };
 export type CompanySpace = Space & { profile: Extract<ProfileView, { kind: 'enterprise' }> };
-type Panel = '今日工作' | '业务场景' | '任务中心';
+type Panel = '今日工作' | '业务场景' | '任务中心' | '企业管理';
 export function EnterpriseNav({
   space,
-  bridge,
   home,
   library,
   studio,
@@ -150,7 +150,10 @@ export function EnterpriseNav({
         {renderIcon('file-text')}工作成果
       </button>
       {p.manager && (
-        <button onClick={() => space.act(() => bridge.openEnterpriseConsole!())}>
+        <button
+          aria-current={active === 'task' && panel === '企业管理'}
+          onClick={() => select('企业管理')}
+        >
           {renderIcon('settings')}企业管理
         </button>
       )}
@@ -226,7 +229,7 @@ export function EnterpriseHome({
     return () => {
       current = false;
     };
-  }, [bridge, p]);
+  }, [bridge, p, panel]);
   const [filter, setFilter] = useState('全部');
   const today = new Date();
   const list = (items: readonly TaskRowView[]) =>
@@ -240,6 +243,15 @@ export function EnterpriseHome({
       ))
     ) : (
       <p>暂无本机任务</p>
+    );
+  if (panel === '企业管理' && p.manager)
+    return (
+      <BusinessManageView
+        space={space}
+        bridge={bridge}
+        industrial={industrial}
+        queue={queue ?? []}
+      />
     );
   return (
     <main className="ew-business">
@@ -364,7 +376,8 @@ export function EnterpriseHome({
                       onClick={() => industrial(r.app, r.id)}
                     >
                       {renderIcon('file-text')}
-                      {r.itemId} · {r.id.slice(0, 8)}
+                      {r.itemId}
+                      {!r.id.includes(':') && ' · ' + r.id.slice(0, 8)}
                       <small>{r.action}</small>
                     </button>
                   ))}

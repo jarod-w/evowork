@@ -12,6 +12,7 @@ import {
   ref,
   qty,
   quantity,
+  batches,
   text,
   document,
   inScope,
@@ -175,6 +176,7 @@ const posting = ref.extend({
   expiry: z.iso.date().optional(),
   due: z.iso.date().optional(),
   processor: text.optional(),
+  batches: z.record(text, batches).optional(),
   actual: z.record(text, quantity).optional(),
   reason: text.optional(),
 });
@@ -225,7 +227,19 @@ export async function post(c: Context, op: string, input: unknown) {
       valid(new D(actual).eq(r.need) || p.reason, '领料差异须填写原因');
       await consume(c, d.id, r.itemId, actual, n.eq(remaining));
       if (new D(actual).gt(0))
-        cost = cost.add(await move(c, stock, r.itemId, 'assembly_out', new D(actual).neg()));
+        cost = cost.add(
+          await move(
+            c,
+            stock,
+            r.itemId,
+            'assembly_out',
+            new D(actual).neg(),
+            '0',
+            undefined,
+            undefined,
+            p.batches?.[r.itemId],
+          ),
+        );
     }
     if (new D(outside).gt(0)) {
       valid(p.processor, '请填写加工商');
@@ -261,7 +275,7 @@ export async function post(c: Context, op: string, input: unknown) {
       status = final ? 'received' : 'partial_received';
     } else {
       await consume(c, d.id, id, p.qty);
-      await move(c, stock, id, kind, n.neg());
+      await move(c, stock, id, kind, n.neg(), '0', undefined, undefined, p.batches?.[id]);
       if (final) await release(c, d.id);
       status = final ? 'shipped' : 'partial_shipped';
     }

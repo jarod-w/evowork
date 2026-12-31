@@ -1,7 +1,6 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import {
-  defaults,
   packs,
   finance,
   sales,
@@ -16,11 +15,14 @@ import {
   has,
   digest,
   load,
+  rulesFor,
   draftSchema,
   Fault,
   type Auth,
   type Context,
 } from './domain.js';
+import { manage, managementOps } from './management.js';
+import { review, reviewOps } from './review.js';
 import { autoPost } from './journal.js';
 import { financial, financialOps } from './finance.js';
 import { master } from './catalog.js';
@@ -38,6 +40,10 @@ const command = z.strictObject({
   source: z.enum(['agent', 'ui']),
 });
 const read = new Set([
+  'management',
+  'backtest',
+  'review',
+  'cost_preview',
   'book_settings',
   'books',
   'work',
@@ -81,6 +87,8 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
     );
     return {};
   }
+  if (managementOps.includes(op)) return manage(c, op, input);
+  if (reviewOps.includes(op)) return review(c, op, input);
   if (financialOps.includes(op)) return financial(c, op, input);
   if (op === 'queue') {
     z.strictObject({}).parse(input);
@@ -135,7 +143,7 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
       packs.some((p) => p.id === a.industryCode),
     '企业不可用或尚未配置行业包',
   );
-  const management = ['work', 'handover'].includes(r.op);
+  const management = ['work', 'handover', ...managementOps].includes(r.op);
   if (management) check(['boss', 'admin'].includes(a.roleCode));
   if (r.op === 'handover') check(r.key === r.input.transfer);
   check(
@@ -191,7 +199,7 @@ export async function transact(pool: Pool, a: Auth, raw: unknown): Promise<Answe
       source: r.source,
       readonly,
       cost: a.can_view_cost === true,
-      rules: defaults,
+      rules: rulesFor(a),
       items: [],
     };
     if (

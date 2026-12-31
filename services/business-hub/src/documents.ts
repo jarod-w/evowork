@@ -1,6 +1,15 @@
+import { method } from './layers.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { preview, inventory, sales, type Draft, type Reply } from '@evowork/industrial-runtime';
+import {
+  quoteInput,
+  industryPack,
+  preview,
+  inventory,
+  sales,
+  type Draft,
+  type Reply,
+} from '@evowork/industrial-runtime';
 import {
   D,
   appFor,
@@ -13,6 +22,7 @@ import {
   has,
   item,
   quantity,
+  batches,
   ref,
   text,
   valid,
@@ -28,8 +38,15 @@ export async function calculate(c: Context, d: Draft): Promise<Content> {
   const g = item(c, d.itemId, d.qty);
   valid(d.loss === undefined || g.formula, '无物料清单时不能设置镜片损耗');
   if (d.kind === 'purchase') {
-    const comparison = await compare(c, d);
-    return { draft: d, rules: c.rules, comparison, needsApproval: comparison.needsApproval };
+    const purchaseBasis = await compare(c, d),
+      comparison = industryPack(c.a.industryCode).engines.compare(purchaseBasis);
+    return {
+      purchaseBasis,
+      draft: d,
+      rules: c.rules,
+      comparison,
+      needsApproval: comparison.needsApproval,
+    };
   }
   valid(g.itemType === 'sku' && !d.orderId && d.taxPct !== null, '销售单请选择成品并确认税率');
   const result = preview(c.items, c.rules, d);
@@ -37,6 +54,7 @@ export async function calculate(c: Context, d: Draft): Promise<Content> {
     draft: d,
     rules: c.rules,
     result,
+    basis: quoteInput(c.items, c.rules, d),
     needsApproval: !result.canSubmit || result.needsApproval,
     ...(g.formula ? { formula: g.formula } : {}),
   };
@@ -156,13 +174,30 @@ export async function handoff(c: Context, input: unknown) {
 }
 export async function count(c: Context, input: unknown) {
   check(has(c, inventory, true));
-  const p = z.strictObject({ itemId: text, counted: quantity }).parse(input),
+  const p = z
+      .strictObject({ itemId: text, counted: quantity, batches: batches.optional() })
+      .parse(input),
     g = item(c, p.itemId, p.counted);
+  const shortage = new D(g.onHand).sub(p.counted);
+  if (shortage.gt(0) && (await method(c, g.category)) === 'specific_id') {
+    valid(p.batches?.length, '个别计价盘亏须指定批次');
+    const match = (
+      await c.db.query(
+        'select count(*) n,coalesce(sum(remaining_qty),0) total from biz_inventory_cost_layers where tenant_id=$1 and item_id=$2 and remaining_qty>0 and id::text=any($3)',
+        [c.a.tenantId, g.id, p.batches],
+      )
+    ).rows[0];
+    valid(
+      Number(match.n) === p.batches.length && shortage.lte(match.total),
+      '请核对盘亏批次和剩余数量',
+    );
+  }
   return save(c, 'stocktake', {
     draft: { kind: 'sale', itemId: g.id, qty: p.counted, price: '0', taxPct: '0', partner: '盘点' },
     rules: c.rules,
     book: g.onHand,
     stockVersion: g.version,
+    ...(p.batches ? { batches: p.batches } : {}),
     needsApproval: !new D(g.onHand).eq(p.counted),
   });
 }
@@ -296,6 +331,9 @@ export async function transition(c: Context, op: string, input: unknown): Promis
             .mul(g.inventoryCost ?? g.lastBuyPrice ?? g.standardCost ?? '0')
             .mul(100)
             .toFixed(0),
+          undefined,
+          undefined,
+          d.snapshot.batches,
         );
       status = 'posted';
       break;

@@ -203,6 +203,7 @@ export type RecordView = Omit<Draft, 'price' | 'kind'> & {
   result?: ReturnType<typeof preview>;
 };
 export type Snapshot = {
+  batches?: StockBatch[];
   demand: { itemId: string; orderId: string; buyQty: string }[];
   items: Goods[];
   rules: Rules;
@@ -225,6 +226,10 @@ export type CustomerQuote = {
   taxPct: string;
 };
 export type Reply = {
+  management?: Management;
+  backtest?: Comparison;
+  review?: Review;
+  sheet?: CostSheet;
   pdf?: Uint8Array;
   books?: Books;
   journal?: Journal;
@@ -289,6 +294,7 @@ export const parties = { customer: '客户', supplier: '供应商', subcontracto
 export const methods = {
   moving_weighted_avg: '移动加权平均',
   period_weighted_avg: '月末一次加权',
+  specific_id: '个别计价（批次 / 工单）',
   fifo: '先进先出',
   fefo: '近效期先出',
 } as const;
@@ -406,4 +412,118 @@ export type Journal = {
     aux: Record<string, string>;
   }[];
   statements: Books['reports'];
+};
+export const inspectionLabels = {
+  ledger: '合同到期检查',
+  purchase: '采购涨幅检查',
+  audit: '成本待核检查',
+  receivable: '应收逾期检查',
+} as const;
+export type InspectionKind = keyof typeof inspectionLabels;
+export type Inspection = {
+  kind: InspectionKind;
+  mode: 'manual' | 'day' | 'week';
+  paused: boolean;
+  days: number;
+  version: number;
+  owner: string;
+};
+export type InspectionRun = {
+  id: string;
+  kind: InspectionKind;
+  actor: string;
+  automatic: boolean;
+  checked_at: string;
+  result: { state: string; summary: string; items: string[] };
+};
+export type Management = {
+  rules: Rules;
+  readonly: boolean;
+  jobs: Inspection[];
+  runs: InspectionRun[];
+  sources: Partial<Record<InspectionKind, number>>;
+};
+export type Comparison = {
+  count: number;
+  changed: number;
+  skipped: number;
+  examples: { label: string; before: string; after: string }[];
+  reasons: string[];
+};
+export type CostSheet = {
+  object_type: 'sku' | 'order' | 'work';
+  object_id: string;
+  item_id: string;
+  mode: 'plan' | 'actual';
+  inputs: {
+    qty: string;
+    material: string;
+    labor: string;
+    overhead: string;
+    outside: string;
+    loss: string;
+  };
+  amounts: {
+    material: string;
+    labor: string;
+    overhead: string;
+    outside: string;
+    total: string;
+    unit: string;
+    standard: string | null;
+    change: string | null;
+    variance: string | null;
+  };
+};
+export type Review = {
+  defaultLoss: string;
+  items: { id: string; item_name: string }[];
+  orders: { id: string; item_id: string; qty: string }[];
+  production: {
+    stock: string;
+    item: string;
+    order_id: string;
+    qty: string;
+    material: string;
+    labor: string;
+    outside: string;
+  }[];
+  sheets: (CostSheet & { id: string; archived: boolean; fiscal_period: string })[];
+  sales: {
+    dimension: CostSheet['object_type'];
+    item: string;
+    order_id: string;
+    qty: string;
+    revenue: string;
+    cost: string;
+    profit: string;
+    rate: string | null;
+  }[];
+  subcontract: {
+    stock: string;
+    partner: string;
+    fee: string;
+    loss: string;
+    payable: string;
+    balance: string;
+    invoice: string | null;
+    version: number;
+    reason: string | null;
+  }[];
+  contracts: {
+    id: string;
+    name: string;
+    owner: string;
+    due: string;
+    archived: boolean;
+    days: number;
+  }[];
+};
+export type StockBatch = {
+  id: string;
+  item: string;
+  qty: string;
+  stock: string | null;
+  order_id: string | null;
+  day: string;
 };

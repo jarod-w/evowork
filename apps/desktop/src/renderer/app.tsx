@@ -729,7 +729,7 @@ function savedComposerDraft(
 export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonly space?: Space }) {
   const enterprise =
     space?.profile.kind === 'enterprise' ? { ...space, profile: space.profile } : undefined;
-  const [panel, setPanel] = useState<'今日工作' | '业务场景' | '任务中心'>('今日工作');
+  const [panel, setPanel] = useState<'今日工作' | '业务场景' | '任务中心' | '企业管理'>('今日工作');
   const [business, setBusiness] = useState<Application>();
   const [ledgerReply, setLedgerReply] = useState<Reply>();
   function closeLedger() {

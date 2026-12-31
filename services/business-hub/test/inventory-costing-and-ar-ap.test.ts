@@ -81,6 +81,171 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     await admin.query('drop role if exists ' + role);
     await admin.end();
   });
+  it('个别计价仅消耗指定批次，毛利及逾期催办来自实际单据，回测不改历史', async () => {
+    const { call, owner, order, read } = company('specific');
+    await call('policy', { method: 'specific_id' });
+    await call('master', { items: [{ ...item, opening: '2', cost: '1' }] });
+    await call('receive', { ...(await order('purchase', '2', '3', '0')), qty: '2' });
+    const sale = await order('sale', '1', '5', '0');
+    const snapshot = async () => (await call('snapshot', { app: inventory })).data!;
+    const batches = (await snapshot()).batches!;
+    expect(batches).toHaveLength(2);
+    await expect(call('count', { itemId: 'A', counted: '3' })).rejects.toThrow('个别计价盘亏');
+    await expect(
+      call('count', { itemId: 'A', counted: '1', batches: [batches[0]!.id] }),
+    ).rejects.toThrow('核对盘亏');
+    const input = { ...sale, qty: '1', due: '2020-01-01' };
+    await expect(call('ship', input)).rejects.toThrow('个别计价');
+    await expect(call('ship', { ...input, batches: { A: ['999999'] } })).rejects.toThrow(
+      '指定批次',
+    );
+    await call('ship', { ...input, batches: { A: [batches[1]!.id] } });
+    expect((await snapshot()).batches!.map((b) => Number(b.qty))).toEqual([2, 1]);
+    const period = (await read()).period;
+    expect((await call('review', { period })).review!.sales[0]).toMatchObject({
+      revenue: '500',
+      cost: '300',
+      profit: '200',
+      rate: '40.00',
+    });
+    expect((await call('queue')).queue).toContainEqual(
+      expect.objectContaining({ action: '应收逾期催办' }),
+    );
+    const before = await snapshot();
+    const proposed = { version: 0, margin: 99, increase: 20, loss: 5, risk: 0 };
+    expect((await call('backtest', proposed)).backtest).toMatchObject({
+      count: 1,
+      changed: 1,
+      skipped: 1,
+    });
+    const configured = { ...owner, authz_version: 8, redlines: { margin: 90, increase: 15 } };
+    expect((await call('management', {}, configured)).management!.rules).toMatchObject({
+      version: 8,
+      floor: '90',
+      warn: '15',
+      industry: owner.industryCode,
+    });
+    await expect(call('backtest', proposed, configured)).rejects.toMatchObject({ status: 409 });
+    expect(
+      (await call('backtest', { ...proposed, version: 8 }, configured)).backtest!.changed,
+    ).toBe(0);
+    expect(await snapshot()).toEqual(before);
+    await expect(
+      call('backtest', proposed, { ...owner, roleCode: 'member' }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(
+      (await call('backtest', proposed, { ...owner, can_view_cost: false })).backtest!.count,
+    ).toBe(0);
+  });
+  it('自动检查按公司去重，合同归档移出队列，暂停及撤权生效', async () => {
+    const { call, owner } = company('inspection');
+    await call('contract', { name: '镜架合同', owner: '销售', due: '2020-01-01' });
+    const settings = { kind: 'ledger', days: 30, mode: 'week', paused: false, version: 0 };
+    await call('inspection_save', settings);
+    await Promise.all([
+      call('inspection_open'),
+      call('inspection_open', {}, { ...owner, userId: 'admin2' }),
+    ]);
+    const m = (await call('management')).management!;
+    expect(m.runs).toHaveLength(1);
+    expect(m.runs[0]!.result.items[0]).toContain('镜架合同');
+    expect((await company('another').call('management')).management!.runs).toHaveLength(0);
+    const id = (await call('queue')).queue![0]!.id.slice('contract:'.length);
+    await call('archive_contract', { id });
+    expect((await call('queue')).queue).toHaveLength(0);
+    await call('inspection_save', { ...settings, version: 1, paused: true });
+    await expect(call('inspection_run', { kind: 'ledger' })).rejects.toThrow('暂停');
+    await expect(call('inspection_save', settings)).rejects.toMatchObject({ status: 409 });
+    expect(
+      (await call('management', {}, { ...owner, dataScope: 'self' })).management!.runs,
+    ).toEqual([]);
+  });
+  it('实际组装成本、损耗扣款和已售调整只入账一次', async () => {
+    const { call, owner, order, read } = company('reconcile', boss.industryCode);
+    const period = (await read()).period;
+    await call('start_book', { revision: (await call('journal', { period })).journal!.revision });
+    await call('master', {
+      items: [
+        item,
+        { ...item, itemId: 'B', category: '镜片', type: 'material', cost: '1', opening: '20' },
+      ],
+      boms: [
+        {
+          itemId: 'A',
+          baseQty: '1',
+          inhouse: '2',
+          outside: '1',
+          lines: [{ itemId: 'B', qtyPerBase: '1' }],
+        },
+      ],
+    });
+    const sale = await order('sale', '10', '12', '0');
+    expect(
+      (await call('backtest', { version: 0, margin: 18, increase: 5, loss: 25, risk: 5 })).backtest!
+        .changed,
+    ).toBe(1);
+    const made = await call('assemble', {
+      ...sale,
+      qty: '10',
+      actual: { B: '10' },
+      reason,
+      processor: '外协',
+    });
+    await call('ship', { ...ref(made), qty: '4' });
+    const review = async () => (await call('review', { period })).review!;
+    const stock = (await review()).production[0]!.stock;
+    const payload = { stock, version: 0, loss: '200', invoice: 'FP1', reason };
+    const key = randomUUID();
+    await call('subcontract', payload, owner, key);
+    await call('subcontract', payload, owner, key);
+    await expect(call('subcontract', { ...payload, version: 1 })).rejects.toThrow('已有扣款');
+    expect((await review()).subcontract[0]).toMatchObject({
+      loss: '200',
+      fee: '1000',
+      payable: '800',
+      balance: '800',
+    });
+    expect((await review()).sales[0]).toMatchObject({ cost: '1520', profit: '3280' });
+    expect((await review()).sales.find((s) => s.dimension === 'work')).toMatchObject({
+      order_id: stock,
+      cost: '1520',
+      profit: '3280',
+    });
+    const p = {
+      period,
+      object_type: 'work',
+      object_id: stock,
+      mode: 'actual',
+      inputs: { qty: '1', material: '0', labor: '0', outside: '0', loss: '0', overhead: '2' },
+    };
+    const preview = (await call('cost_preview', p)).sheet!.amounts;
+    expect(preview).toMatchObject({ total: '4000', unit: '4.0000' });
+    await call('save_sheet', { ...p, preview });
+    expect((await review()).sheets[0]!.amounts).toEqual(preview);
+    const plan = {
+      ...p,
+      object_type: 'sku',
+      object_id: 'A',
+      mode: 'plan',
+      inputs: { ...p.inputs, material: '5', qty: '2', loss: '10' },
+    };
+    const totals = (await call('cost_preview', plan)).sheet!.amounts;
+    expect(totals.total).toBe('1500');
+    expect(totals.change).toBe('3.5000');
+    await expect(call('save_sheet', { ...p, preview })).rejects.toThrow('重新预览');
+    await call('save_sheet', { ...plan, preview: totals });
+    const runs = (
+      await call('backtest', { version: 0, margin: 18, increase: 5, loss: 25, risk: 0 })
+    ).backtest!;
+    expect(runs.examples.some((r) => r.after === '测算成本 ¥16.50')).toBe(true);
+    await call('inspection_run', { kind: 'audit' });
+    expect((await call('management')).management!.runs[0]!.result.items).toHaveLength(2);
+    await call('archive_sheet', { id: (await review()).sheets[0]!.id });
+    expect((await call('queue')).queue!.filter((r) => r.action === '成本待核')).toHaveLength(1);
+    await expect(call('review', { period }, { ...owner, dataScope: 'self' })).rejects.toMatchObject(
+      { status: 403 },
+    );
+  });
   it('F2 期初校验、出入库、收款、退货、试算与关账', async () => {
     const { call, read, order, owner } = company('journal');
     const period = (await read()).period,
@@ -187,6 +352,54 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
       }),
     );
     await expect(call('work', {}, { ...owner, roleCode: 'member' })).rejects.toThrow();
+  });
+  it('月末加权原料只调对应工单，个别计价成品的期初批次不分摊', async () => {
+    const { order, read, call } = company('specific-period', boss.industryCode);
+    await call('policy', { method: 'period_weighted_avg', category: '原料' });
+    await call('policy', { method: 'specific_id', category: '成品' });
+    await call('master', {
+      items: [
+        { ...item, opening: '1', cost: '10' },
+        { ...item, itemId: 'B', category: '原料', type: 'material', opening: '10', cost: '1' },
+      ],
+      boms: [
+        {
+          itemId: 'A',
+          baseQty: '1',
+          inhouse: '0',
+          outside: '0',
+          lines: [{ itemId: 'B', qtyPerBase: '1' }],
+        },
+      ],
+    });
+    const period = (await read()).period;
+    await call('start_book', { revision: (await call('journal', { period })).journal!.revision });
+    const assembly = await call('assemble', { ...(await order('sale', '6', '20', '0')), qty: '5' });
+    const draft = await call('draft', {
+      draft: { kind: 'purchase', itemId: 'B', qty: '10', price: '3', partner: '厂家', taxPct: '0' },
+    });
+    const submitted = await call('submit', ref(draft));
+    const approved = await call('approve', ref(submitted), {
+      ...boss,
+      tenantId: 'specific-period',
+      userId: 'other',
+    });
+    await call('receive', { ...ref(await call('confirm', ref(approved))), qty: '10' });
+    const batches = (await call('snapshot', { app: inventory })).data!.batches!;
+    await call('ship', { ...ref(assembly), qty: '2', batches: { A: [batches[1]!.id] } });
+    await call('close', { period });
+    const db = await pool.connect();
+    try {
+      await db.query('begin');
+      await db.query("select set_config('app.tenant_id','specific-period',true)");
+      const amounts = await db.query(
+        "select remaining_cost_fen from biz_inventory_cost_layers where item_id='A' order by id",
+      );
+      expect(amounts.rows.map((r) => r.remaining_cost_fen)).toEqual(['1000', '600']);
+    } finally {
+      await db.query('rollback');
+      db.release();
+    }
   });
   it('月末一次加权在本月最后入库后重算销售成本与结存，并同步总账', async () => {
     const { order, call, read } = company('period-weighted');

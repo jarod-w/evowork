@@ -1,0 +1,98 @@
+.ew-manage header button {
+  margin-left: auto;
+}
+.ew-manage .ew-business-tabs {
+  margin: 0;
+}
+.ew-manage .ew-business-row {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ew-manage .ew-business-row small {
+  display: block;
+  white-space: normal;
+}
+.ew-manage .ew-business-row em {
+  margin-left: auto;
+  white-space: nowrap;
+  font-style: normal;
+  color: var(--company-brand);
+  background: var(--company-tint);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--r-md);
+}
+.ew-manage h2,
+.ew-rules h2 {
+  margin-bottom: var(--space-16);
+}
+.ew-manage label {
+  display: grid;
+  gap: var(--space-8);
+  margin-bottom: var(--space-16);
+}
+.ew-manage :is(input, select) {
+  padding: var(--space-8);
+  border-radius: var(--r-md);
+  border: thin solid var(--company-edge);
+  color: var(--company-ink);
+  background: var(--bg-surface);
+}
+.ew-manage footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  margin-top: var(--space-20);
+}
+.ew-manage footer span {
+  flex: 1;
+}
+.ew-manage button.primary:not(.ew-composer *) {
+  background: var(--company-brand);
+  color: var(--bg-surface);
+  padding: var(--space-8) var(--space-16);
+  border-radius: var(--r-md);
+}
+.ew-review-modal {
+  width: min(36em, 85vw);
+  max-height: 80vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--bg-surface);
+  color: var(--company-ink);
+  padding: var(--space-24);
+  border: thin solid var(--company-edge);
+  border-radius: var(--r-xl);
+}
+.ew-review-modal h2 button {
+  float: right;
+}
+.ew-review-modal::backdrop {
+  background: color-mix(in srgb, var(--company-nav) 28%, transparent);
+}
+.ew-review-modal section {
+  border-top: thin solid var(--company-edge);
+  padding-top: var(--space-16);
+}
+.ew-manage [role='alert'],
+.ew-rules [role='alert'] {
+  color: var(--danger-text);
+}
+.psi-batches {
+  grid-column: 1/-1;
+  min-width: 0;
+  border: thin solid var(--company-edge);
+}
+.psi-batches label {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: var(--space-8);
+}
+.psi-batches label small {
+  display: block;
+}
+.psi .psi-pane .psi-batches input[type='checkbox']:not(.psi-chat *) {
+  width: auto;
+  margin-right: var(--space-8);
+}

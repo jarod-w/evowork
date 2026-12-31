@@ -1,7 +1,7 @@
 import { allocateIssueCost, type CostingMethod } from '@evowork/industrial-app';
 import { industryPack } from '@evowork/industrial-runtime';
 import { D, check, valid, item, type Context } from './domain.js';
-type Method = CostingMethod | 'period_weighted_avg';
+type Method = CostingMethod | 'period_weighted_avg' | 'specific_id';
 type N = InstanceType<typeof D>;
 export type Part = { layerId: string; qty: string; costFen: string };
 export const portion = (total: string, n: N, base: string) => n.mul(total).div(base).toFixed(0);
@@ -51,6 +51,7 @@ export async function configure(c: Context, category: string, code: Method, tax?
     [t, year, category, code, c.a.userId],
   );
   check(result.rowCount, '该大类本年度计价方法已锁定', 409);
+  if (code === 'specific_id') return;
   // 跨年改法只合并年初余量，保留本年新增批次和效期。
   const cats = (
     await c.db.query(
@@ -93,6 +94,7 @@ export async function movement(
   incoming = '0',
   restore?: Part[],
   remove?: Part,
+  batches?: string[],
 ) {
   const g = item(c, id, delta.abs().toFixed()),
     t = c.a.tenantId,
@@ -127,7 +129,7 @@ export async function movement(
     ).rows[0];
     parts.push({ layerId: layer.id, qty: delta.toFixed(), costFen: incoming });
   } else if (delta.lt(0)) {
-    const layers = (
+    let layers = (
       await c.db.query(
         `select id,remaining_qty,remaining_cost_fen,expiry_date::text expiry from biz_inventory_cost_layers where tenant_id=$1 and item_id=$2 and remaining_qty>0 order by in_time,id for update`,
         args,
@@ -139,6 +141,22 @@ export async function movement(
       receivedAtMs: i,
       ...(r.expiry ? { expiryDate: r.expiry } : {}),
     }));
+    if (!remove && code === 'specific_id') {
+      valid(
+        batches?.length && new Set(batches).size === batches.length,
+        '个别计价须指定不重复的批次或工单',
+      );
+      const available = new Map(layers.map((l) => [l.id, l]));
+      layers = batches.map((batch, i) => {
+        const found = available.get(batch);
+        valid(found, '指定批次不可用，请刷新后重试');
+        return { ...found, receivedAtMs: i };
+      });
+      valid(
+        layers.reduce((sum, l) => sum.add(l.remainingQty), new D(0)).gte(delta.abs()),
+        '指定批次余量不足',
+      );
+    }
     // 移动平均按总额结转，同时按入库顺序跟踪实物来源，供退货及加工费调整使用。
     const physical = remove
       ? [remove]

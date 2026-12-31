@@ -25,6 +25,7 @@ import {
 } from '@evowork/industrial-runtime';
 import type { CompanySpace } from './index.js';
 import type { EvoworkBridge } from '../app.js';
+import { RuleEditor } from './business-manage-view.js';
 import { FinanceView } from './finance-view.js';
 import './workbench.css';
 
@@ -434,7 +435,12 @@ export function Workbench({
           <div className="psi-privacy">对话附件会发送给所选模型。右侧导入的表格在本机解析。</div>
         </section>
         {app === finance ? (
-          <FinanceView bridge={bridge} revision={revision} download={download} />
+          <FinanceView
+            focus={reply?.recordId}
+            bridge={bridge}
+            revision={revision}
+            download={download}
+          />
         ) : (
           <section
             className="psi-pane"
@@ -499,10 +505,11 @@ export function Workbench({
                     }}
                   />
                 ) : tab === '报价规则' ? (
-                  <Rules
+                  <RuleEditor
+                    bridge={bridge}
                     key={data.rules.version}
                     data={data}
-                    run={run}
+                    publish={(input) => run('rules', input)}
                     busy={busy}
                     consoleLink={() => space.act(() => bridge.openEnterpriseConsole!())}
                   />
@@ -619,6 +626,7 @@ export function Workbench({
                             {operate && (
                               <Posting
                                 op="count"
+                                batches={data.batches?.filter((b) => b.item === i.id)}
                                 input={{ itemId: i.id }}
                                 initial={i.onHand}
                                 run={run}
@@ -905,74 +913,6 @@ function Cost({
     </>
   );
 }
-function Rules({
-  data,
-  busy,
-  run,
-  consoleLink,
-}: {
-  data: Snapshot;
-  busy: boolean;
-  run: Run;
-  consoleLink: () => void;
-}) {
-  return (
-    <article>
-      <div className="psi-actions">
-        <h2>企业业务红线</h2>
-        <span />
-        <button onClick={consoleLink}>进入企业管理控制台 〉</button>
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const values = Object.fromEntries(
-            Array.from(new FormData(e.currentTarget), ([k, v]) => [k, Number(v)]),
-          );
-          void run('rules', {
-            version: data.rules.version,
-            loss: Number(data.rules.loss),
-            risk: Number(data.rules.risk),
-            ...values,
-          });
-        }}
-      >
-        <div className="psi-form">
-          {(
-            [
-              ['margin', '差额率审批线', 'floor'],
-              ['increase', '采购涨幅预警线', 'warn'],
-              ['loss', '镜片损耗率', 'loss'],
-              ['risk', '余料风险预留', 'risk'],
-            ] as const
-          )
-            .filter(([k]) => data.rules.industry !== trade.id || k === 'margin' || k === 'increase')
-            .map(([k, label, field]) => (
-              <label key={k}>
-                {label}（%）
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.000001"
-                  required
-                  name={k}
-                  defaultValue={data.rules[field]}
-                />
-              </label>
-            ))}
-        </div>
-        <footer>
-          规则 V{data.rules.version}
-          <span />
-          <button disabled={busy || data.readonly} className="primary">
-            保存规则
-          </button>
-        </footer>
-      </form>
-    </article>
-  );
-}
 function Documents({
   focus,
   data,
@@ -1142,6 +1082,9 @@ function Documents({
                   {d.canAssemble && gap && Number(gap) > 0 && (
                     <Posting
                       op="assemble"
+                      batches={data.batches?.filter(
+                        (b) => b.item !== d.itemId && d.shortages.some((r) => r.itemId === b.item),
+                      )}
                       input={ref}
                       initial={gap}
                       run={run}
@@ -1151,7 +1094,14 @@ function Documents({
                         .map((r) => r.itemId)}
                     />
                   )}
-                  <Posting op="ship" input={ref} initial={d.remaining} run={run} disabled={busy} />
+                  <Posting
+                    op="ship"
+                    batches={data.batches?.filter((b) => b.item === d.itemId)}
+                    input={ref}
+                    initial={d.remaining}
+                    run={run}
+                    disabled={busy}
+                  />
                 </>
               )}
               {stock && ['ordered', 'partial_received'].includes(status) && (
@@ -1172,6 +1122,7 @@ function Posting({
   input,
   initial,
   materials = [],
+  batches = [],
   run,
   disabled,
 }: {
@@ -1179,6 +1130,7 @@ function Posting({
   input: Record<string, string | number>;
   initial: string;
   materials?: string[];
+  batches?: Snapshot['batches'];
   run: Run;
   disabled: boolean;
 }) {
@@ -1211,8 +1163,16 @@ function Posting({
                   }
                 : {};
             dialog.current?.close();
+            const selected = Object.fromEntries(
+              [...new Set(batches.map((b) => b.item))]
+                .map((item) => [item, f.getAll('batch-' + item)] as const)
+                .filter(([, ids]) => ids.length),
+            );
             void run(op, {
               ...input,
+              ...(Object.keys(selected).length
+                ? { batches: op === 'count' ? selected[String(input.itemId)] : selected }
+                : {}),
               ...(op === 'count' ? { counted: qty } : { qty }),
               ...extra,
               ...(f.get('due') ? { due: f.get('due') } : {}),
@@ -1226,6 +1186,20 @@ function Posting({
               {op === 'count' ? '实盘数量' : '本次数量'}
               <input required name="qty" defaultValue={initial} inputMode="decimal" />
             </label>
+            {batches.length > 0 && (
+              <fieldset className="psi-batches">
+                <legend>指定批次 / 工单{op === 'count' ? '（仅盘亏）' : ''}</legend>
+                <small>按列表顺序扣减勾选批次</small>
+                {batches.map((b) => (
+                  <label key={b.id}>
+                    <input type="checkbox" name={'batch-' + b.item} value={b.id} />
+                    {b.item} · 批次 {b.id} · 余 {b.qty} · {b.day}
+                    {b.stock && <small>单号 {b.stock}</small>}
+                    {b.order_id && <small>订单 {b.order_id}</small>}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             {op !== 'count' && (
               <label>
                 约定到期日

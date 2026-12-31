@@ -95,6 +95,10 @@ export async function migrate(pool: Pool) {
       }
       await c.query('insert into business_migrations values(3)');
     }
+    if (!(await c.query('select 1 from business_migrations where version=4')).rowCount) {
+      await c.query(phaseThree);
+      await c.query('insert into business_migrations values(4)');
+    }
     await c.query('commit');
   } catch (e) {
     await c.query('rollback');
@@ -198,4 +202,19 @@ begin
  return new;
 end $$;
 create trigger fixed_entries before insert on biz_voucher_lines for each row execute function biz_new_line();
+`;
+const phaseThree =
+  createTables({
+    contracts: `id uuid not null default gen_random_uuid(),name text not null,owner text not null,due_date date not null,created_by text not null,archived_by text,created_at timestamptz not null default now(),primary key(tenant_id,id)`,
+    cost_sheets: `id bigint generated always as identity,fiscal_period text not null,object_type text not null check(object_type in ('sku','order','work')),object_id text not null,item_id text not null,mode text not null check(mode in ('plan','actual')),inputs jsonb not null,amounts jsonb not null,created_by text not null,archived_by text,created_at timestamptz not null default now(),primary key(tenant_id,id),foreign key(tenant_id,item_id) references biz_items(tenant_id,id)`,
+    subcontract_reviews: `stock_id text not null,invoice_no varchar(32),loss_fen bigint not null default 0 check(loss_fen>=0),reason text,actor text not null,version integer not null,updated_at timestamptz not null default now(),primary key(tenant_id,stock_id),foreign key(tenant_id,stock_id) references biz_stock_docs(tenant_id,id)`,
+    inspections: `kind text not null check(kind in ('ledger','purchase','audit','receivable')),mode text not null check(mode in ('manual','day','week')),days int not null check(days between 0 and 365),paused boolean not null,owner text not null,version int not null,primary key(tenant_id,kind)`,
+    inspection_runs: `id uuid not null default gen_random_uuid(),kind text not null,actor text not null,automatic boolean not null,window_start date,checked_at timestamptz not null default clock_timestamp(),result jsonb not null,primary key(tenant_id,id),unique(tenant_id,kind,window_start)`,
+  }) +
+  `
+alter table biz_costing_policies drop constraint biz_costing_policies_costing_method_check,add check(costing_method in ('moving_weighted_avg','fifo','fefo','period_weighted_avg','specific_id'));
+create index biz_sheet_period on biz_cost_sheets(tenant_id,fiscal_period,item_id);
+create index biz_contract_due on biz_contracts(tenant_id,due_date) where archived_by is null;
+create index biz_inspection_history on biz_inspection_runs(tenant_id,kind,checked_at desc);
+create trigger immutable_inspection before update or delete on biz_inspection_runs for each row execute function biz_immutable();
 `;

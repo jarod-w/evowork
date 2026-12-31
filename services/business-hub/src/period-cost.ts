@@ -36,11 +36,54 @@ export async function adjustPeriod(c: Context, period: string) {
     )
   ).rows;
   const carry = new Map<string, InstanceType<typeof D>>();
+  const workCost = new Map<string, InstanceType<typeof D>>();
   const ctx = { ...c, period, events: [] as string[] };
   let stock: string | undefined;
   for (const item of items) {
     const amount = carry.get(item.id) ?? new D(0);
     const weighted = item.method === 'period_weighted_avg';
+    // 月末加权的原料可用于个别计价成品。按原组装批次分摊差额，其他批次保持原值。
+    if (item.method === 'specific_id') {
+      const layers = (
+        await c.db.query(
+          `select b.id,b.stock_id,b.remaining_qty,l.qty from biz_inventory_cost_layers b join biz_inventory_ledger l on l.tenant_id=b.tenant_id and l.stock_id=b.stock_id and l.move_type='assembly_in'
+      where b.tenant_id=$1 and b.item_id=$2 and l.fiscal_period=$3 and b.remaining_qty>0`,
+          [t, item.id, period],
+        )
+      ).rows;
+      let delta = new D(0);
+      for (const layer of layers) {
+        const change = workCost
+          .get(layer.stock_id)
+          ?.mul(layer.remaining_qty)
+          .div(layer.qty)
+          .toDecimalPlaces(0);
+        if (!change || change.isZero()) continue;
+        check(
+          (
+            await c.db.query(
+              'update biz_inventory_cost_layers set remaining_cost_fen=remaining_cost_fen+$3 where tenant_id=$1 and id=$2 and remaining_cost_fen+$3>=0',
+              [t, layer.id, change.toFixed()],
+            )
+          ).rowCount,
+          '工单批次成本不足，请核对领料差异',
+          409,
+        );
+        delta = delta.add(change);
+      }
+      if (!delta.isZero()) {
+        stock ??= await stockDoc(ctx, 'period_cost', null, { period });
+        await c.db.query(
+          'update biz_inventory set cost_fen=cost_fen+$3,version=version+1 where tenant_id=$1 and item_id=$2',
+          [t, item.id, delta.toFixed()],
+        );
+        await c.db.query(
+          "insert into biz_inventory_ledger(stock_id,item_id,move_type,qty,cost_fen,fiscal_period) values($1,$2,'cost_adjust',0,$3,$4)",
+          [stock, item.id, delta.toFixed(), period],
+        );
+      }
+      continue;
+    }
     if (!weighted && amount.isZero()) continue;
     const outgoing = moves.filter((m) => m.item_id === item.id);
     if (!outgoing.length && amount.isZero()) continue;
@@ -53,11 +96,16 @@ export async function adjustPeriod(c: Context, period: string) {
     for (const m of outgoing) {
       issued = issued.sub(m.qty);
       const target = value.mul(issued).div(quantity).toDecimalPlaces(0);
-      if (m.product)
+      if (m.product) {
+        workCost.set(
+          m.id,
+          (workCost.get(m.id) ?? new D(0)).add(target.sub(allocated)).add(m.cost_fen),
+        );
         carry.set(
           m.product,
           (carry.get(m.product) ?? new D(0)).add(target.sub(allocated)).add(m.cost_fen),
         );
+      }
       allocated = target;
     }
     const end = value.sub(allocated),

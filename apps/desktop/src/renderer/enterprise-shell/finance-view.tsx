@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type FormEvent } from 'react';
+import { ReviewPanel } from './review-panel.js';
 import { KpiStatGrid } from '@evowork/industrial-ui';
 import {
   parties,
@@ -10,7 +11,17 @@ import {
   type Party,
 } from '@evowork/industrial-runtime';
 import type { EvoworkBridge } from '../app.js';
-const tabs = ['往来核对', '资金流水', '退货与调整', '经营报表', '月度关账', '总账与凭证'];
+const tabs = [
+  '往来核对',
+  '资金流水',
+  '退货与调整',
+  '经营报表',
+  '月度关账',
+  '总账与凭证',
+  '成本核算',
+  '外协对账',
+  '合同管理',
+];
 const labels: Record<string, string> = {
   sale_out: '销售出库',
   purchase_in: '采购入库',
@@ -46,13 +57,17 @@ type Write = (op: string, input: Record<string, unknown>, label: string) => Prom
 export function FinanceView({
   bridge,
   revision,
+  focus,
   download,
 }: {
   bridge: EvoworkBridge;
   revision: number;
+  focus: string | undefined;
   download: (name: string, rows: string[][]) => void;
 }) {
-  const [tab, setTab] = useState(0),
+  const [tab, setTab] = useState(
+      focus?.startsWith('contract:') ? 8 : focus?.startsWith('sheet:') ? 6 : 0,
+    ),
     [period, setPeriod] = useState(''),
     [books, setBooks] = useState<Books>(),
     [tick, reload] = useState(0),
@@ -167,8 +182,23 @@ export function FinanceView({
         !error && <p>正在读取往来单据…</p>
       ) : (
         <fieldset disabled={busy} key={b.period}>
+          {tab >= 6 && (
+            <ReviewPanel
+              key={tab + '-' + tick + '-' + revision}
+              tab={tab}
+              b={b}
+              bridge={bridge}
+              enabled={!!enabled}
+              write={write}
+              Table={Table}
+              form={form}
+              fen={fen}
+              focus={focus}
+            />
+          )}
           {tab === 0 && (
             <Reconcile
+              initial={b.bills.find((r) => 'ar:' + r.id === focus)?.partner ?? ''}
               b={b}
               enabled={!!enabled}
               form={form}
@@ -386,6 +416,7 @@ type Props = {
 };
 
 function Reconcile({
+  initial,
   b,
   enabled,
   write,
@@ -394,12 +425,13 @@ function Reconcile({
   exportPdf,
   download,
 }: Props & {
+  initial: string;
   exportPdf: (kind: Party, partner: string) => Promise<void>;
   accounts: ReactNode;
   download: (name: string, rows: string[][]) => void;
 }) {
   const [kind, select] = useState<Party>('customer'),
-    [name, choose] = useState(''),
+    [name, choose] = useState(initial),
     [flow, pick] = useState('');
   const names = [...new Set(b.entries.filter((r) => r.kind === kind).map((r) => r.partner))];
   const partner = name || names[0] || '';
