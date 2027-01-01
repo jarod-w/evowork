@@ -12,6 +12,7 @@ import {
 import {
   D,
   appFor,
+  canApprove,
   check,
   has,
   manager,
@@ -32,13 +33,7 @@ export async function queue(c: Context) {
     if (!inScope(c, d)) continue;
     const app = appFor(d.kind),
       fields = { id: d.id, itemId: d.snapshot.draft.itemId };
-    if (
-      d.status === 'pending_approval' &&
-      c.a.roleCode === 'boss' &&
-      d.origin_user_id !== c.a.userId &&
-      d.submitted_by !== c.a.userId &&
-      has(c, app, true)
-    ) {
+    if (d.status === 'pending_approval' && canApprove(c, d)) {
       const group = d.group_id ?? d.id;
       if (!approvals.has(group)) result.push({ ...fields, app, action: '待我审批' });
       approvals.add(group);
@@ -138,12 +133,7 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
       remaining: new D(s.qty).sub(d.fulfilled).toFixed(),
       shortages,
       canAssemble: !!formula && d.kind === 'sale',
-      canReview:
-        !picking &&
-        c.a.roleCode === 'boss' &&
-        d.origin_user_id !== c.a.userId &&
-        d.submitted_by !== c.a.userId &&
-        d.status === 'pending_approval',
+      canReview: !picking && d.status === 'pending_approval' && canApprove(c, d),
       needsApproval: d.snapshot.needsApproval,
       ...(!picking && s.orderId ? { orderId: s.orderId } : {}),
       ...(!picking && c.cost

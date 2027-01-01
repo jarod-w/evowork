@@ -83,6 +83,7 @@ export const BACKEND_LABEL: Readonly<Record<string, string>> = Object.freeze({
 });
 
 export interface SettingsPageProps {
+  readonly enterpriseMode?: boolean | undefined;
   readonly onOpenLibrary?: (() => void) | undefined;
   readonly onOpenAudit?: (() => void) | undefined;
   readonly onRegisterLeaveGuard?: ((guard: SettingsLeaveGuard | null) => void) | undefined;
@@ -279,40 +280,50 @@ export function SettingsPage(props: SettingsPageProps) {
           <>
             <header className="ew-settings-page-head">
               <h1>模型</h1>
-              <p className="ew-settings-note">管理对话、图片与视频使用的模型服务。</p>
+              <p className="ew-settings-note">
+                {props.enterpriseMode
+                  ? '企业工作台统一使用公司开放的模型池与企业积分，个人自定义模型与密钥已隔离。'
+                  : '管理对话、图片与视频使用的模型服务。'}
+              </p>
             </header>
-            <TextTabs
-              ariaLabel="模型类型"
-              items={[
-                { id: 'chat', label: '对话模型' },
-                { id: 'image', label: '图片模型' },
-                { id: 'video', label: '视频模型' },
-              ]}
-              value={modelTab}
-              onChange={(next) => {
-                if (next !== modelTab)
-                  void requestLeave().then((allowed) => {
-                    if (allowed) setModelTab(next);
-                  });
-              }}
-            />
-            <div hidden={modelTab !== 'chat'} role="tabpanel" aria-label="对话模型">
+            {props.enterpriseMode ? (
               <ModelsSection {...props} />
-            </div>
-            <div hidden={modelTab !== 'image'} role="tabpanel" aria-label="图片模型">
-              <ImageSettings
-                ports={props.imagePorts}
-                resetRevision={resetRevision}
-                onFormState={imageState}
-              />
-            </div>
-            <div hidden={modelTab !== 'video'} role="tabpanel" aria-label="视频模型">
-              <VideoSettings
-                ports={props.videoPorts}
-                resetRevision={resetRevision}
-                onFormState={videoState}
-              />
-            </div>
+            ) : (
+              <>
+                <TextTabs
+                  ariaLabel="模型类型"
+                  items={[
+                    { id: 'chat', label: '对话模型' },
+                    { id: 'image', label: '图片模型' },
+                    { id: 'video', label: '视频模型' },
+                  ]}
+                  value={modelTab}
+                  onChange={(next) => {
+                    if (next !== modelTab)
+                      void requestLeave().then((allowed) => {
+                        if (allowed) setModelTab(next);
+                      });
+                  }}
+                />
+                <div hidden={modelTab !== 'chat'} role="tabpanel" aria-label="对话模型">
+                  <ModelsSection {...props} />
+                </div>
+                <div hidden={modelTab !== 'image'} role="tabpanel" aria-label="图片模型">
+                  <ImageSettings
+                    ports={props.imagePorts}
+                    resetRevision={resetRevision}
+                    onFormState={imageState}
+                  />
+                </div>
+                <div hidden={modelTab !== 'video'} role="tabpanel" aria-label="视频模型">
+                  <VideoSettings
+                    ports={props.videoPorts}
+                    resetRevision={resetRevision}
+                    onFormState={videoState}
+                  />
+                </div>
+              </>
+            )}
           </>
         ) : null}
         {section === 'personalization' ? <MemorySection {...props} /> : null}
@@ -655,7 +666,31 @@ function MemorySection(props: SettingsPageProps) {
  * 登录走系统浏览器，所以这一页没有密码框。注销要再输密码，只给一个跳 WEB 的入口。
  */
 function AccountSection(props: SettingsPageProps) {
-  const { access, onLogin, onLogout, onRevokeDevice, onOpenAccountWeb } = props;
+  const { access, onLogin, onLogout, onRevokeDevice, onOpenAccountWeb, enterpriseMode } = props;
+  if (enterpriseMode) {
+    return (
+      <section className="ew-settings-section">
+        <header className="ew-settings-page-head">
+          <h1>企业空间</h1>
+          <p className="ew-settings-note">
+            当前为企业工业工作台模式，与个人账号、个人模型密钥及手机端中继完全隔离。
+          </p>
+        </header>
+        <SettingsRow
+          label="账号与权限治理"
+          description="企业成员席位、授权与应用额度由企业管理控制台统一管理；如需切换企业或回到个人模式，请使用左侧栏顶部的空间切换器。"
+        >
+          <span className="ew-settings-note">企业托管</span>
+        </SettingsRow>
+        <SettingsRow
+          label="手机端协同"
+          description="MVP 阶段手机端仅配对个人模式，当前企业工作台不连接个人手机中继。"
+        >
+          <span className="ew-settings-note">已隔离</span>
+        </SettingsRow>
+      </section>
+    );
+  }
   const signedIn = access?.signedIn === true;
   return (
     <section className="ew-settings-section">
@@ -741,6 +776,43 @@ function ModelsSection(props: SettingsPageProps) {
   const [removing, setRemoving] = useState<string>();
   const access = props.access;
   if (!access) return <EmptyState title="正在读取模型状态…" hint="" />;
+
+  if (props.enterpriseMode) {
+    const hosted = access.models.filter((m) => !m.denied);
+    return (
+      <section className="ew-settings-section">
+        <Banner tone="info">
+          当前处于企业工作台模式：仅使用企业开放的托管模型池（计入企业积分），个人 BYOK
+          自定义模型和密钥不可用。
+        </Banner>
+        <div className="ew-settings-model-directory">
+          <div className="ew-settings-model-card-head">
+            <h3 className="ew-settings-model-card-title">企业可用模型</h3>
+          </div>
+          {hosted.length === 0 ? (
+            <p className="ew-settings-model-empty">暂无可用企业模型，请联系企业管理员检查授权。</p>
+          ) : (
+            <ul className="ew-settings-model-list">
+              {hosted.map((model) => (
+                <li key={model.id} className="ew-settings-model-row">
+                  <span className="ew-settings-model-icon" aria-hidden="true">
+                    {renderIcon('sparkle')}
+                  </span>
+                  <div className="ew-settings-model-copy">
+                    <div className="ew-settings-model-name">
+                      <span className="ew-settings-model-id" title={model.id}>
+                        {model.label}
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   // 钥匙串正常时不必解释密钥存哪；明文与不可用**必须**说（11 §4.3）
   const secretsDegraded =

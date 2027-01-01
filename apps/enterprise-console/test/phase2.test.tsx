@@ -15,11 +15,25 @@ it('完整 5 × 3 数据矩阵按原版本提交，不重置其它策略', async
   render(<GovernancePanel tab="数据策略" members={[]} save={save} />);
   const select = await screen.findAllByRole('combobox');
   expect(select).toHaveLength(15);
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('公开产品资料 · 云端模型'), { target: { value: '2' } });
   fireEvent.click(screen.getByText('保存执行策略'));
   expect(save).toHaveBeenCalledWith('policy', {
     version: 5,
     settings: { ...initialPolicy, matrix: [[2, 0, 1], ...initialPolicy.matrix.slice(1)] },
+  });
+});
+it('AI 执行授权仅展示执行开关，保存时保留现有 5 × 3 数据矩阵', async () => {
+  vi.mocked(request).mockResolvedValue({ settings: initialPolicy, version: 6, budget: {} });
+  const save = vi.fn();
+  render(<GovernancePanel tab="AI 执行授权" members={[]} save={save} />);
+  const checkboxes = await screen.findAllByRole('checkbox');
+  expect(checkboxes.length).toBeGreaterThan(0);
+  expect(screen.queryAllByRole('combobox')).toHaveLength(0);
+  fireEvent.click(screen.getByText('保存执行授权'));
+  expect(save).toHaveBeenCalledWith('policy', {
+    version: 6,
+    settings: initialPolicy,
   });
 });
 it('按随机编号汇总消费，保留分阶段部门归属', async () => {
@@ -123,4 +137,59 @@ it('工作记录按消费当时的部门、付款人及日期筛选，跨期显�
   expect(screen.getByText('导出记录')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('部门'), { target: { value: '财务部' } });
   expect(screen.getByText('暂无符合条件的记录')).toBeTruthy();
+});
+
+it('员工交办包含 AI 草稿，展示桌面端打开按钮并支持零消费部门筛选', async () => {
+  vi.mocked(api).mockResolvedValue({
+    ok: true,
+    data: {
+      work: [
+        {
+          id: 'doc-9',
+          kind: 'quote',
+          owner_user_id: 'u-sales',
+          initiator_user_id: 'u-sales',
+          budget_ref: null,
+          updated_at: '2026-02-15T00:00:00Z',
+          source: 'agent',
+          status: 'pending_approval',
+          linked_doc_id: 'Q-009',
+          item_id: 'A01',
+          qty: '50',
+        },
+      ],
+    },
+  });
+  vi.mocked(request).mockResolvedValue({ paused: [], charges: [] });
+  render(
+    <Activity
+      members={[
+        {
+          userId: 'u-sales',
+          email: 'sales@example.com',
+          department: '销售一部',
+          department_id: 'd1',
+          position_code: 'sales',
+          role: 'member',
+          seat_assigned: true,
+          activated: true,
+          status: 'active',
+          can_view_cost: true,
+          month_used: '0',
+          monthly_credit_cap: null,
+          data_scope: 'self',
+          apps: [],
+        },
+      ]}
+      tab="员工交办"
+      initialStatus="pending_approval"
+      go={vi.fn()}
+      countWork={vi.fn()}
+    />,
+  );
+  fireEvent.click(await screen.findByText('查看'));
+  expect(screen.getByText('↗ 在桌面端打开')).toBeTruthy();
+  expect((screen.getByLabelText('状态') as HTMLSelectElement).value).toBe('pending_approval');
+  fireEvent.change(screen.getByLabelText('部门'), { target: { value: '销售一部' } });
+  expect(screen.getByText(/Q-009/)).toBeTruthy();
 });

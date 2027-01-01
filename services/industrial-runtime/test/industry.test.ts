@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import {
   industryPack,
@@ -72,4 +74,21 @@ it('桌面开户和撤权共用当前行业和授权列表，个人空间不装�
     'psi-sales-quote',
   ]);
   expect(grantedIndustrySkills({ industryCode: trade.id, grantedApps: [] })).toEqual([]);
+});
+
+it('行业包登记的 4 个进销存角色包 TOML 全部存在且含展示元数据', () => {
+  expect(eyewear.agentRoleIds).toEqual([
+    'psi-sales-quote',
+    'psi-inventory',
+    'psi-purchase',
+    'psi-finance',
+  ]);
+  expect(trade.agentRoleIds).toEqual(eyewear.agentRoleIds);
+  for (const id of eyewear.agentRoleIds) {
+    const file = resolve(import.meta.dirname, '../../../plugins/agents', id + '.toml');
+    expect(existsSync(file), file).toBe(true);
+    const raw = readFileSync(file, 'utf8');
+    expect(raw).toContain(`name = "${id}"`);
+    expect(raw).toContain('[interface]');
+  }
 });

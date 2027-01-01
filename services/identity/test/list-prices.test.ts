@@ -60,6 +60,9 @@ it('回执隔离、缓存拆分、错单、缺单和链接拒绝', async () => {
     expect(await lookup(requestId)).toBeUndefined();
     await writeFile(file, JSON.stringify(input));
     expect(await lookup(requestId)).toEqual({ token_in: 5, token_cached: 6, token_out: 13 });
+    const v8Id = '12345678-1234-8123-a123-1234567890ab';
+    await writeFile(join(dir, v8Id + '.json'), JSON.stringify({ ...input, requestId: v8Id }));
+    expect(await lookup(v8Id)).toEqual({ token_in: 5, token_cached: 6, token_out: 13 });
     await expect(lookup('../x')).rejects.toThrow();
     const other = randomUUID();
     await symlink(file, join(dir, other + '.json'));

@@ -17,6 +17,7 @@ export const applications = [
     name: 'AI 报价',
     workbenchViewId: 'psi-sales-quote-view',
     skillId: 'psi-sales-quote',
+    agentRoleId: 'psi-sales-quote',
     engineId: 'psi.quote-calc',
   },
   {
@@ -24,6 +25,7 @@ export const applications = [
     name: '备料核对',
     workbenchViewId: 'psi-inventory-view',
     skillId: 'psi-inventory',
+    agentRoleId: 'psi-inventory',
     engineId: 'psi.kitting',
   },
   {
@@ -31,6 +33,7 @@ export const applications = [
     name: '采购比价',
     workbenchViewId: 'psi-purchase-view',
     skillId: 'psi-purchase',
+    agentRoleId: 'psi-purchase',
     engineId: 'psi.purchase-compare',
   },
   {
@@ -38,6 +41,7 @@ export const applications = [
     name: '往来对账',
     workbenchViewId: 'psi-finance-view',
     skillId: 'psi-finance',
+    agentRoleId: 'psi-finance',
     engineId: 'psi.finance',
   },
 ] as const;
@@ -69,7 +73,7 @@ export const eyewear: IndustryPackManifest = {
     pack_risk: 0,
   },
   skillIds: applications.map((a) => a.skillId),
-  agentRoleIds: [],
+  agentRoleIds: applications.map((a) => a.agentRoleId),
   docTemplates: { customer_quote: '产品报价单', purchase_order: '采购单' },
 };
 export const strategies = resolveStrategies(eyewear.strategies);

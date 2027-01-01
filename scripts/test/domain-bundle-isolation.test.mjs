@@ -58,6 +58,7 @@ it('发布配置隔离认证、企业控制台、运营和分享，保留原个�
     share = vhost(hosts[2]),
     ops = vhost(hosts[3]);
   for (const name of [
+    'account',
     'redlines',
     'responses',
     'image-operations',
@@ -65,6 +66,7 @@ it('发布配置隔离认证、企业控制台、运营和分享，保留原个�
     'biz/v1/ledger',
   ])
     expect(auth).toContain(name);
+  expect(auth).toMatch(/AliasMatch "\^\/\(\?:[^"]*\baccount\b[^"]*\)\$"/);
   expect(auth).not.toMatch(/ops\/v1|internal\/v1/);
   expect(share).toContain('RequestHeader unset Cookie');
   expect(share).toContain('Header always unset Set-Cookie');

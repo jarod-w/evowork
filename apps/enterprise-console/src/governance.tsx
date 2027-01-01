@@ -98,7 +98,6 @@ export function GovernancePanel({ tab, members, save }: Props) {
         </>
       );
     case 'AI 执行授权':
-    case '数据策略':
       return (
         <form
           className="card"
@@ -106,13 +105,13 @@ export function GovernancePanel({ tab, members, save }: Props) {
             const switches = { ...settings.switches };
             for (const key of Object.keys(executionLabels) as (keyof typeof switches)[])
               switches[key] = !!v[key];
-            const matrix = dataKinds.map((_, i) =>
-              destinations.map((_, j) => Number(v[i + '-' + j])),
-            );
-            void save('policy', { settings: { switches, matrix }, version: g.version });
+            void save('policy', {
+              settings: { switches, matrix: settings.matrix },
+              version: g.version,
+            });
           })}
         >
-          <h2>{tab === '数据策略' ? tab : 'AI 执行边界'}</h2>
+          <h2>AI 执行边界</h2>
           <p>
             执行身份为当前被授权的业务负责人。单项任务上限{' '}
             {g.budget?.single_task_credit_cap ?? '未设置'}，含子任务及重试。
@@ -129,6 +128,29 @@ export function GovernancePanel({ tab, members, save }: Props) {
               </label>
             ))}
           </div>
+          <p className="muted">
+            执行授权与数据策略同时生效，按更严格的限制执行。未接入的本地模型、外发和 ERP
+            通道不会因此开通。
+          </p>
+          <button className="primary">保存执行授权</button>
+        </form>
+      );
+    case '数据策略':
+      return (
+        <form
+          className="card"
+          onSubmit={form((v) => {
+            const matrix = dataKinds.map((_, i) =>
+              destinations.map((_, j) => Number(v[i + '-' + j])),
+            );
+            void save('policy', {
+              settings: { switches: settings.switches, matrix },
+              version: g.version,
+            });
+          })}
+        >
+          <h2>数据策略（5 × 3 分级矩阵）</h2>
+          <p>控制不同密级业务资料发往云端模型、本地模型与外部协作通道的限制策略。</p>
           <table>
             <thead>
               <tr>
@@ -162,7 +184,7 @@ export function GovernancePanel({ tab, members, save }: Props) {
             </tbody>
           </table>
           <p className="muted">
-            执行授权与分级策略同时生效，按更严格的限制执行。未接入的本地模型、外发和 ERP
+            数据分级策略与 AI 执行授权同时生效，按更严格的限制执行。未接入的本地模型、外发和 ERP
             通道不会因此开通。
           </p>
           <button className="primary">保存执行策略</button>

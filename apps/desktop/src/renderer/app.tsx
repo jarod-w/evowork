@@ -4584,6 +4584,7 @@ export function Workspace({
             setView('library');
           }}
           onOpenAudit={() => setView('audit')}
+          enterpriseMode={Boolean(enterprise)}
           settingsSection={settingsSection}
           onSettingsSection={setSettingsSection}
           modelAccess={modelAccess}
@@ -5655,6 +5656,7 @@ function MainPage(props: {
   readonly onComputerUseRefresh?: (() => void | Promise<void>) | undefined;
 
   readonly view: MainView;
+  readonly enterpriseMode?: boolean | undefined;
   readonly settingsSection: SettingsSection;
   readonly onSettingsSection: (section: SettingsSection) => void;
   readonly modelAccess: ModelAccessView | null;
@@ -5856,6 +5858,7 @@ function MainPage(props: {
     case 'settings':
       return (
         <SettingsPage
+          enterpriseMode={props.enterpriseMode}
           onRegisterLeaveGuard={props.onRegisterLeaveGuard}
           onOpenLibrary={props.onOpenLibrary}
           onOpenAudit={props.onOpenAudit}

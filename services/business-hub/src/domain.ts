@@ -5,6 +5,7 @@ import type { PoolClient } from 'pg';
 import { Decimal } from 'decimal.js';
 import {
   defaults,
+  finance,
   inventory,
   purchase,
   sales,
@@ -104,6 +105,7 @@ export type Auth = {
   roleCode: string;
   departmentId: string | null;
   departmentIds: string[];
+  leadDepartmentIds?: string[];
   dataScope: string;
   grantedApps: { appId: string; level: string }[];
   can_view_cost: boolean;
@@ -163,6 +165,19 @@ export type Document = {
 };
 export function manager(c: Context) {
   return ['boss', 'admin'].includes(c.a.roleCode);
+}
+export function canApprove(c: Context, d: Document) {
+  if (d.origin_user_id === c.a.userId || d.submitted_by === c.a.userId) return false;
+  const app = appFor(d.kind);
+  if (c.a.roleCode === 'boss') return has(c, app, true);
+  if (c.a.roleCode === 'dept_lead')
+    return (
+      d.department_id !== null &&
+      (c.a.leadDepartmentIds ?? []).includes(d.department_id) &&
+      has(c, app, true)
+    );
+  if (c.a.roleCode === 'finance') return has(c, app) && has(c, finance, true);
+  return false;
 }
 export function has(c: Context, app: string, write = false) {
   return c.a.grantedApps.some(

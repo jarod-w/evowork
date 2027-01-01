@@ -42,7 +42,7 @@ export function receiptUsage(requestId: string, input: unknown): Record<string, 
 export function receiptLookup(directory: string) {
   if (!isAbsolute(directory)) throw Error('账单目录必须为绝对路径');
   return async (requestId: string) => {
-    z.uuidv4().parse(requestId);
+    z.uuid().parse(requestId);
     const file = await open(
       join(directory, requestId + '.json'),
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,

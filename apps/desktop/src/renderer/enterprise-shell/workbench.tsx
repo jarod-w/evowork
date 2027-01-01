@@ -263,6 +263,11 @@ function LedgerView({
   );
   const seed = useRef<Draft | undefined>(undefined);
   const [expanded, setExpanded] = useState(true);
+  const [localCard, setLocalCard] = useState<{
+    calculation?: Reply['calculation'] | undefined;
+    requirements?: Reply['requirements'] | undefined;
+    app?: Application | undefined;
+  }>();
   function edit(d: Draft, doc?: RecordView) {
     more(
       doc?.groupId && data
@@ -288,6 +293,7 @@ function LedgerView({
     setError('');
     setEditing(undefined);
     setExpanded(true);
+    setLocalCard(undefined);
     setDraft(seed.current ?? blank(app === purchase ? 'purchase' : 'quote'));
     seed.current = undefined;
     setTab(landing(app));
@@ -301,6 +307,13 @@ function LedgerView({
     if (reply.budgetWarning) {
       setError('草稿已保存，但关联任务积分失败，请核对消费明细。');
       return;
+    }
+    if (reply.calculation || reply.requirements) {
+      setLocalCard((prev) => ({
+        app: reply.app ?? prev?.app,
+        calculation: reply.calculation ?? prev?.calculation,
+        requirements: reply.requirements ?? prev?.requirements,
+      }));
     }
     if (reply.draft && reply.app !== inventory) {
       edit(reply.draft);
@@ -540,23 +553,28 @@ function LedgerView({
       </header>
       <div className="psi-body">
         <section className="psi-left">
-          {reply?.calculation?.canSubmit && data?.cost && (
+          {localCard?.calculation?.canSubmit && data?.cost && (
             <div className="psi-note">
-              本机核价 · 单位成本 {money(reply.calculation.unitCost)} · 差额率{' '}
-              {Number(reply.calculation.marginRatePct).toFixed(2)}% · 20% 毛利报价{' '}
-              {reply.calculation.target && money(reply.calculation.target)}
+              本机核价 · 单位成本 {money(localCard.calculation.unitCost)} · 差额率{' '}
+              {Number(localCard.calculation.marginRatePct).toFixed(2)}%
+              {localCard.calculation.minimum
+                ? ' · 最低达标价 ' + money(localCard.calculation.minimum)
+                : ''}
+              {localCard.calculation.target
+                ? ' · 20% 毛利报价 ' + money(localCard.calculation.target)
+                : ''}
             </div>
           )}
-          {app === inventory && reply?.app === inventory && reply.requirements && (
+          {(app === inventory || app === sales) && localCard?.requirements?.length ? (
             <div className="psi-local">
               <b>备料核对</b>
-              {reply.requirements.map((r) => (
+              {localCard.requirements.map((r) => (
                 <p key={r.itemId} data-warning={Number(r.gap) > 0}>
-                  {r.itemId} · 需 {r.need} · 可用 {r.available} · 建议采购 {r.buyQty}
+                  {r.itemId} · 需 {r.need} · 可用 {r.available} · 缺 {r.gap} · 建议采购 {r.buyQty}
                 </p>
               ))}
             </div>
-          )}
+          ) : null}
           {!active && (
             <div className="psi-feed">
               {app === sales && totals && tab !== '单据' ? (
@@ -693,29 +711,27 @@ function LedgerView({
                   </>
                 )
               )}
-              <div className="psi-actions">
-                {(app === finance
-                  ? ['核对本月应收账款', '查看逾期单据']
-                  : app === sales
-                    ? [general ? '查询可用库存' : '核对材料缺口', '保持 20% 要报多少？']
-                    : app === purchase
-                      ? ['查最近采购价', '核对涨幅']
-                      : ['查询可用库存', '查看待发货订单']
-                ).map((q) => (
-                  <button
-                    key={q}
-                    onClick={() =>
-                      suggest(
-                        [g?.id, draft.qty && draft.qty + g?.unit, q].filter(Boolean).join(' '),
-                      )
-                    }
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
             </div>
           )}
+          <div className="psi-actions">
+            {(app === finance
+              ? ['核对本月应收账款', '查看逾期单据']
+              : app === sales
+                ? [general ? '查询可用库存' : '核对材料缺口', '保持 20% 要报多少？']
+                : app === purchase
+                  ? ['查最近采购价', '核对涨幅']
+                  : ['查询可用库存', '查看待发货订单']
+            ).map((q) => (
+              <button
+                key={q}
+                onClick={() =>
+                  suggest([g?.id, draft.qty && draft.qty + g?.unit, q].filter(Boolean).join(' '))
+                }
+              >
+                {q}
+              </button>
+            ))}
+          </div>
           <div className="psi-chat">{children}</div>
           <div className="psi-privacy">对话附件会发送给所选模型。右侧导入的表格在本机解析。</div>
         </section>

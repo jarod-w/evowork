@@ -307,6 +307,9 @@ export async function enterpriseServer(config: Config) {
           await db.query('DELETE FROM account_sessions WHERE expires_at<now()');
           await db.query('DELETE FROM devices WHERE expires_at<now()');
           await db.query('DELETE FROM invitations WHERE expires_at<now()');
+          await db.query(
+            "DELETE FROM credit_reservations WHERE status IN ('settled','released') AND expires_at<now()-interval '6 days'",
+          );
           return (
             await db.query(
               `update users u set warned_month=$1 from tenants t join tenant_credit_balances b on t.id=b.tenant_id join credit_user_monthly m on t.id=m.tenant_id and m.user_id=t.owner_user_id

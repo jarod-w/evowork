@@ -675,7 +675,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
     dispose() {
       disposed = true;
       generation += 1;
-      clearTimer();
+      clearMemory();
       pendingLogin?.cancel();
     },
   };

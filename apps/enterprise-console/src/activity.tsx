@@ -207,7 +207,7 @@ export function Activity({
     };
   }, [tab]);
   useEffect(() => {
-    if (data && !tab) {
+    if (data && tab !== '充值与账单') {
       const linked = new Set(tasks.map((w) => w.budget_ref));
       const paused = new Set(data.paused.map((p) => p.budget_ref));
       const month = day(new Date().toISOString()).slice(0, 7);
@@ -359,7 +359,9 @@ export function Activity({
           tab === '全部工作' ||
           (tab === '异常记录'
             ? ['failed', 'budget_paused', 'waiting_data'].includes(w.status)
-            : source[w.source] === tab)) &&
+            : tab === '员工交办'
+              ? w.source === 'manual' || w.source === 'agent'
+              : source[w.source] === tab)) &&
         (!status || status === w.status) &&
         (w.budget_ref && full.has(w.budget_ref)
           ? refs.has(w.budget_ref)
@@ -416,7 +418,7 @@ export function Activity({
               value={query}
               onChange={(e) => search(e.target.value)}
             />
-            <select aria-label="成员" onChange={(e) => user(e.target.value)}>
+            <select aria-label="成员" value={person} onChange={(e) => user(e.target.value)}>
               <option value="">全部成员</option>
               {members.map((m) => (
                 <option key={m.userId} value={m.userId}>
@@ -424,14 +426,17 @@ export function Activity({
                 </option>
               ))}
             </select>
-            <select aria-label="部门" onChange={(e) => department(e.target.value)}>
+            <select aria-label="部门" value={dept} onChange={(e) => department(e.target.value)}>
               <option value="">全部部门</option>
-              {[...new Set(data.charges.map((c) => c.department))].map(
-                (d) => d && <option key={d}>{d}</option>,
-              )}
+              {[
+                ...new Set([
+                  ...members.map((m) => m.department),
+                  ...data.charges.map((c) => c.department),
+                ]),
+              ].map((d) => d && <option key={d}>{d}</option>)}
             </select>
             {!detail && !analysis && (
-              <select aria-label="状态" onChange={(e) => filter(e.target.value)}>
+              <select aria-label="状态" value={status} onChange={(e) => filter(e.target.value)}>
                 <option value="">全部状态</option>
                 {Object.entries(state).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -440,8 +445,19 @@ export function Activity({
                 ))}
               </select>
             )}
-            <input type="date" aria-label="开始日期 UTC" onChange={(e) => start(e.target.value)} />
-            至<input type="date" aria-label="结束日期 UTC" onChange={(e) => end(e.target.value)} />
+            <input
+              type="date"
+              aria-label="开始日期 UTC"
+              value={from}
+              onChange={(e) => start(e.target.value)}
+            />
+            至
+            <input
+              type="date"
+              aria-label="结束日期 UTC"
+              value={to}
+              onChange={(e) => end(e.target.value)}
+            />
           </div>
         )}
         {offline && <p>业务中心暂不可用，当前仅展示积分记录。</p>}
@@ -525,7 +541,13 @@ export function Activity({
                             </p>
                             {w.linked_doc_id && (
                               <p>
-                                关联单据 {w.linked_doc_id} {w.item_id} × {w.qty}
+                                关联单据 {w.linked_doc_id} {w.item_id} × {w.qty}{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => location.assign('evowork://home')}
+                                >
+                                  ↗ 在桌面端打开
+                                </button>
                               </p>
                             )}
                             {!!costs.length && timeline(costs)}

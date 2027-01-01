@@ -95,7 +95,14 @@ function roleSummary(members: Member[]) {
         ? enabled
             .filter((a) => a.level === 'operate' && a.appId !== 'psi.finance')
             .map((a) => applications[a.appId])
-        : [];
+        : m.role === 'dept_lead'
+          ? enabled
+              .filter((a) => a.level === 'operate' && a.appId !== 'psi.finance')
+              .map((a) => '本部门 · ' + applications[a.appId])
+          : m.role === 'finance' &&
+              enabled.some((a) => a.appId === 'psi.finance' && a.level === 'operate')
+            ? ['财务红线审批']
+            : [];
     if (m.role === 'boss' || m.role === 'admin') approvals.push('应用申请', '额度申请');
     const cells = [
       positions[m.position_code] ?? m.position_code,
@@ -229,7 +236,6 @@ function Console() {
     setInitialStatus('');
     search('');
     filterDept('');
-    countWork(undefined);
     transfer(undefined);
     setPage(group);
     setTab(child);

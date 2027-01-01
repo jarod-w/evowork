@@ -14,6 +14,7 @@ import {
   D,
   appFor,
   approved,
+  canApprove,
   check,
   compare,
   digest,
@@ -281,7 +282,10 @@ async function lineAction(
   let d = await document(c, p.id, p.rowVersion);
   check((d.group_id ?? undefined) === group || op === 'cancel', '请整单操作');
   const app = appFor(d.kind);
-  check(visible(c, d) && has(c, app, op !== 'export' || !c.readonly));
+  const reviewing = op === 'approve' || op === 'reject';
+  check(
+    visible(c, d) && (reviewing ? canApprove(c, d) : has(c, app, op !== 'export' || !c.readonly)),
+  );
   const { draft: s } = d.snapshot;
   const g = item(c, s.itemId);
   if (d.kind === 'purchase' && d.parent_id && ['submit', 'confirm'].includes(op))
@@ -340,7 +344,7 @@ async function lineAction(
     }
     case 'approve':
     case 'reject':
-      check(c.a.roleCode === 'boss' && d.origin_user_id !== c.a.userId, '需由另一位负责人审批');
+      check(canApprove(c, d), '需由另一位负责人、本部门主管或财务审批');
       check(
         !(
           await c.db.query(

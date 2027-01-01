@@ -1538,3 +1538,14 @@ it('预算保存中请求离开会等待真实回执，完成后自动导航，�
   await waitFor(() => expect(props.onSection).toHaveBeenCalledWith('account'));
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('企业工作台模式下隐藏个人登录、手机配对和自定义 BYOK 入口', () => {
+  page({ enterpriseMode: true, section: 'account' });
+  expect(screen.getByText('企业空间')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '在浏览器中登录' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '退出登录' })).toBeNull();
+  cleanup();
+  page({ enterpriseMode: true, section: 'models' });
+  expect(screen.getByText('企业可用模型')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '添加模型' })).toBeNull();
+});

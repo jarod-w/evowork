@@ -156,6 +156,10 @@ describe('PKCE 登录', () => {
     expect(injected[TENANT_MODELS_ENV]).toContain('evowork/hosted-flash');
     expect(injected[TENANT_MODELS_ENV]).not.toContain('apiKey');
     expect(bodies.join('\n')).not.toContain('password');
+
+    session.dispose();
+    expect(session.gatewayInject()).toEqual({});
+    expect(vault.get(REFRESH_SECRET)).toBe('rt_1');
   });
 });
 
