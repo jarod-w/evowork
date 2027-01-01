@@ -5004,7 +5004,10 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             setPanel('今日工作');
             if (s.chips[0]) changeDraft(s.chips[0].prompt);
           }}
-          catalog={() => setView('catalog')}
+          catalog={(tab) => {
+            if (tab) setCatalogTab(tab);
+            setView('catalog');
+          }}
           newTask={() => {
             openHomeDraft();
             setPanel('今日工作');

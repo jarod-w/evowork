@@ -292,7 +292,19 @@ export async function queryAgent(c: Context, op: string, input: unknown) {
         ...(sendCost ? { inventoryCost: i.inventoryCost } : {}),
       }));
   const docs = data.docs.filter((d) => !q.itemId || d.itemId === q.itemId);
-  if (op === 'query_partner') return [...new Set(docs.map((d) => d.partner).filter(Boolean))];
+  if (op === 'query_partner') {
+    const names = new Set(docs.map((d) => d.partner).filter(Boolean));
+    // 期初无部门、经办人及商品归属。仅全公司数据范围可补充对应方向的名称。
+    if (!q.itemId && c.a.dataScope === 'all' && (app === sales || app === purchase)) {
+      const table = app === sales ? 'biz_ar' : 'biz_ap';
+      const opening = await c.db.query<{ partner: string }>(
+        `select distinct partner from ${table} where tenant_id=$1 and kind in ('opening','opening_subcontract') order by partner`,
+        [c.a.tenantId],
+      );
+      for (const r of opening.rows) names.add(r.partner);
+    }
+    return [...names];
+  }
   if (op === 'query_price_history') {
     const ordered = await c.db.query(
       `select d.id ${validPurchases} group by d.id order by max(s.created_at) desc,d.id`,

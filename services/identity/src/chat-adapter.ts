@@ -311,13 +311,16 @@ export async function relayChatAsResponses(
       | {
           prompt_tokens?: number;
           completion_tokens?: number;
+          prompt_cache_hit_tokens?: number;
           prompt_tokens_details?: { cached_tokens?: number };
         }
       | undefined;
     if (u) {
       if (typeof u.prompt_tokens === 'number') tokensIn = u.prompt_tokens;
-      if (typeof u.prompt_tokens_details?.cached_tokens === 'number')
-        cached = u.prompt_tokens_details.cached_tokens;
+      const hit =
+        (deepSeek ? u.prompt_cache_hit_tokens : undefined) ??
+        u.prompt_tokens_details?.cached_tokens;
+      if (typeof hit === 'number') cached = hit;
       if (typeof u.completion_tokens === 'number') tokensOut = u.completion_tokens;
     }
     const choices = Array.isArray(chunk.choices)

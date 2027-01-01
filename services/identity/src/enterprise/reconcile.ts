@@ -1,3 +1,4 @@
+import { receiptLookup } from './receipts.js';
 import { z } from 'zod';
 import { transaction, type Db, type Config } from './db.js';
 import { finish, checkedUsage } from './credits.js';
@@ -6,6 +7,11 @@ import { finish, checkedUsage } from './credits.js';
 export function usageLookup(env: NodeJS.ProcessEnv): Pick<Config, 'lookupUsage'> {
   const url = env.EVOWORK_USAGE_LOOKUP_URL,
     token = env.EVOWORK_USAGE_LOOKUP_TOKEN;
+  const directory = env.EVOWORK_USAGE_RECEIPT_DIR;
+  if (directory) {
+    if (url || token) throw Error('账单目录和 HTTPS 账单服务只能启用一个');
+    return { lookupUsage: receiptLookup(directory) };
+  }
   if (!url && !token) return {};
   if (!url || !token || new URL(url).protocol !== 'https:')
     throw new Error('请配置 HTTPS 对账地址与独立对账令牌');
@@ -37,7 +43,7 @@ export async function reconcileUnknown(ctx: Pick<Config, 'pool' | 'lookupUsage'>
         where (status='unknown' or (status='held' and expires_at<=now())) and (lookup_after is null or lookup_after<=now())
         order by lookup_after nulls first, expires_at limit 40 for update skip locked
       ) update credit_reservations r set status='unknown',lookup_after=now()+interval '55 seconds'
-        from batch where r.request_id=batch.request_id returning r.request_id,r.tenant_id,r.user_id,r.expires_at<=now() expired,r.expires_at<=now()-interval '1 hour' overdue`,
+        from batch where r.request_id=batch.request_id returning r.request_id,r.prices,r.tenant_id,r.user_id,r.expires_at<=now() expired,r.expires_at<=now()-interval '1 hour' overdue`,
     )
   ).rows;
   for (let i = 0; i < rows.length; i += 8) {
@@ -47,6 +53,8 @@ export async function reconcileUnknown(ctx: Pick<Config, 'pool' | 'lookupUsage'>
         try {
           const result = await lookup(r.request_id);
           usage = result === undefined ? undefined : checkedUsage(result);
+          if (usage && Object.keys(usage).some((unit) => !Object.hasOwn(r.prices, unit)))
+            throw Error('回执与预占计价单位不匹配');
         } catch {
           process.stderr.write('identity usage lookup failed\n');
           if (r.overdue) await transaction(ctx.pool, (db) => releaseStalled(db, r));

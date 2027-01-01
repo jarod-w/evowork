@@ -49,8 +49,65 @@ const bom = z.strictObject({
 const opening = z.strictObject({
   kind: z.enum(['ar', 'ap']),
   partner: text,
+  party: z.enum(['customer', 'supplier', 'subcontractor']).optional(),
+  sourceNo: text.optional(),
   fen: z.string().regex(/^[1-9]\d{0,17}$/),
 });
+type Opening = z.infer<typeof opening>;
+function partyOf(r: Opening) {
+  return r.party ?? (r.kind === 'ar' ? 'customer' : 'supplier');
+}
+
+// 企业写事务已串行化。按原始导入行校验，历史三列文件也参与查重，不受文件名和行序影响。
+async function postOpening(c: Context, balances: Opening[]) {
+  check(has(c, 'psi.finance', true) && c.a.dataScope === 'all');
+  const previous = await c.db.query<{ balances: Opening[] }>(
+    "select details->'balances' balances from biz_stock_docs where tenant_id=$1 and kind='opening_balance'",
+    [c.a.tenantId],
+  );
+  const refs = new Set<string>(),
+    amounts = new Set<string>(),
+    anonymous = new Set<string>();
+  function register(r: Opening, importing: boolean) {
+    const party = partyOf(r);
+    const base = [party, r.partner.trim()];
+    const amountKey = JSON.stringify([...base, r.fen]);
+    const refKey = JSON.stringify([...base, r.sourceNo]);
+    if (importing) {
+      valid(
+        (r.kind === 'ar') === (party === 'customer'),
+        '期初应收须选择客户，应付须选择供应商或加工商',
+      );
+      check(
+        r.sourceNo ? !refs.has(refKey) && !anonymous.has(amountKey) : !amounts.has(amountKey),
+        '期初往来重复，请核对往来单位、金额及来源单号。等额原单请分别填写不同来源单号。',
+        409,
+      );
+    }
+    amounts.add(amountKey);
+    if (r.sourceNo) refs.add(refKey);
+    else anonymous.add(amountKey);
+  }
+  for (const batch of previous.rows) for (const r of batch.balances) register(r, false);
+  for (const r of balances) register(r, true);
+  await stockDoc(c, 'opening_balance', null, { balances });
+  for (const r of balances) {
+    const party = partyOf(r);
+    await c.db.query('insert into biz_partners(kind,name) values($1,$2) on conflict do nothing', [
+      party,
+      r.partner,
+    ]);
+    await c.db.query(
+      `insert into biz_${r.kind}(id,partner,kind,amount_fen,net_fen) values($1,$2,$3,$4,$4)`,
+      [
+        randomUUID(),
+        r.partner,
+        party === 'subcontractor' ? 'opening_subcontract' : 'opening',
+        r.fen,
+      ],
+    );
+  }
+}
 export async function master(c: Context, input: unknown) {
   check(c.cost && has(c, inventory, true) && manager(c));
   const p = z
@@ -123,15 +180,7 @@ export async function master(c: Context, input: unknown) {
       [c.a.tenantId, r.itemId, formula],
     );
   }
-  if (p.balances.length) {
-    check(has(c, 'psi.finance', true));
-    await stockDoc(c, 'opening_balance', null, { balances: p.balances });
-    for (const r of p.balances)
-      await c.db.query(
-        `insert into biz_${r.kind}(id,partner,kind,amount_fen,net_fen) values($1,$2,'opening',$3,$3)`,
-        [randomUUID(), r.partner, r.fen],
-      );
-  }
+  if (p.balances.length) await postOpening(c, p.balances);
   return {};
 }
 export async function activateBom(c: Context, input: unknown) {

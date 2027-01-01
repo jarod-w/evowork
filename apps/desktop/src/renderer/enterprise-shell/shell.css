@@ -421,3 +421,19 @@
   color: var(--warning-text);
   background: var(--warning-weak);
 }
+.ew-scene-more {
+  margin-block: var(--space-12);
+  color: var(--company-muted);
+}
+.ew-scene-more summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.ew-scene-more .ew-business-tabs {
+  flex-wrap: wrap;
+  margin-top: var(--space-8);
+}
+.ew-scene-more button[aria-pressed='true'] {
+  background: var(--company-tint);
+  color: var(--company-brand);
+}

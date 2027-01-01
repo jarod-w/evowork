@@ -142,6 +142,28 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
   if (method === 'GET') {
     if (path === '/v1/policy-pack' && m.kind === 'company')
       return { pack: await policy(db, ctx, t, u) };
+    if (path === '/v1/evowork/models') {
+      const rows = (
+        await db.query(
+          `SELECT p.id,p.display_name AS "displayName",p.provider,coalesce(m.upstream,p.upstream_model) AS "upstreamModel" FROM platform_models p left join tenant_models m on p.id=m.model_id and m.tenant_id=$2 WHERE p.enabled and p.kind='text' ORDER BY (p.id=coalesce($1,(select default_model from platform_config))) DESC,p.id`,
+          [m.default_model, t],
+        )
+      ).rows;
+      return {
+        data: rows.map((row) => ({
+          ...row,
+          capabilities: {
+            streaming: true,
+            toolCalls: true,
+            parallelToolCalls: false,
+            reasoning: false,
+            promptCache: false,
+            imageInput: false,
+            maxContextTokens: 8000,
+          },
+        })),
+      };
+    }
     if (path === '/v1/catalog')
       return {
         data: (

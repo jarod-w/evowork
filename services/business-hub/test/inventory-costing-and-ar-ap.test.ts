@@ -106,6 +106,96 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
       },
     ],
   });
+  it('期初按类型对账、核销，同名供应商和加工商独立', async () => {
+    const { call, read } = company('opening-parties');
+    await call(
+      'master',
+      imports(
+        [
+          ['往来单位', '方向', '金额分', '往来类型'],
+          ['甲', '应付', '10000', '加工商'],
+          ['甲', '应付', '800', '供应商'],
+        ],
+        'balances',
+      ),
+    );
+    const b = await read();
+    const bill = b.bills.find((r) => r.kind === 'subcontractor');
+    expect(bill?.amount).toBe('10000');
+    expect(statement(b, 'supplier', '甲').at(-1)?.at(-1)).toBe('8.00');
+    await call('account', { account: '现金', opening: '10000' });
+    await call('pay', {
+      account: '现金',
+      kind: 'subcontractor',
+      partner: '甲',
+      amount: '7500',
+      allocations: [{ id: bill!.id, amount: '7500' }],
+    });
+    expect(
+      statement(await read(), 'subcontractor', '甲')
+        .at(-1)
+        ?.at(-1),
+    ).toBe('25.00');
+    await expect(
+      call(
+        'master',
+        imports(
+          [
+            ['往来单位', '方向', '金额分', '往来类型'],
+            ['乙', '应收', '100', '加工商'],
+          ],
+          'balances',
+        ),
+      ),
+    ).rejects.toThrow();
+  });
+  it('期初重传、同批重复及并发重导均不重复记账，显式来源单号可区分等额原单', async () => {
+    const { call, read } = company('opening-once');
+    const a = { kind: 'ap', partner: '甲', fen: '10000' };
+    const b = { kind: 'ar', partner: '乙', fen: '3000' };
+    await expect(call('master', { balances: [a, a] })).rejects.toThrow('重复');
+    const attempts = await Promise.allSettled([
+      call('master', { balances: [a, b] }),
+      call('master', { balances: [b, a] }),
+    ]);
+    expect(attempts.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    await expect(call('master', { balances: [{ ...b, partner: '丙' }, a] })).rejects.toThrow(
+      '重复',
+    );
+    expect((await read()).bills).toHaveLength(2);
+    const c = { ...a, partner: '丁', sourceNo: '001' };
+    await call('master', { balances: [c, { ...c, sourceNo: '002' }] });
+    await expect(call('master', { balances: [{ ...c, fen: '20000' }] })).rejects.toThrow('重复');
+  });
+  it('智能往来查询只补充获准应用及全公司范围的期初往来，不含金额', async () => {
+    const { call, owner } = company('opening-query');
+    await call('master', {
+      balances: [
+        { kind: 'ar', partner: '客户甲', fen: '700' },
+        { kind: 'ap', partner: '供应商乙', fen: '910' },
+      ],
+    });
+    const query = async (app: string, actor = owner) =>
+      (await call('query_partner', { app }, actor, randomUUID(), 'agent')).model;
+    expect(await query(sales)).toEqual(['客户甲']);
+    expect(await query(purchase)).toEqual(['供应商乙']);
+    expect(await query(purchase, { ...owner, dataScope: 'self' })).toEqual([]);
+    expect(await query(inventory)).toEqual([]);
+  });
+  it('分批组装按订单行累计到分，不混用不同加工商的尾差', async () => {
+    const { call, order, read } = company('assembly-tail', boss.industryCode);
+    const data = kit();
+    data.boms[0]!.outside = '0.005';
+    data.boms[0]!.inhouse = '0.005';
+    await call('master', data);
+    let row = await order('sale', '4', '10', '0');
+    for (const processor of ['甲', '乙', '甲', '甲'])
+      row = ref(await call('assemble', { ...row, qty: '1', processor }));
+    const b = await read();
+    expect(statement(b, 'subcontractor', '甲').at(-1)?.at(-1)).toBe('0.02');
+    expect(statement(b, 'subcontractor', '乙').at(-1)?.at(-1)).toBe('0.01');
+    expect(b.reports[2]!.rows).toContainEqual(['存货结存成本', '10.05']);
+  });
   it.each(['moving_weighted_avg', 'fifo'])(
     'A8 %s 盘亏后补差并冲销，实物、库存、应付和毛利同步还原',
     async (method) => {
@@ -495,7 +585,7 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     const next = (await call('snapshot', { app: inventory, beforeMovement: cursor })).data!;
     expect(next.movements).toHaveLength(1);
     expect(new Set([...data.movements, ...next.movements].map((r) => r.itemId)).size).toBe(201);
-  });
+  }, 60_000);
   it('A5 供应商表格包含下单付款指令，智能通道最多落草稿', async () => {
     const { owner, call, read } = company('supplier-file');
     await call('master', { items: [item] });

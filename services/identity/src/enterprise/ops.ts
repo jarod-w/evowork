@@ -136,7 +136,7 @@ const model = z.object({
 });
 export const priceSql = `(SELECT jsonb_object_agg(unit,rate) FROM (SELECT DISTINCT ON (unit) unit,credits_per_unit::text rate
  FROM model_credit_prices WHERE model_id=m.id AND effective_from<=now() ORDER BY unit,effective_from DESC) prices)`;
-async function saveModel(db: Db, ctx: Context, body: unknown) {
+export async function saveModel(db: Db, ctx: Pick<Context, 'master'>, body: unknown) {
   const p = model.parse(body);
   const supported = {
     text: ['deepseek', 'moonshot', 'zhipu', 'openai', 'private'],
@@ -148,7 +148,8 @@ async function saveModel(db: Db, ctx: Context, body: unknown) {
   const units = {
     text: ['token_in', 'token_cached', 'token_out'],
     image: ['image'],
-    video: ['video_second'],
+    video:
+      p.prices.token_out === undefined ? (['video_second'] as const) : (['token_out'] as const),
     tts: ['tts_char'],
   } as const;
   check(

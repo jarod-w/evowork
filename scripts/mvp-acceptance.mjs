@@ -32,6 +32,7 @@ console.log('页面截图', dir);
 // CI 与本地共用同一套验收门槛，不允许缺少业务库变量导致整组事务测试被跳过。
 const suites = [
   'services/identity/test/enterprise.test.ts',
+  'services/identity/test/list-prices.test.ts',
   'services/business-hub/test/ledger.test.ts',
   'services/business-hub/test/inventory-costing-and-ar-ap.test.ts',
 ];
@@ -250,14 +251,39 @@ try {
   await page.getByRole('button', { name: '退出登录' }).waitFor();
   await shot('overview');
   await btn('组织与成员');
+  await btn('组织架构');
+  await btn('＋ 新建部门');
+  await field('name', '销售一部');
+  await btn('保存部门');
+  await page.getByText('销售一部 · 0 人', { exact: false }).waitFor();
+  await btn('成员管理');
   await btn('＋ 邀请成员');
+  await page.selectOption('select[name=departmentId]', { label: '销售一部' });
   await field('email', 'sales@example.org');
   await field('memberName', '林欣');
   await page.selectOption('select[name=position]', 'sales');
   await btn('发送邀请');
   await page.getByText('sales@example.org').first().waitFor();
   await shot('members');
+  await btn('组织架构');
+  await page.getByText('销售一部 · 1 人', { exact: false }).waitFor();
+  await btn('查看成员');
+  if (
+    (await page.locator('tbody tr').filter({ hasText: 'sales@example.org' }).count()) !== 1 ||
+    (await page.locator('tbody tr').filter({ hasText: account }).count())
+  )
+    throw Error('部门筛选失效');
   await btn('权限管理');
+  await btn('角色与数据');
+  const ranges = page.getByRole('table', { name: '岗位权限汇总' });
+  await ranges.getByText('审批范围').waitFor();
+  await ranges
+    .getByRole('row')
+    .filter({ hasText: '业务员' })
+    .filter({ hasText: '销售报价' })
+    .first()
+    .waitFor();
+  await btn('应用授权');
   await page.selectOption('select[name=target]', 'sales');
   await page.locator('input[name="include.psi.purchase"]').check();
   await btn('预览变更');
@@ -275,15 +301,31 @@ try {
   console.log('WEB PASS');
   process.env.EVOWORK_IDENTITY_ORIGIN = 'http://127.0.0.1:' + port;
   process.env.EVOWORK_WEB_ORIGIN = 'http://127.0.0.1:5174';
-  const loginTo = (company) =>
+  const loginTo = (company, loginEmail = account) =>
     loginCompany(undefined, async (url) => {
       await page.goto(url);
-      await field('email', account);
+      await field('email', loginEmail);
       await field('password', password);
       await btn('登录 EvoWork');
       await btn(company);
     });
+  const invitation = messages.find((m) => m.to === 'sales@example.org' && m.token);
+  if (!invitation) throw Error('未收到员工邀请');
+  await page.goto('http://127.0.0.1:5174/invite#token=' + invitation.token);
+  await field('password', password);
+  await btn('接受企业邀请');
+  await page.waitForURL('**/signin?*');
+  const { profile: employee } = await loginTo('天光眼镜', 'sales@example.org');
   const { profile: factory } = await loginTo('天光眼镜');
+  if (
+    employee.tenantId !== factory.tenantId ||
+    employee.userId === factory.userId ||
+    employee.manager ||
+    employee.positionCode !== 'sales' ||
+    employee.departmentName !== '销售一部'
+  )
+    throw Error('成员激活或企业登录资料不符');
+  console.log('MEMBER INVITE → ACTIVATE → DESKTOP PASS');
   const { profile: trade } = await loginTo('青山贸易');
   if (
     factory.tenantId === trade.tenantId ||
@@ -486,9 +528,17 @@ try {
   await btn('业务场景');
   await page.getByText('追加已批准，可继续执行').waitFor({ state: 'hidden' });
   await shot('scenes');
+  await page.getByLabel('搜索场景').fill('暂停的报价');
+  await page.locator('.ew-scene-tasks').getByText('暂停的报价任务').waitFor();
+  await page.getByLabel('搜索场景').clear();
+  await page.getByText('更多入口', { exact: true }).click();
+  for (const name of ['行业工作台', '产品包', '我的收藏', '返回场景']) await btn(name);
+  await page.getByRole('button', { name: '专业技能', exact: true }).waitFor();
   await page.getByLabel('搜索场景').fill('销售报价');
   await page.getByLabel('收藏销售报价').click();
   await btn('今日工作');
+  if ((await page.locator('.ew-business-quick button').count()) !== 6)
+    throw Error('常用入口需优先显示最近星标的六项');
   await page.getByText('销售报价', { exact: true }).first().waitFor();
   await page.getByText('● 企业模式').waitFor();
   await btn('搜索任务');

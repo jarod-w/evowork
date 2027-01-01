@@ -70,10 +70,10 @@ export interface MediaProxyContext {
   readonly enterprise?: {
     models: HostedModelConfig[];
     requestId?: string;
-    reserve: (model: string, quantity: number) => Promise<boolean>;
+    reserve: (model: string, quantity: number, resolution?: string) => Promise<boolean>;
     imageDone: (count: number) => Promise<void>;
     videoSubmitted: (task: string, seconds: number) => Promise<void>;
-    videoFinished: (task: string, status: string) => Promise<void>;
+    videoFinished: (task: string, status: string, tokens?: number) => Promise<void>;
   };
   readonly actor: { readonly sub: string; readonly tenant: string; readonly deviceId?: string };
   readonly allowPrivateUpstreams: boolean;
@@ -573,6 +573,7 @@ async function pollUpstreamVideo(
   signal: AbortSignal,
 ): Promise<{
   providerTaskId: string;
+  tokens?: number;
   status: string;
   hasDownload: boolean;
   downloadUrl?: string;
@@ -608,16 +609,19 @@ async function pollUpstreamVideo(
   }
   const body = (await boundedJson(response, VIDEO_MAX_JSON, 'VIDEO')) as {
     status?: unknown;
+    usage?: { completion_tokens?: unknown };
     content?: { video_url?: unknown };
     video_url?: unknown;
     error?: { code?: unknown };
     data?: {
       status?: unknown;
+      usage?: { completion_tokens?: unknown };
       content?: { video_url?: unknown };
       video_url?: unknown;
       error?: { code?: unknown };
     };
   };
+  const tokens = body?.usage?.completion_tokens ?? body?.data?.usage?.completion_tokens;
   const status = normalizeVideoStatus(body?.status ?? body?.data?.status);
   const rawUrl =
     body?.content?.video_url ??
@@ -637,6 +641,7 @@ async function pollUpstreamVideo(
   const requestId = response.headers.get('x-request-id');
   return {
     providerTaskId: taskId,
+    ...(typeof tokens === 'number' && Number.isSafeInteger(tokens) && tokens > 0 ? { tokens } : {}),
     status,
     hasDownload: Boolean(downloadUrl),
     ...(downloadUrl ? { downloadUrl } : {}),
@@ -710,7 +715,10 @@ export async function handleHostedVideoHttp(
         resolve: ctx.dnsResolve,
       });
       if (!safe.ok) throw new MediaProxyError('VIDEO_ENDPOINT_INVALID', 400, false);
-      if (ctx.enterprise && !(await ctx.enterprise.reserve(target.modelId, input.durationSec)))
+      if (
+        ctx.enterprise &&
+        !(await ctx.enterprise.reserve(target.modelId, input.durationSec, input.resolution))
+      )
         return;
       const content: Array<Record<string, unknown>> = [{ type: 'text', text: input.prompt }];
       for (const imageUrl of input.referenceImages ?? []) {
@@ -811,7 +819,7 @@ export async function handleHostedVideoHttp(
     );
     if (req.method === 'GET' && opDownload) {
       const poll = await pollUpstreamVideo(routedModel, opDownload[1]!, ctx, controller.signal);
-      await ctx.enterprise?.videoFinished(poll.providerTaskId, poll.status);
+      await ctx.enterprise?.videoFinished(poll.providerTaskId, poll.status, poll.tokens);
       if (poll.status !== 'succeeded' || !poll.downloadUrl) {
         throw new MediaProxyError('VIDEO_RESULT_NOT_READY', 400, false);
       }
@@ -864,7 +872,7 @@ export async function handleHostedVideoHttp(
     const opMatch = pathname.match(/^\/v1\/evowork\/video-operations\/([A-Za-z0-9._-]{4,160})$/);
     if (req.method === 'GET' && opMatch) {
       const poll = await pollUpstreamVideo(routedModel, opMatch[1]!, ctx, controller.signal);
-      await ctx.enterprise?.videoFinished(poll.providerTaskId, poll.status);
+      await ctx.enterprise?.videoFinished(poll.providerTaskId, poll.status, poll.tokens);
       sendJson(res, 200, {
         providerTaskId: poll.providerTaskId,
         status: poll.status,

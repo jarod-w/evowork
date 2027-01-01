@@ -84,6 +84,30 @@ export interface Member {
   data_scope: string;
   apps: { appId: string; level: string }[];
 }
+function roleSummary(members: Member[]) {
+  const groups = new Map<string, { cells: string[]; count: number }>();
+  for (const m of members) {
+    if (m.status !== 'active') continue;
+    const enabled = m.apps.filter((a) => a.level !== 'none');
+    const approvals =
+      m.role === 'boss'
+        ? enabled
+            .filter((a) => a.level === 'operate' && a.appId !== 'psi.finance')
+            .map((a) => applications[a.appId])
+        : [];
+    if (m.role === 'boss' || m.role === 'admin') approvals.push('应用申请', '额度申请');
+    const cells = [
+      positions[m.position_code] ?? m.position_code,
+      enabled.map((a) => (applications[a.appId] ?? a.appId) + ' · ' + levels[a.level]).join('、') ||
+        '无权限',
+      (scopes[m.data_scope] ?? m.data_scope) + (m.can_view_cost ? ' · 可看成本' : ' · 隐藏成本'),
+      approvals.join('、') || '无',
+    ];
+    const key = JSON.stringify(cells);
+    groups.set(key, { cells, count: (groups.get(key)?.count ?? 0) + 1 });
+  }
+  return [...groups.values()];
+}
 interface Department {
   id: string;
   name: string;
@@ -470,6 +494,31 @@ function Console() {
               <p>重新分配席位不重复赠分。增购席位请联系运营。</p>
             </section>
           )}
+          {tab === '角色与数据' && (
+            <section className="card">
+              <h2>岗位权限汇总</h2>
+              <p>按成员配置汇总。同一岗位有不同权限时分行显示，生效还需账号激活并分配席位。</p>
+              <table aria-label="岗位权限汇总">
+                <thead>
+                  <tr>
+                    {['岗位', '应用范围', '数据范围', '审批范围', '成员数'].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {roleSummary(members).map(({ cells, count }) => (
+                    <tr key={JSON.stringify(cells)}>
+                      {cells.map((value, i) => (
+                        <td key={i}>{value}</td>
+                      ))}
+                      <td>{count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
           {['成员管理', '角色与数据'].includes(tab) && (
             <>
               <section className="card">
@@ -742,8 +791,19 @@ function Console() {
                 </div>
                 {tree().map((d) => (
                   <div className="spread" key={d.id}>
-                    {d.name} · {find(d.lead_user_id ?? '')?.email ?? '未设负责人'}
+                    <span>
+                      {d.name} · {members.filter((m) => m.department_id === d.id).length} 人 ·{' '}
+                      {find(d.lead_user_id ?? '')?.email ?? '未设负责人'}
+                    </span>
                     <div className="row">
+                      <button
+                        onClick={() => {
+                          go('组织与成员', '成员管理');
+                          filterDept(d.id);
+                        }}
+                      >
+                        查看成员
+                      </button>
                       <button onClick={() => setDept(departments.find((r) => r.id === d.id))}>
                         编辑
                       </button>

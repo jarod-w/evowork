@@ -28,6 +28,7 @@ import {
 import { relayUpstream } from '../http.js';
 import { currentMember } from './auth.js';
 import { check, digest, id, transaction, type Context } from './db.js';
+import { videoEstimate } from './list-prices.js';
 import { finish, reserve } from './credits.js';
 
 function paused(res: ServerResponse, reason: string) {
@@ -109,11 +110,12 @@ export async function modelProxy(
     );
     const rows = (
       await db.query(
-        `SELECT p.id,p.display_name,p.kind,p.provider,coalesce(m.endpoint,p.base_url) base_url,coalesce(m.upstream,p.upstream_model) upstream_model,coalesce(m.api_key_enc,p.api_key_enc) api_key_enc FROM platform_models p left join tenant_models m on p.id=m.model_id and m.tenant_id=$3 WHERE p.enabled AND p.kind=$1 AND ($2::text IS NULL OR p.id=(SELECT model_id FROM media_charges WHERE digest=$2 and tenant_id=$3))`,
+        `SELECT EXISTS(SELECT 1 FROM model_credit_prices WHERE model_id=p.id AND unit='token_out' AND effective_from<=now()) by_tokens,p.id,p.display_name,p.kind,p.provider,coalesce(m.endpoint,p.base_url) base_url,coalesce(m.upstream,p.upstream_model) upstream_model,coalesce(m.api_key_enc,p.api_key_enc) api_key_enc FROM platform_models p left join tenant_models m on p.id=m.model_id and m.tenant_id=$3 WHERE p.enabled AND p.kind=$1 AND ($2::text IS NULL OR p.id=(SELECT model_id FROM media_charges WHERE digest=$2 and tenant_id=$3))`,
         [kind, task ? taskDigest(task) : null, t],
       )
     ).rows;
     return rows.map((r) => ({
+      byTokens: r.by_tokens,
       modelId: r.id,
       displayName: r.display_name,
       baseUrl: r.base_url,
@@ -152,8 +154,12 @@ export async function modelProxy(
       const enterprise: MediaProxyContext['enterprise'] = {
         models: configs,
         ...(ctx.lookupUsage ? { requestId: key.requestId } : {}),
-        reserve: (model, quantity) => {
+        reserve: (model, quantity, resolution) => {
           modelId = model;
+          if (kind === 'video' && configs.find((c) => c.modelId === model)?.byTokens) {
+            check(resolution === '480p' || resolution === '720p', 400, '请使用 480p 或 720p');
+            return hold(model, videoEstimate(quantity, resolution));
+          }
           return hold(model, kind === 'image' ? { image: quantity } : { video_second: quantity });
         },
         imageDone: (count) => settle({ image: count }),
@@ -168,19 +174,25 @@ export async function modelProxy(
           ]);
           held = false;
         },
-        videoFinished: async (taskId, status) => {
+        videoFinished: async (taskId, status, tokens) => {
           if (!['succeeded', 'failed', 'expired', 'cancelled'].includes(status)) return;
           await transaction(ctx.pool, async (db) => {
             const row = (
-              await db.query('SELECT request_id,seconds FROM media_charges WHERE digest=$1', [
-                taskDigest(taskId),
-              ])
+              await db.query(
+                'SELECT request_id,seconds,estimate FROM media_charges JOIN credit_reservations USING(request_id) WHERE digest=$1',
+                [taskDigest(taskId)],
+              )
             ).rows[0];
             check(row);
+            const tokenBased = row.estimate.token_out !== undefined;
+            if (status === 'succeeded' && tokenBased && !tokens) {
+              await finish(db, 'unknown', { ...key, requestId: row.request_id });
+              return;
+            }
             await finish(db, status === 'succeeded' ? 'settle' : 'release', {
               ...key,
               requestId: row.request_id,
-              usage: { video_second: row.seconds },
+              usage: tokenBased && tokens ? { token_out: tokens } : { video_second: row.seconds },
             });
           });
         },

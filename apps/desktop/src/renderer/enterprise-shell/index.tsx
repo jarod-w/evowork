@@ -251,7 +251,7 @@ export function EnterpriseHome({
   open: (id: string) => void;
   resume: (id: string) => Promise<void>;
   choose: (s: Scenario) => void;
-  catalog: () => void;
+  catalog: (tab?: 'skills' | 'experts') => void;
   results: () => void;
   showResults: () => void;
   newTask: () => void;
@@ -286,7 +286,13 @@ export function EnterpriseHome({
   }, [bridge, p, panel, revision]);
   const [filter, setFilter] = useState('全部');
   const [keyword, search] = useState(''),
-    [only, setOnly] = useState(false);
+    [section, setSection] = useState('返回场景');
+  const only = section === '我的收藏';
+  const term = keyword.trim().toLowerCase();
+  const hits =
+    term && section === '返回场景'
+      ? tasks.filter((t) => [t.id, t.title].join(' ').toLowerCase().includes(term))
+      : [];
   const key = 'evowork.favorites.' + p.tenantId + '.' + p.userId;
   const [saved, save] = useState<string[] | null>(() => {
     try {
@@ -514,14 +520,57 @@ export function EnterpriseHome({
                     type="search"
                     value={keyword}
                     onChange={(e) => search(e.target.value)}
-                    placeholder="搜索场景编号、应用或分类…"
+                    placeholder="搜索场景编号、应用或任务…"
                     aria-label="搜索场景"
                   />
-                  <button aria-pressed={only} onClick={() => setOnly(!only)}>
-                    {only ? '全部场景' : '我的常用'}
-                  </button>
                 </div>
-                <h2>业务应用</h2>
+                <details className="ew-scene-more">
+                  <summary>更多入口</summary>
+                  <div className="ew-business-tabs">
+                    {['返回场景', '行业工作台', '应用目录', '我的收藏', '专业技能', '产品包'].map(
+                      (item) => (
+                        <button
+                          key={item}
+                          aria-pressed={section === item}
+                          onClick={() => {
+                            if (item === '专业技能' || item === '应用目录') {
+                              catalog(item === '专业技能' ? 'skills' : 'experts');
+                              return;
+                            }
+                            setSection(item);
+                            search('');
+                          }}
+                        >
+                          {item}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </details>
+                {hits.length > 0 && (
+                  <section className="ew-scene-tasks">
+                    <h2>任务 · {hits.length}</h2>
+                    {list(hits)}
+                  </section>
+                )}
+                {section === '产品包' && (
+                  <section className="ew-business-card">
+                    <h2>进销存与财务套件</h2>
+                    <p>
+                      已开通 {industrialCards.filter((r) => p.entitledApps.includes(r.id)).length} /{' '}
+                      {industrialCards.length} 项 · {p.company}
+                    </p>
+                  </section>
+                )}
+                <h2>
+                  {section === '行业工作台'
+                    ? p.industryCode === 'industry.eyewear-mfg'
+                      ? '眼镜制造'
+                      : '通用贸易'
+                    : only
+                      ? '我的收藏'
+                      : '业务应用'}
+                </h2>
                 <div className="ew-scene-grid">
                   {industrialCards.filter(matches).map((row) => (
                     <section key={row.id}>
@@ -530,13 +579,20 @@ export function EnterpriseHome({
                     </section>
                   ))}
                 </div>
-                <h2>
-                  通用办公 <button onClick={catalog}>应用目录 〉</button>
-                </h2>
-                <div className="ew-scene-grid">{office.filter(matches).map(tile)}</div>
-                <h2>图片与视频</h2>
-                <div className="ew-scene-grid">{creative.filter(matches).map(tile)}</div>
-                {!cards.some(matches) && <p>暂无匹配场景，试试其他关键词或查看全部场景。</p>}
+                {(section === '返回场景' || only) && (
+                  <>
+                    <h2>
+                      通用办公 <button onClick={() => catalog('experts')}>应用目录 〉</button>
+                    </h2>
+                    <div className="ew-scene-grid">{office.filter(matches).map(tile)}</div>
+                    <h2>图片与视频</h2>
+                    <div className="ew-scene-grid">{creative.filter(matches).map(tile)}</div>
+                  </>
+                )}
+                {!hits.length &&
+                  !(section === '返回场景' || only ? cards : industrialCards).some(matches) && (
+                    <p>暂无匹配场景，试试其他关键词或查看全部场景。</p>
+                  )}
               </>
             ) : (
               <>
@@ -546,6 +602,8 @@ export function EnterpriseHome({
                 <div className="ew-business-quick">
                   {favorites
                     .map((id) => cards.find((r) => r.id === id))
+                    .filter(Boolean)
+                    .slice(0, 6)
                     .map(
                       (r) =>
                         r && (

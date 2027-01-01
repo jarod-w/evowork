@@ -2,11 +2,11 @@
 
 2027-01-01，企业管理控制台、企业身份服务、邀请服务、业务服务、运营平台和两个企业库已迁至腾讯云 `43.143.248.70`。公网入口为 [企业管理控制台](https://enterprise.nucleant.cn/)。企业数据仅在腾讯云写入。阿里云 `47.114.45.193` 保留个人账号、分享和原有服务，旧企业进程、运营站点与控制台站点已停用。私有附件和报价单仍存储在杭州 OSS。
 
-首批部署基于 `09a6f4a2` 和 OSS 双地址改动。第二批基于 `b93b9fcc` 和企业邀请、认证路径、管理控制台入口改动。桌面源码增加了企业入口，尚未发布桌面安装包。
+首批部署基于 `09a6f4a2` 和 OSS 双地址改动。第二批基于 `b93b9fcc` 和企业邀请、认证路径、管理控制台入口改动。第三批使用 `94fd7a78` 与本次专项改动，安装包仅供 macOS arm64 隔离验收。详见[腾讯云专项验收与计价](mvp-tencent.md)。
 
 ## 身份边界
 
-现有账号站点为 `https://account.nucleant.cn`。原来的 `evowork-identity` 仍使用 SQLite，在阿里云回环地址 8788 提供个人、分享和审计所依赖的身份能力。它没有企业设备授权查询接口。桌面企业空间采用同一站点下的 PostgreSQL 企业身份服务。两者独立签发和验签，原用户与成员关系均未复制，旧登录态不能用于企业账本。
+现有账号站点为 `https://account.nucleant.cn`。原来的 `evowork-identity` 仍使用 SQLite，在阿里云回环地址 8788 提供个人、分享和审计所依赖的身份能力。它没有企业设备授权查询接口。桌面企业空间由 `auth.nucleant.cn` 的 PostgreSQL 企业身份服务签发，原 `/enterprise` 入口保留兼容。两者独立签发和验签，原用户与成员关系均未复制，旧登录态不能用于企业账本。
 
 | 服务 | 监听地址 | 数据库与运行用户 |
 | --- | --- | --- |
@@ -15,15 +15,15 @@
 
 两项服务已启用开机启动。两库在本机 PostgreSQL 18 集群内分别创建，经本机 Unix socket 和 peer 身份验证连接。两个角色均无超级用户、建库、建角色和绕过行级安全的权限，互相没有对方库的 CONNECT 权限。34 张业务表均启用强制行级隔离。
 
-- 业务服务部署目录为 `/opt/evowork-enterprise/09a6f4a2-oss1`。当前企业身份服务及三个站点目录为 `/opt/evowork-enterprise/b93b9fcc-onboard1`，包含 `identity/main.js`、`auth`、`ops`、`console`。分别在两个目录执行 `sha256sum -c SHA256SUMS` 核对构建产物。更换版本时使用新目录并同步更新服务单元和站点配置。
+- 当前发布目录为 `/opt/evowork-enterprise/94fd-mvp1`，包含 `identity.mjs`、`business-hub.mjs` 和独立站点 `auth`、`ops`、`console`、`share`。旧版目录保留供回滚与兼容登录使用。更换版本时使用新目录并同步更新服务单元和站点配置。
 - systemd 分别加载 `/etc/evowork-enterprise-identity.env` 和 `/etc/evowork-business-runtime.env`。后者与 `/etc/evowork-business-hub.env` 仅供业务服务使用。文件均为 root 所有、权限 0600。备份时应将数据库与身份主密钥分别安全保管，不要输出环境变量、预签名 URL 或令牌。
-- 腾讯云 Apache 的账号 HTTPS 虚拟主机在通配代理规则之前排除企业静态页面和资源，再引入 `/etc/apache2/evowork-enterprise.inc`。企业登录页位于 `/enterprise/signin`，登录表单提交到 `/auth/v1/login`。企业换票、公钥、策略、设备、目录和配额使用 `/enterprise/v1/` 下的指定端点，成员资料使用 `/enterprise/tenant/v1/me`。业务服务仅开放 `POST /biz/v1/ledger`。内部接口与运营接口不对外代理。
+- 腾讯云 Apache 的账号 HTTPS 虚拟主机在通配代理规则之前排除企业静态页面和资源，再引入 `/etc/apache2/evowork-enterprise.inc`。旧版企业登录页位于 `/enterprise/signin`，登录表单提交到 `/auth/v1/login`。企业换票、公钥、策略、设备、目录和配额使用 `/enterprise/v1/` 下的指定端点，成员资料使用 `/enterprise/tenant/v1/me`。业务服务仅开放 `POST /biz/v1/ledger`。内部接口与运营接口不对外代理。
 - 随包 `config/account.json` 的 `company` 地址组用于企业登录及恢复会话。显式设置的 `EVOWORK_WEB_ORIGIN`、`EVOWORK_IDENTITY_ORIGIN` 会覆盖随包配置。正常双空间部署请检查启动环境，避免把企业登录指向旧服务。
 - 首批只在账号站点公开业务台账接口。第二批增加了下述独立企业管理站点和运营内网入口。旧库邮箱不会自动获得企业权限。
 
 ## 企业开户、管理与邀请
 
-运营平台使用 `zz-evowork-ops.conf`，仅绑定腾讯云的 `127.0.0.1:8793`。在有 SSH 权限的工作站建立本地转发，保持终端连接，再打开 [运营平台](http://127.0.0.1:18793/)。
+运营平台的 HTTP 隧道入口使用 `zz-evowork-ops.conf`，仅绑定腾讯云的 `127.0.0.1:8793`。在有 SSH 权限的工作站建立本地转发，保持终端连接，再打开 [运营平台](http://127.0.0.1:18793/)。
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18793:127.0.0.1:8793 root@43.143.248.70
@@ -32,12 +32,13 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18793:127.0.0.1:8793 root@43.143
 使用运营账号、密码和六位动态口令登录。原始运营引导凭据仍保存在阿里云 ECS 的 `/root/evowork-ops-bootstrap.env`，仅 root 可读。正式账号已初始化，运行服务中不再注入引导凭据。交接时将初始密码与 TOTP 种子分别转存到受保护的凭据库和验证器，避免复制到终端日志、工单或仓库。
 
 1. 在运营平台进入「企业客户」并选择「新建公司」，核对行业、席位、首位管理员邮箱、赠分及订阅权益后开户。邀请服务由企业身份进程提供，通过 systemd 加载 `/etc/evowork-enterprise-mail.env`，SMTP 配置独立于运营和业务进程。
-2. 企业认证页按 `/enterprise/` 构建，邮件链接使用 `/enterprise/invite#token=…`。凭据由页面读取后从地址栏移除。受邀人设置密码后登录。已有企业身份账号使用原密码确认。
-3. 管理控制台按 `VITE_AUTH_ORIGIN=https://account.nucleant.cn/enterprise` 构建。身份和业务服务均配置 `EVOWORK_CONSOLE_ORIGIN=https://enterprise.nucleant.cn`。回调地址为 `https://enterprise.nucleant.cn/callback`。控制台仅代理换票、企业管理、业务工作记录和成本设置接口。桌面管理入口从 `config/account.json` 的 `company.consoleOrigin` 读取，环境变量可覆盖。
+2. 企业认证页按 `/` 构建，设置 `EVOWORK_WEB_ORIGIN=https://auth.nucleant.cn`，邀请链接为 `https://auth.nucleant.cn/invite#token=…`。凭据由页面读取后从地址栏移除。受邀人设置密码后登录。已有企业身份账号使用原密码确认。
+3. 管理控制台按 `VITE_AUTH_ORIGIN=https://auth.nucleant.cn` 构建。身份和业务服务均配置 `EVOWORK_CONSOLE_ORIGIN=https://enterprise.nucleant.cn`。回调地址为 `https://enterprise.nucleant.cn/callback`。控制台仅代理换票、企业管理、业务工作记录和成本设置接口。桌面管理入口从 `config/account.json` 的 `company.consoleOrigin` 读取，环境变量可覆盖。
 4. 在管理控制台的「组织与成员」邀请成员，分配岗位、权限与席位。完成激活后，从桌面企业空间登录并选择公司。普通成员不能通过管理控制台回调换票。
 
 ### 域名、证书与回源
 
+- 新的 `auth`、`share`、`ops` 站点使用[独立虚拟主机模板](../build/enterprise-sites.conf)。将 `__RELEASE__` 替换为发布目录，保留 HTTP ACME 配置。运营后台仅允许本机回环地址，继续用 SSH 隧道访问。分享域名剥离 Cookie，原分享服务的 `EVOWORK_SHARE_ORIGIN` 指向 `https://share.nucleant.cn`，历史链接仍可访问。
 - 两台权威 DNS 均返回 `enterprise.nucleant.cn A 43.143.248.70`。腾讯云 Apache 使用 `zz-evowork-console.conf` 和 `/etc/apache2/evowork-console-tls.inc` 提供控制台，HTTP 除了 ACME 验证路径外均以 308 跳转 HTTPS。Certbot 使用 `/var/www/acme`，由 `certbot.timer` 续期，部署钩子 `50-evowork-enterprise-apache` 检查配置后重载 Apache。
 - 在 `account.nucleant.cn` 下，企业登录页、企业身份接口及业务台账走腾讯云本机。个人账号和分享继续通过腾讯云 Apache 回源阿里云。腾讯云主机全局 `/etc/hosts` 将账号域名定向到阿里云。企业身份服务通过 systemd 的 `20-local-ledger.conf` 将 `/etc/evowork-enterprise.hosts` 只读挂载到进程的 `/etc/hosts`，单独将该域名解析到 `127.0.0.1`，供成员离职时调用本机 HTTPS 业务台账。调整主机解析时同步检查这两处。
 - 在腾讯云检查企业接口时，使用 `curl --resolve account.nucleant.cn:443:127.0.0.1 https://account.nucleant.cn/enterprise/v1/jwks`，避免误测阿里云旧站。

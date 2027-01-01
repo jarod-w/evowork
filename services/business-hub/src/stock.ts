@@ -225,6 +225,39 @@ const posting = ref.extend({
   actual: z.record(text, quantity).optional(),
   reason: text.optional(),
 });
+// 同订单行按累计产出倒挤到分，委外按加工商分开。补差单不是原始加工费，不参与下批分摊。
+async function assemblyFees(
+  c: Context,
+  order: string,
+  qtyNow: InstanceType<typeof D>,
+  labor: string,
+  fee: string,
+  processor?: string,
+) {
+  if (new D(fee).gt(0)) valid(processor, '请填写加工商');
+  const {
+    rows: [previous],
+  } = await c.db.query(
+    `select coalesce(sum((s.details->>'qty')::numeric),0) qty,
+      coalesce(sum((s.details->>'inhouse_cost_fen')::numeric),0) labor,
+      coalesce(sum((s.details->>'qty')::numeric) filter(where s.details->>'processor'=$3),0) processor_qty,
+      coalesce(sum(f.net_fen) filter(where f.partner=$3),0) fee
+     from biz_stock_docs s left join biz_subcontract_fees f on f.tenant_id=s.tenant_id and f.stock_id=s.id
+     where s.tenant_id=$1 and s.doc_id=$2 and s.kind='assembly'
+     and not exists(select from biz_stock_docs x where x.tenant_id=s.tenant_id and x.kind='reverse' and x.details->>'original'=s.id)`,
+    [c.a.tenantId, order, processor ?? null],
+  );
+  // 历史单可能逐批向上取整，不能以负数冲减当前批次。
+  const delta = (prior: string, rate: string, posted: string) =>
+    D.max(
+      0,
+      qtyNow.add(prior).mul(rate).mul(100).toDecimalPlaces(0, D.ROUND_HALF_UP).sub(posted),
+    ).toFixed(0);
+  return {
+    inhouse: delta(previous.qty, labor, previous.labor),
+    outside: delta(previous.processor_qty, fee, previous.fee),
+  };
+}
 export async function post(c: Context, op: string, input: unknown) {
   check(has(c, inventory, true));
   const p = posting.parse(input),
@@ -249,7 +282,10 @@ export async function post(c: Context, op: string, input: unknown) {
     final = done.eq(draft.qty);
   valid(done.lte(draft.qty), '数量超过订单余额');
   const kind = receiving ? 'purchase_in' : assembly ? 'assembly' : 'sale_out';
-  const inhouse = assembly && formula ? n.mul(formula.inhouse).mul(100).toFixed(0) : '0';
+  const { inhouse, outside } =
+    assembly && formula
+      ? await assemblyFees(c, d.id, n, formula.inhouse, formula.outside, p.processor)
+      : { inhouse: '0', outside: '0' };
   const stock = await stockDoc(c, kind, d.id, { ...p, inhouse_cost_fen: inhouse });
   let status = d.status;
   if (assembly) {
@@ -265,7 +301,6 @@ export async function post(c: Context, op: string, input: unknown) {
     valid(remaining.gte(n), '组装数量超过成品缺口');
     const lines = needs(c, d, p.qty);
     valid(Object.keys(p.actual ?? {}).every((k) => lines.some((l) => l.itemId === k)));
-    const outside = n.mul(formula.outside).mul(100).toFixed(0);
     let cost = new D(inhouse).add(outside);
     for (const r of lines) {
       const actual = p.actual?.[r.itemId] ?? r.need;

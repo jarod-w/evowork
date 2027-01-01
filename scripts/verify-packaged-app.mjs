@@ -31,6 +31,8 @@ import { removeE2EHome } from '../apps/desktop/test/e2e/harness/runner.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE = join(ROOT, 'dist/release');
+// ad-hoc 验收使用临时用户目录，可显式选择隔离钥匙串，避免请求读取正式应用的凭据。
+const smokeArgs = process.argv.includes('--isolated-keychain') ? ['--use-mock-keychain'] : [];
 
 if (process.platform !== 'darwin') {
   console.error('这个脚本只验 macOS 产物；别的平台请在那个平台上跑。');
@@ -39,6 +41,7 @@ if (process.platform !== 'darwin') {
 
 const problems = [];
 const notes = [];
+if (smokeArgs.length) notes.push('使用隔离测试钥匙串，未验证本机钥匙串授权');
 function check(ok, message) {
   if (!ok) problems.push(message);
 }
@@ -210,7 +213,7 @@ if (existsSync(exe) && problems.length === 0) {
     const launchAt = Date.now();
     app = await electron.launch({
       executablePath: exe,
-      args: [`--user-data-dir=${join(userData, 'chromium')}`],
+      args: [...smokeArgs, `--user-data-dir=${join(userData, 'chromium')}`],
       env: { ...env, EVOWORK_OFFICE_PYTHON: '', EVOWORK_HOME: join(userData, '.evowork') },
       timeout: 120_000,
     });
@@ -269,10 +272,14 @@ if (existsSync(exe) && problems.length === 0) {
       );
     }
     check(
-      !existsSync(join(userData, '.evowork/runtime/office')),
+      !existsSync(join(userData, '.evowork/runtime/office')) &&
+        !existsSync(join(userData, '.evowork/profiles/personal/runtime/office')),
       '首次启动不应复制办公运行时到用户目录',
     );
-    check(existsSync(join(userData, '.evowork/cache/matplotlib')), '后台验证没有预热可写字体缓存');
+    check(
+      existsSync(join(userData, '.evowork/profiles/personal/cache/matplotlib')),
+      '后台验证没有预热可写字体缓存',
+    );
     notes.push(
       `首次启动主界面 ${mainVisibleMs}ms 可见，后台验证 ${runtimeReadyMs}ms 就绪；数据目录没有运行时副本`,
     );
@@ -304,6 +311,7 @@ if (existsSync(exe) && problems.length === 0) {
     app = await electron.launch({
       executablePath: exe,
       args: [
+        ...smokeArgs,
         `--user-data-dir=${join(deepHome, 'chromium')}`,
         // 干净的家目录 = 这台机器上没有任何任务，所以这条必然走"不在本机"那一支
         'evowork://task/thr_not_here',
@@ -357,7 +365,7 @@ if (existsSync(exe) && problems.length === 0) {
   try {
     app = await electron.launch({
       executablePath: exe,
-      args: [`--user-data-dir=${chromium}`],
+      args: [...smokeArgs, `--user-data-dir=${chromium}`],
       env: { ...env, EVOWORK_OFFICE_PYTHON: '', EVOWORK_HOME: join(shared, 'home-first') },
       timeout: 120_000,
     });
@@ -426,11 +434,15 @@ if (existsSync(exe) && problems.length === 0) {
      * **全新目录**，锁真的拦住了它，那个目录就永远不会被建出来。锁没拦住的话，
      * 它会一路走到开 sqlite、起网关 —— 目录立刻就在了。这比去查第一个进程的库干净得多。
      */
-    const second = spawnSync(exe, [`--user-data-dir=${chromium}`, 'evowork://library/nod_second'], {
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...env, EVOWORK_OFFICE_PYTHON: '', EVOWORK_HOME: homeB },
-    });
+    const second = spawnSync(
+      exe,
+      [...smokeArgs, `--user-data-dir=${chromium}`, 'evowork://library/nod_second'],
+      {
+        encoding: 'utf8',
+        timeout: 60_000,
+        env: { ...env, EVOWORK_OFFICE_PYTHON: '', EVOWORK_HOME: homeB },
+      },
+    );
     check(
       second.status === 0,
       `第二个实例没有干净退出（status=${second.status}, signal=${second.signal}）——` +

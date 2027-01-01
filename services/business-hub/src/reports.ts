@@ -54,7 +54,11 @@ export async function balances(c: Context, period: string) {
     for (const r of all) {
       timestamps.set(r.id, r.created_at?.getTime() ?? 0);
       const kind: Party =
-        k === 'ar' ? 'customer' : r.kind === 'subcontract' ? 'subcontractor' : 'supplier';
+        k === 'ar'
+          ? 'customer'
+          : ['subcontract', 'opening_subcontract'].includes(r.kind)
+            ? 'subcontractor'
+            : 'supplier';
       entries.push({
         id: r.id,
         date: r.day,
@@ -63,7 +67,7 @@ export async function balances(c: Context, period: string) {
             ? '加工费调整'
             : r.original
               ? '退货 / 红字冲销'
-              : r.kind === 'opening'
+              : r.kind === 'opening' || r.kind === 'opening_subcontract'
                 ? '期初'
                 : k === 'ar'
                   ? '销售出库'

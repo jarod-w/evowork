@@ -74,6 +74,8 @@ function Ops() {
     [free, setFree] = useState(''),
     [kind, setKind] = useState('text'),
     [editing, setEditing] = useState<Model>();
+  const pricingUnits =
+    kind === 'video' && editing?.prices.token_out !== undefined ? ['token_out'] : units[kind]!;
   const [search, setSearch] = useState(''),
     [filter, setFilter] = useState(''),
     [payment, setPayment] = useState('topup');
@@ -355,7 +357,7 @@ function Ops() {
                     ...d,
                     kind,
                     enabled: !!d.enabled,
-                    prices: Object.fromEntries(units[kind]!.map((k) => [k, d[k]])),
+                    prices: Object.fromEntries(pricingUnits.map((k) => [k, d[k]])),
                   });
                   await load(page);
                 })}
@@ -421,7 +423,7 @@ function Ops() {
                       <option value="half_up">四舍五入</option>
                     </select>
                   </label>
-                  {units[kind]?.map((k) => (
+                  {pricingUnits.map((k) => (
                     <label key={k}>
                       {labels[k]}（积分）
                       <input

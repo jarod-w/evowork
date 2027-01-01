@@ -373,7 +373,14 @@ export function Workbench({
         });
         more(input.lines?.slice(1) ?? []);
       } else if (
-        window.confirm('确认导入 ' + (rows.length - 1) + ' 行？期初库存及往来将立即入账。')
+        window.confirm(
+          '确认导入 ' +
+            (rows.length - 1) +
+            ' 行？期初库存及往来将立即入账。' +
+            ('balances' in input
+              ? '未填写往来类型时，应收归为客户，应付归为供应商。加工商须明确选择，同一单位的等额原单须填写不同来源单号。'
+              : ''),
+        )
       )
         await run('master', input);
     } catch (e) {

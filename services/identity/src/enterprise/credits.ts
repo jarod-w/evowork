@@ -7,6 +7,7 @@ import {
 } from '@evowork/account';
 import { amount, check, id, month, type Db } from './db.js';
 import { currentMember } from './auth.js';
+import { reservationPrices } from './list-prices.js';
 import { priceSql } from './ops.js';
 
 const usage = z
@@ -145,11 +146,12 @@ export async function reserve(db: Db, body: unknown) {
   }
   const model = (
     await db.query(
-      `SELECT m.rounding,${priceSql} prices FROM platform_models m WHERE m.id=$1 AND enabled`,
+      `SELECT m.id,m.upstream_model,m.provider,m.rounding,${priceSql} prices FROM platform_models m WHERE m.id=$1 AND enabled`,
       [modelId],
     )
   ).rows[0];
   check(model?.prices, 409, '模型不可用或尚未定价');
+  model.prices = reservationPrices(model);
   const n = cost(estimate, model.prices, model.rounding);
   const period = month();
   await db.query(

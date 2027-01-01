@@ -178,7 +178,8 @@ export async function autoPost(c: Context) {
     if (kind === 'opening_balance') {
       for (const b of s.details.balances)
         add(b.kind === 'ar' ? '1122' : '2202', BigInt(b.fen) * (b.kind === 'ar' ? 1n : -1n), {
-          partner: b.partner,
+          [b.kind === 'ar' ? 'customer' : b.party === 'subcontractor' ? 'processor' : 'supplier']:
+            b.partner,
         });
       add('4104', -total(lines));
     }

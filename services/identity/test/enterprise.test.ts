@@ -1,4 +1,5 @@
 import { transaction } from '../src/enterprise/db.js';
+import { receiptUsage } from '../src/enterprise/receipts.js';
 import { releaseExpired, reconcileUnknown } from '../src/enterprise/reconcile.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -382,23 +383,27 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
         upstream: 'custom',
         apiKey,
       });
+      const remote = (await call('/v1/evowork/models', account)).data[0];
+      expect(remote).toMatchObject({ upstreamModel: 'custom', capabilities: { streaming: true } });
+      expect(remote).not.toHaveProperty('apiKey');
+      expect(remote).not.toHaveProperty('baseUrl');
       expect((await call('/v1/catalog', account)).data[0].upstreamModel).toBe('custom');
       expect((await call('/v1/catalog', second)).data[0].upstreamModel).toBe('text');
       expect(JSON.stringify(await state())).not.toContain(apiKey);
       expect(JSON.stringify(await call('/tenant/v1/audit', account))).not.toContain(apiKey);
       await call('/tenant/v1/models/disconnect', account, { model: 'model' });
-      const modelCall = () =>
+      const modelCall = (caller = sales, maxOutput = 32) =>
         fetch('http://127.0.0.1:' + addr.port + '/v1/responses', {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            authorization: 'Bearer ' + sales,
+            authorization: 'Bearer ' + caller,
             'x-evowork-budget-ref': randomUUID(),
           },
           body: JSON.stringify({
             model: 'model',
             input: [],
-            max_output_tokens: 32,
+            max_output_tokens: maxOutput,
             client_metadata: { thread: 'private-thread' },
             prompt_cache_key: 'private-thread',
           }),
@@ -446,7 +451,13 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       await call(credits + 'reserve', internalToken, args);
       await call(credits + 'unknown', internalToken, args);
       const lookupUsage = vi.fn(async (requestId: string) =>
-        requestId === args.requestId ? { token_in: 1 } : undefined,
+        requestId === args.requestId
+          ? receiptUsage(requestId, {
+              requestId,
+              provider: 'deepseek',
+              usage: { prompt_tokens: 1, prompt_cache_hit_tokens: 0, completion_tokens: 0 },
+            })
+          : undefined,
       );
       await reconcileUnknown({ pool, lookupUsage });
       expect(lookupUsage).toHaveBeenCalledWith(args.requestId);
@@ -576,6 +587,25 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       expect(modelResponse.status).toBe(200);
       await modelResponse.text();
       expect(upstreamCalls).toBe(1);
+      // 同一用户在个人空间使用相同模型，缓存计费与企业一致，余额及账单各自隔离。
+      const personalId = spaces.spaces.find((s: { kind: string }) => s.kind === 'personal').id;
+      const individual = await login(personalId, email);
+      const personalRun = await modelCall(individual, 4);
+      expect(personalRun.status).toBe(200);
+      await personalRun.text();
+      expect(await call('/v1/quota', individual)).toMatchObject({ available: '92', reserved: '0' });
+      expect(
+        (
+          await pool.query('select credits_used from credit_charge_records where tenant_id=$1', [
+            personalId,
+          ])
+        ).rows,
+      ).toEqual([{ credits_used: '8' }]);
+      expect(
+        (await call('/ops/v1/companies', ops)).companies.some(
+          (row: { id: string }) => row.id === personalId,
+        ),
+      ).toBe(false);
       expect((await call(overview, account)).company.available).toBe('9989');
       const requests = Array.from({ length: 20 }, () => ({
         ...args,

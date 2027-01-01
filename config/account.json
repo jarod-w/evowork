@@ -1,10 +1,10 @@
 {
   "webOrigin": "https://account.nucleant.cn",
   "identityOrigin": "https://account.nucleant.cn",
-  "shareOrigin": "https://account.nucleant.cn",
+  "shareOrigin": "https://share.nucleant.cn",
   "company": {
-    "webOrigin": "https://account.nucleant.cn/enterprise",
-    "identityOrigin": "https://account.nucleant.cn/enterprise",
+    "webOrigin": "https://auth.nucleant.cn",
+    "identityOrigin": "https://auth.nucleant.cn",
     "consoleOrigin": "https://enterprise.nucleant.cn"
   }
 }
