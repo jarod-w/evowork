@@ -260,11 +260,14 @@ export function classifyPath(
   const profiles = dataRoot?.match(
     /^(.*\/profiles)\/(?:personal|enterprise\/[^/]+(?:\/[^/]+)?)$/i,
   )?.[1];
+  // 旧安装的个人资料仍在 profiles 的父目录。企业空间不能读写这些
+  // 同级资料，旧版个人空间也不能把其下的企业目录当作自己的文件。
+  const sharedRoot = profiles?.slice(0, -'/profiles'.length);
   if (
-    profiles &&
     dataRoot &&
-    hardBlockMatch(path, profiles + '/') &&
-    !hardBlockMatch(path, dataRoot + '/')
+    (sharedRoot
+      ? hardBlockMatch(path, sharedRoot + '/') && !hardBlockMatch(path, dataRoot + '/')
+      : hardBlockMatch(path, dataRoot + '/profiles/'))
   ) {
     return {
       verdict: 'hard-block',

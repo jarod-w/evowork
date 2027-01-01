@@ -19,7 +19,7 @@
 | EVOWORK_OPS_EMAIL、EVOWORK_OPS_PASSWORD、EVOWORK_OPS_TOTP_SECRET | 空库初始化首位运营账号使用。口令至少 12 位，包含字母和数字。动态口令种子使用随机 20 字节以上的无填充大写 Base32。初始化完成后移除三项。 |
 | EVOWORK_MAIL_TRANSPORT | 按 identity 既有方式选择 smtp 或 api。仅限隔离开发环境可用 log，此时邀请及验证链接会写到本机标准错误。 |
 
-桌面使用 `EVOWORK_IDENTITY_ORIGIN` 指向身份服务，`EVOWORK_WEB_ORIGIN` 指向认证站。首次使用建议通过 `EVOWORK_HOME` 指定独立测试根目录。个人和企业分别写入 `profiles/personal/` 与 `profiles/enterprise/<tenantId>/<userId>/`。旧根目录的任务、凭据不会自动搬迁。切换前保存当前编辑。企业依赖可用的系统密钥库，登录期间不向个人密钥库写企业票据。另一个空间的目录受路径规则保护，同一操作系统用户下不提供进程沙箱保证。
+桌面使用 `EVOWORK_IDENTITY_ORIGIN` 指向身份服务，`EVOWORK_WEB_ORIGIN` 指向认证站。首次使用建议通过 `EVOWORK_HOME` 指定独立测试根目录。个人和企业分别写入 `profiles/personal/` 与 `profiles/enterprise/<tenantId>/<userId>/`。从旧版直接升级时，如果根目录已有普通文件 evowork.db 和 app.toml，且尚无 profiles/personal 目录，个人空间继续使用原目录，保留资料索引与密钥路径。已有独立个人目录时优先使用该目录。两套数据不会自动合并或搬迁。切换前保存当前编辑。企业依赖可用的系统密钥库，登录期间不向个人密钥库写企业票据。另一个空间的目录受路径规则保护，同一操作系统用户下不提供进程沙箱保证。
 
 ## 构建与路由
 

@@ -12,12 +12,12 @@ def write_fixtures(folder, count):
     workbook = Workbook(write_only=True)
     sheet = workbook.create_sheet("大表")
     for row in range(1, count):
-        sheet.append([row])
+        sheet.append([row % 100 if count == 500000 else row])
     sheet.append(["ZXTABLEEND"])
     workbook.create_sheet("第二表").append(["ZXSECOND"])
     table = folder / "采购明细.xlsx"
     workbook.save(table)
-    if count == 200000:
+    if count in (200000, 500000):
         # Also exercise the large on-disk file path with fully valid OOXML.
         uncompressed = table.with_suffix(".tmp")
         with ZipFile(table) as source, ZipFile(uncompressed, "w", ZIP_STORED) as target:

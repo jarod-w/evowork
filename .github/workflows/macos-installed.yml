@@ -1,0 +1,94 @@
+name: macOS installed app
+
+on:
+  push:
+    branches: ['ci/windows-library-65b0d4f5']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26-intel
+            arch: x64
+          - os: macos-26
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PREVIOUS: 628d6eb81555c8e8ef9a8061b9b78c4b1cc67dee
+      TARGET_ARCH: ${{ matrix.arch }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: current
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ env.PREVIOUS }}
+          path: previous
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: current/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            previous/pnpm-lock.yaml
+            current/pnpm-lock.yaml
+      - name: Check native host and restore pinned companion binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          node -e "if(process.arch!==process.env.TARGET_ARCH) throw Error(process.arch)"
+          test "$(git -C previous rev-parse HEAD)" = "$PREVIOUS"
+          seed="$RUNNER_TEMP/native.dmg"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18225369304/zip" --allow-escape-sequences > "$seed"
+          echo "c429d36b5c03be2102a72d011d790ff62e70531acf458f1d8ea5302abfb47be8  $seed" | shasum -a 256 -c -
+          point=$(mktemp -d)
+          printf 'Y\n' | hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$point" "$seed"
+          trap 'hdiutil detach "$point"' EXIT
+          codesign --verify --deep --strict "$point/EvoWork.app"
+          for tree in previous current; do
+            for component in kernel office ffmpeg; do
+              ditto "$point/EvoWork.app/Contents/Resources/$component" "$tree/build/$component/mac-x64"
+            done
+          done
+
+      - name: Build 0.6.12 from source
+        working-directory: previous
+        env:
+          CI_RUNNER_KIND: ${{ runner.environment }}
+        run: bash ../current/scripts/mac-ci-package.sh
+      - name: Build candidate from source
+        working-directory: current
+        env:
+          CI_RUNNER_KIND: ${{ runner.environment }}
+        run: bash scripts/mac-ci-package.sh
+      - name: Verify real Keychain across app replacements
+        timeout-minutes: 8
+        working-directory: current
+        run: node apps/desktop/test/mac-installed.mjs upgrade ../current/installed/EvoWork.app ../previous/installed/EvoWork.app
+      - name: Intel large Office files and fresh Keychain profiles
+        if: ${{ !cancelled() && matrix.arch == 'x64' && hashFiles('current/installed/EvoWork.app/Contents/Info.plist') != '' }}
+        timeout-minutes: 12
+        working-directory: current
+        run: node apps/desktop/test/mac-installed.mjs p0 installed/EvoWork.app
+      - name: Intel concurrency, cancellation and restart
+        if: matrix.arch == 'x64'
+        timeout-minutes: 12
+        working-directory: current
+        run: node apps/desktop/test/mac-installed.mjs p1 installed/EvoWork.app
