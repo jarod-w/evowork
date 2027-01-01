@@ -179,6 +179,23 @@ describe('登出', () => {
 });
 
 describe('originsFromEnv', () => {
+  it('只在企业空间切换登录和换票地址，保留分享地址、显式覆盖和单站配置', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'evowork-company-cfg-'));
+    const file = join(dir, 'account.json');
+    const site = 'https://account.example.org';
+    const personal = { webOrigin: site, identityOrigin: site, shareOrigin: site };
+    const company = { webOrigin: site + '/enterprise', identityOrigin: site + '/enterprise' };
+    writeFileSync(file, JSON.stringify({ ...personal, company }));
+    expect(originsFromEnv({}, dir)).toEqual(personal);
+    expect(originsFromEnv({}, dir, 'personal')).toEqual(personal);
+    expect(originsFromEnv({}, dir, 'company')).toEqual({ ...company, shareOrigin: site });
+    expect(
+      originsFromEnv({ EVOWORK_WEB_ORIGIN: site, EVOWORK_IDENTITY_ORIGIN: site }, dir, 'company'),
+    ).toEqual(personal);
+    writeFileSync(file, JSON.stringify(personal));
+    expect(originsFromEnv({}, dir, 'company')).toEqual(personal);
+  });
+
   it('从随包 account.json 读取 shareOrigin，并允许 EVOWORK_SHARE_ORIGIN 覆盖', () => {
     const dir = mkdtempSync(join(tmpdir(), 'evowork-account-cfg-'));
     writeFileSync(

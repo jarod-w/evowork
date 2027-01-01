@@ -75,7 +75,7 @@ src/
 ## 账号服务与在线验收（2026-10-31）
 
 「设置 → 账号」提供浏览器登录与注册。地址读取随包 `config/account.json`，默认指向当前部署的
-`https://account.nucleant.cn`；环境变量 `EVOWORK_WEB_ORIGIN` / `EVOWORK_IDENTITY_ORIGIN` 可覆盖。
+`https://account.nucleant.cn`。企业登录与会话恢复优先使用配置中的 `company` 地址组，当前为同站点的 `/enterprise`。单站部署可省略该组。环境变量 `EVOWORK_WEB_ORIGIN` / `EVOWORK_IDENTITY_ORIGIN` 可覆盖两种空间的地址。
 读取地址不会触发网络请求，未登录仍不自动访问账号服务。
 
 登录在系统浏览器输入密码，经 PKCE 和本机 loopback 返回；注册验证和密码重置保留授权上下文，

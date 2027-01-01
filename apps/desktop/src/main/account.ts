@@ -102,21 +102,28 @@ export interface AccountSession {
   dispose(): void;
 }
 
-export function originsFromEnv(env: NodeJS.ProcessEnv, configDir?: string): AccountOrigins {
+export function originsFromEnv(
+  env: NodeJS.ProcessEnv,
+  configDir?: string,
+  space?: 'personal' | 'company',
+): AccountOrigins {
   let bundled: AccountOrigins = {};
   if (configDir) {
     try {
       const value = JSON.parse(
         readFileSync(join(configDir, 'account.json'), 'utf8'),
-      ) as AccountOrigins;
-      if (value && typeof value === 'object')
+      ) as AccountOrigins & { company?: AccountOrigins };
+      if (value && typeof value === 'object') {
+        // 企业登录与恢复会话须使用同一签发方。单站部署保留原配置。
+        const site = space === 'company' && value.company ? value.company : value;
         bundled = {
-          ...(typeof value.webOrigin === 'string' ? { webOrigin: value.webOrigin } : {}),
-          ...(typeof value.identityOrigin === 'string'
-            ? { identityOrigin: value.identityOrigin }
+          ...(typeof site.webOrigin === 'string' ? { webOrigin: site.webOrigin } : {}),
+          ...(typeof site.identityOrigin === 'string'
+            ? { identityOrigin: site.identityOrigin }
             : {}),
           ...(typeof value.shareOrigin === 'string' ? { shareOrigin: value.shareOrigin } : {}),
         };
+      }
     } catch {
       // 没有随包配置的开发环境仍可显式用环境变量配置。
     }

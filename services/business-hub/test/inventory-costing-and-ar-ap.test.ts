@@ -893,56 +893,96 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     await expect(call('adjust', ref(pending), worker)).rejects.toThrow();
     await call('approve', ref(pending));
   });
-  it('对象存储签名、租户权限、哈希校验、已批报价归档与下载', async () => {
-    const { call, owner } = company('attachments');
-    await call('master', { items: [{ ...item, cost: '2', opening: '10' }] });
-    const draft = await call('draft', {
-      draft: { kind: 'quote', qty: '2', itemId: 'A', price: '1', taxPct: '0', partner: '甲' },
-    });
-    const approved = await call('submit', ref(draft));
-    const sha256 = createHash('sha256').update('abc').digest('hex');
-    const file = { doc: draft.recordId, version: 1, name: '清单.csv', size: 3, sha256 };
-    try {
-      for (const [key, val] of Object.entries({
-        BUCKET_URL: 'https://storage.example.test/bucket',
-        ACCESS_KEY_ID: 'test',
-        SECRET_ACCESS_KEY: 'secret',
-        REGION: 'test-1',
-      }))
-        vi.stubEnv('EVOWORK_S3_' + key, val);
-      const prepared = await call('archive_prepare', file);
-      const input = { id: prepared.file!.id };
-      const url = (await call('archive_ticket', input)).ticket!;
-      expect(url.url).toContain('/bucket/tenants/attachments/');
-      expect(new URL(url.url).searchParams.get('X-Amz-Expires')).toBe('120');
-      expect(new URL(url.url).searchParams.get('X-Amz-SignedHeaders')).toContain(
-        'x-amz-checksum-sha256',
-      );
-      await expect(company('other').call('archive_ticket', input)).rejects.toThrow();
-      await expect(
-        call('archive_ticket', input, { ...owner, can_view_cost: false }),
-      ).rejects.toThrow();
-      const mock = vi
-        .fn()
-        .mockResolvedValueOnce(new Response('xyz', { headers: { 'content-length': '3' } }))
-        .mockResolvedValueOnce(new Response('abc', { headers: { 'content-length': '3' } }))
-        .mockResolvedValueOnce(new Response(''));
-      vi.stubGlobal('fetch', mock);
-      await expect(call('archive_finish', input)).rejects.toThrow('校验');
-      expect((await call('history')).history![0]?.files).toEqual([]);
-      await call('archive_finish', input);
-      expect((await call('archive_ticket', input)).ticket!.headers).toEqual({});
-      await call('archive_quote', ref(approved));
-      expect(mock.mock.calls[2]?.[1].method).toBe('PUT');
-      expect((await call('history')).history![0]?.files).toHaveLength(2);
-      expect(
-        (await call('history', {}, { ...owner, can_view_cost: false })).history![0]?.files,
-      ).toHaveLength(0);
-    } finally {
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    }
-  });
+  it.each([false, true])(
+    '对象存储签名、租户权限、哈希校验、已批报价归档与下载，OSS 双地址 %s',
+    async (dual) => {
+      const tenant = dual ? 'oss-attachments' : 'attachments';
+      const { call, owner } = company(tenant);
+      const client = dual
+        ? 'https://example-bucket.s3.oss-cn-hangzhou.aliyuncs.com'
+        : 'https://storage.example.test/bucket';
+      const server = dual
+        ? 'https://example-bucket.s3.oss-cn-hangzhou-internal.aliyuncs.com'
+        : client;
+      const region = dual ? 'cn-hangzhou' : 'test-1';
+      await call('master', { items: [{ ...item, cost: '2', opening: '10' }] });
+      const draft = await call('draft', {
+        draft: { kind: 'quote', qty: '2', itemId: 'A', price: '1', taxPct: '0', partner: '甲' },
+      });
+      const approved = await call('submit', ref(draft));
+      const sha256 = createHash('sha256').update('abc').digest('hex');
+      const file = { doc: draft.recordId, version: 1, name: '清单.csv', size: 3, sha256 };
+      try {
+        for (const [key, val] of Object.entries({
+          BUCKET_URL: client,
+          INTERNAL_BUCKET_URL: dual ? server : undefined,
+          ACCESS_KEY_ID: 'test',
+          SECRET_ACCESS_KEY: 'secret',
+          REGION: region,
+        }))
+          vi.stubEnv('EVOWORK_S3_' + key, val);
+        const prepared = await call('archive_prepare', file);
+        const input = { id: prepared.file!.id };
+        const url = (await call('archive_ticket', input)).ticket!;
+        const checkUrl = (value: string, base: string, id: string) => {
+          const u = new URL(value);
+          expect(u.origin + u.pathname).toBe(base + '/tenants/' + tenant + '/' + id);
+          expect(u.searchParams.get('X-Amz-Credential')).toContain(
+            '/' + region + '/s3/aws4_request',
+          );
+          expect(u.searchParams.get('X-Amz-SignedHeaders')?.split(';')).toContain('host');
+          expect(u.searchParams.get('X-Amz-Signature')).toBeTruthy();
+        };
+        checkUrl(url.url, client, input.id);
+        expect(new URL(url.url).searchParams.get('X-Amz-Expires')).toBe('120');
+        expect(new URL(url.url).searchParams.get('X-Amz-SignedHeaders')).toContain(
+          'x-amz-checksum-sha256',
+        );
+        await expect(company('other').call('archive_ticket', input)).rejects.toThrow();
+        await expect(
+          call('archive_ticket', input, { ...owner, can_view_cost: false }),
+        ).rejects.toThrow();
+        const mock = vi
+          .fn()
+          .mockResolvedValueOnce(new Response('xyz', { headers: { 'content-length': '3' } }))
+          .mockResolvedValueOnce(new Response('abc', { headers: { 'content-length': '3' } }))
+          .mockResolvedValueOnce(new Response(''));
+        vi.stubGlobal('fetch', mock);
+        await expect(call('archive_finish', input)).rejects.toThrow('校验');
+        expect((await call('history')).history![0]?.files).toEqual([]);
+        await call('archive_finish', input);
+        const download = (await call('archive_ticket', input)).ticket!;
+        expect(download.headers).toEqual({});
+        checkUrl(download.url, client, input.id);
+        for (const [value] of mock.mock.calls) checkUrl(value, server, input.id);
+        const quote = await call('archive_quote', ref(approved));
+        expect(mock.mock.calls[2]?.[1].method).toBe('PUT');
+        checkUrl(mock.mock.calls[2]![0], server, quote.file!.id);
+        const archived = (await call('archive_ticket', { id: quote.file!.id })).ticket!;
+        checkUrl(archived.url, client, quote.file!.id);
+        if (dual) {
+          for (const bad of [
+            '',
+            client,
+            server.replace('https:', 'http:'),
+            server.replace('example-bucket', 'other'),
+            server + '?token=bad',
+          ]) {
+            vi.stubEnv('EVOWORK_S3_INTERNAL_BUCKET_URL', bad);
+            await expect(call('archive_ticket', input)).rejects.toMatchObject({ status: 503 });
+          }
+          expect(mock).toHaveBeenCalledTimes(3);
+        }
+        expect((await call('history')).history![0]?.files).toHaveLength(2);
+        expect(
+          (await call('history', {}, { ...owner, can_view_cost: false })).history![0]?.files,
+        ).toHaveLength(0);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
   it('个别计价仅消耗指定批次，毛利及逾期催办来自实际单据，回测不改历史', async () => {
     const { call, owner, order, read } = company('specific');
     await call('policy', { method: 'specific_id' });

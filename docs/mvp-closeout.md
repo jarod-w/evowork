@@ -12,12 +12,52 @@
 
 | 变量 | 用途 |
 | --- | --- |
-| `EVOWORK_S3_BUCKET_URL` | 存储桶的 HTTPS 根地址，支持桶域名或包含桶名的路径，不带查询串 |
+| `EVOWORK_S3_BUCKET_URL` | 桌面上传和下载使用的 HTTPS 桶根地址。不带查询串，普通 S3 兼容服务可含桶名路径。 |
+| `EVOWORK_S3_INTERNAL_BUCKET_URL` | 可选。仅供业务服务回读附件及写入客户版报价。未设置时沿用上一项，显式配置错误则拒绝签名。 |
 | `EVOWORK_S3_REGION` | 签名使用的区域 |
 | `EVOWORK_S3_ACCESS_KEY_ID` | 服务端访问标识 |
 | `EVOWORK_S3_SECRET_ACCESS_KEY` | 服务端密钥，使用部署环境的密钥管理，不写入桌面或代码库 |
 
 建议关闭公共访问，仅授予本服务对 `tenants/*` 的对象读写。桌面上传前明确确认，主进程向业务库提交文件名、大小、版本与摘要，再使用 120 秒签名地址直传。单个文件限 16 MiB，支持 PDF、XLSX、CSV、PNG、JPG 和 JPEG。服务端回读核对大小与摘要，通过后才在对应版本显示。下载由主进程复核。上传中断或数据库事务失败可能留下未确认的对象，上线运维需对照归档表核查，避免清理已确认文件。
+
+### 杭州阿里云 OSS 双地址部署
+
+按 [阿里云 S3 兼容接入说明](https://help.aliyun.com/zh/oss/developer-reference/use-aws-sdks-to-access-oss) 和 [请求风格要求](https://help.aliyun.com/zh/oss/developer-reference/compatibility-with-amazon-s3)，使用带桶名前缀的 S3 域名。一个私有桶使用两个入口，保留 `tenants/<tenant_id>/<archive_id>` 和原有单据版本索引。不要把桶名再拼到路径上。现有 `aws4` 按 S3 SigV4 签名，必须先选定 Host，签名后不允许替换域名。
+
+仅在 `business-hub` 的服务环境中配置。以下三项不含密钥。
+
+```dotenv
+EVOWORK_S3_BUCKET_URL=https://nucleant-enterprise.s3.oss-cn-hangzhou.aliyuncs.com
+EVOWORK_S3_INTERNAL_BUCKET_URL=https://nucleant-enterprise.s3.oss-cn-hangzhou-internal.aliyuncs.com
+EVOWORK_S3_REGION=cn-hangzhou
+```
+
+使用独立 RAM 身份，从受保护的部署配置注入上表的访问标识和密钥。当前签名器仅支持这两个凭据字段，不会自动从 ECS 实例角色取临时令牌。保持桶私有并阻止匿名访问。可给专用 RAM 用户授予以下[对象权限](https://help.aliyun.com/zh/oss/user-guide/ram-policy/)，无需列桶、删对象或管理桶。若桶策略要求所有请求只能从 VPC 进入，也会拒绝桌面端公网签名请求。
+
+```json
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["oss:GetObject", "oss:PutObject"],
+      "Resource": ["acs:oss:*:*:nucleant-enterprise/tenants/*"]
+    }
+  ]
+}
+```
+
+**部署顺序**
+
+1. 按 [Phase 1a](phase-1a.md) 核对企业身份服务、企业令牌与策略中的 `EVOWORK_BUSINESS_HUB_URL`。确认独立业务 PostgreSQL、身份服务内部授权接口与服务间凭据可用，见 [Phase 1b](phase-1b.md)。现有旧版 SQLite 身份服务不会自动升级成企业服务。
+2. 用 `pnpm run build` 构建，在能访问杭州 OSS 内网的 ECS 部署 `node dist/business-hub/main.js`，通过 HTTPS 暴露业务 API。业务服务默认监听 `127.0.0.1:8792`。已有服务更新环境后只需重新启动业务服务。不要把 OSS 凭据放进客户端、前端构建、仓库或日志。
+3. 桌面主进程通过 `archive_ticket` 获取 120 秒公网预签名 URL，直接 PUT 或 GET。服务端 `archive_finish` 用内网 GET 回读校验大小和 SHA-256，`archive_quote` 用内网 PUT 归档已审批的客户版 Excel。内网请求失败不重试公网。保持签名头和查询参数原样，不记录完整 URL。
+
+**联调**
+
+- 在授权测试企业上传一个已知摘要的测试附件，检查桌面访问的是公网域名、业务服务回读走内网，确认后再下载并比对摘要。确认跨租户读取失败。
+- 归档已审批报价，核对内网写入、桌面公网下载及 Excel 内容。匿名 HEAD 只能验证 DNS、TLS 和服务响应，不能验证 RAM 授权、校验头兼容性或上传成功。
+- 自动化测试使用隔离的 `EVOWORK_TEST_BUSINESS_PG` 和模拟对象存储，执行 `pnpm exec vitest run services/business-hub/test apps/desktop/test/business-ledger-host.test.ts`。不依赖生产密钥。
 
 ## 九项操作验收
 

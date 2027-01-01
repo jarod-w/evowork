@@ -1582,7 +1582,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       hostedSync.run?.();
       gateway?.updateAccessToken?.(account.accessToken() ?? '');
     },
-    ...originsFromEnv(baseEnv, options.configDir),
+    ...originsFromEnv(baseEnv, options.configDir, login ? 'company' : 'personal'),
     vault: modelAccess.accountVault,
     readFlag: (key) => readMeta(store.db, key),
     writeFlag: (key, value) => writeMeta(store.db, key, value),

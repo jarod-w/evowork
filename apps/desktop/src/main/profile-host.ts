@@ -75,7 +75,7 @@ export async function loginCompany(
   configDir: string | undefined,
   openExternal: (url: string) => Promise<void>,
 ): Promise<Login> {
-  const origins = originsFromEnv(process.env, configDir);
+  const origins = originsFromEnv(process.env, configDir, 'company');
   const temp = new Map<string, string>();
   const session = createAccountSession({
     ...origins,

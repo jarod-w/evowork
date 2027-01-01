@@ -108,18 +108,57 @@ export async function history(c: Context): Promise<Reply> {
 }
 
 export const archiveOps = ['archive_prepare', 'archive_ticket', 'archive_finish', 'archive_quote'];
-function sign(key: string, method: 'GET' | 'PUT', sha: string, size: number) {
-  const base = process.env.EVOWORK_S3_BUCKET_URL,
-    accessKeyId = process.env.EVOWORK_S3_ACCESS_KEY_ID,
-    secretAccessKey = process.env.EVOWORK_S3_SECRET_ACCESS_KEY,
-    region = process.env.EVOWORK_S3_REGION;
-  check(base && accessKeyId && secretAccessKey && region, '企业对象存储尚未配置', 503);
-  const root = new URL(base);
+function bucketRoot(value: string) {
+  check(URL.canParse(value), '对象存储地址无效', 503);
+  const root = new URL(value);
   check(
     root.protocol === 'https:' && !root.username && !root.password && !root.search && !root.hash,
     '对象存储须使用 HTTPS 存储桶地址',
     503,
   );
+  return root;
+}
+
+function archiveStorage() {
+  const base = process.env.EVOWORK_S3_BUCKET_URL,
+    internal = process.env.EVOWORK_S3_INTERNAL_BUCKET_URL,
+    accessKeyId = process.env.EVOWORK_S3_ACCESS_KEY_ID,
+    secretAccessKey = process.env.EVOWORK_S3_SECRET_ACCESS_KEY,
+    region = process.env.EVOWORK_S3_REGION;
+  check(base && accessKeyId && secretAccessKey && region, '企业对象存储尚未配置', 503);
+  const client = bucketRoot(base);
+  // 未配置内网地址时沿用单地址部署。显式配置无效时禁止回落公网。
+  const server = internal === undefined ? client : bucketRoot(internal);
+  if (
+    internal !== undefined &&
+    [client, server].some((u) => u.hostname.endsWith('.aliyuncs.com'))
+  ) {
+    const suffix = '.s3.oss-' + region + '.aliyuncs.com';
+    const bucket = client.hostname.slice(0, -suffix.length);
+    check(
+      client.hostname.endsWith(suffix) &&
+        /^[a-z0-9-]+$/.test(bucket) &&
+        server.hostname === bucket + '.s3.oss-' + region + '-internal.aliyuncs.com' &&
+        client.pathname === '/' &&
+        server.pathname === '/',
+      '阿里云 OSS 请配置同一存储桶和地域的 S3 公网、内网地址',
+      503,
+    );
+  }
+  return { client, server, region, accessKeyId, secretAccessKey };
+}
+
+// SigV4 将 Host 纳入签名。签名前选定访问端，调用方不能通过请求参数指定目标。
+function sign(
+  target: 'client' | 'server',
+  key: string,
+  method: 'GET' | 'PUT',
+  sha: string,
+  size: number,
+) {
+  const storage = archiveStorage();
+  const root = storage[target];
+  const { region, accessKeyId, secretAccessKey } = storage;
   const headers: Record<string, string> =
     method === 'PUT'
       ? {
@@ -162,7 +201,7 @@ async function prepare(c: Context, p: z.infer<typeof fileSchema>, delivered: boo
   );
   const id = randomUUID(),
     key = `tenants/${c.a.tenantId}/${id}`;
-  sign(key, 'PUT', p.sha256, p.size);
+  if (!delivered) archiveStorage();
   await c.db.query(
     'insert into biz_archives(id,doc_id,content_version,object_key,sha256,name,size,actor,delivered,confirmed) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)',
     [id, p.doc, p.version, key, p.sha256, p.name, p.size, c.a.userId, delivered],
@@ -192,7 +231,7 @@ export async function archive(
       },
       true,
     );
-    const { url, headers } = sign(key, 'PUT', file.sha256, file.size);
+    const { url, headers } = sign('server', key, 'PUT', file.sha256, file.size);
     const r = await fetch(url, {
       method: 'PUT',
       headers,
@@ -223,8 +262,11 @@ export async function archive(
     );
   const file = { id, name: f.name, size: f.size, sha256: f.sha256 };
   if (op === 'archive_ticket')
-    return { file, ticket: sign(f.object_key, f.confirmed ? 'GET' : 'PUT', f.sha256, f.size) };
-  const { url } = sign(f.object_key, 'GET', f.sha256, f.size);
+    return {
+      file,
+      ticket: sign('client', f.object_key, f.confirmed ? 'GET' : 'PUT', f.sha256, f.size),
+    };
+  const { url } = sign('server', f.object_key, 'GET', f.sha256, f.size);
   const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) }).catch(
     () => null,
   );
