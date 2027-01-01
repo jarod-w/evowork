@@ -12,6 +12,8 @@ import {
   createSpreadsheetTableReader,
   notifyRelayPush,
   notifyRelayRevoke,
+  mobileTaskInput,
+  mobileApproval,
 } from './mobile-desktop-adapters.js';
 import { createDesktopMobileFormEngine } from './mobile-forms.js';
 import { createDesktopMobileHost, type DesktopMobileHost } from './mobile-host.js';
@@ -2196,21 +2198,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
         pendingApprovalById.set(approval.id, approval);
         const view = toApprovalView(approval, adapter.allowsAcceptForSession(approval), Date.now());
         options.emitToRenderer(IPC.askApproval, view);
-        mobileHost?.notifyApprovalRequested({
-          approvalRequestId: approval.id,
-          taskId: approval.threadId,
-          kind:
-            view.kind === 'command'
-              ? 'command'
-              : view.kind === 'fileChange'
-                ? 'file_write'
-                : view.kind === 'userInput'
-                  ? 'user_input'
-                  : 'permission',
-          summary: view.impact ?? view.reason ?? '需要你确认操作',
-          detail: view.command ?? view.question ?? view.reason ?? '请查看桌面任务详情',
-          ...(view.cwd ? { cwdDisplay: view.cwd } : {}),
-        });
+        mobileHost?.notifyApprovalRequested(mobileApproval(view));
         const title = store.threads.get(approval.threadId)?.title ?? '待你确认的任务';
         pushToPairedMobiles('approval', title, approval.threadId);
       });
@@ -3202,7 +3190,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
     });
 
     mobileHost = createDesktopMobileHost({
-      desktopDeviceId: store.deviceId,
+      desktopDeviceId: account.deviceId(),
       desktopName: hostname(),
       relayUrl,
       vault: modelAccess.accountVault,
@@ -3354,37 +3342,12 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
                     : 'completed',
             updatedAt,
             entries,
-            ...(pending && pendingView
-              ? {
-                  pendingApproval: {
-                    approvalRequestId: pending.id,
-                    taskId,
-                    kind:
-                      pendingView.kind === 'command'
-                        ? 'command'
-                        : pendingView.kind === 'fileChange'
-                          ? 'file_write'
-                          : pendingView.kind === 'userInput'
-                            ? 'user_input'
-                            : 'permission',
-                    summary: pendingView.impact ?? pendingView.reason ?? '需要你确认操作',
-                    detail:
-                      pendingView.command ??
-                      pendingView.question ??
-                      pendingView.reason ??
-                      '请查看桌面任务详情',
-                    ...(pendingView.cwd ? { cwdDisplay: pendingView.cwd } : {}),
-                  },
-                }
-              : {}),
+            ...(pendingView ? { pendingApproval: mobileApproval(pendingView) } : {}),
           };
         },
         startTask: async (payload) => {
-          const res = await actions.send({
-            text: payload.prompt,
-            modeId: 'request-approval',
-            ...(payload.projectId ? { projectId: payload.projectId } : {}),
-          });
+          const catalog = await readModelCatalog();
+          const res = await actions.send(mobileTaskInput(payload, catalog.models));
           if (!res.threadId) throw new Error('TASK_START_FAILED');
           return { taskId: res.threadId };
         },

@@ -28,6 +28,8 @@ import { promisify } from 'node:util';
 import { createOcrProcessor, type OcrPage } from '@evowork/ingest';
 import { renderPdfPages } from '@evowork/ingest/pdf-pages.js';
 import type {
+  ApprovalRequestedPayload,
+  TaskStartPayload,
   ExtractedFormField,
   InboxActionKind,
   InboxEventKind,
@@ -35,6 +37,7 @@ import type {
   NormalizedBBox,
   SkillFormTemplate,
 } from '@evowork/mobile-protocol';
+import type { ApprovalView, ModelOptionView, SendInput } from '../shared/ipc.js';
 import type { SqliteLike } from '@evowork/store';
 import type { LocalOcrLine, UploadedAttachmentRecord } from './mobile-forms.js';
 import {
@@ -47,6 +50,51 @@ import {
 } from '@evowork/sensitive';
 
 const execFileAsync = promisify(execFile);
+
+// 手机没有模型选择器，沿用桌面目录中第一个可用模型。
+export function mobileTaskInput(
+  payload: TaskStartPayload,
+  models: readonly Pick<ModelOptionView, 'id' | 'denied'>[],
+): SendInput {
+  const model = models.find((entry) => !entry.denied);
+  if (!model) throw new Error('NO_AVAILABLE_MODEL');
+  return {
+    text: payload.prompt,
+    modelId: model.id,
+    modeId: 'request-approval',
+    ...(payload.projectId ? { workspaceId: payload.projectId } : {}),
+  };
+}
+
+// 推送到手机的加密事件和手动刷新详情使用同一份审批说明。
+export function mobileApproval(view: ApprovalView): ApprovalRequestedPayload {
+  const changes = view.kind === 'fileChange' ? view.changes : undefined;
+  const files = changes?.map((change) => {
+    const action = change.kind === 'delete' ? '删除' : change.kind === 'add' ? '新增' : '修改';
+    const target = change.movePath ? ' → ' + change.movePath : '';
+    return (change.outsideWorkspace ? '工作空间之外 · ' : '') + action + ' ' + change.path + target;
+  });
+  return {
+    approvalRequestId: view.id,
+    taskId: view.threadId,
+    kind:
+      view.kind === 'command'
+        ? 'command'
+        : view.kind === 'fileChange'
+          ? 'file_write'
+          : view.kind === 'userInput'
+            ? 'user_input'
+            : 'permission',
+    summary:
+      view.impact ??
+      view.reason ??
+      (files?.length ? '将改动 ' + files.length + ' 个文件' : '需要你确认操作'),
+    detail: files?.length
+      ? files.join('\n')
+      : (view.command ?? view.question ?? view.reason ?? '请查看桌面任务详情'),
+    ...(view.cwd ? { cwdDisplay: view.cwd } : {}),
+  };
+}
 
 /**
  * 将 `~/` 安全展开为用户主目录，避免把字面量 `~` 写进当前工作目录。

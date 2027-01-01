@@ -213,7 +213,10 @@ async function login(db: Db, ctx: Context, body: unknown) {
   check(uri && input.code_challenge, 400, '需要 PKCE 授权');
   const consoleLogin = uri === ctx.consoleOrigin + '/callback';
   check(
-    consoleLogin ||
+    (m.kind === 'personal' &&
+      uri === 'evowork-mobile://oauth/callback' &&
+      /^mob_[0-9a-f]{16}$/.test(input.device_id)) ||
+      consoleLogin ||
       (/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/callback$/.test(uri) &&
         Number(uri.split(':')[2]?.split('/')[0]) <= 65535),
   );

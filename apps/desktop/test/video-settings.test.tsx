@@ -352,6 +352,7 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
 
     await screen.findByText('Seedance 2.5');
     fireEvent.click(screen.getByRole('button', { name: '设为默认' }));
+    await screen.findByText('已将默认视频模型切换为 Seedance 2.6 Flash。');
     await waitFor(() =>
       expect(saveVideoSettings).toHaveBeenCalledWith({
         enabled: true,
@@ -361,6 +362,7 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '测试 Seedance 2.6 Flash 连接' }));
+    await screen.findByText('Seedance 2.6 Flash 目录验证通过');
     await waitFor(() =>
       expect(verifyVideoConnection).toHaveBeenCalledWith({
         modelId: 'doubao-seedance-2-6-flash-261215',
@@ -377,6 +379,7 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
       target: { value: 'vid-26-key' },
     });
     fireEvent.click(screen.getByRole('button', { name: '保存视频模型' }));
+    await screen.findByText('视频模型已添加并生效，新任务即可使用。');
     await waitFor(() =>
       expect(upsertVideoModel).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -389,6 +392,7 @@ describe('桌面端 AI 视频设置与任务操作卡（设计 29）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '删除 Seedance 2.5' }));
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await screen.findByText('视频模型已删除。');
     await waitFor(() =>
       expect(deleteVideoModel).toHaveBeenCalledWith({ id: 'doubao-seedance-2-5-260628' }),
     );

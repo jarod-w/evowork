@@ -60,20 +60,27 @@ export function identityReader(
     if (!c) throw new Fault(401, '请重新登录企业空间');
     check(c.aud === 'evowork-enterprise' && /^[\w-]+$/.test(c.tenant) && /^[\w-]+$/.test(c.sub));
     const cacheKey = `${c.tenant}:${c.sub}:${c.deviceId}`;
-    const now = Date.now();
-    if (opts?.read && cacheTtlMs > 0) {
-      const hit = authzCache.get(cacheKey);
-      if (hit && hit.expiresAt > now) return hit.auth;
-      authzCache.delete(cacheKey);
-    }
+    // identity 与业务库分开部署。即使未收到变更通知，也必须先确认授权仍有效。
+    const hit = opts?.read ? authzCache.get(cacheKey) : undefined;
+    const cached = hit && hit.expiresAt > Date.now() ? hit.auth : undefined;
+    const params = new URLSearchParams({ device: c.deviceId });
+    if (cached?.authz_version !== undefined)
+      params.set('cachedVersion', String(cached.authz_version));
     const a = (await read(
-      '/internal/v1/authz/' + c.tenant + '/' + c.sub + '?device=' + encodeURIComponent(c.deviceId),
+      '/internal/v1/authz/' + c.tenant + '/' + c.sub + '?' + params,
       internal,
-    )) as Auth;
+    )) as Auth | { unchanged: true; tenantId: string; userId: string; authz_version: number };
     check(c.tenant === a.tenantId && c.sub === a.userId);
-    if (cacheTtlMs > 0) {
+    if ('unchanged' in a) {
+      check(a.unchanged === true && cached && cached.authz_version === a.authz_version);
+      return cached;
+    }
+    if (cacheTtlMs > 0 && Number.isInteger(a.authz_version)) {
       if (authzCache.size >= 1000) authzCache.delete(authzCache.keys().next().value!);
-      authzCache.set(cacheKey, { auth: a, expiresAt: Date.now() + cacheTtlMs });
+      authzCache.set(cacheKey, {
+        auth: a,
+        expiresAt: Date.now() + Math.min(cacheTtlMs, AUTHZ_READ_CACHE_TTL_MS),
+      });
     }
     return a;
   };

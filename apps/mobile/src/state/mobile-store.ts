@@ -418,14 +418,26 @@ export class MobileAppStore {
     }
     if (prompt.length === 0) return undefined;
 
-    const { taskId } = await this.client.startTask(prompt, {
-      ...(this.state.selectedProjectId ? { projectId: this.state.selectedProjectId } : {}),
-      ...(this.state.composerAttachmentIds.length > 0
-        ? { attachmentIds: this.state.composerAttachmentIds }
-        : {}),
-    });
+    let taskId: string;
+    try {
+      ({ taskId } = await this.client.startTask(prompt, {
+        ...(this.state.selectedProjectId ? { projectId: this.state.selectedProjectId } : {}),
+        ...(this.state.composerAttachmentIds.length > 0
+          ? { attachmentIds: this.state.composerAttachmentIds }
+          : {}),
+      }));
+    } catch {
+      this.patch({
+        lastError: '未确认任务是否已发起。请先查看电脑端任务列表、模型设置和连接状态。',
+      });
+      return undefined;
+    }
     this.patch({ composerDraft: '', composerAttachmentIds: [], lastError: null });
-    await this.openTask(taskId);
+    try {
+      await this.openTask(taskId);
+    } catch {
+      this.patch({ lastError: '电脑已接收任务，暂时无法打开详情。请稍后刷新任务列表。' });
+    }
     return taskId;
   }
 

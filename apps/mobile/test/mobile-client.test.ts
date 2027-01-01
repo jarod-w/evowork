@@ -207,7 +207,10 @@ describe('Phase 1 MobileAppStore <-> Relay <-> DesktopMobileHost 6-screen E2E', 
             },
           ],
         }),
-        startTask: async () => ({ taskId: 'task_new' }),
+        startTask: async ({ prompt }) => {
+          if (prompt === '失败后保留草稿') throw new Error('unavailable');
+          return { taskId: 'task_new' };
+        },
         followupTask: async () => undefined,
         interruptTask: interruptSpy,
         decideApproval: decideSpy,
@@ -304,6 +307,11 @@ describe('Phase 1 MobileAppStore <-> Relay <-> DesktopMobileHost 6-screen E2E', 
     expect(appStore.getState().composerDraft).toBe('帮我起草明天周会的议程');
     expect(appStore.canSendNewTask).toBe(true);
 
+    appStore.setComposerDraft('失败后保留草稿');
+    expect(await appStore.submitNewTask()).toBeUndefined();
+    expect(appStore.getState().composerDraft).toBe('失败后保留草稿');
+    expect(appStore.getState().lastError).toContain('电脑');
+    appStore.setComposerDraft('帮我起草明天周会的议程');
     const newTaskId = await appStore.submitNewTask();
     expect(newTaskId).toBe('task_new');
     expect(appStore.getState().screen).toBe('task');

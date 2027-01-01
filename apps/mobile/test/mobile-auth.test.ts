@@ -103,7 +103,9 @@ describe('MobileAuthSession (OAuth PKCE S256 + single-flight refresh + offline l
     });
 
     // 1. 生成 PKCE S256 授权 URL
-    const req = auth.beginPkceAuthorization('evowork://oauth/callback');
+    const req = auth.beginPkceAuthorization('evowork-mobile://oauth/callback');
+    expect(new URL(req.authorizeUrl).pathname).toBe('/signin');
+    expect(new URL(req.authorizeUrl).searchParams.get('space')).toBe('personal');
     expect(req.authorizeUrl).toContain('code_challenge_method=S256');
     expect(req.authorizeUrl).toContain('device_id=dev_ios_1');
 

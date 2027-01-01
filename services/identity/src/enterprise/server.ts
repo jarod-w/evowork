@@ -54,18 +54,31 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
     const target = /^\/internal\/v1\/authz\/([\w-]+)\/([\w-]+)$/.exec(path);
     if (method === 'GET' && target) {
       await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-      const device = new URL(req.url!, 'http://localhost').searchParams.get('device');
-      if (device !== null)
-        check(
-          (
-            await db.query(
-              'select 1 from devices where tenant_id=$1 and user_id=$2 and device_id=$3 and challenge is null and expires_at>now()',
-              [target[1], target[2], device],
-            )
-          ).rowCount,
-          404,
-          '设备已失效',
-        );
+      const params = new URL(req.url!, 'http://localhost').searchParams;
+      const device = params.get('device');
+      if (device !== null) {
+        // 缓存只省去权限展开。设备、成员和企业状态在同一事务快照内逐次核验。
+        const current = (
+          await db.query<{ authz_version: number }>(
+            `SELECT t.authz_version FROM devices d
+             JOIN memberships m ON m.tenant_id=d.tenant_id AND m.user_id=d.user_id
+             JOIN tenants t ON t.id=d.tenant_id
+             WHERE d.tenant_id=$1 AND d.user_id=$2 AND d.device_id=$3
+               AND d.challenge IS NULL AND d.expires_at>now()
+               AND m.activated AND m.seat_assigned AND m.status='active'
+               AND t.status IN ('active','trial','readonly') LIMIT 1`,
+            [target[1], target[2], device],
+          )
+        ).rows[0];
+        check(current, 404, '企业、成员或设备不可用');
+        if (params.get('cachedVersion') === String(current.authz_version))
+          return {
+            unchanged: true,
+            tenantId: target[1],
+            userId: target[2],
+            authz_version: current.authz_version,
+          };
+      }
       const rights = await authorization(db, target[1]!, target[2]!);
       if (!['boss', 'admin'].includes(rights.roleCode)) return rights;
       const transfers = (

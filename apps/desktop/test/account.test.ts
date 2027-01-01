@@ -114,6 +114,9 @@ describe('PKCE 登录', () => {
           { status: 200 },
         );
       }
+      if (url.endsWith('/v1/devices')) {
+        return Response.json({ devices: [{ deviceId: 'mob_0123456789abcdef' }] });
+      }
       if (url.endsWith('/v1/quota')) {
         return new Response(JSON.stringify({ used: 1, limit: 10 }), { status: 200 });
       }
@@ -130,6 +133,7 @@ describe('PKCE 登录', () => {
         const parsed = new URL(url);
         expect(parsed.origin).toBe('https://web.example.com');
         expect(parsed.pathname).toBe('/signin');
+        expect(parsed.searchParams.get('device_id')).toBe(session.deviceId());
         expect(parsed.searchParams.get('code_challenge_method')).toBe('S256');
         expect(parsed.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4390/callback');
         const state = parsed.searchParams.get('state') ?? '';
@@ -147,6 +151,9 @@ describe('PKCE 登录', () => {
     const result = await session.startLogin();
     expect(result.ok).toBe(true);
     expect(session.signedIn()).toBe(true);
+    expect(await session.listDevices()).toMatchObject([
+      { id: 'mob_0123456789abcdef', name: 'mob_0123456789abcdef', platform: '手机' },
+    ]);
     expect(vault.get(REFRESH_SECRET)).toBe('rt_1');
     expect([...vault.map.keys()].every((key) => key.startsWith(ACCOUNT_SECRET_PREFIX))).toBe(true);
     expect([...vault.map.values()].join()).not.toContain('hdr.');

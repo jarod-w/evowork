@@ -14,7 +14,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, session } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, session } from 'electron';
 
 import { bootstrap, createServiceHost } from '../../../dist/main/bootstrap.bundle.js';
 import {
@@ -182,6 +182,7 @@ export async function bootApp({
         return window;
       },
       session: session,
+      ...(process.env.EVOWORK_UI_SAFE_STORAGE === '1' ? { safeStorage } : {}),
       normalizeImage: (bytes) => {
         const image = nativeImage.createFromBuffer(bytes),
           size = image.getSize();

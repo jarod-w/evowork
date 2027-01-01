@@ -172,10 +172,29 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
             items: [],
             rules: { industry: 'industry.general-psi' },
           });
+          const owner = await call('/tenant/v1/me', account);
+          const rights = '/internal/v1/authz/' + t + '/' + owner.userId;
+          const version = '?cachedVersion=' + owner.authz_version;
+          const validate = rights + version + '&device=browser';
+          expect(await call(validate, internalToken)).toEqual({
+            unchanged: true,
+            tenantId: t,
+            userId: owner.userId,
+            authz_version: owner.authz_version,
+          });
+          await call(rights + version + '&device=unknown', internalToken, undefined, 404);
           const path = '/ops/v1/companies/' + t + '/status';
           await call(path, ops, { status: 'suspended' }, 200, 'PATCH');
           await biz(account, 403);
+          await biz(account, 403, 'master', {
+            items: [{ itemId: 'B', name: '停用期间禁止写入', type: 'sku', unit: '副' }],
+          });
+          expect((await biz(second, 200)).data.items).toEqual([]);
           await call(path, ops, { status: 'active' }, 200, 'PATCH');
+          const restored = await call(validate, internalToken);
+          expect(restored.authz_version).toBeGreaterThan(owner.authz_version);
+          expect(restored.companyStatus).toBe('active');
+          expect((await biz(account, 200)).data.items).toMatchObject([{ id: 'A' }]);
         } finally {
           hub.close();
           await business.end();
@@ -231,6 +250,35 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       expect(JSON.stringify((await call(manage, ops)).events)).not.toContain(password);
       const spaces = await call('/auth/v1/login', '', { email, password });
       expect(spaces.spaces).toHaveLength(3);
+      const mobileVerifier = generateCodeVerifier();
+      const mobileLogin = {
+        email,
+        password,
+        tenantId: spaces.spaces.find((s: { kind: string }) => s.kind === 'personal').id,
+        device_id: 'mob_0123456789abcdef',
+        redirect_uri: 'evowork-mobile://oauth/callback',
+        code_challenge: codeChallengeS256(mobileVerifier),
+      };
+      const mobileCode = await call('/auth/v1/login', '', mobileLogin);
+      const mobileTokens = await call('/v1/oauth/token', '', {
+        grant_type: 'authorization_code',
+        code: mobileCode.code,
+        device_id: mobileLogin.device_id,
+        redirect_uri: mobileLogin.redirect_uri,
+        code_verifier: mobileVerifier,
+      });
+      expect(mobileTokens.accessToken).toBeTruthy();
+      await call('/v1/oauth/token', '', {
+        grant_type: 'revoke',
+        refresh_token: mobileTokens.refreshToken,
+      });
+      for (const change of [
+        { tenantId: t },
+        { redirect_uri: mobileLogin.redirect_uri + '/extra' },
+        { device_id: 'browser' },
+      ]) {
+        await call('/auth/v1/login', '', { ...mobileLogin, ...change }, 403);
+      }
       const personal = await login(
         spaces.spaces.find((s: { kind: string }) => s.kind === 'personal').id,
         email,

@@ -162,6 +162,11 @@ export function HomeScreen(props: {
       <View
         style={[styles.composer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}
       >
+        {state.lastError ? (
+          <Text accessibilityRole="alert" style={{ color: theme.danger }}>
+            {state.lastError}
+          </Text>
+        ) : null}
         <View style={styles.composerMeta}>
           <Text style={{ color: theme.textMuted, fontSize: 11 }}>
             权限上限：{model.approvalPolicyLabel}（重要操作由你确认）

@@ -17,12 +17,42 @@ import {
   expandUserPath,
   notifyRelayPush,
   notifyRelayRevoke,
+  mobileTaskInput,
+  mobileApproval,
   ocrPageToLines,
   parseExtractedFieldsJson,
   relayHttpOriginFromWs,
 } from '../src/main/mobile-desktop-adapters.js';
 
 describe('mobile-desktop-adapters', () => {
+  it('手机任务使用指定项目与可用模型，并保持请求批准', () => {
+    const task = { prompt: '处理草稿', projectId: 'p1', approvalPolicy: 'ask' } as const;
+    expect(mobileTaskInput(task, [{ id: 'blocked', denied: '不可用' }, { id: 'active' }])).toEqual({
+      text: task.prompt,
+      workspaceId: 'p1',
+      modeId: 'request-approval',
+      modelId: 'active',
+    });
+    expect(() => mobileTaskInput(task, [])).toThrow('NO_AVAILABLE_MODEL');
+  });
+
+  it('手机审批卡显示文件改动和项目范围', () => {
+    const card = mobileApproval({
+      id: 'approval-1',
+      threadId: 'task-1',
+      kind: 'fileChange',
+      changes: [{ path: 'notes.txt', kind: 'update', outsideWorkspace: true }],
+      allowAcceptForSession: false,
+    });
+    expect(card).toMatchObject({
+      taskId: 'task-1',
+      approvalRequestId: 'approval-1',
+      kind: 'file_write',
+    });
+    expect(card.detail).toContain('notes.txt');
+    expect(card.detail).toContain('工作空间之外');
+  });
+
   const tempDirs: string[] = [];
 
   afterEach(() => {

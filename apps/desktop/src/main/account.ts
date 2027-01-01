@@ -88,6 +88,8 @@ export interface AccountSession {
   signedIn(): boolean;
   /** 内存里的 access JWT。未登录是 undefined —— 调用方不得据此出网 */
   accessToken(): string | undefined;
+  /** 与登录凭据中的 deviceId 一致，供中继路由使用。 */
+  deviceId(): string;
   decorate(): AccountDecoration;
   /** 注入本机网关子进程。未登录时是空对象 —— 调用方不得据此出网 */
   gatewayInject(): NodeJS.ProcessEnv;
@@ -170,11 +172,14 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
   let quotaLimit: number | undefined;
   let sensitiveProtection: AccountDecoration['sensitiveProtection'];
 
+  let sessionDeviceId: string | undefined;
   function deviceId(): string {
+    if (sessionDeviceId) return sessionDeviceId;
     const existing = deps.readFlag(DEVICE_ID_KEY);
     if (existing && existing.length > 0) return existing;
     const minted = `dev_${randomBytes(9).toString('base64url')}`;
     deps.writeFlag(DEVICE_ID_KEY, minted);
+    sessionDeviceId = minted;
     return minted;
   }
 
@@ -528,6 +533,7 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
 
     signedIn: () => accessJwt !== undefined && expiresAt > now(),
 
+    deviceId,
     accessToken: () => (expiresAt > now() ? accessJwt : undefined),
 
     decorate() {
@@ -640,8 +646,18 @@ export function createAccountSession(deps: AccountDeps): AccountSession {
       if (!accessJwt) return [];
       const res = await authorizedFetch('/v1/devices');
       if (!res.ok) return [];
-      const body = (await res.json()) as { devices?: DeviceView[] };
-      devices = body.devices ?? [];
+      const body = (await res.json()) as { devices?: (DeviceView | { deviceId: string })[] };
+      devices = (body.devices ?? []).map((device) => {
+        if (!('deviceId' in device)) return device;
+        const id = device.deviceId;
+        return {
+          id,
+          name: id,
+          platform: id.startsWith('mob_') ? '手机' : id === deviceId() ? '本机' : '其他设备',
+          lastSeenAt: 0,
+          revoked: false,
+        };
+      });
       return devices;
     },
 

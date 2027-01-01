@@ -167,7 +167,7 @@ export class MobileAuthSession {
     ].join('&');
 
     return {
-      authorizeUrl: `${this.identityOrigin}/v1/oauth/authorize?${query}`,
+      authorizeUrl: `${this.identityOrigin}/signin?space=personal&${query}`,
       state,
       codeVerifier,
       codeChallenge,
