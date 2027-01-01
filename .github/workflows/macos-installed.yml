@@ -79,7 +79,7 @@ jobs:
           CI_RUNNER_KIND: ${{ runner.environment }}
         run: bash scripts/mac-ci-package.sh
       - name: Provision a new Keychain for both verified test clients
-        timeout-minutes: 2
+        timeout-minutes: 5
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
         run: bash current/scripts/mac-ci-keychain.sh

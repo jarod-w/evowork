@@ -1,4 +1,4 @@
-// node apps/desktop/test/mac-installed.mjs <p0|p1|soak|history|upgrade> <current.app> [previous.app]
+// node apps/desktop/test/mac-installed.mjs <p0|p1|soak|history|upgrade|probe> <current.app> [previous.app]
 // Use only test bundles. 'upgrade' requires the same Keychain service across both
 // versions. 'history' checks the legacy layout with separately scoped test identities.
 // Each mode gets a fresh data directory. No credentials are read from the environment.
@@ -26,7 +26,11 @@ const env = Object.fromEntries(
 const log = (v) => process.stdout.write(JSON.stringify(v) + '\n');
 const root = await mkdtemp(join(tmpdir(), 'evowork-mac-'));
 async function launch(bundle, home, expectedVersion) {
-  if (mode === 'upgrade' && process.arch === 'arm64' && process.env.GITHUB_ACTIONS === 'true') {
+  if (
+    ['upgrade', 'probe'].includes(mode) &&
+    process.arch === 'arm64' &&
+    process.env.GITHUB_ACTIONS === 'true'
+  ) {
     // This CI bundle uses an Intel sidecar. Finish Rosetta translation before
     // starting the unmodified legacy app with its ten-second handshake limit.
     const start = Date.now();
@@ -228,6 +232,15 @@ async function upgrade(round, crossVersionKey) {
   }
   const legacy = join(home, 'secrets.bin');
   const ciphertext = await readFile(legacy);
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.MAC_TEST_KEYCHAIN) {
+    const { stdout } = await exec('/usr/bin/security', [
+      'dump-keychain',
+      process.env.MAC_TEST_KEYCHAIN,
+    ]);
+    const count = stdout.split('"svce"<blob>=').length - 1;
+    log({ testServiceCount: count });
+    assert.equal(count, 1, 'Expected the one explicitly provisioned test service');
+  }
   await unlink(path); // The managed copy must suffice.
   await rename(app, join(folder, 'previous.app'));
   await exec('/usr/bin/ditto', [current, app]);
@@ -271,7 +284,17 @@ async function upgrade(round, crossVersionKey) {
 try {
   if (mode === 'upgrade' || mode === 'history')
     for (let i = 1; i <= 3; i++) await upgrade(i, mode === 'upgrade');
-  else if (mode === 'p0') for (let i = 1; i <= 3; i++) await p0(i);
+  else if (mode === 'probe' && process.env.GITHUB_ACTIONS === 'true') {
+    await using(
+      current,
+      root,
+      async (client) => {
+        await save(client, 'test-' + randomBytes(32).toString('hex'));
+        await save(client, '');
+      },
+      '0.6.12',
+    );
+  } else if (mode === 'p0') for (let i = 1; i <= 3; i++) await p0(i);
   else if (mode === 'p1') await p1();
   else if (mode === 'soak') await soak();
   else throw Error('mode required');

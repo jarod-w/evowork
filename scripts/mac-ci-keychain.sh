@@ -18,21 +18,31 @@ a=$(hash_app "$old")
 b=$(hash_app "$new")
 [[ "$a" =~ ^[a-f0-9]{40}$ && "$b" =~ ^[a-f0-9]{40}$ && "$a" != "$b" ]]
 echo "Verified distinct installed app identities $a $b"
-security create-keychain -p "$pass" "$kc"
-security set-keychain-settings -lut 7200 "$kc"
-security unlock-keychain -p "$pass" "$kc"
-# Each ad hoc build has its own CDHash. Grant only these two binaries access
-# to newly generated test wrapping keys. The app itself writes the provider
-# secret later. Electron may derive its name from the bundle or package name.
-for name in 'EvoWork' '@evowork/desktop'; do
-  service="$name Safe Storage"
-  security add-generic-password -s "$service" -a "$name" -w "$(openssl rand -base64 16)" \
+create_test_keychain() {
+  security create-keychain -p "$pass" "$1"
+  security set-keychain-settings -lut 7200 "$1"
+  security unlock-keychain -p "$pass" "$1"
+  security list-keychains -d user -s "$1"
+  security default-keychain -d user -s "$1"
+  security default-keychain -d user | grep -F "$1"
+}
+# Discover Electron's exact service in a separate brand-new keychain.
+# Read attribute metadata only, never the password or ciphertext.
+probe="$tmp/probe.keychain-db"
+create_test_keychain "$probe"
+node current/apps/desktop/test/mac-installed.mjs probe "$old"
+metadata=$(security dump-keychain "$probe")
+service=$(printf '%s\n' "$metadata" | sed -n 's/^ *"svce"<blob>="\(.*\)"$/\1/p')
+account=$(printf '%s\n' "$metadata" | sed -n 's/^ *"acct"<blob>="\(.*\)"$/\1/p')
+printf "%s\n" "$metadata" | grep -E "svce|acct|class:" || true
+test -n "$account"
+test "$service" = "$account Safe Storage"
+echo "Discovered test service: $service"
+create_test_keychain "$kc"
+echo "MAC_TEST_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+# These permissions are only for this newly provisioned synthetic fixture.
+security add-generic-password -s "$service" -a "$account" -w "$(openssl rand -base64 16)" \
     -T "$old/Contents/MacOS/EvoWork" -T "$new/Contents/MacOS/EvoWork" "$kc"
-  security set-generic-password-partition-list -s "$service" -a "$name" \
+security set-generic-password-partition-list -s "$service" -a "$account" \
     -S "cdhash:$a,cdhash:$b" -k "$pass" "$kc" >/dev/null
-  security find-generic-password -s "$service" -a "$name" "$kc" >/dev/null
-done
-security list-keychains -d user -s "$kc"
-security default-keychain -d user -s "$kc"
-security default-keychain -d user | grep -F "$kc"
-# The VM, including the isolated keychain, is discarded after this job.
+security find-generic-password -s "$service" -a "$account" "$kc" >/dev/null
