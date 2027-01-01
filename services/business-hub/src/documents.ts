@@ -29,11 +29,12 @@ import {
   valid,
   visible,
   inScope,
+  openPurchaseQty,
   type Context,
   type Content,
   type Document,
 } from './domain.js';
-import { sync, move, release, reserve, stockDoc } from './stock.js';
+import { sync, move, release, reserve, stockDoc, rebuildMaterials, replenish } from './stock.js';
 
 export async function calculate(
   c: Context,
@@ -157,8 +158,8 @@ export async function draft(
     valid(d.kind === 'purchase');
     const origin = await document(c, d.orderId);
     const related = await c.db.query(
-      `select requested from biz_stock_reservations where tenant_id=$1 and order_id=$2 and item_id=$3 and not released and required_qty>consumed_qty+held_qty`,
-      [c.a.tenantId, d.orderId, d.itemId],
+      `select requested,required_qty-consumed_qty-held_qty>${openPurchaseQty(!!p.revision)} uncovered from biz_stock_reservations r where tenant_id=$1 and order_id=$2 and item_id=$3 and not released and required_qty>consumed_qty+held_qty`,
+      [c.a.tenantId, d.orderId, d.itemId, ...(p.revision ? [p.revision.id] : [])],
     );
     check(
       related.rows[0]?.requested ||
@@ -166,6 +167,7 @@ export async function draft(
         (has(c, inventory, true) && inScope(c, origin)),
     );
     valid(related.rowCount, '关联订单没有此缺口');
+    check(related.rows[0].uncovered, '已有采购覆盖缺口，请刷新后核对', 409);
   }
   const old = p.revision ? await document(c, p.revision.id, p.revision.rowVersion) : undefined;
   if (old) check((old.group_id ?? undefined) === group, '请整单修订');
@@ -432,6 +434,13 @@ async function lineAction(
           undefined,
           d.snapshot.batches,
         );
+      if (changes.length)
+        await rebuildMaterials(
+          c,
+          g.id,
+          changes.map(([id]) => id),
+        );
+      if (delta.gt(0)) await replenish(c, g.id, null);
       status = 'posted';
       break;
     }

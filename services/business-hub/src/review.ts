@@ -8,6 +8,7 @@ import {
   type Reply,
 } from '@evowork/industrial-runtime';
 import { D, amount, percent, qty, text, item, has, check, valid, type Context } from './domain.js';
+import { soldFees } from './sold-fees.js';
 import { fee } from './reversals.js';
 import { balances } from './reports.js';
 
@@ -86,7 +87,9 @@ async function gross(c: Context, month: string): Promise<Review['sales']> {
  ), lines as (
  select item,order_id,work,qty,round(net_fen*cumulative/units)-round(net_fen*(cumulative-abs(qty))/units) revenue,cost from parts
  union all select l.item_id,coalesce(s.doc_id,'期间调整'),'期间调整',0,0,-l.cost_fen from biz_inventory_ledger l join biz_stock_docs s on s.tenant_id=l.tenant_id and s.id=l.stock_id where l.tenant_id=$1 and l.fiscal_period=$2 and l.move_type='cost_adjust'
- union all select d.item_id,d.id,s.details->>'original',0,0,(s.details->>'soldFen')::bigint from biz_stock_docs s join biz_documents d on d.tenant_id=s.tenant_id and d.id=s.doc_id where s.tenant_id=$1 and s.fiscal_period=$2 and s.kind='fee_adjust'
+ union all select b.item_id,s.doc_id,b.stock_id,0,0,f.fen from (${soldFees('period')}) f
+ join biz_stock_docs s on s.tenant_id=$1 and s.id=f.shipment
+ join biz_inventory_cost_layers b on b.tenant_id=$1 and b.id=f.layer
  ) select item,coalesce(order_id,work,item) order_id,case when grouping(order_id)=0 then 'order' when grouping(work)=0 then 'work' else 'sku' end dimension,
  sum(qty) qty,sum(revenue)::text revenue,sum(cost)::text cost,sum(revenue-cost)::text profit,round(sum(revenue-cost)*100.0/nullif(sum(revenue),0),2)::text rate
  from lines group by grouping sets ((item,order_id),(item,work),(item)) order by dimension,item,order_id`,

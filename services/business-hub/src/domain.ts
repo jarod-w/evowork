@@ -28,6 +28,11 @@ export class Fault extends Error {
 export function check(ok: unknown, message = '当前账号无权执行此操作', status = 403): asserts ok {
   if (!ok) throw new Fault(status, message);
 }
+// 草稿至部分收货都占用待购量。修订时排除正在编辑的采购行。
+export const openPurchaseQty = (except = false) => `(select coalesce(sum(p.qty-p.fulfilled),0)
+from biz_documents p where p.tenant_id=r.tenant_id and p.parent_id=r.order_id
+and p.item_id=r.item_id and p.kind='purchase'
+and p.status not in ('cancelled','received','rejected','closed') ${except ? 'and p.id<>$4' : ''})`;
 export function valid(ok: unknown, message = '请检查单据内容'): asserts ok {
   check(ok, message, 422);
 }

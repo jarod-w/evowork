@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # M9 之前不需要真的 Electron 二进制；CI 里跳过它能省几分钟与几百 MB
+  # 仅在 MVP 桌面验收步骤安装 Electron。
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
 jobs:
@@ -66,6 +66,17 @@ jobs:
           "$office/bin/python" -m fontTools.varLib.instancer build/office/NotoSansSC.ttf wght=400 -o "$office/fonts/NotoSansSC-Regular.ttf"
           echo "$office/bin" >> "$GITHUB_PATH"
           echo "EVOWORK_OFFICE_PYTHON=$office/bin/python3" >> "$GITHUB_ENV"
+
+      # 全新检出需要先生成浏览器策略包，随后再运行使用该产物的 MCP 回归。
+      - name: MVP 桌面与三端验收（Electron · Chrome · PostgreSQL）
+        env:
+          EVOWORK_TEST_PG: postgresql://postgres:evowork_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: |
+          env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js
+          xvfb-run -a pnpm run test:mvp
+
+      - name: 准备本机合成测试依赖
+        run: pnpm run prepare:ffmpeg
 
       - name: 测试（含 PostgreSQL 隔离与事务回归）
         env:

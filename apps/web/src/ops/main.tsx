@@ -16,6 +16,7 @@ type Company = {
   industry_code: string;
   expires_at: string | null;
   available: string;
+  loss_credits: string;
   reserved: string;
   psi: boolean;
 };
@@ -275,7 +276,12 @@ function Ops() {
                           <td>
                             {r.seats_used} / {r.seats_limit}
                           </td>
-                          <td>{r.available}</td>
+                          <td>
+                            {r.available}
+                            {Number(r.loss_credits) > 0 && (
+                              <strong role="alert"> · 平台损耗 {r.loss_credits} 积分</strong>
+                            )}
+                          </td>
                           <td>{r.expires_at ?? '长期'}</td>
                           <td>
                             <button onClick={() => go('/companies/' + r.id)}>管理</button>
@@ -502,6 +508,11 @@ function Ops() {
                 <>
                   <div className="card">
                     <div className="spread">
+                      {Number(c.loss_credits) > 0 && (
+                        <p role="alert">
+                          超额结算预警 · 平台累计承担 {c.loss_credits} 积分，请核对用量与预占配置。
+                        </p>
+                      )}
                       已分配席位 {c.seats_used} / {c.seats_limit} · 可用积分 {c.available} · 预占{' '}
                       {c.reserved}
                       <button

@@ -87,7 +87,7 @@ export async function governance(
             'select id,entry_type,credit_delta,paid_amount_fen,ref_no,created_at from tenant_credit_ledger where tenant_id=$1 order by created_at desc',
           ),
           paused: await rows(
-            "select budget_ref,user_id,reason from credit_pauses where tenant_id=$1 and period_month=to_char(now() at time zone 'UTC','YYYY-MM')",
+            "select budget_ref,user_id,reason from credit_pauses where tenant_id=$1 and (period_month=to_char(now() at time zone 'UTC','YYYY-MM') or reason='task_cap')",
           ),
         };
     }

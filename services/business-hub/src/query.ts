@@ -1,3 +1,4 @@
+import { validPurchases } from './schema.js';
 import { reminders } from './management.js';
 import { z } from 'zod';
 import {
@@ -17,6 +18,7 @@ import {
   item,
   visible,
   inScope,
+  openPurchaseQty,
   text,
   type Context,
   type Document,
@@ -59,17 +61,30 @@ export async function queue(c: Context) {
   return { queue: [...result, ...(await reminders(c))] };
 }
 export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
-  const { app } = z.strictObject({ app: z.enum([sales, inventory, purchase]) }).parse(input);
+  const { app, beforeMovement } = z
+    .strictObject({
+      app: z.enum([sales, inventory, purchase]),
+      beforeMovement: z
+        .string()
+        .regex(/^[1-9]\d{0,18}$/)
+        .refine((n) => n.length < 19 || n <= '9223372036854775807')
+        .optional(),
+    })
+    .parse(input);
   check(has(c, app));
   const t = [c.a.tenantId],
     stock = app === inventory;
   const docs: RecordView[] = [];
   const holds = (
     await c.db.query(
-      `select requested,order_id,item_id,kind,held_qty,required_qty-held_qty-consumed_qty gap from biz_stock_reservations where tenant_id=$1 and not released`,
+      `select requested,order_id,item_id,kind,held_qty,required_qty-held_qty-consumed_qty gap,${openPurchaseQty()} outstanding from biz_stock_reservations r where tenant_id=$1 and not released`,
       t,
     )
   ).rows;
+  function toBuy(h: { gap: string; outstanding: string; item_id: string }) {
+    const pack = new D(item(c, h.item_id).packSize);
+    return D.max(0, new D(h.gap).minus(h.outstanding)).div(pack).ceil().mul(pack).toFixed();
+  }
   const records = (await c.db.query<Document>(docQuery, t)).rows;
   const scoped = new Map(records.filter((d) => inScope(c, d)).map((d) => [d.id, d]));
   for (const d of records) {
@@ -85,14 +100,13 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     const shortages = holds
       .filter((h) => h.order_id === d.id)
       .map((h) => {
-        const gap = new D(h.gap),
-          pack = new D(item(c, h.item_id).packSize);
+        const gap = new D(h.gap);
         return {
           requested: Boolean(h.requested),
           itemId: String(h.item_id),
           gap: gap.toFixed(),
           held: new D(h.held_qty).toFixed(),
-          buyQty: gap.div(pack).ceil().mul(pack).toFixed(),
+          buyQty: toBuy(h),
         };
       });
     docs.push({
@@ -187,8 +201,8 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
   const movements = stock
     ? (
         await c.db.query(
-          `select l.item_id "itemId",l.qty,l.move_type kind,to_char(s.created_at at time zone 'UTC','YYYY-MM-DD') "date",coalesce(s.doc_id,'') "orderId" from biz_inventory_ledger l join biz_stock_docs s on s.tenant_id=l.tenant_id and s.id=l.stock_id where l.tenant_id=$1 order by l.id desc limit 200`,
-          t,
+          `select l.id::text cursor,l.item_id "itemId",l.qty,l.move_type kind,to_char(s.created_at at time zone 'UTC','YYYY-MM-DD') "date",coalesce(s.doc_id,'') "orderId" from biz_inventory_ledger l join biz_stock_docs s on s.tenant_id=l.tenant_id and s.id=l.stock_id where l.tenant_id=$1 and ($2::bigint is null or l.id<$2) order by l.id desc limit 201`,
+          [...t, beforeMovement ?? null],
         )
       ).rows
     : [];
@@ -223,26 +237,10 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
         ? holds
             .filter((h) => h.requested && new D(h.gap).gt(0))
             .flatMap((h) => {
-              const open = records
-                .filter(
-                  (d) =>
-                    d.kind === 'purchase' &&
-                    d.parent_id === h.order_id &&
-                    d.snapshot.draft.itemId === h.item_id &&
-                    !['cancelled', 'received', 'rejected', 'closed'].includes(d.status),
-                )
-                .reduce(
-                  (total, d) => total.add(new D(d.snapshot.draft.qty).minus(d.fulfilled)),
-                  new D(0),
-                );
-              const uncovered = new D(h.gap).minus(open);
-              if (!uncovered.gt(0)) return [];
-              const pack = new D(item(c, h.item_id).packSize);
-              return {
-                itemId: String(h.item_id),
-                orderId: String(h.order_id),
-                buyQty: uncovered.div(pack).ceil().mul(pack).toFixed(),
-              };
+              const buyQty = toBuy(h);
+              return buyQty === '0'
+                ? []
+                : [{ itemId: String(h.item_id), orderId: String(h.order_id), buyQty }];
             })
         : [],
     docs,
@@ -268,7 +266,8 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     grants: c.readonly
       ? []
       : c.a.grantedApps.filter((g) => g.level === 'operate').map((g) => g.appId),
-    movements,
+    movements: movements.slice(0, 200).map(({ cursor: _cursor, ...row }) => row),
+    ...(movements.length > 200 ? { movementCursor: movements[199].cursor } : {}),
   };
 }
 export async function queryAgent(c: Context, op: string, input: unknown) {
@@ -296,9 +295,14 @@ export async function queryAgent(c: Context, op: string, input: unknown) {
       }));
   const docs = data.docs.filter((d) => !q.itemId || d.itemId === q.itemId);
   if (op === 'query_partner') return [...new Set(docs.map((d) => d.partner).filter(Boolean))];
-  if (op === 'query_price_history')
-    return docs
-      .filter((d) => ['received', 'partial_received'].includes(d.status))
+  if (op === 'query_price_history') {
+    const ordered = await c.db.query(
+      `select d.id ${validPurchases} group by d.id order by max(s.created_at) desc,d.id`,
+      [c.a.tenantId],
+    );
+    const allowed = new Map(docs.map((d) => [d.id, d]));
+    return ordered.rows
+      .flatMap(({ id }) => allowed.get(id) ?? [])
       .map((d) => ({
         itemId: d.itemId,
         partner: d.partner,
@@ -306,6 +310,7 @@ export async function queryAgent(c: Context, op: string, input: unknown) {
         needsApproval: d.needsApproval,
         ...(sendCost ? { price: d.price, taxPct: d.taxPct } : {}),
       }));
+  }
   return docs.map((d) => ({
     id: d.id,
     kind: d.kind,

@@ -1,3 +1,4 @@
+import { soldFees } from './sold-fees.js';
 import { refreshBuyPrice } from './schema.js';
 import { z } from 'zod';
 import { inventory } from '@evowork/industrial-runtime';
@@ -82,6 +83,10 @@ export async function reverse(c: Context, op: string, input: unknown) {
     s && (sale || purchase || ['assembly', 'adjust', 'opening'].includes(s.kind)),
     '请选择原过账单',
   );
+  const fees = new Map<string, string>();
+  if (sale)
+    for (const row of (await c.db.query(soldFees('shipment'), args)).rows)
+      fees.set(row.layer, row.fen);
   const partial = op === 'return_goods';
   valid(partial ? (sale || purchase) && p.qty : !p.qty && !p.layer);
   const rows = (
@@ -120,7 +125,10 @@ export async function reverse(c: Context, op: string, input: unknown) {
         .filter((a) => a.layerId === part.layerId);
       const available = previous.reduce((v, a) => v.sub(a.qty), new D(part.qty));
       if (!pending.gt(0) || !available.gt(0)) continue;
-      const cost = previous.reduce((v, a) => v.sub(a.costFen), new D(part.costFen));
+      const cost = previous.reduce(
+        (v, a) => v.sub(a.costFen),
+        new D(part.costFen).add(fees.get(part.layerId) ?? 0),
+      );
       const take = D.min(pending, available);
       parts.push({
         layerId: part.layerId,

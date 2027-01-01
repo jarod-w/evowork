@@ -7,6 +7,7 @@ import {
   type Flow,
   type Entry,
 } from '@evowork/industrial-runtime';
+import { soldFees } from './sold-fees.js';
 import { D, has, manager, type Context } from './domain.js';
 const sum = (values: string[]) => values.reduce((a, x) => a.add(x), new D(0));
 function aggregate(
@@ -39,6 +40,10 @@ export async function balances(c: Context, period: string) {
   const allocated = aggregate(paid, (r) => r.cash_flow_id);
   const timestamps = new Map<string, number>();
   const trace: string[][] = [];
+  const fees = new Map<string, InstanceType<typeof D>>();
+  for (const row of await rows(soldFees('period'))) {
+    fees.set(row.shipment, (fees.get(row.shipment) ?? new D(0)).add(row.fen));
+  }
   for (const k of ['ar', 'ap']) {
     const all =
       await rows(`select b.*,s.created_at,b.posted_on::text as "day",b.due_date::text due,s.kind event,s.doc_id,d.item_id,
@@ -69,9 +74,21 @@ export async function balances(c: Context, period: string) {
         partner: r.partner,
         change: r.amount_fen,
       });
-      if (k === 'ar' && r.day.startsWith(period) && r.kind !== 'opening') {
-        sales = sales.add(r.net_fen);
-        trace.push([r.doc_id, r.item_id, r.partner, yuan(r.net_fen), yuan(r.cost ?? '0')]);
+      if (k === 'ar' && r.kind !== 'opening') {
+        const delta = fees.get(r.stock_id);
+        if (r.day.startsWith(period)) {
+          sales = sales.add(r.net_fen);
+          trace.push([
+            r.doc_id,
+            r.item_id,
+            r.partner,
+            yuan(r.net_fen),
+            yuan(new D(r.cost ?? 0).add(delta ?? 0).toFixed()),
+          ]);
+        } else if (delta && !delta.isZero()) {
+          // 原单属于往期，补差只影响本期成本，不重计销售收入。
+          trace.push([r.doc_id, r.item_id, r.partner, '0.00', yuan(delta.toFixed())]);
+        }
       }
       if (r.original) continue;
       const settled = byBill.get(r.id) ?? new D(0),

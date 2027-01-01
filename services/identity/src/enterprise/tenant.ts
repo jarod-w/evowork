@@ -249,8 +249,8 @@ export async function tenant(
       pauses: (
         await db.query(
           `SELECT p.budget_ref,p.reason,p.required_credits,
-          (select r.status from budget_topup_requests r where r.tenant_id=p.tenant_id and r.requested_by=p.user_id and r.budget_ref=p.budget_ref and r.period_month=p.period_month and (r.status='pending' or (r.pause_reason=p.reason and r.decided_at>=p.paused_at)) order by r.created_at desc limit 1) as decision
-          FROM credit_pauses p WHERE tenant_id=$1 AND user_id=$2 AND period_month=$3`,
+          (select r.status from budget_topup_requests r where r.tenant_id=p.tenant_id and r.requested_by=p.user_id and r.budget_ref=p.budget_ref and (r.period_month=$3 or (p.reason='task_cap' and r.status='approved')) and (r.status='pending' or (r.pause_reason=p.reason and r.decided_at>=p.paused_at)) order by r.created_at desc limit 1) as decision
+          FROM credit_pauses p WHERE tenant_id=$1 AND user_id=$2 AND (period_month=$3 OR reason='task_cap')`,
           [t, u, month()],
         )
       ).rows,

@@ -233,6 +233,7 @@ export type Snapshot = {
   manager: boolean;
   readonly: boolean;
   grants: string[];
+  movementCursor?: string;
   movements: { itemId: string; qty: string; kind: string; date: string; orderId: string }[];
 };
 export type CustomerQuote = {

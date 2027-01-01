@@ -320,6 +320,7 @@ export async function operations(
     const rows = (
       await db.query(
         `SELECT t.id,t.name,t.status,t.arrears,t.seats_limit,t.industry_code,(t.license_expires_at::date-1)::text expires_at,b.available,b.reserved,
+ (SELECT coalesce(sum(loss_credits),0)::text FROM credit_reservations r WHERE r.tenant_id=t.id AND r.loss_credits>0) loss_credits,
  EXISTS(SELECT 1 FROM tenant_app_licenses l WHERE l.tenant_id=t.id AND l.pack_or_app_id='pack.psi-core' AND l.status='active') psi,
  (SELECT count(*) FROM memberships WHERE tenant_id=t.id AND seat_assigned) seats_used
  FROM tenants t JOIN tenant_credit_balances b ON b.tenant_id=t.id WHERE kind='company' AND ($1::text IS NULL OR t.id=$1) ORDER BY t.name`,

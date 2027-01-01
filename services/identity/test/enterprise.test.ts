@@ -426,6 +426,13 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
         "update budget_topup_requests set period_month='2000-01' where budget_ref=$1",
         [budgetRef],
       );
+      await pool.query("update credit_pauses set period_month='2000-01' where budget_ref=$1", [
+        budgetRef,
+      ]);
+      const rollover = (await call('/tenant/v1/me', sales)).pauses.find(
+        (p: { budget_ref: string }) => p.budget_ref === budgetRef,
+      );
+      expect.soft(rollover).toMatchObject({ reason: 'task_cap', decision: null });
       expect((await call(overview, account)).budgetRequests).toHaveLength(0);
       await call('/tenant/v1/budget/requests', sales, { budgetRef, credits: 10 });
       await call('/tenant/v1/budget/requests', sales, { budgetRef, credits: 10 }, 409);
@@ -540,6 +547,31 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       );
       await reconcileUnknown({ pool, lookupUsage });
       expect(await holdStatus()).toBe('released');
+      for (const withLookup of [false, true]) {
+        const stalled = { ...args, requestId: randomUUID(), budgetRef: randomUUID() };
+        await call(credits + 'reserve', internalToken, stalled);
+        await pool.query(
+          "update credit_reservations set expires_at=now()-interval '2 hours' where request_id=$1",
+          [stalled.requestId],
+        );
+        if (withLookup)
+          await reconcileUnknown({
+            pool,
+            lookupUsage: async () => {
+              throw Error('超时');
+            },
+          });
+        else await transaction(pool, releaseExpired);
+        expect
+          .soft(
+            (
+              await pool.query('select status from credit_reservations where request_id=$1', [
+                stalled.requestId,
+              ])
+            ).rows[0].status,
+          )
+          .toBe('released');
+      }
       const modelResponse = await modelCall();
       expect(modelResponse.status).toBe(200);
       await modelResponse.text();
@@ -575,6 +607,12 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
           .loss,
       ).toBe('11');
       expect((await call(overview, account)).company.available).toBe('0');
+      await call(credits + 'settle', internalToken, { ...held, usage: { token_in: 2000 } });
+      expect((await call('/ops/v1/companies/' + t, ops)).company.loss_credits).toBe('11');
+      expect(
+        (await call('/ops/v1/companies', ops)).companies.find((c: { id: string }) => c.id === t2)
+          .loss_credits,
+      ).toBe('0');
       const adminId = (await call(overview, account)).userId;
       const handover = '/tenant/v1/members/' + me.userId + '/handover';
       const input = { next: adminId, reason: '离职交接' };

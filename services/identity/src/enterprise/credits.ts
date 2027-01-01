@@ -20,6 +20,9 @@ const usage = z
   })
   .refine((v) => Object.keys(v).length > 0);
 type Usage = z.infer<typeof usage>;
+export function checkedUsage(input: unknown) {
+  return usage.parse(input);
+}
 function cost(u: Usage, prices: UnitPrices, rounding: CreditRounding) {
   const quantities: Partial<Record<CreditUnit, bigint>> = {};
   for (const k of Object.keys(u) as CreditUnit[]) quantities[k] = BigInt(u[k]!);
@@ -192,7 +195,12 @@ export async function reserve(db: Db, body: unknown) {
   return { status: 'held', heldCredits: String(n) };
 }
 
-export async function finish(db: Db, action: 'settle' | 'unknown' | 'release', body: unknown) {
+export async function finish(
+  db: Db,
+  action: 'settle' | 'unknown' | 'release',
+  body: unknown,
+  unclaimedOnly = false,
+) {
   const {
     tenantId: t,
     userId: u,
@@ -202,13 +210,14 @@ export async function finish(db: Db, action: 'settle' | 'unknown' | 'release', b
   const b = await balance(db, t);
   const r = (
     await db.query(
-      'SELECT * FROM credit_reservations WHERE tenant_id=$1 AND user_id=$2 AND request_id=$3 FOR UPDATE',
+      'SELECT *,lookup_after>now() as claimed FROM credit_reservations WHERE tenant_id=$1 AND user_id=$2 AND request_id=$3 FOR UPDATE',
       [t, u, req],
     )
   ).rows[0];
   check(r, 404, '没有找到预占');
   if (r.status === 'settled' || r.status === 'released')
     return { status: r.status, credits: r.settled_credits };
+  if (unclaimedOnly && r.claimed) return { status: r.status };
   if (action === 'unknown') {
     await db.query("UPDATE credit_reservations SET status='unknown' WHERE request_id=$1", [req]);
     return { status: 'unknown' };
@@ -252,10 +261,11 @@ export async function requestCap(db: Db, t: string, u: string, body: unknown) {
     .object({ budgetRef: z.uuidv4(), credits: amount.positive() })
     .parse(body);
   await balance(db, t);
+  const period = month();
   const p = (
     await db.query(
-      'SELECT * FROM credit_pauses WHERE tenant_id=$1 AND user_id=$2 AND budget_ref=$3 AND period_month=$4',
-      [t, u, budgetRef, month()],
+      `SELECT * FROM credit_pauses WHERE tenant_id=$1 AND user_id=$2 AND budget_ref=$3 AND (period_month=$4 OR reason='task_cap')`,
+      [t, u, budgetRef, period],
     )
   ).rows[0];
   check(
@@ -263,9 +273,15 @@ export async function requestCap(db: Db, t: string, u: string, body: unknown) {
     409,
     '仅个人月上限和单任务上限可申请追加',
   );
+  // 单任务累计跨月有效。未发起新调用的用户可能还没有本月额度行。
+  if (p.period_month !== period)
+    await db.query(
+      'INSERT INTO credit_user_monthly(tenant_id,user_id,period_month) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+      [t, u, period],
+    );
   const submitted = await db.query(
     `INSERT INTO budget_topup_requests(id,tenant_id,requested_by,budget_ref,period_month,required_credits,pause_reason,requested_credits) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
-    [id(), t, u, budgetRef, p.period_month, p.required_credits, p.reason, credits],
+    [id(), t, u, budgetRef, period, p.required_credits, p.reason, credits],
   );
   check(submitted.rowCount, 409, '本月已有待审批的追加申请');
 }

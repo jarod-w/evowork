@@ -142,10 +142,12 @@ try {
       p,
     );
   }
-  const page = await browser.newPage({
-    viewport: { width: 1350, height: 840 },
-    deviceScaleFactor: 1,
-  });
+  const openPage = () =>
+    browser.newPage({
+      viewport: { width: 1350, height: 840 },
+      deviceScaleFactor: 1,
+    });
+  let page = await openPage();
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e));
@@ -157,11 +159,9 @@ try {
   await field('email', email);
   await field('password', password);
   await field('otp', otp.generate());
-  const opsLogin = live
-    ? page.waitForResponse((r) => r.url().endsWith('/ops/v1/login'))
-    : undefined;
+  const opsLogin = page.waitForResponse((r) => r.url().endsWith('/ops/v1/login'));
   await btn('登录');
-  const opsToken = live ? (await (await opsLogin).json()).accessToken : undefined;
+  const opsToken = (await (await opsLogin).json()).accessToken;
   await btn('＋ 新建公司');
   await field('name', '天光眼镜');
   await field('email', account);
@@ -190,6 +190,10 @@ try {
   await page.selectOption('select[name=industry]', 'industry.general-psi');
   await btn('开户并发送邀请');
   await page.getByText('确认入账').waitFor();
+  const opsPage = page;
+  page = await openPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => errors.push(e));
   if (messages.length !== 2) throw Error('缺少邀请邮件');
   for (const message of messages) {
     await page.goto('http://127.0.0.1:5174/invite?token=' + message.token);
@@ -314,12 +318,22 @@ try {
   );
   await page.exposeFunction('businessSpace', () => ({
     industryCode: a.industryCode,
+    company: a.industryCode === factory.industryCode ? '天光眼镜' : '青山贸易',
     tenantId: a.tenantId,
     userId: a.userId,
   }));
   await page.addInitScript(() => {
     window.evowork = {
       ledgerCall: ({ taskId: _taskId, ...p }) => window.ledger(p),
+      openTask: async ({ threadId }) => {
+        window.openedTask = threadId;
+        return { items: [], turns: [] };
+      },
+      send: async (input) => {
+        window.resumed = { opened: window.openedTask, ...input };
+        return { threadId: input.threadId };
+      },
+      getTaskResults: async () => ({ artifacts: [] }),
       getLibrary: async () => ({ rows: [] }),
       getAudit: async () => ({ records: [], retentionDays: 90, retentionWarningDays: 7 }),
       getAutomations: async () => ({ automations: [], runs: {}, deviceName: '测试' }),
@@ -335,7 +349,7 @@ try {
       listModels: async () => ({ models: [] }),
       getProfile: async () => ({
         kind: 'enterprise',
-        company: '青山贸易',
+
         memberName: '陈晓岚',
         departmentName: '经营部',
         positionCode: 'boss',
@@ -354,7 +368,15 @@ try {
         appVersion: '0.0.0',
         userName: '测试',
         cases: [],
-        tasks: [],
+        tasks: [
+          {
+            id: 'paused-task',
+            title: '暂停的报价任务',
+            status: 'failed',
+            modelId: 'acceptance-model',
+            updatedAt: Date.now(),
+          },
+        ],
         scenarios: ['会议纪要', '表格核对', '合同初审', '岗位说明书', '采购比价', '经营分析'].map(
           (name, i) => ({ id: String(i), name, chips: [], defaults: {} }),
         ),
@@ -411,8 +433,19 @@ try {
   await page.getByText('已驳回 · 重新申请').waitFor();
   await page.getByRole('button', { name: '申请追加' }).waitFor();
   await page.evaluate(() => window.reviewDecision('approved'));
-  await page.getByRole('button', { name: '继续执行' }).waitFor();
-  await page.evaluate(() => window.reviewDecision(null));
+  await btn('继续执行');
+  await page.waitForFunction(() => window.resumed);
+  const resumed = await page.evaluate(() => window.resumed);
+  if (
+    resumed.opened !== 'paused-task' ||
+    resumed.threadId !== resumed.opened ||
+    resumed.modelId !== 'acceptance-model' ||
+    !resumed.text.startsWith('继续完成这个任务')
+  )
+    throw Error('未按原任务与模型恢复');
+  console.log('A6 DESKTOP RESUME BRIDGE PASS');
+  await page.goto('http://127.0.0.1:5177/');
+  await btn('业务场景');
   await page.getByText('追加已批准，可继续执行').waitFor({ state: 'hidden' });
   await shot('scenes');
   await page.getByLabel('搜索场景').fill('销售报价');
@@ -667,7 +700,22 @@ try {
     },
   });
   const purchase = ref(await call('confirm', ref(await call('submit', ref(materials)))));
+  const linked = (await snapshot('psi.sales-quote')).docs.find((d) => d.id === production.id);
+  if (linked.shortages.find((r) => r.itemId === 'B').buyQty !== '0')
+    throw Error('已采购仍提示补料');
   await call('receive', { ...purchase, qty: '140' });
+  await page.goto('http://127.0.0.1:5177/');
+  await page.getByText('库存管理 〉').first().click();
+  await page.getByLabel('库存状态').selectOption('short');
+  await page.getByText('没有符合条件的库存档案').waitFor();
+  await shot('assembly-filter');
+  await btn('单据');
+  await page
+    .getByText(/待组装 150/)
+    .first()
+    .waitFor();
+  await shot('assembly-ready');
+  await page.goto('about:blank');
   const ready = await call('assemble', { ...production, qty: '150', processor: '外协' });
   const finished = (await snapshot('psi.inventory')).items.find((i) => i.id === 'A');
   if (finished.onHand !== '150' || finished.reserved !== '150' || finished.available !== '0')
@@ -678,6 +726,86 @@ try {
     throw Error('出库数量错误');
   await financePage();
   await statement('subcontractor', '外协', '150.00');
+  const posted = (await call('books', {})).books.postings;
+  const stockOf = (kind) => posted.find((p) => p.kind === kind).stock;
+  await call('fee_adjust', { original: stockOf('assembly'), delta: '15000', reason: '补记加工费' });
+  await call('return_goods', { original: stockOf('sale_out'), qty: '150', reason: '全部退回' });
+  const afterReturn = (await call('books', {})).books.reports;
+  if (
+    !afterReturn[0].rows.some(([label, value]) => label === '销售成本' && value === '0.00') ||
+    !afterReturn[2].rows.some(([label, value]) => label === '存货结存成本' && value === '750.00')
+  )
+    throw Error('加工费补差后退货成本未还原');
+  console.log('A8 ADJUSTMENT → RETURN PASS');
+  await page.goto('about:blank');
+  await call('master', {
+    items: Array.from({ length: 201 }, (_, i) => ({
+      ...item,
+      itemId: 'L' + i,
+      cost: '1',
+      opening: '1',
+    })),
+  });
+  await page.goto('http://127.0.0.1:5177/');
+  await page.getByText('库存管理 〉').first().click();
+  await btn('出入库流水');
+  await btn('下一页');
+  await page.getByText(/第 2 页/).waitFor();
+  await shot('movements-2');
+  await btn('上一页');
+  await page.getByText(/第 1 页/).waitFor();
+  // 以真实预占结算生成平台损耗。只使用临时身份库，不请求模型。
+  if (!live) {
+    page = opsPage;
+    await page.bringToFront();
+    await btn('返回公司列表');
+    const post = async (path, body, token = internalToken, method = 'POST') => {
+      const reply = await fetch('http://127.0.0.1:' + port + path, {
+        method,
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+        body: JSON.stringify(body),
+      });
+      if (!reply.ok) throw Error(path + ' ' + reply.status);
+      return reply.json();
+    };
+    await post(
+      '/ops/v1/models',
+      {
+        id: 'billing-test',
+        displayName: '结算测试',
+        kind: 'text',
+        provider: 'deepseek',
+        upstreamModel: 'test',
+        apiKey: randomUUID(),
+        baseUrl: 'https://example.org',
+        enabled: true,
+        rounding: 'ceil',
+        prices: { token_in: '1', token_out: '1', token_cached: '1' },
+      },
+      opsToken,
+      'PUT',
+    );
+    const hold = {
+      tenantId: factory.tenantId,
+      userId: factory.userId,
+      modelId: 'billing-test',
+      budgetRef: randomUUID(),
+      requestId: randomUUID(),
+    };
+    await post('/internal/v1/credits/reserve', { ...hold, usage: { token_in: 1 } });
+    const loss = await post('/internal/v1/credits/settle', { ...hold, usage: { token_in: 10011 } });
+    if (loss.loss !== '11') throw Error('平台损耗金额错误');
+    await page
+      .getByRole('row')
+      .filter({ hasText: '天光眼镜' })
+      .getByRole('button', { name: '管理' })
+      .click();
+    await page.getByText(/平台累计承担 11 积分/).waitFor();
+    await shot('loss-alert');
+    await btn('返回公司列表');
+    await page.getByText(/平台损耗 11 积分/).waitFor();
+    console.log('A6 SETTLEMENT → OPS ALERT PASS');
+  }
   if (errors.length) throw errors[0];
   if (elapsed >= 50) throw Error('改价到下一动画帧超过 50ms');
   console.log('UI PASS');

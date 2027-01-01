@@ -192,10 +192,13 @@ export function Workbench({
     [comparison, setComparison] = useState<Reply['comparison']>();
   const [inventorySearch, setInventorySearch] = useState(''),
     [inventoryFilter, setInventoryFilter] = useState('');
+  const [movementPages, setMovementPages] = useState<string[]>([]);
   const shortageIds = new Set(
     data?.docs.flatMap((doc) =>
       doc.kind === 'sale'
-        ? doc.shortages.filter((r) => Number(r.gap) > 0).map((r) => r.itemId)
+        ? doc.shortages
+            .filter((r) => Number(r.gap) > 0 && !(doc.canAssemble && r.itemId === doc.itemId))
+            .map((r) => r.itemId)
         : [],
     ),
   );
@@ -217,22 +220,32 @@ export function Workbench({
     locked = useRef(false),
     retry = useRef<{ hash: string; key: string } | undefined>(undefined);
   const fault = (e: unknown) => setError(e instanceof Error ? e.message : '读取失败，请重试');
-  const reload = useCallback(async () => {
-    if (app === finance) {
-      refreshBooks((n) => n + 1);
-      return;
-    }
-    const n = ++seq.current;
-    try {
-      const result = await bridge.ledgerCall!({ op: 'snapshot', input: { app } });
-      if (seq.current === n) setData(result.data);
-    } catch (e) {
-      if (seq.current === n) {
-        setData(undefined);
-        fault(e);
+  const reload = useCallback(
+    async (pages: string[] = []) => {
+      if (app === finance) {
+        refreshBooks((n) => n + 1);
+        return;
       }
-    }
-  }, [bridge, app]);
+      const n = ++seq.current;
+      try {
+        const beforeMovement = pages.at(-1);
+        const result = await bridge.ledgerCall!({
+          op: 'snapshot',
+          input: { app, ...(beforeMovement ? { beforeMovement } : {}) },
+        });
+        if (seq.current === n) {
+          setData(result.data);
+          setMovementPages(pages);
+        }
+      } catch (e) {
+        if (seq.current === n) {
+          setData(undefined);
+          fault(e);
+        }
+      }
+    },
+    [bridge, app],
+  );
   const seed = useRef<Draft | undefined>(undefined);
   const [expanded, setExpanded] = useState(true);
   function edit(d: Draft, doc?: RecordView) {
@@ -544,7 +557,15 @@ export function Workbench({
                       ? '查看库存和订单缺口，核对备料后办理出入库。'
                       : '导入供应商报价，对照上次采购价核对涨幅。'}
               </p>
-              {multi && totals ? (
+              {tab === '单据' && app === sales ? (
+                <div className="psi-local">
+                  <b>仓库助手 · 销售订单</b>
+                  <p data-warning={shortageIds.size > 0}>
+                    {shortageIds.size ? '缺料 ' + shortageIds.size + ' 种' : '暂无缺料'}
+                  </p>
+                  <p>已预占的物料按订单核对，待组装数量见右侧单据。</p>
+                </div>
+              ) : multi && totals ? (
                 <div className="psi-local">
                   <b>本机试算 · 不消耗积分</b>
                   <p data-warning={gaps.length > 0}>
@@ -746,6 +767,26 @@ export function Workbench({
                   </article>
                 ) : tab === '出入库流水' ? (
                   <article>
+                    <div className="psi-actions">
+                      <button
+                        disabled={movementPages.length === 0}
+                        onClick={() => void reload(movementPages.slice(0, -1))}
+                      >
+                        上一页
+                      </button>
+                      <span aria-live="polite">
+                        第 {movementPages.length + 1} 页 · 本页 {data.movements.length} 条
+                      </span>
+                      <button
+                        disabled={!data.movementCursor}
+                        onClick={() =>
+                          data.movementCursor &&
+                          void reload([...movementPages, data.movementCursor])
+                        }
+                      >
+                        下一页
+                      </button>
+                    </div>
                     <Grid heads={['日期', '类型', '编码', '数量', '关联单号']}>
                       {data.movements.map((r, i) => (
                         <tr key={i}>
@@ -1421,9 +1462,14 @@ function Documents({
             {d.shortages.map((r) => (
               <div key={r.itemId} className="psi-actions">
                 <span>
-                  {r.itemId} · 已占 {r.held} · {Number(r.gap) > 0 ? '缺 ' + r.gap : '齐套'}
+                  {r.itemId} · 已占 {r.held} ·{' '}
+                  {Number(r.gap) > 0
+                    ? r.itemId === d.itemId && d.canAssemble
+                      ? '待组装 ' + r.gap
+                      : '缺 ' + r.gap + (Number(r.buyQty) === 0 ? ' · 已有采购覆盖' : '')
+                    : '齐套'}
                 </span>
-                {Number(r.gap) > 0 &&
+                {Number(r.buyQty) > 0 &&
                   (r.itemId !== d.itemId || !d.canAssemble) &&
                   (data.grants.includes(purchase) ? (
                     <button onClick={() => buy(id, r.itemId, r.buyQty)}>采购补料 {r.buyQty}</button>

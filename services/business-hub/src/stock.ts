@@ -115,9 +115,10 @@ export async function release(c: Context, order: string) {
     )
   ).rows;
   for (const r of rows) await sync(c, r.item_id);
+  for (const r of rows) await replenish(c, r.item_id, null);
 }
 // 采购收货先补关联订单。余量按接单顺序填补其他订单的欠料。
-async function replenish(c: Context, id: string, order: string | null) {
+export async function replenish(c: Context, id: string, order: string | null) {
   const t = c.a.tenantId;
   const rows = (
     await c.db.query(
@@ -149,6 +150,30 @@ async function replenish(c: Context, id: string, order: string | null) {
     }
   }
   if (rows.length) await sync(c, id);
+}
+// 盘亏使成品缺口增大。整单原先由现货满足时尚无物料行，沿用成品接单时间。
+export async function rebuildMaterials(c: Context, id: string, orders: string[]) {
+  const rows = await c.db.query(
+    `select order_id,required_qty-consumed_qty-held_qty gap,accepted_at
+    from biz_stock_reservations where tenant_id=$1 and item_id=$2 and order_id=any($3)
+    and kind='finished' and not released order by accepted_at,order_id`,
+    [c.a.tenantId, id, orders],
+  );
+  const affected = new Set<string>();
+  for (const r of rows.rows) {
+    const sale = await document(c, r.order_id);
+    if (!sale.snapshot.formula) continue;
+    for (const line of needs(c, sale, r.gap)) {
+      await c.db.query(
+        `insert into biz_stock_reservations as h(order_id,item_id,kind,required_qty,held_qty,accepted_at)
+        values($1,$2,'material',$3,0,$4) on conflict(tenant_id,order_id,item_id)
+        do update set required_qty=h.consumed_qty+excluded.required_qty,row_version=h.row_version+1`,
+        [r.order_id, line.itemId, line.need, r.accepted_at],
+      );
+      affected.add(line.itemId);
+    }
+  }
+  for (const material of affected) await replenish(c, material, null);
 }
 // 外购成品补齐、分批组装后，按订单锁定的 BOM 保留尚待生产部分，释放多余预占。
 async function resizeMaterials(c: Context, d: Document, remaining: InstanceType<typeof D>) {
