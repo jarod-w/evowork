@@ -102,3 +102,5 @@ export type {
   PolicyPackIndustrialExt,
 } from './industrial.js';
 export * from './credits.js';
+
+export { chatToolName, type KernelToolName } from './hosted-tools.js';

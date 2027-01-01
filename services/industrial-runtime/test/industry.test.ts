@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   industryPack,
+  grantedIndustrySkills,
   trade,
   eyewear,
   imports,
@@ -59,4 +60,16 @@ it('A7 开户行业同时决定词典、扩展列、单位、报价和技能', (
     rows: [],
   });
   expect(() => industryPack('unknown')).toThrow();
+});
+
+it('桌面开户和撤权共用当前行业和授权列表，个人空间不装工业技能', () => {
+  const grantedApps = [{ appId: 'psi.sales-quote' }];
+  expect(grantedIndustrySkills()).toEqual([]);
+  expect(grantedIndustrySkills({ industryCode: trade.id, grantedApps })).toEqual([
+    'psi-trade-quote',
+  ]);
+  expect(grantedIndustrySkills({ industryCode: eyewear.id, grantedApps })).toEqual([
+    'psi-sales-quote',
+  ]);
+  expect(grantedIndustrySkills({ industryCode: trade.id, grantedApps: [] })).toEqual([]);
 });

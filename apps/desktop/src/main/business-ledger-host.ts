@@ -14,6 +14,7 @@ import {
 export function businessLedgerHost(
   credentials: () => { origin: string | undefined; jwt: string | undefined },
   notify: (reply: Reply) => void,
+  transport: typeof fetch = (...args) => fetch(...args),
 ) {
   const secret = randomUUID(),
     stop = new AbortController();
@@ -26,7 +27,7 @@ export function businessLedgerHost(
     if (!origin || !jwt || stop.signal.aborted) throw new Error('请重新登录企业工作台');
     const url = new URL('/biz/v1/ledger', origin);
     if (url.protocol !== 'https:') throw new Error('业务服务需要安全连接');
-    const response = await fetch(url, {
+    const response = await transport(url, {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.any([stop.signal, AbortSignal.timeout(15000)]),

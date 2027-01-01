@@ -66,7 +66,20 @@ export async function modelProxy(
   );
   check(actor.ok && actor.claims.aud !== 'evowork-ops');
   const { tenant: t, sub: u, deviceId } = actor.claims;
-  const key = { tenantId: t, userId: u, requestId: id() };
+  // 仅派生租户、成员隔离的调用号，不存储客户请求头、会话标识或正文。
+  const retry = req.headers['idempotency-key'] ?? req.headers['x-client-request-id'];
+  let requestId: string = id();
+  if (req.method === 'POST' && !skill && retry !== undefined) {
+    const hex = digest(JSON.stringify([t, u, z.string().trim().min(1).max(256).parse(retry)]));
+    requestId = [
+      hex.slice(0, 8),
+      hex.slice(8, 12),
+      '8' + hex.slice(13, 16),
+      'a' + hex.slice(17, 20),
+      hex.slice(20, 32),
+    ].join('-');
+  }
+  const key = { tenantId: t, userId: u, requestId };
   const kind = path === '/v1/responses' ? 'text' : path.includes('/image-') ? 'image' : 'video';
   const budgetRef = skill
     ? id()
@@ -137,6 +150,8 @@ export async function modelProxy(
         appId: skill ? undefined : req.headers['x-evowork-app-id'],
       }),
     );
+    // 原流已交付或仍在执行时不能再次请求上游，且不能释放原调用的预占。
+    check(!result.replayed, 409, '本次调用已受理，请查看原任务结果，勿重复提交');
     if (result.code) {
       paused(res, result.reason!);
       return false;
@@ -277,11 +292,12 @@ export async function modelProxy(
       : await assertUpstreamSafe(target, { allowPrivate: false });
     check(safe.ok, 400, '上游地址无效');
     const deep = model.provider === 'deepseek';
+    const toolNames = new Map<string, import('@evowork/account').KernelToolName>();
     const body = JSON.stringify(
       skill
         ? raw
         : chat
-          ? responsesToChatRequest(masked.request, model.upstreamModel, deep)
+          ? responsesToChatRequest(masked.request, model.upstreamModel, deep, toolNames)
           : openAiResponsesBody(masked.request, model.upstreamModel),
     );
     if (
@@ -325,7 +341,7 @@ export async function modelProxy(
       : (response.headers.get('content-type') ?? 'application/json');
     res.writeHead(200, { 'content-type': type, 'x-accel-buffering': 'no' });
     const usage = chat
-      ? await relayChatAsResponses(response, res, restorer, deep)
+      ? await relayChatAsResponses(response, res, restorer, deep, toolNames)
       : await relayUpstream(response, res, type, restorer);
     const cached = usage.cached ?? 0;
     if (usage.tokensIn || usage.tokensOut)

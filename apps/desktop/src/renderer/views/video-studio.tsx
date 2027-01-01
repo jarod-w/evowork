@@ -777,6 +777,7 @@ function summarizeProjectCard(
 }
 
 export function VideoStudioView({
+  resumeProject,
   ports,
   workspacePath,
   defaultChatModelId,
@@ -784,6 +785,7 @@ export function VideoStudioView({
   onOpenSettings,
   onOpenArtifact,
 }: {
+  readonly resumeProject?: string | undefined;
   readonly ports: VideoStudioPorts;
   readonly workspacePath?: string | null | undefined;
   readonly defaultChatModelId?: string | undefined;
@@ -1114,6 +1116,22 @@ export function VideoStudioView({
         }
         const normalized = list.map(normalizeStudioProject);
         setProjects(normalized);
+        if (resumeProject) {
+          const project = normalized.find((p) => p.id === resumeProject);
+          if (!project) {
+            showToast('视频项目已不存在');
+            return;
+          }
+          const ops = (await ports.getVideoOperations?.({ threadId: project.id })) ?? [];
+          if (!alive) return;
+          setActiveId(project.id);
+          setOpsByProject((prev) => ({ ...prev, [project.id]: ops }));
+          setView(summarizeProjectCard(project, ops).targetView);
+          setComposeDirty(
+            !ops.some((o) => o.operationKind === 'compose_local' && o.status === 'completed'),
+          );
+          showToast('已恢复原项目。请核对已完成和生成中的镜头，再继续生成。');
+        }
         if (ports.getVideoOperations && normalized.length > 0) {
           const pairs = await Promise.all(
             normalized.slice(0, 12).map(async (p) => {
@@ -1139,7 +1157,7 @@ export function VideoStudioView({
     return () => {
       alive = false;
     };
-  }, [ports, showToast, workspacePath]);
+  }, [ports, showToast, workspacePath, resumeProject]);
 
   // 活动项目轮询操作状态
   useEffect(() => {

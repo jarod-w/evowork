@@ -2,14 +2,55 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 const dir = process.argv[2];
 const root = path.resolve(import.meta.dirname, '../apps/desktop/dist');
-const { ProfileHost, loginCompany } = createRequire(import.meta.url)(
+const { ProfileHost, loginCompany, profileRoot } = createRequire(import.meta.url)(
   path.join(dir, 'modules/profile.cjs'),
 );
 const profiles = new ProfileHost();
+const { openStore } = createRequire(import.meta.url)(path.join(dir, 'modules/store.cjs'));
+const { createModelAccess } = createRequire(import.meta.url)(path.join(dir, 'modules/models.cjs'));
+const secret = randomUUID(),
+  taskId = randomUUID();
+let store, models;
+function openSpace(profile) {
+  const home = profileRoot(dir, profile);
+  mkdirSync(home, { recursive: true });
+  store = openStore({ path: path.join(home, 'evowork.db') });
+  const file = (name) => path.join(home, name);
+  // 仅合成值，隔离测试不触碰系统钥匙串。
+  models = createModelAccess({
+    paths: {
+      home,
+      kernelHome: file('kernel'),
+      secrets: file('secrets.bin'),
+      secretsPlain: file('secrets.plain.json'),
+      appConfig: file('app.toml'),
+      modelsFile: file('models.toml'),
+      gatewayEnv: file('gateway.env'),
+      gatewayToken: file('gateway-token'),
+      requirements: file('requirements.toml'),
+    },
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString: (plain) => Buffer.from(plain),
+      decryptString: (bytes) => bytes.toString(),
+    },
+    baseEnv: {},
+    kernelBaseUrl: 'http://127.0.0.1:8787/v1',
+    readFlag: () => undefined,
+    writeFlag: () => {},
+  });
+}
+function checkSpace(personal) {
+  assert.equal(models.env().MOONSHOT_API_KEY, personal ? secret : undefined);
+  assert.equal(store.threads.get(taskId)?.title, personal ? '个人验收任务' : undefined);
+}
+
 app.setPath('userData', dir);
 const responses = {
   refreshVisible: null,
@@ -51,7 +92,40 @@ async function run() {
     { urls: ['http://*/*', 'https://*/*'] },
     (_request, cb) => cb({ cancel: true }),
   );
-  for (const [k, v] of Object.entries(responses)) ipcMain.handle('evowork:' + k, () => v);
+  openSpace(profiles.profile);
+  assert(models.saveProviderKey({ providerId: 'moonshot', apiKey: secret }));
+  const at = Math.floor(Date.now() / 1000);
+  store.threads.upsertFromThread({
+    id: taskId,
+    name: '个人验收任务',
+    model: 'moonshot',
+    cwd: dir,
+    turns: [],
+    status: { type: 'idle' },
+    createdAt: at,
+    updatedAt: at,
+  });
+  checkSpace(true);
+  for (const [k, v] of Object.entries(responses)) {
+    ipcMain.handle('evowork:' + k, () => {
+      if (k !== 'getStartup') return v;
+      const row = store.threads.get(taskId);
+      return {
+        ...v,
+        tasks: row
+          ? [
+              {
+                id: taskId,
+                title: row.title,
+                modelId: row.model,
+                updatedAt: row.updated_at,
+                status: 'idle',
+              },
+            ]
+          : [],
+      };
+    });
+  }
   ipcMain.handle('evowork:getProfile', () => profiles.profile);
   ipcMain.handle('evowork:ledgerCall', () => ({ queue: [], tasks: [] }));
   const targets = [];
@@ -63,8 +137,8 @@ async function run() {
           assert.equal(new URL(url).origin, process.env.EVOWORK_WEB_ORIGIN);
           process.send({ url });
         }),
-      async () => {},
-      async () => {},
+      async () => store.close(),
+      async (next) => openSpace(next?.profile ?? { kind: 'personal' }),
       target,
     );
   });
@@ -100,10 +174,18 @@ async function run() {
   await locate('button.ew-profile');
   await locate('.ew-space-list summary');
   assert.equal(profiles.profile.company, '天光眼镜');
+  checkSpace(false);
+  assert.equal(
+    await wc.executeJavaScript("document.body.innerText.includes('个人验收任务')"),
+    false,
+  );
   await locate('.ew-space-list button:last-child');
   await locate('button.ew-profile', false);
   assert.deepEqual(targets, ['enterprise', 'personal']);
   assert.equal(profiles.profile.kind, 'personal');
+  checkSpace(true);
+  store.close();
+  console.log('A3 BYOK AND STORE ISOLATION PASS');
 }
 run()
   .then(() => app.exit(0))

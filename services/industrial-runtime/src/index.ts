@@ -105,6 +105,16 @@ export function industryPack(code = eyewear.id) {
   if (!p) throw new RangeError('行业包不可用');
   return p;
 }
+export function grantedIndustrySkills(profile?: {
+  readonly industryCode?: string | undefined;
+  readonly grantedApps: readonly { readonly appId: string }[];
+}) {
+  if (!profile) return [];
+  const pack = industryPack(profile.industryCode);
+  return applications.flatMap((app, i) =>
+    profile.grantedApps.some((g) => g.appId === app.id) ? [pack.skillIds[i]!] : [],
+  );
+}
 const D = Decimal.clone({ precision: 60 });
 export type Rules = {
   countLimit?: number;
@@ -207,6 +217,7 @@ export type RecordView = Omit<Draft, 'price' | 'kind'> & {
   lineNo?: number;
   direct?: boolean;
   canDirect?: boolean;
+  delegatedByBoss?: boolean;
   countBook?: string;
   countValue?: string;
   reductions?: Record<string, string>;

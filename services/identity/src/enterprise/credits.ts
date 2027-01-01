@@ -304,15 +304,22 @@ export async function decideCap(db: Db, t: string, u: string, req: string, appro
   check(l[field] !== null, 409, '上限已取消');
   l[field] = BigInt(l[field]) + BigInt(r.requested_credits);
   const reason = insufficient(l, BigInt(r.required_credits));
-  check(
-    !reason,
-    409,
-    reason === 'balance'
-      ? '余额不足，请联系运营充值'
-      : reason === 'company_monthly'
-        ? '请先调整公司月预算'
-        : '追加后额度仍不足',
-  );
+  if (reason)
+    check(
+      false,
+      409,
+      reason === 'balance'
+        ? '余额不足，请联系运营充值'
+        : reason === 'company_monthly'
+          ? '请先调整公司月预算'
+          : reason === 'task_cap'
+            ? '单任务额度还差 ' +
+              (BigInt(l.task_used) + BigInt(r.required_credits) - BigInt(l.task_cap)) +
+              ' 积分，请管理员在额度控制核对单任务上限后再审批'
+            : '个人月额度还差 ' +
+              (BigInt(l.member_used) + BigInt(r.required_credits) - BigInt(l.member_cap)) +
+              ' 积分，请核对成员月上限及追加数量后再审批',
+    );
   if (task)
     await db.query(
       'UPDATE credit_task_totals SET cap_override=$3 WHERE tenant_id=$1 AND budget_ref=$2',

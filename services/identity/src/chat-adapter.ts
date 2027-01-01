@@ -8,7 +8,7 @@
  */
 import type { ServerResponse } from 'node:http';
 
-import { mapResponsesHttpError } from '@evowork/account';
+import { mapResponsesHttpError, chatToolName, type KernelToolName } from '@evowork/account';
 import type { StreamRestorer } from '@evowork/sensitive';
 
 const CHAT_ONLY_HOSTS = new Set(['api.deepseek.com', 'api.moonshot.cn', 'open.bigmodel.cn']);
@@ -100,6 +100,7 @@ export function responsesToChatRequest(
   raw: Record<string, unknown>,
   upstreamModel: string,
   deepSeek = false,
+  names = new Map<string, KernelToolName>(),
 ): Record<string, unknown> {
   const messages: ChatMessage[] = [];
   if (typeof raw.instructions === 'string' && raw.instructions.trim() !== '') {
@@ -110,12 +111,18 @@ export function responsesToChatRequest(
   if (Array.isArray(raw.tools)) {
     for (const t of raw.tools) {
       if (!t || typeof t !== 'object' || Array.isArray(t)) continue;
-      const rec = t as Record<string, unknown>;
-      if (rec.type === 'function' && typeof rec.name === 'string') {
+      const outer = t as Record<string, unknown>;
+      const namespace =
+        outer.type === 'namespace' && typeof outer.name === 'string' ? outer.name : undefined;
+      const group = namespace && Array.isArray(outer.tools) ? outer.tools : [outer];
+      for (const rec of group) {
+        if (!rec || rec.type !== 'function' || typeof rec.name !== 'string') continue;
+        const name = chatToolName(rec.name, namespace);
+        if (namespace) names.set(name, { name: rec.name, namespace });
         tools.push({
           type: 'function',
           function: {
-            name: rec.name,
+            name,
             ...(typeof rec.description === 'string' ? { description: rec.description } : {}),
             ...(rec.parameters !== undefined ? { parameters: rec.parameters } : {}),
           },
@@ -123,7 +130,6 @@ export function responsesToChatRequest(
       }
     }
   }
-
   const input = raw.input;
   if (typeof input === 'string') {
     messages.push({ role: 'user', content: input });
@@ -170,7 +176,13 @@ export function responsesToChatRequest(
           pendingToolCalls.push({
             id: callId,
             type: 'function',
-            function: { name, arguments: args },
+            function: {
+              name: chatToolName(
+                name,
+                typeof item.namespace === 'string' ? item.namespace : undefined,
+              ),
+              arguments: args,
+            },
           });
         }
         continue;
@@ -240,6 +252,7 @@ export async function relayChatAsResponses(
   res: ServerResponse,
   restorer?: StreamRestorer,
   deepSeek = false,
+  names: ReadonlyMap<string, KernelToolName> = new Map(),
 ): Promise<ChatRelayUsage> {
   const responseId = `resp_${Date.now().toString(36)}`;
   const msgItemId = `msg_${Date.now().toString(36)}`;
@@ -400,7 +413,7 @@ export async function relayChatAsResponses(
             id: acc.itemId,
             type: 'function_call',
             call_id: acc.id,
-            name: acc.name,
+            ...(names.get(acc.name) ?? { name: acc.name }),
             arguments: '',
             status: 'in_progress',
           },
@@ -517,7 +530,7 @@ export async function relayChatAsResponses(
       id: acc.itemId,
       type: 'function_call',
       call_id: acc.id,
-      name: acc.name,
+      ...(names.get(acc.name) ?? { name: acc.name }),
       arguments: acc.args,
       status: 'completed',
     };

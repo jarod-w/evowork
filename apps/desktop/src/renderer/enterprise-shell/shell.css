@@ -437,3 +437,40 @@
   background: var(--company-tint);
   color: var(--company-brand);
 }
+
+.ew-business-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ew-business-row span small {
+  display: block;
+}
+.ew-business-row .queue-status,
+.ew-business button.ew-star-switch:not(.ew-composer *) {
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--r-lg);
+  background: var(--company-tint);
+  color: var(--company-brand);
+  white-space: nowrap;
+}
+.ew-business-hero .ew-composer-tool-row {
+  flex-wrap: wrap;
+}
+.ew-business-quick button:nth-child(3n + 1) .ew-icon,
+.ew-industrial-grid section:first-child .ew-icon {
+  color: var(--accent-text, var(--company-brand));
+  background: var(--company-tint);
+}
+.ew-business-quick button:nth-child(3n + 2) .ew-icon,
+.ew-industrial-grid section:nth-child(2) .ew-icon {
+  color: var(--warning-text);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ew-business-quick button:nth-child(3n) .ew-icon,
+.ew-industrial-grid section:nth-child(3) .ew-icon {
+  color: var(--info-text, var(--text-secondary));
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ew-business .ew-industrial-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21em), 1fr));
+}

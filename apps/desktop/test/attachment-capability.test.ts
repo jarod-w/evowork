@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DOCUMENT_IMAGES_WITHHELD,
   gateAttachmentsForModel,
+  attachmentInputs,
   routeImageAttachments,
   IMAGE_INPUT_UNSUPPORTED,
   modelImageInput,
@@ -197,4 +198,15 @@ describe('编辑图片按附件顺序编号', () => {
     expect(result[4]).toMatchObject({ state: 'failed', references: [], imageEditIndex: 5 });
     expect(result[4]?.error).toContain('最多使用 4 张');
   });
+});
+
+it('仅工业对话附带有限表格摘录，原始引用及普通办公不扩大发送范围', () => {
+  const file = { ...REPORT, tablePreview: 'A01 100件'.padEnd(400, 'x') + '超出部分' };
+  const [doc] = gateAttachmentsForModel([file], false);
+  expect(attachmentInputs([doc!], false)).toEqual(doc!.references);
+  const refs = attachmentInputs([doc!], true);
+  expect(JSON.stringify(refs)).toContain('A01 100件');
+  expect(JSON.stringify(refs)).not.toContain('超出部分');
+  expect(refs.some((r) => r.type === 'localImage')).toBe(false);
+  expect(attachmentInputs([{ ...file, references: [] }], true)).toEqual([]);
 });

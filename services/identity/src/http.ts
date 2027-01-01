@@ -1388,11 +1388,12 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
           provider === 'deepseek' ||
           up.adapter === 'deepseek' ||
           new URL(up.baseUrl).hostname === 'api.deepseek.com';
+        const toolNames = new Map<string, import('@evowork/account').KernelToolName>();
         let usingChat = useChatFirst;
         const firstBody = audit
           ? outboundPayload
           : usingChat
-            ? responsesToChatRequest(outboundPayload, up.upstreamModel, deepSeek)
+            ? responsesToChatRequest(outboundPayload, up.upstreamModel, deepSeek, toolNames)
             : official
               ? openAiResponsesBody(outboundPayload, up.upstreamModel)
               : { ...outboundPayload, model: up.upstreamModel };
@@ -1415,7 +1416,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
             usingChat = true;
             upstream = await fetchWithHeadersTimeout(
               chatUrl,
-              responsesToChatRequest(outboundPayload, up.upstreamModel, deepSeek),
+              responsesToChatRequest(outboundPayload, up.upstreamModel, deepSeek, toolNames),
             );
           }
         }
@@ -1451,7 +1452,7 @@ export function createIdentityServer(options: IdentityServerOptions): Server {
             'cache-control': 'no-cache, no-transform',
             'x-accel-buffering': 'no',
           });
-          usage = await relayChatAsResponses(upstream, res, restorer, deepSeek);
+          usage = await relayChatAsResponses(upstream, res, restorer, deepSeek, toolNames);
         } else {
           res.writeHead(upstream.status, {
             'content-type': contentType,

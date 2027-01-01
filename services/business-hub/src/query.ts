@@ -112,6 +112,7 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
       kind: d.kind,
       source: d.source,
       ...(d.group_id ? { groupId: d.group_id, lineNo: d.line_no! } : {}),
+      delegatedByBoss: c.a.roleCode === 'boss' && d.origin_user_id !== c.a.userId,
       canDirect: c.a.roleCode === 'boss' && d.origin_user_id === c.a.userId,
       ...(d.direct ? { direct: true } : {}),
       ...(d.kind === 'stocktake'

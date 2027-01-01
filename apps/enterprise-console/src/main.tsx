@@ -4,6 +4,7 @@ import { TOKENS_CSS } from '@evowork/tokens';
 import { GrantPreviewDiffTable } from '@evowork/industrial-ui';
 import { Icon, type IconName } from '../../web/src/components.js';
 import '../../web/src/app.css';
+import './records.css';
 import '@evowork/industrial-ui/style.css';
 import '@evowork/industrial-ui/company.css';
 import { callback, request, signin } from './api.js';
@@ -194,7 +195,7 @@ function Console() {
       active = false;
     };
   }, [info, page]);
-  const [workCount, countWork] = useState<{ total: number; exceptions: number }>(),
+  const [workCount, countWork] = useState<{ total: number; exceptions: number; active: number }>(),
     [keyword, search] = useState(''),
     [unit, filterDept] = useState('');
   const [leaver, transfer] = useState<Member>();
@@ -348,7 +349,7 @@ function Console() {
         [
           '已分配席位',
           seats + ' / ' + c.seats_limit,
-          '已激活 ' + members.filter((m) => m.activated && m.seat_assigned).length + ' 人',
+          '本月活跃 ' + (workCount?.active ?? '—') + ' 人',
         ],
         ['可用积分', Number(c.available).toLocaleString(), '企业共享 · 预占 ' + c.reserved],
         ['本月消耗', Number(c.month_used).toLocaleString(), '积分'],
@@ -554,9 +555,7 @@ function Console() {
                       {[
                         '成员',
                         '部门',
-                        '岗位',
-                        '角色',
-                        '数据范围',
+                        '角色 / 岗位',
                         '席位',
                         '本月积分 / 限额',
                         '状态',
@@ -594,15 +593,27 @@ function Console() {
                             {m.email}
                           </td>
                           <td>{m.department ?? '未分配'}</td>
-                          <td>{positions[m.position_code]}</td>
-                          <td>{roles[m.role]}</td>
-                          <td>{scopes[m.data_scope]}</td>
+                          <td>
+                            <strong>{roles[m.role]}</strong>
+                            <small className="member-role">
+                              {positions[m.position_code]} · {scopes[m.data_scope]}
+                            </small>
+                          </td>
                           <td>{m.seat_assigned ? '已分配' : '未分配'}</td>
                           <td>
                             {m.month_used} / {m.monthly_credit_cap ?? '—'}
                           </td>
                           <td>
-                            {m.status === 'disabled' ? '已停用' : m.activated ? '已激活' : '待接受'}
+                            <span
+                              className="work-state"
+                              data-active={m.status !== 'disabled' && m.activated}
+                            >
+                              {m.status === 'disabled'
+                                ? '已停用'
+                                : m.activated
+                                  ? '已激活'
+                                  : '待接受'}
+                            </span>
                           </td>
                           <td>
                             {m === user ? (

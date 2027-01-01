@@ -14,6 +14,7 @@ export interface ForwardRequest {
   readonly upstreamBaseUrl: string;
   readonly accessJwt: string;
   readonly body: string;
+  readonly callKey?: string | undefined;
   readonly budgetRef?: string | undefined;
   readonly billingApp?: string | undefined;
   readonly signal?: AbortSignal | undefined;
@@ -84,6 +85,7 @@ export async function forwardHosted(req: ForwardRequest): Promise<ForwardResult>
     method: 'POST',
     headers: {
       authorization: `Bearer ${req.accessJwt}`,
+      ...(req.callKey ? { 'idempotency-key': req.callKey } : {}),
       ...(req.billingApp ? { 'x-evowork-app-id': req.billingApp } : {}),
       ...(req.budgetRef ? { 'x-evowork-budget-ref': req.budgetRef } : {}),
       'content-type': 'application/json',

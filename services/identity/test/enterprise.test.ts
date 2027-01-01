@@ -392,12 +392,13 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       expect(JSON.stringify(await state())).not.toContain(apiKey);
       expect(JSON.stringify(await call('/tenant/v1/audit', account))).not.toContain(apiKey);
       await call('/tenant/v1/models/disconnect', account, { model: 'model' });
-      const modelCall = (caller = sales, maxOutput = 32) =>
+      const modelCall = (caller = sales, maxOutput = 32, retry?: string) =>
         fetch('http://127.0.0.1:' + addr.port + '/v1/responses', {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
             authorization: 'Bearer ' + caller,
+            ...(retry ? { 'x-client-request-id': retry } : {}),
             'x-evowork-budget-ref': randomUUID(),
           },
           body: JSON.stringify({
@@ -478,6 +479,36 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
         { monthly: null, task: null, warning: null },
         200,
         'PUT',
+      );
+      await pool.query(
+        'update memberships set monthly_credit_cap=5 where tenant_id=$1 and user_id=$2',
+        [t, me.userId],
+      );
+      const setTask = (task: number | null) =>
+        call('/tenant/v1/budget', account, { monthly: null, task, warning: null }, 200, 'PUT');
+      await setTask(5);
+      const both = randomUUID();
+      expect(
+        (
+          await call(
+            credits + 'reserve',
+            internalToken,
+            { ...args, budgetRef: both, requestId: randomUUID() },
+            402,
+          )
+        ).reason,
+      ).toBe('member_monthly');
+      await call('/tenant/v1/budget/requests', sales, { budgetRef: both, credits: 100 });
+      const path =
+        '/tenant/v1/budget/requests/' + (await call(overview, account)).budgetRequests[0].id;
+      expect
+        .soft((await call(path + '/approve', account, {}, 409)).error.message)
+        .toContain('单任务');
+      await call(path + '/reject', account, {});
+      await setTask(null);
+      await pool.query(
+        'update memberships set monthly_credit_cap=null where tenant_id=$1 and user_id=$2',
+        [t, me.userId],
       );
       const charges = (await call('/tenant/v1/billing/detail', account)).charges;
       expect(charges).toContainEqual(
@@ -583,16 +614,34 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
           )
           .toBe('released');
       }
-      const modelResponse = await modelCall();
+      const retryId = randomUUID(),
+        task = randomUUID();
+      const replayCall = () =>
+        fetch('http://127.0.0.1:' + addr.port + '/v1/responses', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer ' + sales,
+            'x-evowork-budget-ref': task,
+            'idempotency-key': retryId,
+          },
+          body: JSON.stringify({ model: 'model', input: [], max_output_tokens: 32 }),
+        });
+      const attempts = await Promise.all([replayCall(), replayCall()]);
+      expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect((await replayCall()).status).toBe(409);
+      const modelResponse = attempts.find((r) => r.ok)!;
       expect(modelResponse.status).toBe(200);
       await modelResponse.text();
       expect(upstreamCalls).toBe(1);
       // 同一用户在个人空间使用相同模型，缓存计费与企业一致，余额及账单各自隔离。
       const personalId = spaces.spaces.find((s: { kind: string }) => s.kind === 'personal').id;
       const individual = await login(personalId, email);
-      const personalRun = await modelCall(individual, 4);
+      const personalRun = await modelCall(individual, 4, retryId);
       expect(personalRun.status).toBe(200);
       await personalRun.text();
+      expect((await modelCall(individual, 4, retryId)).status).toBe(409);
+      expect(upstreamCalls).toBe(2);
       expect(await call('/v1/quota', individual)).toMatchObject({ available: '92', reserved: '0' });
       expect(
         (
@@ -694,5 +743,5 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       await admin.end();
     }
   },
-  30000,
+  90000,
 );

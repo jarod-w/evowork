@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const origin = 'https://api.deepseek.com';
 const model = 'deepseek-flash';
-export async function liveAdapter() {
+export async function liveAdapter(limit = 2) {
   if (process.stdin.isTTY) throw Error('请通过标准输入管道传入测试密钥');
   const authorization = 'Bearer ' + readFileSync(0, 'utf8').trim();
   const catalog = await fetch(origin + '/models', {
@@ -24,7 +24,7 @@ export async function liveAdapter() {
       assert.equal(String(url), origin + '/v1/chat/completions');
       assert.equal(JSON.parse(init.body).model, model);
       assert(!init.body.includes('local-thread-sentinel'));
-      if (++calls > 2) throw Error('超过本次实测调用上限');
+      if (++calls > limit) throw Error('超过本次实测调用上限');
       const upstream = await fetch(url, {
         ...init,
         headers: { ...init.headers, authorization },

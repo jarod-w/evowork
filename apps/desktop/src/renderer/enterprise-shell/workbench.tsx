@@ -146,18 +146,7 @@ type Tab =
   | '报价规则';
 const landing = (app: Application) =>
   app === inventory ? '库存台账' : app === sales ? '报价试算' : '采购比价';
-export function Workbench({
-  app,
-  select,
-  exit,
-  bridge,
-  space,
-  children,
-  reply,
-  suggest,
-  active,
-  taskId,
-}: {
+type ViewProps = {
   taskId?: string | null;
   active: boolean;
   app: Application;
@@ -168,7 +157,33 @@ export function Workbench({
   children: ReactNode;
   reply?: Reply | undefined;
   suggest: (q: string) => void;
-}) {
+};
+const views = {
+  'psi-sales-quote-view': (props: ViewProps) => <LedgerView {...props} app={sales} />,
+  'psi-inventory-view': (props: ViewProps) => <LedgerView {...props} app={inventory} />,
+  'psi-purchase-view': (props: ViewProps) => <LedgerView {...props} app={purchase} />,
+  'psi-finance-view': (props: ViewProps) => <LedgerView {...props} app={finance} />,
+} satisfies Record<
+  (typeof applications)[number]['workbenchViewId'],
+  (props: ViewProps) => ReactNode
+>;
+export function Workbench(props: ViewProps) {
+  const manifest = applications.find((a) => a.id === props.app)!;
+  const View = views[manifest.workbenchViewId];
+  return <View {...props} />;
+}
+function LedgerView({
+  app,
+  select,
+  exit,
+  bridge,
+  space,
+  children,
+  reply,
+  suggest,
+  active,
+  taskId,
+}: ViewProps) {
   const pack = industryPack(space.profile.industryCode),
     general = pack.id === trade.id;
   const fields =
@@ -1598,15 +1613,19 @@ function Documents({
               {head &&
                 can &&
                 status === 'draft' &&
-                act(
-                  'submit',
-                  (d.groupId ? '整单' : '') +
-                    (group.some((r) => r.needsApproval)
-                      ? group.every((r) => r.canDirect)
-                        ? '负责人直批'
-                        : '提交审批'
-                      : '提交确认'),
-                )}
+                (group.some((r) => r.needsApproval) && group.some((r) => r.delegatedByBoss) ? (
+                  <small>请由起草人提交，负责人随后审批</small>
+                ) : (
+                  act(
+                    'submit',
+                    (d.groupId ? '整单' : '') +
+                      (group.some((r) => r.needsApproval)
+                        ? group.every((r) => r.canDirect)
+                          ? '负责人直批'
+                          : '提交审批'
+                        : '提交确认'),
+                  )
+                ))}
               {head && can && d.canReview && (
                 <>
                   {act('reject', '驳回')}

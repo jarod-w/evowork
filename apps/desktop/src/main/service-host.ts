@@ -27,6 +27,7 @@ import { ownerProjectOf } from '@evowork/projects';
 import { inspectOcrBundle, installOcrBundle } from '@evowork/runtime-installer';
 import { renderPdfPages } from '@evowork/ingest/pdf-pages.js';
 import { verifyOcrRuntime } from '@evowork/ingest';
+import { attachmentFromOutcome } from './attachment-view.js';
 import { createAttachmentTextHost } from './attachment-text-host.js';
 import { isDescendantPath } from './local-paths.js';
 import { createLibraryHost, type LibraryHost } from './library-host.js';
@@ -117,7 +118,7 @@ import {
   KERNEL_PROMPT_RULES,
   classifyPath,
 } from '@evowork/policy';
-import { createIngest, createOfficeParser, detectKind, type IngestOutcome } from '@evowork/ingest';
+import { createIngest, createOfficeParser, detectKind } from '@evowork/ingest';
 import { BRAND } from '@evowork/tokens';
 import { createShareFlow, createUploader, shareState } from '@evowork/artifacts';
 import {
@@ -145,7 +146,6 @@ import type {
   RendererEvent,
   SaveProviderKeyInput,
   ComposerAttachmentView,
-  ComposerReferenceView,
   AutomationMutationInput,
   ShareCreateInput,
   DeeplinkDelivery,
@@ -155,7 +155,12 @@ import type {
 } from '../shared/ipc.js';
 import { nextFire } from '@evowork/scheduler';
 import { businessLedgerHost } from './business-ledger-host.js';
-import { applications, industryPack, type Command, type Reply } from '@evowork/industrial-runtime';
+import {
+  applications,
+  grantedIndustrySkills,
+  type Command,
+  type Reply,
+} from '@evowork/industrial-runtime';
 import { profileInfo, tenantCall, type Login } from './profile-host.js';
 import { createAccountSession, originsFromEnv, REFRESH_SECRET, DEVICE_ID_KEY } from './account.js';
 import type { DeeplinkLookup } from './deeplink.js';
@@ -1234,66 +1239,6 @@ export interface ServiceHost {
   readonly reconcileIntervalMs: number;
 }
 
-function attachmentFromOutcome(
-  outcome: IngestOutcome,
-  id: string,
-  originalPath: string,
-): ComposerAttachmentView {
-  const kind =
-    outcome.kind === 'image'
-      ? ('image' as const)
-      : outcome.kind === 'code'
-        ? ('code' as const)
-        : outcome.kind === 'zip'
-          ? ('archive' as const)
-          : ('document' as const);
-  if (outcome.status === 'parsed' || outcome.status === 'passthrough') {
-    const references: ComposerReferenceView[] = outcome.injection.map((item) =>
-      item.type === 'text'
-        ? { type: 'text', text: item.text }
-        : item.type === 'localImage'
-          ? { type: 'localImage', name: outcome.fileName, path: item.path }
-          : { type: 'mention', name: item.name, path: item.path },
-    );
-    return {
-      id,
-      name: outcome.fileName,
-      kind,
-      sizeLabel: '已保存到项目',
-      state: 'ready',
-      references,
-    };
-  }
-  if (outcome.status === 'runtime-missing' || outcome.status === 'unparsed') {
-    const original =
-      outcome.status === 'runtime-missing'
-        ? originalPath
-        : join(
-            outcome.uploadDir,
-            `original${extname(outcome.fileName).toLocaleLowerCase() || '.bin'}`,
-          );
-    return {
-      id,
-      name: outcome.fileName,
-      kind,
-      sizeLabel: outcome.status === 'runtime-missing' ? '缺少解析组件' : '解析失败',
-      state: 'failed',
-      error: outcome.message,
-      references: [],
-      rawReference: { type: 'mention', name: outcome.fileName, path: original },
-    };
-  }
-  return {
-    id,
-    name: outcome.fileName,
-    kind,
-    sizeLabel: '未添加',
-    state: 'failed',
-    error: outcome.rejection.message,
-    references: [],
-  };
-}
-
 /** IPC 频道名。渲染进程只认这几个，不认协议方法名（K2）。 */
 export const IPC = {
   /*
@@ -1371,12 +1316,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
 
   // ⓪ 先建目录 —— 开库与起内核都要求它们已经存在（见 ensurePaths 的注释）
   ensurePaths(options.paths);
-  const pack = industryPack(options.enterpriseLogin?.profile.industryCode);
-  const industrialSkills = applications.flatMap((x, i) =>
-    options.enterpriseLogin?.profile.grantedApps.some((g) => g.appId === x.id)
-      ? [pack.skillIds[i]!]
-      : [],
-  );
+  const industrialSkills = grantedIndustrySkills(options.enterpriseLogin?.profile);
   const catalogPorts = {
     ...desktopCatalogPorts(options.paths, options.pluginsDir),
     industrialSkills,
@@ -4105,9 +4045,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
             },
             profile: async () => {
               const data = await profileInfo(account.origins.identityOrigin, account.accessToken());
-              const next = applications.flatMap((x, i) =>
-                data.grantedApps.some((g) => g.appId === x.id) ? [pack.skillIds[i]!] : [],
-              );
+              const next = grantedIndustrySkills(data);
               if (next.join() !== industrialSkills.join()) {
                 const roots = [...skillDirs(next), ...(options.additionalSkillRoots ?? [])];
                 await adapter.refreshSkillRoots(roots);

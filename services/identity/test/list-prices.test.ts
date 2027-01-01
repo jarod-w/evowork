@@ -1,11 +1,11 @@
 import { ServerResponse, IncomingMessage } from 'node:http';
 import { Socket } from 'node:net';
-import { relayChatAsResponses } from '../src/chat-adapter.js';
+import { relayChatAsResponses, responsesToChatRequest } from '../src/chat-adapter.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { flashPeak, reservationPrices, videoEstimate } from '../src/enterprise/list-prices.js';
 import { receiptUsage, receiptLookup } from '../src/enterprise/receipts.js';
 import { calculateCredits } from '@evowork/account';
@@ -94,6 +94,48 @@ it('DeepSeek 流式原生缓存字段与兼容字段同时存在时只扣一次'
         cached: 7,
       });
     }
+  } finally {
+    socket.destroy();
+  }
+});
+
+it('企业代理在声明、历史调用和上游流之间保留 MCP 命名空间', async () => {
+  const map = new Map(),
+    namespace = 'mcp__business_ledger',
+    name = 'calc_quote';
+  const raw = {
+    tools: [
+      {
+        type: 'namespace',
+        name: namespace,
+        tools: [{ type: 'function', name, parameters: { type: 'object' } }],
+      },
+    ],
+    input: [{ type: 'function_call', name, namespace, call_id: 'a', arguments: '{}' }],
+  };
+  const req = responsesToChatRequest(raw, 'deepseek-flash', true, map);
+  const flat = namespace + '__' + name;
+  expect(req.tools).toMatchObject([{ function: { name: flat } }]);
+  expect(req.messages).toMatchObject([{ tool_calls: [{ function: { name: flat } }] }]);
+  const socket = new Socket();
+  try {
+    const res = new ServerResponse(new IncomingMessage(socket));
+    const write = vi.spyOn(res, 'write').mockReturnValue(true);
+    const delta = {
+      tool_calls: [{ index: 0, id: 'a', function: { name: flat, arguments: '{}' } }],
+    };
+    await relayChatAsResponses(
+      new Response('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n', {
+        headers: { 'content-type': 'text/event-stream' },
+      }),
+      res,
+      undefined,
+      true,
+      map,
+    );
+    const stream = write.mock.calls.map((c) => String(c[0])).join('');
+    expect(stream).toContain('"namespace":"mcp__business_ledger"');
+    expect(stream).toContain('"name":"calc_quote"');
   } finally {
     socket.destroy();
   }

@@ -182,6 +182,22 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     expect(await query(purchase, { ...owner, dataScope: 'self' })).toEqual([]);
     expect(await query(inventory)).toEqual([]);
   });
+  it('零分委外批次保留加工商，允许追加费用', async () => {
+    const { call, order, read } = company('zero-fee', boss.industryCode);
+    const data = kit();
+    data.boms[0]!.outside = '0.005';
+    await call('master', data);
+    let row = await order('sale', '2', '10', '0');
+    for (let i = 0; i < 2; i++)
+      row = ref(await call('assemble', { ...row, qty: '1', processor: '甲' }));
+    const before = await read();
+    expect(statement(before, 'subcontractor', '甲').at(-1)?.at(-1)).toBe('0.01');
+    const zero = before.postings.find((p) => p.kind === 'assembly' && p.fee === '0');
+    expect(zero).toBeDefined();
+    await call('fee_adjust', { original: zero!.stock, reason, delta: '100' });
+    const after = await read();
+    expect(statement(after, 'subcontractor', '甲').at(-1)?.at(-1)).toBe('1.01');
+  });
   it('分批组装按订单行累计到分，不混用不同加工商的尾差', async () => {
     const { call, order, read } = company('assembly-tail', boss.industryCode);
     const data = kit();

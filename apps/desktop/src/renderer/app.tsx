@@ -165,6 +165,7 @@ import {
 import { resolveModelChoice } from './model-selection.js';
 import {
   gateAttachmentsForModel,
+  attachmentInputs,
   modelImageInput,
   routeImageAttachments,
 } from './attachment-capability.js';
@@ -194,7 +195,7 @@ import { SettingsPage, type SettingsSection } from './views/settings.js';
 import { CreateProjectDialog, ProjectsPage } from './views/projects.js';
 import { ProfileModeBadge } from '@evowork/industrial-ui';
 import { Workbench } from './enterprise-shell/workbench.js';
-import { type Application, type Reply } from '@evowork/industrial-runtime';
+import type { EnterpriseRoute } from './enterprise-shell/index.js';
 import { EnterpriseHome, EnterpriseNav, type Space } from './enterprise-shell/index.js';
 import { Sidebar, type RowAction } from './views/sidebar.js';
 import { TaskSearchPalette } from './views/task-search.js';
@@ -726,14 +727,30 @@ function savedComposerDraft(
   return { id: crypto.randomUUID(), text: '', attachments: [], references: [] };
 }
 
-export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonly space?: Space }) {
+type WorkspaceProps = { readonly bridge: EvoworkBridge; readonly space?: Space | undefined };
+export function App(props: WorkspaceProps) {
+  return <Workspace {...props} />;
+}
+const noop = () => {};
+export function Workspace({
+  bridge,
+  space,
+  route,
+}: WorkspaceProps & { readonly route?: EnterpriseRoute }) {
   const enterprise =
-    space?.profile.kind === 'enterprise' ? { ...space, profile: space.profile } : undefined;
-  const [panel, setPanel] = useState<
-    '今日工作' | '业务场景' | '任务中心' | '工作成果' | '企业管理'
-  >('今日工作');
-  const [business, setBusiness] = useState<Application>();
-  const [ledgerReply, setLedgerReply] = useState<Reply>();
+    route && space?.profile.kind === 'enterprise'
+      ? { ...space, profile: space.profile }
+      : undefined;
+  const {
+    panel = '今日工作',
+    setPanel = noop,
+    business,
+    setBusiness = noop,
+    ledgerReply,
+    setLedgerReply = noop,
+    studioProject,
+    setStudioProject = noop,
+  } = route ?? {};
   function closeLedger() {
     setBusiness(undefined);
     setLedgerReply(undefined);
@@ -2893,7 +2910,10 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
           releaseEnvironmentRef.current();
         }
       }
-      const attachmentReferences = gatedAttachments.flatMap((attachment) => attachment.references);
+      const attachmentReferences = attachmentInputs(
+        gatedAttachments,
+        Boolean(business && space?.profile.kind === 'enterprise'),
+      );
       const outgoingReferences = [...references, ...attachmentReferences];
       if (!text && outgoingReferences.length === 0) return;
       if (
@@ -4356,10 +4376,6 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             openHomeDraft();
             setPanel('今日工作');
           }}
-          studio={() => {
-            closeLedger();
-            setView('video-studio');
-          }}
           active={view}
           panel={panel}
           select={(next) => {
@@ -4596,6 +4612,7 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
               .catch((error: unknown) => reportFailure(error, '没能打开系统设置。'));
           }}
           imagePorts={bridge}
+          studioProject={studioProject}
           videoPorts={bridge}
           onOpenVideoSettings={() => {
             setSettingsSection('models');
@@ -4962,7 +4979,10 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
           openSearch={() => setSearchOpen(true)}
           showScenes={() => setPanel('业务场景')}
           showTasks={() => setPanel('任务中心')}
-          video={() => setView('video-studio')}
+          video={() => {
+            setStudioProject(undefined);
+            setView('video-studio');
+          }}
           image={() => {
             openHomeDraft();
             setPanel('今日工作');
@@ -4977,7 +4997,16 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
             continuingTasks.current.add(threadId);
             try {
               const task = tasks.find((t) => t.id === threadId);
-              if (!task) throw new Error('请先打开对应的本机任务');
+              if (!task) {
+                const project = (await bridge.listVideoStudioProjects?.())?.find(
+                  (p) => p.id === threadId,
+                );
+                if (!project) throw new Error('找不到对应的本机任务或视频项目');
+                closeLedger();
+                setStudioProject(project.id);
+                setView('video-studio');
+                return;
+              }
               await bridge.openTask({ threadId });
               setActiveTaskId(threadId);
               await bridge.send({
@@ -5614,6 +5643,7 @@ function MainPage(props: {
   readonly onOpenLibrary: () => void;
   readonly onOpenAudit: () => void;
   readonly imagePorts?: EvoworkBridge | undefined;
+  readonly studioProject?: string | undefined;
   readonly videoPorts?: EvoworkBridge | undefined;
   readonly onOpenVideoSettings?: (() => void) | undefined;
   readonly computerUse?: ComputerUseStatusView | null | undefined;
@@ -5758,6 +5788,7 @@ function MainPage(props: {
     case 'video-studio':
       return (
         <VideoStudioView
+          resumeProject={props.studioProject}
           ports={props.videoPorts ?? {}}
           workspacePath={props.workingDirectory?.path ?? null}
           defaultChatModelId={props.agentWorkspaceModelId}

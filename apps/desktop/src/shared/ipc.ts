@@ -456,6 +456,8 @@ export interface AttachmentTextInput extends PickAttachmentsInput {
   readonly startPage?: number | undefined;
 }
 export interface ComposerAttachmentView {
+  /** 只在工业工作台明确发送附件时加入对话，不影响本地导入和普通办公。 */
+  readonly tablePreview?: string;
   readonly textProcessing?:
     | {
         readonly state: string;

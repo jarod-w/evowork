@@ -1,9 +1,9 @@
 import { Results, TaskCenter, RecentResults } from './activity.js';
 import { BusinessManageView } from './business-manage-view.js';
 import { applications, type Application, type Reply } from '@evowork/industrial-runtime';
-import { useEffect, useState, useRef, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ProfileView, TaskRowView } from '../../shared/ipc.js';
-import { App, type EvoworkBridge } from '../app.js';
+import { Workspace, type EvoworkBridge } from '../app.js';
 import type { Scenario } from '../views/home.js';
 import { renderIcon } from '../components/icons.js';
 import '@evowork/industrial-ui/style.css';
@@ -16,87 +16,39 @@ export interface Space {
   refresh: () => void;
   act: (request: () => Promise<unknown>) => void;
 }
-export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
-  const [profile, setProfile] = useState<ProfileView>(),
-    [pending, setPending] = useState(false),
-    [message, setMessage] = useState('');
-  const [epoch, setEpoch] = useState(0);
-  const generation = useRef(0);
-  async function refresh() {
-    const current = ++generation.current;
-    try {
-      const next = await bridge.getProfile!();
-      if (current === generation.current)
-        setProfile((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    } catch {
-      if (current === generation.current) setMessage('暂时无法读取工作空间，请重试。');
-    }
-  }
-  useEffect(() => {
-    void refresh();
-  }, []);
-  useEffect(() => {
-    if (profile?.kind !== 'enterprise' || pending) return;
-    const update = () => {
-      if (!document.hidden) void refresh();
-    };
-    window.addEventListener('focus', update);
-    const timer = window.setInterval(update, 30000);
-    return () => {
-      window.removeEventListener('focus', update);
-      window.clearInterval(timer);
-    };
-  }, [profile?.kind, pending]);
-  async function change(target?: 'enterprise' | 'personal') {
-    if (
-      !window.confirm(
-        '切换后会结束正在执行的任务、关闭电脑操控并断开手机连接。请先保存编辑，确定切换？',
-      )
-    )
-      return;
-    generation.current++;
-    setPending(true);
-    setMessage('');
-    try {
-      setProfile(await bridge.switchProfile!(target));
-    } catch (e) {
-      await refresh();
-      setMessage(e instanceof Error ? e.message : '切换失败，请重新登录');
-    } finally {
-      setEpoch((v) => v + 1);
-      setPending(false);
-    }
-  }
-  async function act(request: () => Promise<unknown>) {
-    try {
-      await request();
-      await refresh();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : '操作失败');
-    }
-  }
+
+export type EnterpriseRoute = {
+  panel: Panel;
+  setPanel: (v: Panel) => void;
+  business: Application | undefined;
+  setBusiness: (v: Application | undefined) => void;
+  ledgerReply: Reply | undefined;
+  setLedgerReply: (v: Reply | undefined) => void;
+  studioProject: string | undefined;
+  setStudioProject: (id: string | undefined) => void;
+};
+export function EnterpriseShell({ bridge, space }: { bridge: EvoworkBridge; space: CompanySpace }) {
+  const [panel, setPanel] = useState<Panel>('今日工作');
+  const [business, setBusiness] = useState<Application>();
+  const [ledgerReply, setLedgerReply] = useState<Reply>();
+  const [studioProject, setStudioProject] = useState<string>();
   return (
-    <>
-      {message && (
-        <div className="ew-space-error" role="alert">
-          {message}
-          <button
-            onClick={() => {
-              setMessage('');
-              void refresh();
-            }}
-          >
-            重新读取
-          </button>
-        </div>
-      )}
-      {profile && (
-        <App key={epoch} bridge={bridge} space={{ profile, pending, change, refresh, act }} />
-      )}
-    </>
+    <Workspace
+      bridge={bridge}
+      space={space}
+      route={{
+        panel,
+        setPanel,
+        business,
+        setBusiness,
+        ledgerReply,
+        setLedgerReply,
+        studioProject,
+        setStudioProject,
+      }}
+    />
   );
 }
-
 const names: Record<string, string> = {
   'psi.sales-quote': '销售报价',
   'psi.inventory': '库存管理',
@@ -123,7 +75,6 @@ export function EnterpriseNav({
   settings,
   space,
   home,
-  studio,
   active,
   panel,
   select,
@@ -133,7 +84,6 @@ export function EnterpriseNav({
   bridge: EvoworkBridge;
   settings: () => void;
   home: () => void;
-  studio: () => void;
   search: () => void;
   active: string;
   panel: Panel;
@@ -195,9 +145,7 @@ export function EnterpriseNav({
       >
         {renderIcon('automation')}任务中心
       </button>
-      <button aria-current={active === 'video-studio'} onClick={studio}>
-        {renderIcon('catalog')}视频工作室
-      </button>
+
       <footer>
         <div className="ew-person">
           <b>{p.memberName?.slice(0, 1) || '我'}</b>
@@ -284,7 +232,7 @@ export function EnterpriseHome({
       current = false;
     };
   }, [bridge, p, panel, revision]);
-  const [filter, setFilter] = useState('全部');
+  const [filter, setFilter] = useState('待我确认');
   const [keyword, search] = useState(''),
     [section, setSection] = useState('返回场景');
   const only = section === '我的收藏';
@@ -313,7 +261,19 @@ export function EnterpriseHome({
   const office: Tile[] = scenarios.map((s) => ({
     id: 'office.' + s.id,
     name: s.name,
-    icon: s.icon ?? 'file-text',
+    icon: /会议/.test(s.name)
+      ? 'message-circle'
+      : /表格/.test(s.name)
+        ? 'catalog'
+        : /岗位/.test(s.name)
+          ? 'team'
+          : /合同/.test(s.name)
+            ? 'book'
+            : /分析/.test(s.name)
+              ? 'pie-chart'
+              : /比价/.test(s.name)
+                ? 'search'
+                : (s.icon ?? 'file-text'),
     group: '通用办公',
     click: () => choose(s),
   }));
@@ -365,10 +325,23 @@ export function EnterpriseHome({
                 }),
     };
   });
+  const aliases: Record<string, string> = {
+    'psi.sales-quote': '智能报价 AI报价 眼镜报价 询价 16 18 19 65',
+    'psi.inventory': '智能进销存 备料 仓储与库存 收货核验 31 36 37 38 39 40 46',
+    'psi.purchase': '采购比价 询价 供应商报价 降本试算 31 32 33 34 35 43',
+    'psi.finance': '收付款 核对客户回执 往来对账 应收 应付 45 51 53 64',
+  };
+  const query = term.replace(/\s/g, '').replace(/^(?:场景|#)?0*(\d+)$/, '$1');
   const cards = [...industrialCards, ...office, ...creative];
   const matches = (r: Tile) =>
     (!only || favorites.includes(r.id)) &&
-    [r.name, r.id, r.group].join(' ').toLowerCase().includes(keyword.trim().toLowerCase());
+    (/^[0-9]+$/.test(query) && aliases[r.id]
+      ? aliases[r.id]!.split(' ').includes(query)
+      : [r.name, r.id, r.group, aliases[r.id]]
+          .join(' ')
+          .toLowerCase()
+          .replace(/\s/g, '')
+          .includes(query));
   const tile = (r: Tile) => (
     <div className="ew-scene-tile" key={r.id}>
       <button onClick={r.click} disabled={!r.click}>
@@ -387,13 +360,24 @@ export function EnterpriseHome({
       </button>
     </div>
   );
+  const pausedIds = new Set(p.pauses.map((r) => r.localTaskId));
+  const statuses = {
+    running: '执行中',
+    pending: '待我确认',
+    completed: '已完成',
+    failed: '失败',
+    planning: '规划中',
+    interrupted: '已中断',
+    archived: '已归档',
+    idle: '未开始',
+  };
   const localMatch = (t: TaskRowView, v: string) =>
     v === '全部' ||
     (v === '已完成'
       ? t.status === 'completed'
       : v === '待我确认'
-        ? t.status === 'pending'
-        : t.status === 'running');
+        ? t.status === 'pending' || pausedIds.has(t.id)
+        : t.status === 'running' && !pausedIds.has(t.id));
   const count = (v: string) =>
     tasks.filter((t) => localMatch(t, v)).length +
     (queue ?? []).filter(
@@ -407,12 +391,20 @@ export function EnterpriseHome({
       items.slice(0, panel === '今日工作' ? 5 : items.length).map((t) => (
         <button className="ew-business-row" key={t.id} onClick={() => open(t.id)}>
           {renderIcon('file-text')}
-          {t.title || '未命名任务'}
-          <small>{t.timeLabel}</small>
+          <span>
+            {t.title || '未命名任务'}
+            <small>
+              {t.source === 'automation' ? '自动执行' : t.source === 'cli' ? '命令行' : '我发起'} ·{' '}
+              {p.memberName ?? '我'} · {t.timeLabel}
+            </small>
+          </span>
+          <small className="queue-status">
+            {pausedIds.has(t.id) ? '预算暂停' : statuses[t.status]}
+          </small>
         </button>
       ))
     ) : (
-      <p>暂无本机任务</p>
+      <p hidden={count(filter) > 0}>暂无符合条件的任务</p>
     );
   const activity = { bridge, tasks, industrial, open, profile: p, newTask };
   if (panel === '工作成果') return <Results {...activity} library={results} />;
@@ -471,7 +463,7 @@ export function EnterpriseHome({
             <b>预算暂停 · {reasons[r.reason]}</b>
             {r.localTaskId && (
               <p>
-                {tasks.find((t) => t.id === r.localTaskId)?.title ?? '本机任务'}{' '}
+                {tasks.find((t) => t.id === r.localTaskId)?.title ?? '本机任务或视频项目'}{' '}
                 {(!['member_monthly', 'task_cap'].includes(r.reason) ||
                   r.decision === 'approved') && (
                   <button onClick={() => space.act(() => resume(r.localTaskId!))}>继续执行</button>
@@ -523,6 +515,16 @@ export function EnterpriseHome({
                     placeholder="搜索场景编号、应用或任务…"
                     aria-label="搜索场景"
                   />
+                  <button
+                    className="ew-star-switch"
+                    aria-pressed={only}
+                    onClick={() => {
+                      setSection(only ? '返回场景' : '我的收藏');
+                      search('');
+                    }}
+                  >
+                    {only ? '收起常用' : '我的常用'}
+                  </button>
                 </div>
                 <details className="ew-scene-more">
                   <summary>更多入口</summary>
@@ -571,7 +573,7 @@ export function EnterpriseHome({
                       ? '我的收藏'
                       : '业务应用'}
                 </h2>
-                <div className="ew-scene-grid">
+                <div className="ew-scene-grid ew-industrial-grid">
                   {industrialCards.filter(matches).map((row) => (
                     <section key={row.id}>
                       <h3>{row.group}</h3>
@@ -638,7 +640,7 @@ export function EnterpriseHome({
                   工作队列<button onClick={showTasks}>查看全部 〉</button>
                 </h2>
                 <div className="ew-business-tabs">
-                  {['全部', '待我确认', '协作中', '已完成'].map((v) => (
+                  {['待我确认', '协作中', '已完成'].map((v) => (
                     <button key={v} aria-current={v === filter} onClick={() => setFilter(v)}>
                       {v} <small>{count(v)}</small>
                     </button>
@@ -660,9 +662,12 @@ export function EnterpriseHome({
                         onClick={() => industrial(r.app, r.id)}
                       >
                         {renderIcon('file-text')}
-                        {r.itemId}
-                        {!r.id.includes(':') && ' · ' + r.id.slice(0, 8)}
-                        <small>{r.action}</small>
+                        <span>
+                          {r.itemId}
+                          {!r.id.includes(':') && ' · ' + r.id.slice(0, 8)}
+                          <small>{names[r.app]} · 由我处理</small>
+                        </span>
+                        <small className="queue-status">{r.action}</small>
                       </button>
                     ))}
                 {list(tasks.filter((t) => localMatch(t, filter)))}

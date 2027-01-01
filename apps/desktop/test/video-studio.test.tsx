@@ -75,6 +75,27 @@ function sampleProject(overrides?: Partial<VideoStudioProjectView>): VideoStudio
   };
 }
 
+it('预算恢复按项目 ID 定位原镜头，不自动再次提交生成', async () => {
+  const project = sampleProject(),
+    generate = vi.fn();
+  const operations = vi.fn(async () => []);
+  render(
+    <VideoStudioView
+      resumeProject={project.id}
+      ports={{
+        listVideoStudioProjects: async () => [
+          sampleProject({ id: 'other', title: '其他' }),
+          project,
+        ],
+        getVideoOperations: operations,
+        studioGenerateShot: generate,
+      }}
+    />,
+  );
+  expect(await screen.findByLabelText('制作步骤')).toBeTruthy();
+  expect(operations).toHaveBeenCalledWith({ threadId: project.id });
+  expect(generate).not.toHaveBeenCalled();
+});
 function makeSaveProject(base: VideoStudioProjectView) {
   return vi.fn(async (input: SaveVideoStudioProjectInput): Promise<VideoStudioProjectView> => ({
     ...base,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api, request } from './api.js';
 import type { Member } from './main.js';
 type Charge = {
@@ -88,7 +88,7 @@ function group(xs: Charge[], by: (r: Charge) => string) {
   }
   return map;
 }
-function csv(rows: string[][]) {
+function csv(rows: string[][], filename = '消费明细.csv') {
   const value = rows
     .map((r) =>
       r
@@ -97,7 +97,7 @@ function csv(rows: string[][]) {
     )
     .join('\r\n');
   const link = document.createElement('a');
-  link.download = '消费明细.csv';
+  link.download = filename;
   link.href = URL.createObjectURL(new Blob(['\uFEFF' + value], { type: 'text/csv;charset=utf-8' }));
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
@@ -170,9 +170,10 @@ export function Activity({
   initialStatus?: string;
   tab: string;
   members: Member[];
-  countWork: (n: { total: number; exceptions: number }) => void;
+  countWork: (n: { total: number; exceptions: number; active: number }) => void;
   go: (page: string, tab?: string) => void;
 }) {
+  const [expanded, expand] = useState('');
   const [data, set] = useState<Billing>(),
     [tasks, work] = useState<Work[]>([]),
     [error, fail] = useState(''),
@@ -209,7 +210,18 @@ export function Activity({
     if (data && !tab) {
       const linked = new Set(tasks.map((w) => w.budget_ref));
       const paused = new Set(data.paused.map((p) => p.budget_ref));
+      const month = day(new Date().toISOString()).slice(0, 7);
       countWork({
+        active: new Set(
+          [
+            ...tasks
+              .filter((w) => w.updated_at && day(w.updated_at).startsWith(month))
+              .map((w) => w.owner_user_id),
+            ...data.charges
+              .filter((c) => day(c.occurred_at).startsWith(month))
+              .map((c) => c.payer_user_id),
+          ].filter(Boolean),
+        ).size,
         exceptions:
           tasks.filter(
             (w) =>
@@ -273,14 +285,18 @@ export function Activity({
     codes.set(w.budget_ref, old && old !== w.app_id ? '跨应用 · 未标记' : w.app_id);
   }
   const app = (c: Charge) => label(c.app_id ?? codes.get(c.budget_ref) ?? '通用办公');
-  const charges = data.charges.filter(
+  const periods = data.charges.filter(
     (c) =>
       (!person || person === c.payer_user_id) &&
       (!dept || dept === c.department) &&
-      within(c.occurred_at) &&
-      matches([name(c.payer_user_id), c.model_id, c.budget_ref, app(c)].join(' ')),
+      within(c.occurred_at),
   );
-  const refs = group(detail || analysis ? charges : data.charges, (c) => c.budget_ref);
+  const charges = periods.filter((c) =>
+    matches([name(c.payer_user_id), c.model_id, c.budget_ref, app(c)].join(' ')),
+  );
+  const refs = group(detail || analysis ? charges : periods, (c) => c.budget_ref);
+  const full = group(data.charges, (c) => c.budget_ref);
+
   const pauses = new Map(data.paused.map((p) => [p.budget_ref, p]));
   const columns = ['时间', '任务编号', '成员', '部门', '应用', '模型', '阶段', 'Token', '积分'];
   const row = (c: Charge) => [
@@ -345,14 +361,42 @@ export function Activity({
             ? ['failed', 'budget_paused', 'waiting_data'].includes(w.status)
             : source[w.source] === tab)) &&
         (!status || status === w.status) &&
-        (!person || person === w.owner_user_id) &&
-        (!w.updated_at || within(w.updated_at)) &&
+        (w.budget_ref && full.has(w.budget_ref)
+          ? refs.has(w.budget_ref)
+          : (!person || person === w.owner_user_id) &&
+            (!dept || members.find((m) => m.userId === w.owner_user_id)?.department === dept) &&
+            ((!from && !to) || (!!w.updated_at && within(w.updated_at)))) &&
         matches([w.id, w.budget_ref, label(w.kind), name(w.owner_user_id), w.item_id].join(' ')),
     )
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const firstRecord = new Map<string, string>();
   for (const w of records)
     if (w.budget_ref && !firstRecord.has(w.budget_ref)) firstRecord.set(w.budget_ref, w.id);
+  function exportRecords() {
+    const rows = records.flatMap((w) => {
+      const prefix = [
+        label(w.kind),
+        source[w.source] ?? w.source,
+        name(w.owner_user_id),
+        state[w.status] ?? w.status,
+        w.id,
+        w.linked_doc_id ?? '',
+        w.updated_at ? time(w.updated_at) : '',
+      ];
+      const lines =
+        w.budget_ref && firstRecord.get(w.budget_ref) === w.id ? refs.get(w.budget_ref) : undefined;
+      return lines?.length
+        ? lines.map((c) => [...prefix, ...row(c)])
+        : [[...prefix, '', w.budget_ref ?? '', '', '', '', '', '', '', '']];
+    });
+    csv(
+      [
+        ['工作内容', '来源', '责任人', '状态', '工作编号', '关联单据', '更新时间', ...columns],
+        ...rows,
+      ],
+      '工作记录.csv',
+    );
+  }
   return (
     <>
       {(analysis || home) && <Trends charges={charges} />}
@@ -360,6 +404,7 @@ export function Activity({
         <div className="spread">
           <h2>{home ? '最近工作' : analysis ? '应用用量' : tab}</h2>
           {home && <button onClick={() => go('工作记录')}>全部记录 ›</button>}
+          {!home && !analysis && !detail && <button onClick={exportRecords}>导出记录</button>}
           {(detail || analysis) && (
             <button onClick={() => csv([columns, ...charges.map(row)])}>导出明细 CSV</button>
           )}
@@ -379,14 +424,13 @@ export function Activity({
                 </option>
               ))}
             </select>
-            {detail || analysis ? (
-              <select aria-label="部门" onChange={(e) => department(e.target.value)}>
-                <option value="">全部部门</option>
-                {[...new Set(data.charges.map((c) => c.department))].map(
-                  (d) => d && <option key={d}>{d}</option>,
-                )}
-              </select>
-            ) : (
+            <select aria-label="部门" onChange={(e) => department(e.target.value)}>
+              <option value="">全部部门</option>
+              {[...new Set(data.charges.map((c) => c.department))].map(
+                (d) => d && <option key={d}>{d}</option>,
+              )}
+            </select>
+            {!detail && !analysis && (
               <select aria-label="状态" onChange={(e) => filter(e.target.value)}>
                 <option value="">全部状态</option>
                 {Object.entries(state).map(([k, v]) => (
@@ -436,28 +480,64 @@ export function Activity({
             </details>
           ))
         ) : (
-          records.slice(0, home ? 5 : undefined).map((w) => {
-            const shared = w.budget_ref && firstRecord.get(w.budget_ref) !== w.id;
-            const costs = !shared && w.budget_ref ? (refs.get(w.budget_ref) ?? []) : [];
-            return (
-              <details key={w.id}>
-                <summary>
-                  {label(w.kind)} · {name(w.owner_user_id)} · {source[w.source]} · {state[w.status]}{' '}
-                  · {shared ? '与同一任务共用费用' : '任务合计 ' + sum(costs) + ' 积分'}
-                </summary>
-                <p>
-                  {w.updated_at && time(w.updated_at)} 编号 {w.id} 发起人{' '}
-                  {name(w.initiator_user_id) || '—'}
-                </p>
-                {w.linked_doc_id && (
-                  <p>
-                    关联单据 {w.linked_doc_id} {w.item_id} × {w.qty}
-                  </p>
-                )}
-                {costs.length > 0 && timeline(costs)}
-              </details>
-            );
-          })
+          <div className="work-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {['工作内容', '来源', '责任人', '时间', '状态', '积分', '操作'].map((s) => (
+                    <th key={s}>{s}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {records.slice(0, home ? 5 : undefined).map((w) => {
+                  const shared = w.budget_ref && firstRecord.get(w.budget_ref) !== w.id;
+                  const costs = w.budget_ref ? (refs.get(w.budget_ref) ?? []) : [];
+                  const all = w.budget_ref ? (full.get(w.budget_ref) ?? []) : [];
+                  return (
+                    <Fragment key={w.id}>
+                      <tr>
+                        <td>
+                          <strong>{label(w.kind)}</strong> {w.item_id}
+                        </td>
+                        <td>{source[w.source] ?? w.source}</td>
+                        <td>{name(w.owner_user_id)}</td>
+                        <td>{w.updated_at ? time(w.updated_at) : '—'}</td>
+                        <td>
+                          <span className="work-state">{state[w.status] ?? w.status}</span>
+                        </td>
+                        <td>{shared ? '共用费用' : sum(costs)}</td>
+                        <td>
+                          <button
+                            aria-expanded={expanded === w.id}
+                            onClick={() => expand(expanded === w.id ? '' : w.id)}
+                          >
+                            {expanded === w.id ? '收起' : '查看'}
+                          </button>
+                        </td>
+                      </tr>
+                      {expanded === w.id && (
+                        <tr>
+                          <td colSpan={7}>
+                            <p>
+                              编号 {w.id} · 发起人 {name(w.initiator_user_id) || '—'} · 筛选合计{' '}
+                              {sum(costs)} 积分 · 任务合计 {sum(all)} 积分
+                            </p>
+                            {w.linked_doc_id && (
+                              <p>
+                                关联单据 {w.linked_doc_id} {w.item_id} × {w.qty}
+                              </p>
+                            )}
+                            {!!costs.length && timeline(costs)}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
         {!(detail || analysis ? charges : records).length && <p>暂无符合条件的记录</p>}
       </section>

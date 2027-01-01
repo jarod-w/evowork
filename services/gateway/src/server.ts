@@ -10,7 +10,7 @@
  *   · `GET  /v1/evowork/models`   —— 桌面 App 读能力声明（D2「降级必须显式」的落点）
  *   · `GET  /healthz` / `/readyz` —— 部署探活
  */
-import { meteredBody } from './budget-ref.js';
+import { meteredBody, billingCallKey } from './budget-ref.js';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 import {
@@ -499,7 +499,12 @@ export function createGatewayServer(options: ServerOptions): Server {
         redirect: 'error',
         headers: {
           authorization: `Bearer ${fwd.accessJwt}`,
-          ...(options.budgetRef && method === 'POST' ? { 'x-evowork-budget-ref': ref(req)! } : {}),
+          ...(options.budgetRef && method === 'POST'
+            ? {
+                'x-evowork-budget-ref': ref(req)!,
+                'idempotency-key': billingCallKey(req.headers, ref(req)!, rawBody ?? ''),
+              }
+            : {}),
           ...(rawBody !== undefined ? { 'content-type': 'application/json' } : {}),
         },
         ...(rawBody !== undefined ? { body: rawBody } : {}),
@@ -814,11 +819,13 @@ export function createGatewayServer(options: ServerOptions): Server {
     try {
       const budgetRef = ref(req);
       const thread = req.headers['thread-id'];
+      const outgoing = budgetRef ? meteredBody(raw, budgetRef) : raw;
       const out = await forwardHosted({
         upstreamBaseUrl: fwd.upstreamBaseUrl,
         accessJwt: fwd.accessJwt,
-        body: budgetRef ? meteredBody(raw, budgetRef) : raw,
+        body: outgoing,
         budgetRef,
+        callKey: budgetRef ? billingCallKey(req.headers, budgetRef, outgoing) : undefined,
         billingApp:
           budgetRef && typeof thread === 'string' ? options.billingApp?.(thread) : undefined,
         signal: abortFwd.signal,

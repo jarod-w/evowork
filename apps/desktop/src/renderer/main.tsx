@@ -7,7 +7,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { ShellRouter } from './enterprise-shell/index.js';
+import { ShellRouter } from './shell-router.js';
 import { TOKENS_CSS } from '@evowork/tokens';
 import { detectDesktopPlatform } from './platform.js';
 import './styles/app.css';

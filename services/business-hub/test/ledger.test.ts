@@ -165,6 +165,7 @@ describe.skipIf(!uri)('独立业务库', () => {
   });
   it('A4 红线、审批按版本失效、脱敏出单和直接销售拦截', async () => {
     const saved = await send('draft_quotation', sale, worker, randomUUID(), 'agent');
+    await expect(send('submit', ref(saved), boss)).rejects.toThrow(/起草人/);
     const pending = await send('submit', ref(saved));
     expect((await send('queue', {}, boss)).queue).toContainEqual(
       expect.objectContaining({ action: '待我审批', id: saved.recordId }),

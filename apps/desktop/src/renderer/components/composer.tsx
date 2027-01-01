@@ -453,6 +453,7 @@ const MIN_ROWS = 3;
 const MAX_ROWS = 12;
 
 export function Composer(props: ComposerProps) {
+  const [moreOptions, toggleOptions] = useState(false);
   const attachments = props.attachments ?? [];
   const runState = props.runState ?? 'idle';
   const mode = props.mode ?? 'request-approval';
@@ -1197,74 +1198,95 @@ export function Composer(props: ComposerProps) {
               </Popover>
             </span>
 
-            <InlineSelect
-              ariaLabel="审批档"
-              icon={renderIcon('sparkle')}
-              placeholder="请求批准"
-              value={mode}
-              options={modeOptions.map((option) => ({
-                id: option.id,
-                label: option.label,
-                description: option.description,
-                disabled: option.allowed === false,
-                disabledReason: option.disabledReason,
-                danger: option.danger,
-              }))}
-              overridden={props.overrides?.mode}
-              onResetOverride={() => props.onResetOverride?.('mode')}
-              onChange={(id) => {
-                if (id === 'full-access') {
-                  setConfirmFullAccess(true);
-                  return;
-                }
-                props.onModeChange?.(id as ModeId);
-              }}
-            />
+            {props.pickScene && (
+              <button
+                className="ew-pick-scene"
+                type="button"
+                aria-expanded={moreOptions}
+                onClick={() => toggleOptions((v) => !v)}
+              >
+                {renderIcon('settings')}
+                {mode === 'full-access' ? '完全访问' : '设置'}
+              </button>
+            )}
+            {(!props.pickScene || moreOptions) && (
+              <>
+                <InlineSelect
+                  ariaLabel="审批档"
 
-            <InlineSelect
-              ariaLabel="选择项目"
-              icon={renderIcon('folder')}
-              placeholder={props.workspaceLabel ?? '不使用项目'}
-              hideChevron={props.workspaceLocked}
-              value={props.workspaceLocked ? undefined : (props.workspaceId ?? 'no-project')}
-              options={
-                props.workspaceLocked
-                  ? []
-                  : [
-                      {
-                        id: 'no-project',
-                        label: '不使用项目',
-                        description: '附件和产物保存在这个任务的独立目录',
-                      },
-                      ...(props.workspaces ?? []).map((option) => ({
-                        ...option,
-                        disabled: option.allowed === false,
-                        disabledReason: option.disabledReason,
-                      })),
-                    ]
-              }
-              disabled={interactionBusy}
-              disabledReason={
-                props.sendRecoveryPending ? '正在核对上次发送…' : '正在准备文件和工作目录…'
-              }
-              actions={
-                props.workspaceLocked
-                  ? props.onNewTaskInOtherProject
-                    ? [
-                        {
-                          id: 'new-in-project',
-                          label: '在其他项目新建任务…',
-                          onSelect: props.onNewTaskInOtherProject,
-                        },
-                      ]
-                    : []
-                  : props.onPickFolder
-                    ? [{ id: 'pick-folder', label: '选择文件夹…', onSelect: props.onPickFolder }]
-                    : []
-              }
-              onChange={(id) => props.onWorkspaceChange?.(id)}
-            />
+                  icon={renderIcon('sparkle')}
+                  placeholder="请求批准"
+                  value={mode}
+                  options={modeOptions.map((option) => ({
+                    id: option.id,
+                    label: option.label,
+                    description: option.description,
+                    disabled: option.allowed === false,
+                    disabledReason: option.disabledReason,
+                    danger: option.danger,
+                  }))}
+                  overridden={props.overrides?.mode}
+                  onResetOverride={() => props.onResetOverride?.('mode')}
+                  onChange={(id) => {
+                    if (id === 'full-access') {
+                      setConfirmFullAccess(true);
+                      return;
+                    }
+                    props.onModeChange?.(id as ModeId);
+                  }}
+                />
 
+                <InlineSelect
+                  ariaLabel="选择项目"
+                  icon={renderIcon('folder')}
+                  placeholder={props.workspaceLabel ?? '不使用项目'}
+                  hideChevron={props.workspaceLocked}
+                  value={props.workspaceLocked ? undefined : (props.workspaceId ?? 'no-project')}
+                  options={
+                    props.workspaceLocked
+                      ? []
+                      : [
+                          {
+                            id: 'no-project',
+                            label: '不使用项目',
+                            description: '附件和产物保存在这个任务的独立目录',
+                          },
+                          ...(props.workspaces ?? []).map((option) => ({
+                            ...option,
+                            disabled: option.allowed === false,
+                            disabledReason: option.disabledReason,
+                          })),
+                        ]
+                  }
+                  disabled={interactionBusy}
+                  disabledReason={
+                    props.sendRecoveryPending ? '正在核对上次发送…' : '正在准备文件和工作目录…'
+                  }
+                  actions={
+                    props.workspaceLocked
+                      ? props.onNewTaskInOtherProject
+                        ? [
+                            {
+                              id: 'new-in-project',
+                              label: '在其他项目新建任务…',
+                              onSelect: props.onNewTaskInOtherProject,
+                            },
+                          ]
+                        : []
+                      : props.onPickFolder
+                        ? [
+                            {
+                              id: 'pick-folder',
+                              label: '选择文件夹…',
+                              onSelect: props.onPickFolder,
+                            },
+                          ]
+                        : []
+                  }
+                  onChange={(id) => props.onWorkspaceChange?.(id)}
+                />
+              </>
+            )}
             {props.pickScene && (
               <button type="button" className="ew-pick-scene" onClick={props.pickScene}>
                 {renderIcon('catalog')}选场景
@@ -1272,7 +1294,7 @@ export function Composer(props: ComposerProps) {
             )}
             <span className="ew-composer-tool-spacer" />
 
-            {props.models ? (
+            {props.models && (!props.pickScene || moreOptions) ? (
               <ModelSelect
                 models={props.models}
                 value={props.modelId}

@@ -33,6 +33,37 @@ export function localBudgets(path: string) {
     },
   };
 }
+// 内核的 x-client-request-id 可能是会话 ID。仅在本机派生单次调用键。
+export function billingCallKey(
+  headers: import('node:http').IncomingHttpHeaders,
+  ref: string,
+  raw: string,
+) {
+  const token = headers['idempotency-key'];
+  const meta = headers['x-codex-turn-metadata'];
+  let turn: unknown;
+  if (typeof meta === 'string') {
+    try {
+      turn = JSON.parse(meta)?.turn_id;
+    } catch {
+      /* 缺省按独立请求计 */
+    }
+  }
+  const client = headers['x-client-request-id'];
+  const call =
+    typeof token === 'string' && token
+      ? ['explicit', token]
+      : typeof turn === 'string' && turn
+        ? ['turn', turn, raw]
+        : typeof client === 'string' && client && client !== headers['thread-id']
+          ? ['client', client, raw]
+          : undefined;
+  return call
+    ? createHash('sha256')
+        .update(JSON.stringify([ref, ...call]))
+        .digest('hex')
+    : randomUUID();
+}
 export function meteredBody(raw: string, budgetRef: string) {
   const body = JSON.parse(raw) as Record<string, unknown>;
   delete body.client_metadata;

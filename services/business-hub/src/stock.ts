@@ -323,7 +323,8 @@ export async function post(c: Context, op: string, input: unknown) {
         );
     }
     await resizeMaterials(c, d, remaining.minus(n));
-    if (new D(outside).gt(0)) {
+    // 倒挤为零的批次仍需保存加工商与原应付单供后续补差。
+    if (formula && new D(formula.outside).gt(0)) {
       valid(p.processor, '请填写加工商');
       await c.db.query(
         "insert into biz_partners(kind,name) values('subcontractor',$1) on conflict do nothing",

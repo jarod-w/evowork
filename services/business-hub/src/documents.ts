@@ -323,6 +323,8 @@ async function lineAction(
       }
       const direct =
         c.a.roleCode === 'boss' && c.source === 'ui' && d.origin_user_id === c.a.userId;
+      if ((force || d.snapshot.needsApproval) && c.a.roleCode === 'boss' && !direct)
+        check(false, '请由起草人提交，负责人随后审批，避免代提交后无法审批。', 409);
       status = (force || d.snapshot.needsApproval) && !direct ? 'pending_approval' : 'approved';
       accept = status === 'approved';
       await decision(

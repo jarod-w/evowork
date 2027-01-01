@@ -1,3 +1,4 @@
+import { installDesktopBridge } from './mvp-desktop-bridge.mjs';
 /* global DOMParser, window, MutationObserver, document, requestAnimationFrame, HTMLInputElement */
 // 本地 MVP 浏览器验收。用临时 PostgreSQL schema 和角色，禁止连接生产库。
 // 运行准备、浏览器和预加载桥的边界见 docs/mvp-final.md。
@@ -75,6 +76,8 @@ await build({
     server: 'services/business-hub/src/server.ts',
     runtime: 'services/industrial-runtime/src/index.ts',
     profile: 'apps/desktop/src/main/profile-host.ts',
+    store: 'services/store/src/index.ts',
+    models: 'apps/desktop/src/main/model-access.ts',
   },
   bundle: true,
   platform: 'node',
@@ -249,7 +252,20 @@ try {
   await page.getByText('低于安全库存的档案').waitFor();
   await page.getByRole('button', { name: '↗ 返回工作空间' }).waitFor();
   await page.getByRole('button', { name: '退出登录' }).waitFor();
+  await page
+    .getByText(/本月活跃 \d+ 人/)
+    .first()
+    .waitFor();
   await shot('overview');
+  await btn('工作记录');
+  await page.getByLabel('部门', { exact: true }).waitFor();
+  const exported = page.waitForEvent('download');
+  await btn('导出记录');
+  const csvDownload = await exported;
+  if (!fs.readFileSync(await csvDownload.path(), 'utf8').includes('责任人'))
+    throw Error('工作记录导出缺少责任人');
+  console.log('WORK RECORDS CSV PASS');
+  await shot('work-records');
   await btn('组织与成员');
   await btn('组织架构');
   await btn('＋ 新建部门');
@@ -402,78 +418,7 @@ try {
     tenantId: a.tenantId,
     userId: a.userId,
   }));
-  await page.addInitScript(() => {
-    window.evowork = {
-      ledgerCall: ({ taskId: _taskId, ...p }) => window.ledger(p),
-      openTask: async ({ threadId }) => {
-        window.openedTask = threadId;
-        return { items: [], turns: [] };
-      },
-      send: async (input) => {
-        window.resumed = { opened: window.openedTask, ...input };
-        return { threadId: input.threadId };
-      },
-      getTaskResults: async () => ({ artifacts: [] }),
-      getLibrary: async () => ({ rows: [] }),
-      getAudit: async () => ({ records: [], retentionDays: 90, retentionWarningDays: 7 }),
-      getAutomations: async () => ({ automations: [], runs: {}, deviceName: '测试' }),
-      getModelAccess: async () => ({ view: {} }),
-      getPreferences: async () => ({}),
-      getWorkingDirectory: async () => ({}),
-      getCatalog: async () => ({ skills: [], connectors: [], plugins: [] }),
-      listProjects: async () => ({ projects: [] }),
-      refreshVisible: async () => {},
-      getComposerContext: async () => ({ mentions: [], commands: [], plugins: [] }),
-      getRuntimeStatus: async () => ({ installed: true, missing: [], supported: true }),
-      onRuntimeProgress: () => () => {},
-      listModels: async () => ({ models: [] }),
-      getProfile: async () => ({
-        kind: 'enterprise',
-
-        memberName: '陈晓岚',
-        departmentName: '经营部',
-        positionCode: 'boss',
-        ...(await window.businessSpace()),
-
-        manager: true,
-        grantedApps: ['psi.inventory', 'psi.purchase', 'psi.sales-quote', 'psi.finance'].map(
-          (appId) => ({ appId, level: 'operate' }),
-        ),
-        entitledApps: ['psi.inventory', 'psi.purchase', 'psi.sales-quote', 'psi.finance'],
-        pauses: [],
-      }),
-      getStartup: async () => ({
-        onboarded: true,
-        appName: 'EvoWork',
-        appVersion: '0.0.0',
-        userName: '测试',
-        cases: [],
-        tasks: [
-          {
-            id: 'paused-task',
-            title: '暂停的报价任务',
-            status: 'failed',
-            modelId: 'acceptance-model',
-            updatedAt: Date.now(),
-          },
-        ],
-        scenarios: ['会议纪要', '表格核对', '合同初审', '岗位说明书', '采购比价', '经营分析'].map(
-          (name, i) => ({ id: String(i), name, chips: [], defaults: {} }),
-        ),
-        permissions: [],
-        workspaces: [],
-        models: [],
-        notices: [],
-      }),
-      onUiEvent: () => () => {},
-      onNotice: () => () => {},
-      onDegrade: () => () => {},
-      onPendingApprovals: () => () => {},
-      takeDeeplink: async () => undefined,
-      getPendingApprovals: async () => [],
-      getModels: async () => ({ models: [] }),
-    };
-  });
+  await installDesktopBridge(page);
   page.on('dialog', (d) => d.accept());
   await page.goto('http://127.0.0.1:5177/');
   // 仅替换服务端返回状态，焦点刷新、权限按钮和预算操作使用实际桌面渲染代码。
@@ -528,6 +473,21 @@ try {
   await btn('业务场景');
   await page.getByText('追加已批准，可继续执行').waitFor({ state: 'hidden' });
   await shot('scenes');
+  for (const [alias, label] of [
+    ['智能报价', '销售报价'],
+    ['采购比价', '采购管理'],
+    ['进销存', '库存管理'],
+    ['#016', '销售报价'],
+    ['往来对账', '财务管理'],
+  ]) {
+    await page.getByLabel('搜索场景').fill(alias);
+    await page
+      .locator('.ew-industrial-grid')
+      .getByLabel('收藏' + label)
+      .waitFor();
+  }
+  await btn('我的常用');
+  await btn('收起常用');
   await page.getByLabel('搜索场景').fill('暂停的报价');
   await page.locator('.ew-scene-tasks').getByText('暂停的报价任务').waitFor();
   await page.getByLabel('搜索场景').clear();
@@ -545,6 +505,10 @@ try {
   await page.getByRole('dialog', { name: '搜索聊天' }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: '搜索聊天' }).waitFor({ state: 'hidden' });
+  await page
+    .locator('.ew-business-tabs button[aria-current=true]')
+    .filter({ hasText: '待我确认' })
+    .waitFor();
   await shot('home');
   await page.getByText('库存管理 〉').click();
   const file = (rows, ext = 'xlsx') =>
