@@ -240,8 +240,13 @@ async function exchange(db: Db, ctx: Context, body: unknown) {
         device_id: device,
       }),
       z.object({ grant_type: z.literal('refresh_token'), refresh_token: z.string() }),
+      z.object({ grant_type: z.literal('revoke'), refresh_token: z.string() }),
     ])
     .parse(body);
+  if (input.grant_type === 'revoke') {
+    await db.query('DELETE FROM devices WHERE digest=$1', [digest(input.refresh_token)]);
+    return { ok: true };
+  }
   const code = input.grant_type === 'authorization_code';
   const d = (
     await db.query('DELETE FROM devices WHERE digest=$1 AND expires_at>now() RETURNING *', [

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TOKENS_CSS } from '@evowork/tokens';
 import '@evowork/industrial-ui/company.css';
@@ -48,9 +48,12 @@ const types: Record<string, string> = { topup: '线下充值', grant: '赠分', 
 const units: Record<string, string[]> = {
   text: ['token_in', 'token_cached', 'token_out'],
   image: ['image'],
-
   video: ['video_second'],
+  tts: ['tts_char'],
 };
+const OPS_SESSION_KEY = 'ops-session';
+const validOpsRoute = (p: string) =>
+  /^\/(?:overview|governance|models|companies(?:\/(?:new|[a-f0-9-]{36}))?)$/.test(p);
 const labels: Record<string, string> = {
   token_in: '输入 Token',
   token_cached: '缓存 Token',
@@ -88,7 +91,14 @@ function Ops() {
       },
       body: JSON.stringify(body),
     });
-    if (res.status === 401) setJwt('');
+    if (res.status === 401) {
+      setJwt('');
+      try {
+        sessionStorage.removeItem(OPS_SESSION_KEY);
+      } catch {
+        /* 仅内存 */
+      }
+    }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error.message);
     return data;
@@ -126,6 +136,18 @@ function Ops() {
     history.replaceState(null, '', path);
   }
   const go = (path: string) => void run(() => load(path));
+  useEffect(() => {
+    let saved = '';
+    try {
+      saved = sessionStorage.getItem(OPS_SESSION_KEY) ?? '';
+    } catch {
+      /* 仅内存 */
+    }
+    if (!saved) return;
+    setJwt(saved);
+    const target = validOpsRoute(location.pathname) ? location.pathname : '/companies';
+    void run(() => load(target, saved));
+  }, []);
   const submit =
     (fn: (data: Record<string, string>) => Promise<void>) => (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
@@ -138,8 +160,14 @@ function Ops() {
         <form
           onSubmit={submit(async (d) => {
             const { accessToken } = await call('/login', 'POST', d);
+            try {
+              sessionStorage.setItem(OPS_SESSION_KEY, accessToken);
+            } catch {
+              /* 仅内存 */
+            }
             setJwt(accessToken);
-            await load('/companies', accessToken);
+            const target = validOpsRoute(location.pathname) ? location.pathname : '/companies';
+            await load(target, accessToken);
           })}
         >
           <b className="brand">EvoWork</b>
@@ -213,7 +241,19 @@ function Ops() {
       <main>
         <header>
           <b>运营平台</b>
-          <button onClick={() => location.replace('/')}>退出登录</button>
+          <button
+            onClick={() => {
+              try {
+                sessionStorage.removeItem(OPS_SESSION_KEY);
+              } catch {
+                /* 仅内存 */
+              }
+              setJwt('');
+              location.replace('/');
+            }}
+          >
+            退出登录
+          </button>
         </header>
         <div className="content" key={page}>
           {error && <p role="alert">{error}</p>}

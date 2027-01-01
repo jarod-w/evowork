@@ -10,9 +10,26 @@ const encode = (bytes: Uint8Array) =>
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replaceAll('=', '');
+const REFRESH_KEY = 'console-refresh';
 let access = '',
   refresh = '';
 let refreshing: Promise<void> | undefined;
+function persistRefresh(token: string) {
+  refresh = token;
+  try {
+    if (token) sessionStorage.setItem(REFRESH_KEY, token);
+    else sessionStorage.removeItem(REFRESH_KEY);
+  } catch {
+    /* 仅内存保持 */
+  }
+}
+export function hasSavedSession() {
+  try {
+    return Boolean(refresh || sessionStorage.getItem(REFRESH_KEY));
+  } catch {
+    return Boolean(refresh);
+  }
+}
 export async function signin() {
   const verifier = encode(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = encode(
@@ -38,10 +55,47 @@ async function exchange(data: unknown) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('登录失效，请重新登录');
+  if (!res.ok) {
+    access = '';
+    persistRefresh('');
+    throw new Error('登录失效，请重新登录');
+  }
   const tokens = await res.json();
   access = tokens.accessToken;
-  refresh = tokens.refreshToken;
+  persistRefresh(tokens.refreshToken);
+}
+export async function restoreSession() {
+  let saved = refresh;
+  try {
+    saved = saved || sessionStorage.getItem(REFRESH_KEY) || '';
+  } catch {
+    /* 仅内存 */
+  }
+  if (!saved) return false;
+  try {
+    await exchange({ grant_type: 'refresh_token', refresh_token: saved });
+    return true;
+  } catch {
+    return false;
+  }
+}
+export async function logout() {
+  let saved = refresh;
+  try {
+    saved = saved || sessionStorage.getItem(REFRESH_KEY) || '';
+  } catch {
+    /* 仅内存 */
+  }
+  access = '';
+  persistRefresh('');
+  if (saved) {
+    await fetch('/v1/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant_type: 'revoke', refresh_token: saved }),
+    }).catch(() => undefined);
+  }
+  location.replace('/');
 }
 export async function callback() {
   const query = new URLSearchParams(location.search);

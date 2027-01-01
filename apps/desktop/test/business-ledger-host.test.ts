@@ -165,3 +165,27 @@ it('主进程归档时只向业务库传元数据，下载检查摘要且不暴�
     vi.unstubAllGlobals();
   }
 });
+
+it('MCP 工具声明支持单行或多行报价与采购草稿（最多 100 行）', async () => {
+  const child = spawn(process.execPath, [
+    fileURLToPath(
+      new URL('../../../plugins/connectors/business-ledger-mcp/server.mjs', import.meta.url),
+    ),
+  ]);
+  let data = '';
+  child.stdout.on('data', (b) => {
+    data += b;
+  });
+  const done = once(child, 'close');
+  child.stdin.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) + '\n');
+  await done;
+  const msg = JSON.parse(data.trim());
+  const list = msg.result.tools as {
+    name: string;
+    inputSchema: { properties: Record<string, { maxItems?: number }> };
+  }[];
+  for (const name of ['draft_quotation', 'draft_purchase_order']) {
+    const t = list.find((item) => item.name === name);
+    expect(t?.inputSchema.properties.lines?.maxItems).toBe(100);
+  }
+});

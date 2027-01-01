@@ -60,9 +60,14 @@ export function businessLedgerHost(
       const { op, input, key } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Command;
       if (!tools.some((t) => t === op)) throw new Error();
       const { model, ...local } = await request({ op, input, ...(key ? { key } : {}) }, 'agent');
-      if (local.recordId) {
+      const createdIds = local.records?.length
+        ? local.records.map((r) => r.id)
+        : local.recordId
+          ? [local.recordId]
+          : [];
+      for (const createdId of createdIds) {
         if (pending.size >= 500) pending.delete(pending.values().next().value!);
-        pending.add(local.recordId);
+        pending.add(createdId);
       }
       if (local.draft || local.recordId || local.requirements)
         notify({
@@ -79,7 +84,12 @@ export function businessLedgerHost(
       // 受控试算只发给工作台。绝不将整个业务响应透传到工具。
       res.end(
         JSON.stringify(
-          model ?? { recordId: local.recordId, rowVersion: local.rowVersion, status: 'draft' },
+          model ?? {
+            recordId: local.recordId,
+            rowVersion: local.rowVersion,
+            ...(local.records ? { records: local.records } : {}),
+            status: 'draft',
+          },
         ),
       );
     } catch {
@@ -95,15 +105,25 @@ export function businessLedgerHost(
       if (!Array.isArray(content)) return;
       for (const x of content) {
         if (x.type !== 'text' || !x.text) continue;
-        let id: string;
+        let ids: string[];
         try {
-          id = JSON.parse(x.text).recordId;
+          const parsed = JSON.parse(x.text) as {
+            recordId?: string;
+            records?: { id?: string }[];
+          };
+          ids = Array.isArray(parsed.records)
+            ? parsed.records.map((r) => r.id).filter((v): v is string => typeof v === 'string')
+            : typeof parsed.recordId === 'string'
+              ? [parsed.recordId]
+              : [];
         } catch {
           continue;
         }
-        if (!pending.has(id)) continue;
-        await request({ op: 'link_budget', input: { id }, budgetRef }, 'ui');
-        pending.delete(id);
+        for (const id of ids) {
+          if (!pending.has(id)) continue;
+          await request({ op: 'link_budget', input: { id }, budgetRef }, 'ui');
+          pending.delete(id);
+        }
       }
     },
     async call(p: Command & { budgetRef?: string }) {

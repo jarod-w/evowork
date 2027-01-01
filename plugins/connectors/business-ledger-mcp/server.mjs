@@ -3,12 +3,27 @@ import { randomUUID } from 'node:crypto';
 
 const str = { type: 'string' };
 const app = { type: 'string', enum: ['psi.sales-quote', 'psi.inventory', 'psi.purchase'] };
-const form = {
+const lineBase = {
   itemId: str,
-  partner: str,
   qty: str,
   price: str,
   taxPct: { type: ['string', 'null'] },
+};
+const quoteLine = {
+  type: 'object',
+  properties: { ...lineBase, loss: str, materialRef: str },
+  required: Object.keys(lineBase),
+  additionalProperties: false,
+};
+const purchaseLine = {
+  type: 'object',
+  properties: { ...lineBase, orderId: str },
+  required: Object.keys(lineBase),
+  additionalProperties: false,
+};
+const form = {
+  ...lineBase,
+  partner: str,
 };
 function tool(name, description, properties, required = Object.keys(properties)) {
   return {
@@ -38,15 +53,24 @@ const tools = [
   tool('compare_purchase', '供应商报价比价，税率未知填 null', form),
   tool(
     'draft_quotation',
-    '按明确要求建立报价草稿，不提交。loss 为百分数，materialRef 为核心材料参考价，只用于核对',
-    { ...form, loss: str, materialRef: str },
-    Object.keys(form),
+    '按明确要求建立单行或多行报价草稿（同客户最多 100 行，传 partner + lines 数组或单行字段），不提交。loss 为百分数，materialRef 为核心材料参考价，只用于核对',
+    {
+      ...form,
+      loss: str,
+      materialRef: str,
+      lines: { type: 'array', items: quoteLine, minItems: 1, maxItems: 100 },
+    },
+    ['partner'],
   ),
   tool(
     'draft_purchase_order',
-    '按明确要求建立采购草稿，不下单',
-    { ...form, orderId: str },
-    Object.keys(form),
+    '按明确要求建立单行或多行采购草稿（同供应商最多 100 行，传 partner + lines 数组或单行字段），不下单',
+    {
+      ...form,
+      orderId: str,
+      lines: { type: 'array', items: purchaseLine, minItems: 1, maxItems: 100 },
+    },
+    ['partner'],
   ),
   tool('draft_stock_doc', '按用户提供的实盘数量建立盘点草稿，不过账', {
     itemId: str,

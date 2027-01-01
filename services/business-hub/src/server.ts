@@ -3,15 +3,24 @@ import { bearer, verifyResourceToken, type PublicJwk } from '@evowork/account';
 import type { Pool } from 'pg';
 import { ZodError } from 'zod';
 import { check, Fault, type Auth } from './domain.js';
-import { transact } from './index.js';
+import { isReadOp, transact } from './index.js';
 
-export function identityReader(origin: string, internal: string) {
+const JWKS_CACHE_TTL_MS = 300_000;
+const AUTHZ_READ_CACHE_TTL_MS = 30_000;
+
+export function identityReader(
+  origin: string,
+  internal: string,
+  cacheTtlMs = AUTHZ_READ_CACHE_TTL_MS,
+) {
   const url = new URL(origin);
   if (
     (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) ||
     internal.length < 32
   )
     throw new Error('请配置身份服务地址和内网凭据');
+  let jwksCache: { keys: PublicJwk[]; expiresAt: number } | undefined;
+  const authzCache = new Map<string, { auth: Auth; expiresAt: number }>();
   async function read(path: string, token?: string) {
     try {
       const res = await fetch(new URL(path, url), {
@@ -26,34 +35,52 @@ export function identityReader(origin: string, internal: string) {
     }
     throw new Fault(503, '身份服务暂时不可用');
   }
-  return async (jwt: string) => {
+  async function loadJwks(force = false) {
+    const now = Date.now();
+    if (!force && jwksCache && jwksCache.expiresAt > now) return jwksCache.keys;
     const { keys } = (await read('/v1/jwks')) as { keys: PublicJwk[] };
-    for (const jwk of keys) {
-      const v = verifyResourceToken(jwt, { jwk, expectedKid: jwk.kid }, 'biz');
-      if (!v.ok) {
+    jwksCache = { keys, expiresAt: now + JWKS_CACHE_TTL_MS };
+    return keys;
+  }
+  return async (jwt: string, opts?: { readonly read?: boolean }) => {
+    let keys = await loadJwks(false);
+    const verifyWith = (list: PublicJwk[]) => {
+      for (const jwk of list) {
+        const v = verifyResourceToken(jwt, { jwk, expectedKid: jwk.kid }, 'biz');
+        if (v.ok) return v.claims;
         check(v.reason !== 'forbidden');
-        continue;
       }
-      const c = v.claims;
-      check(c.aud === 'evowork-enterprise' && /^[\w-]+$/.test(c.tenant) && /^[\w-]+$/.test(c.sub));
-      const a = (await read(
-        '/internal/v1/authz/' +
-          c.tenant +
-          '/' +
-          c.sub +
-          '?device=' +
-          encodeURIComponent(c.deviceId),
-        internal,
-      )) as Auth;
-      check(c.tenant === a.tenantId && c.sub === a.userId);
-      return a;
+      return undefined;
+    };
+    let c = verifyWith(keys);
+    if (!c) {
+      keys = await loadJwks(true);
+      c = verifyWith(keys);
     }
-    throw new Fault(401, '请重新登录企业空间');
+    if (!c) throw new Fault(401, '请重新登录企业空间');
+    check(c.aud === 'evowork-enterprise' && /^[\w-]+$/.test(c.tenant) && /^[\w-]+$/.test(c.sub));
+    const cacheKey = `${c.tenant}:${c.sub}:${c.deviceId}`;
+    const now = Date.now();
+    if (opts?.read && cacheTtlMs > 0) {
+      const hit = authzCache.get(cacheKey);
+      if (hit && hit.expiresAt > now) return hit.auth;
+      authzCache.delete(cacheKey);
+    }
+    const a = (await read(
+      '/internal/v1/authz/' + c.tenant + '/' + c.sub + '?device=' + encodeURIComponent(c.deviceId),
+      internal,
+    )) as Auth;
+    check(c.tenant === a.tenantId && c.sub === a.userId);
+    if (cacheTtlMs > 0) {
+      if (authzCache.size >= 1000) authzCache.delete(authzCache.keys().next().value!);
+      authzCache.set(cacheKey, { auth: a, expiresAt: Date.now() + cacheTtlMs });
+    }
+    return a;
   };
 }
 export function hubServer(
   pool: Pool,
-  identity: (jwt: string) => Promise<Auth>,
+  identity: (jwt: string, opts?: { readonly read?: boolean }) => Promise<Auth>,
   consoleOrigin?: string,
 ) {
   return createServer(async (req, res) => {
@@ -67,7 +94,7 @@ export function hubServer(
         res.end(
           JSON.stringify(
             (
-              await transact(pool, await identity(jwt), {
+              await transact(pool, await identity(jwt, { read: true }), {
                 op: 'work_summary',
                 source: 'ui',
                 input: {},
@@ -104,7 +131,9 @@ export function hubServer(
             raw.source === 'ui' &&
             (work ? raw.op === 'work' : raw.op === 'policy' || raw.op === 'book_settings'),
         );
-      const result = await transact(pool, await identity(token), raw);
+      const op =
+        raw && typeof raw === 'object' && 'op' in raw && typeof raw.op === 'string' ? raw.op : '';
+      const result = await transact(pool, await identity(token, { read: isReadOp(op) }), raw);
       res.end(JSON.stringify(result));
     } catch (e) {
       const fault =

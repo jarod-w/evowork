@@ -7,7 +7,7 @@ import '../../web/src/app.css';
 import './records.css';
 import '@evowork/industrial-ui/style.css';
 import '@evowork/industrial-ui/company.css';
-import { callback, request, signin } from './api.js';
+import { callback, hasSavedSession, logout, request, restoreSession, signin } from './api.js';
 import { api } from './api.js';
 import { AdminConversations } from '../../web/src/screens/admin-conversations.js';
 import {
@@ -231,6 +231,10 @@ function Console() {
         await callback();
         await load();
       });
+    else if (hasSavedSession())
+      void run(async () => {
+        if (await restoreSession()) await load();
+      });
   }, []);
   function go(group: string, child = groups[group]?.[0] ?? '') {
     setInitialStatus('');
@@ -410,7 +414,7 @@ function Console() {
           <b>管理控制台</b>
           <span className="tag">{c.name}</span>
           <button onClick={() => location.assign('evowork://home')}>↗ 返回工作空间</button>
-          <button onClick={() => location.replace('/')}>退出登录</button>
+          <button onClick={() => void logout()}>退出登录</button>
         </header>
         <div className="content" key={tab + c.authz_version + '-' + revision}>
           <div className="spread">
@@ -1004,9 +1008,10 @@ function Console() {
                     {members.map((m) => (
                       <tr key={m.userId}>
                         <td>{m.email}</td>
-                        {m.apps.map((a) => (
-                          <td key={a.appId}>{levels[a.level]}</td>
-                        ))}
+                        {Object.keys(applications).map((id) => {
+                          const entry = m.apps.find((a) => a.appId === id);
+                          return <td key={id}>{levels[entry?.level ?? 'none']}</td>;
+                        })}
                         <td>{m.can_view_cost ? '可见' : '隐藏'}</td>
                       </tr>
                     ))}

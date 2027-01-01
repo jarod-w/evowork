@@ -67,6 +67,7 @@ const read = new Set([
   'compare_purchase',
   ...tools.filter((t) => t.startsWith('query_')),
 ]);
+export const isReadOp = (op: string) => read.has(op);
 async function execute(c: Context, op: string, input: Record<string, unknown>): Promise<Answer> {
   if (op === 'history' || op === 'tasks') {
     z.strictObject({}).parse(input);
@@ -208,8 +209,21 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
   if (op === 'draft_lines') return draftLines(c, input);
   if (op === 'draft') return draft(c, input);
   if (op === 'count' || op === 'draft_stock_doc') return count(c, input);
-  if (op === 'draft_quotation' || op === 'draft_purchase_order')
-    return draft(c, { draft: { ...input, kind: op === 'draft_quotation' ? 'quote' : 'purchase' } });
+  if (op === 'draft_quotation' || op === 'draft_purchase_order') {
+    const kind = op === 'draft_quotation' ? 'quote' : 'purchase';
+    if (Array.isArray(input.lines)) {
+      valid(input.lines.length >= 1 && input.lines.length <= 100, '单据行数须为 1 至 100 行');
+      const partner = typeof input.partner === 'string' ? input.partner : undefined;
+      const lines = input.lines.map((row) =>
+        row && typeof row === 'object'
+          ? { ...(partner !== undefined ? { partner } : {}), ...row, kind }
+          : row,
+      );
+      if (lines.length === 1) return draft(c, { draft: lines[0] });
+      return draftLines(c, { lines });
+    }
+    return draft(c, { draft: { ...input, kind } });
+  }
   if (['assemble', 'ship', 'receive'].includes(op)) return post(c, op, input);
   return transition(c, op, input);
 }

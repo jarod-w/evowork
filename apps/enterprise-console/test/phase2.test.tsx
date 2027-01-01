@@ -193,3 +193,64 @@ it('员工交办包含 AI 草稿，展示桌面端打开按钮并支持零消费
   fireEvent.change(screen.getByLabelText('部门'), { target: { value: '销售一部' } });
   expect(screen.getByText(/Q-009/)).toBeTruthy();
 });
+
+it('登录与设备页支持按成员与设备号实时搜索', async () => {
+  vi.mocked(request).mockResolvedValue({
+    settings: initialPolicy,
+    version: 1,
+    budget: { single_task_credit_cap: null },
+    external: [],
+    connections: [],
+    sources: [],
+    backups: [],
+    pending: [],
+    devices: [
+      { user_id: 'u1', device_id: 'mac-alpha', issued_at: '2026-02-01T00:00:00Z' },
+      { user_id: 'u2', device_id: 'win-beta', issued_at: '2026-02-02T00:00:00Z' },
+    ],
+  });
+  render(
+    <GovernancePanel
+      tab="登录与设备"
+      members={[
+        {
+          userId: 'u1',
+          email: 'alice@example.com',
+          department: '销售部',
+          department_id: 'd1',
+          position_code: 'sales',
+          role: 'member',
+          seat_assigned: true,
+          activated: true,
+          status: 'active',
+          can_view_cost: true,
+          month_used: '0',
+          monthly_credit_cap: null,
+          data_scope: 'self',
+          apps: [],
+        },
+        {
+          userId: 'u2',
+          email: 'bob@example.com',
+          department: '采购部',
+          department_id: 'd2',
+          position_code: 'buyer',
+          role: 'member',
+          seat_assigned: true,
+          activated: true,
+          status: 'active',
+          can_view_cost: true,
+          month_used: '0',
+          monthly_credit_cap: null,
+          data_scope: 'self',
+          apps: [],
+        },
+      ]}
+      save={vi.fn()}
+    />,
+  );
+  await screen.findByText('mac-alpha');
+  fireEvent.change(screen.getByLabelText('搜索登录设备'), { target: { value: 'win-beta' } });
+  expect(screen.queryByText('mac-alpha')).toBeNull();
+  expect(screen.getByText('win-beta')).toBeTruthy();
+});

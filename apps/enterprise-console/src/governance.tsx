@@ -41,10 +41,12 @@ const time = (v: string) => new Date(v).toLocaleString();
 export function GovernancePanel({ tab, members, save }: Props) {
   const [g, update] = useState<Governance>(),
     [events, set] = useState<Change[]>(),
-    [error, fail] = useState('');
+    [error, fail] = useState(''),
+    [keyword, setKeyword] = useState('');
   const name = (id: string) => members.find((m) => m.userId === id)?.email ?? id;
   useEffect(() => {
     let active = true;
+    setKeyword('');
     if (tab === '操作日志')
       void request<{ events: Change[] }>('audit').then(
         (r) => {
@@ -64,7 +66,26 @@ export function GovernancePanel({ tab, members, save }: Props) {
     };
   }, [tab]);
   if (error) return <p role="alert">{error}</p>;
-  if (events) return <Audit events={events} />;
+  if (events) {
+    const q = keyword.trim().toLowerCase();
+    const visible = q ? events.filter((e) => JSON.stringify(e).toLowerCase().includes(q)) : events;
+    return (
+      <>
+        <section className="card">
+          <div className="row">
+            <input
+              type="search"
+              placeholder="搜索操作类型、对象或变更内容"
+              aria-label="搜索操作日志"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+          </div>
+        </section>
+        <Audit events={visible} />
+      </>
+    );
+  }
   if (!g) return <p>加载中…</p>;
   const form = (fn: (v: Record<string, string>) => void) => (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -225,11 +246,26 @@ export function GovernancePanel({ tab, members, save }: Props) {
           ))}
         </section>
       );
-    case '登录与设备':
+    case '登录与设备': {
+      const q = keyword.trim().toLowerCase();
+      const visibleDevices = q
+        ? g.devices.filter((d) =>
+            [name(d.user_id), d.user_id, d.device_id].join(' ').toLowerCase().includes(q),
+          )
+        : g.devices;
       return (
         <section className="card">
-          <h2>登录设备</h2>
-          {g.devices.map((d) => (
+          <div className="spread">
+            <h2>登录设备</h2>
+            <input
+              type="search"
+              placeholder="搜索成员或设备编号"
+              aria-label="搜索登录设备"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+          </div>
+          {visibleDevices.map((d) => (
             <div className="spread" key={d.user_id + d.device_id}>
               <span>
                 {name(d.user_id)}
@@ -253,8 +289,10 @@ export function GovernancePanel({ tab, members, save }: Props) {
               )}
             </div>
           ))}
+          {!visibleDevices.length && <p>暂无匹配的登录设备</p>}
         </section>
       );
+    }
     case '备份与恢复':
       return (
         <section className="card">
