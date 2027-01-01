@@ -191,7 +191,14 @@ async function openInstalled(executablePath, home) {
     chromiumSandbox: true,
     timeout: 60000,
     args: ['--user-data-dir=' + join(home, 'electron')],
-    env: { ...process.env, EVOWORK_HOME: home },
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([name]) => !/^(EVOWORK_|ELECTRON_|DEEPSEEK_|OPENAI_|GH_TOKEN|GITHUB_TOKEN)/iu.test(name),
+        ),
+      ),
+      EVOWORK_HOME: home,
+    },
   });
   try {
     const page = await app.firstWindow({ timeout: 50000 });
@@ -252,6 +259,7 @@ try {
     const home = await mkdtemp(join(root, 'profile-'));
     let expected = '';
     for (const action of ['save', 'rotate', 'delete', 'confirm']) {
+      process.stdout.write('Start installed round ' + round + ' phase ' + action + '\n');
       const { app, page } = await openInstalled(executablePath, home);
       try {
         await keyCheck(app, page, home, expected);

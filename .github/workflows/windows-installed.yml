@@ -68,6 +68,14 @@ jobs:
             mv "$seed/resources/$component" "build/$component/win-x64"
           done
 
+      - name: Check the actual Python ABI and reject mismatched architectures
+        shell: pwsh
+        run: |
+          $python = 'build/office/win-x64/runtime/python.exe'
+          & $python -I -B -c "import sysconfig, platform, sys; print(platform.machine(), sysconfig.get_platform(), sys.version); assert sysconfig.get_platform() == 'win-amd64'; import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema, olefile, xlrd"
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled Python probe failed' }
+          node --input-type=module -e "import {withRuntimeInstaller} from './scripts/build-office-runtime.mjs'; import assert from 'node:assert/strict'; import {resolve} from 'node:path'; await withRuntimeInstaller(async api=>{ const dir=resolve('build/office/win-x64/runtime'); assert.equal((await api.verifyOfficeRuntime(dir,'x64-win32')).ok,true); assert.equal((await api.verifyOfficeRuntime(dir,'arm64-win32')).ok,false) })"
+
       - name: Build current Windows NSIS installer without publishing
         run: node scripts/package.mjs --arch x64
       - name: Exercise installation, large files, DPAPI and uninstallation

@@ -31,7 +31,7 @@ export async function withRuntimeInstaller(callback) {
     });
     return await callback(await import(pathToFileURL(outfile).href));
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 
@@ -156,7 +156,7 @@ export async function buildOfficeRuntime({ bundleDir, fromRuntime, arch = proces
     console.log(`完整办公运行时：${out}`);
     return out;
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 
