@@ -31,6 +31,7 @@ jobs:
           persist-credentials: false
           path: current
       - name: Preflight disposable code signing
+        timeout-minutes: 2
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
         run: bash current/scripts/mac-ci-identity.sh probe
