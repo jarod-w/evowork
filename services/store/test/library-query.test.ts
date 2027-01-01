@@ -185,3 +185,29 @@ it('a SQLite recursive scan running in native code cannot block the host beyond 
   // The killed reader held no writer state; the host can still use its authority tables.
   expect(store.db.prepare('SELECT count(*) AS count FROM meta').get()).toBeTruthy();
 });
+
+it('returns the last matching location of a large document with Unicode highlights under the query deadline', async () => {
+  const documentIds = Array.from({ length: 2 }, (_, i) => 'large' + i);
+  for (const id of documentIds)
+    createLibraryProjection(store.db).publish({
+      id,
+      title: '账单',
+      hash: 'fixture',
+      state: 'searchable',
+      blocks: [
+        { text: '采购合同审批记录。'.repeat(220000), location: '前文', source: 'text' },
+        { text: '😀 ＥＮＤＭＡＲＫ 结款', location: '末页', source: 'text' },
+      ],
+    });
+  const hits = await reader().search({ query: 'endmark 结款', documentIds, details: true });
+  expect(hits).toHaveLength(documentIds.length);
+  expect(hits[0]?.snippets).toMatchObject([
+    {
+      location: '末页',
+      highlights: [
+        { start: 2, end: 9 },
+        { start: 10, end: 12 },
+      ],
+    },
+  ]);
+}, 15000);

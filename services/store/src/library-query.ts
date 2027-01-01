@@ -83,18 +83,29 @@ process.stdin.on('end', () => {
     const query = prefix + ' SELECT node_id AS documentId,min(' + (projected ? 'documents.title' : 'library_index.title') + ') AS title,max(' + titleMatch + ') AS titleHit FROM ' + (projected ? 'documents ' : 'library_index ') + (long.length ? 'JOIN scored USING(node_id) ' : '') + (projected ? '' : 'LEFT JOIN library_document d ON d.id=node_id ') + 'WHERE ' + where + ' GROUP BY node_id ORDER BY titleHit DESC,' + (long.length ? ' min(scored.score) ASC,' : '') + ' max(' + (projected ? 'documents.updated_at' : 'd.updated_at') + ') DESC,node_id LIMIT 20 OFFSET ?';
     const values = [...boundVisible,...(long.length ? [rankQuery] : []),...input.terms,...whereValues,input.offset];
     const hits = db.prepare(query).all(...values);
+    let segmenter;
     if (input.details) for (const hit of hits) {
       hit.snippets = [];
       // Only bounded text snippets leave this process; raw full body never reaches renderer.
-      let chunks = db.prepare('SELECT meta FROM library_chunk WHERE document_id=? ORDER BY sequence').all(hit.documentId);
-      if (!chunks.length) chunks = db.prepare('SELECT meta FROM library_index WHERE node_id=? ORDER BY rowid').iterate(hit.documentId);
+      if (!input.terms.length) continue;
+      const hasChunks = db.prepare('SELECT 1 FROM library_chunk WHERE document_id=? LIMIT 1').get(hit.documentId);
+      const chunks = db.prepare(hasChunks
+        ? 'SELECT meta FROM library_chunk WHERE document_id=? ORDER BY sequence'
+        : 'SELECT meta FROM library_index WHERE node_id=? ORDER BY rowid').iterate(hit.documentId);
       const locations = new Set();
       for (const chunk of chunks) {
         let meta; try { meta = JSON.parse(chunk.meta); } catch { continue; }
         if (typeof meta.text !== 'string' || typeof meta.location !== 'string') continue;
+        // Terms contain no whitespace. Skip grapheme mapping unless this chunk can
+        // contribute a new snippet. Greek sigma has context-sensitive lowercasing.
+        if (locations.has(meta.location)) continue;
+        const folded = meta.text.normalize('NFKC');
+        const lower = folded.toLowerCase();
+        if (!folded.includes('Σ') && !input.terms.some(term => lower.includes(term))) continue;
+        segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
         const chars = Array.from(meta.text), normalized = [], starts = [], ends = [];
         let position = 0;
-        for (const segment of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(meta.text)) {
+        for (const segment of segmenter.segment(meta.text)) {
           const width = Array.from(segment.segment).length;
           for (let char of Array.from(segment.segment.normalize('NFKC').toLowerCase())) {
             if (/\s/u.test(char)) char = ' ';
@@ -113,7 +124,7 @@ process.stdin.on('end', () => {
             ranges.push({ start: starts[start], end: ends[start+length-1] }); cursor = index + term.length;
           }
         }
-        if (!ranges.length || locations.has(meta.location)) continue;
+        if (!ranges.length) continue;
         ranges.sort((a,b) => a.start - b.start);
         const left = Math.max(0,ranges[0].start-60), right = Math.min(chars.length,left+240);
         hit.snippets.push({ text: chars.slice(left,right).join(''), location: meta.location,

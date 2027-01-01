@@ -130,7 +130,9 @@ async function checkSearch(page, count) {
     ['ZXPDF1100', '协议.pdf', '100'],
     ['ZXPDF1101'],
   ];
+  const durations = {};
   for (const [query, file, where] of checks) {
+    const start = Date.now();
     const hits = await page.evaluate(
       async (q) =>
         (await globalThis.evowork.searchLibrary({ query: q, generation: 1 })).rows.map((r) => [
@@ -145,7 +147,9 @@ async function checkSearch(page, count) {
       query,
     );
     if (where) assert.ok(hits[0][1]?.includes(where), query);
+    durations[query] = Date.now() - start;
   }
+  process.stdout.write('Search times in ms: ' + JSON.stringify(durations) + '\n');
   return checks.length;
 }
 
