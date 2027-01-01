@@ -34,9 +34,8 @@ node current/apps/desktop/test/mac-installed.mjs probe "$old"
 metadata=$(security dump-keychain "$probe")
 service=$(printf '%s\n' "$metadata" | sed -n 's/^ *"svce"<blob>="\(.*\)"$/\1/p')
 account=$(printf '%s\n' "$metadata" | sed -n 's/^ *"acct"<blob>="\(.*\)"$/\1/p')
-printf "%s\n" "$metadata" | grep -E "svce|acct|class:" || true
-test -n "$account"
-test "$service" = "$account Safe Storage"
+test "$account" = '@evowork/desktop Key'
+test "$service" = '@evowork/desktop Safe Storage'
 echo "Discovered test service: $service"
 create_test_keychain "$kc"
 echo "MAC_TEST_KEYCHAIN=$kc" >> "$GITHUB_ENV"
