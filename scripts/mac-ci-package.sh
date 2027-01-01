@@ -3,8 +3,6 @@
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${CI_RUNNER_KIND:-}" = github-hosted
-pnpm install --frozen-lockfile
-pnpm run build
 unset ELECTRON_SKIP_BINARY_DOWNLOAD
 if [ "$TARGET_ARCH" = x64 ]; then
   node scripts/package.mjs --dry-run

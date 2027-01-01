@@ -16,7 +16,7 @@ jobs:
         include:
           - os: macos-26-intel
             arch: x64
-          - os: macos-26
+          - os: macos-15
             arch: arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -68,12 +68,30 @@ jobs:
             done
           done
 
+      - name: Install 0.6.12 dependencies
+        timeout-minutes: 8
+        working-directory: previous
+        run: pnpm install --frozen-lockfile
       - name: Build 0.6.12 from source
+        timeout-minutes: 12
+        working-directory: previous
+        run: pnpm run build
+      - name: Package and verify 0.6.12
+        timeout-minutes: 14
         working-directory: previous
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
         run: bash ../current/scripts/mac-ci-package.sh
+      - name: Install candidate dependencies
+        timeout-minutes: 8
+        working-directory: current
+        run: pnpm install --frozen-lockfile
       - name: Build candidate from source
+        timeout-minutes: 12
+        working-directory: current
+        run: pnpm run build
+      - name: Package and verify candidate
+        timeout-minutes: 14
         working-directory: current
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
