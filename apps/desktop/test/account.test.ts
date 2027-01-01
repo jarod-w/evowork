@@ -189,6 +189,20 @@ describe('originsFromEnv', () => {
     expect(originsFromEnv({}, dir)).toEqual(personal);
     expect(originsFromEnv({}, dir, 'personal')).toEqual(personal);
     expect(originsFromEnv({}, dir, 'company')).toEqual({ ...company, shareOrigin: site });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...personal,
+        company: { ...company, consoleOrigin: 'https://console.example.org/' },
+      }),
+    );
+    expect(originsFromEnv({}, dir, 'personal')).toEqual(personal);
+    expect(originsFromEnv({}, dir, 'company').consoleOrigin).toBe('https://console.example.org');
+    expect(
+      originsFromEnv({ EVOWORK_CONSOLE_ORIGIN: 'http://127.0.0.1:5175' }, dir, 'company')
+        .consoleOrigin,
+    ).toBe('http://127.0.0.1:5175');
+    writeFileSync(file, JSON.stringify({ ...personal, company }));
     expect(
       originsFromEnv({ EVOWORK_WEB_ORIGIN: site, EVOWORK_IDENTITY_ORIGIN: site }, dir, 'company'),
     ).toEqual(personal);

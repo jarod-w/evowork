@@ -52,6 +52,7 @@ export interface AccountOrigins {
   readonly identityOrigin?: string | undefined;
   /** 分享托管 HTTP。上传 / 撤销云端分享 */
   readonly shareOrigin?: string | undefined;
+  readonly consoleOrigin?: string | undefined;
 }
 
 export interface AccountDeps extends AccountOrigins {
@@ -122,6 +123,9 @@ export function originsFromEnv(
             ? { identityOrigin: site.identityOrigin }
             : {}),
           ...(typeof value.shareOrigin === 'string' ? { shareOrigin: value.shareOrigin } : {}),
+          ...(space === 'company' && typeof site.consoleOrigin === 'string'
+            ? { consoleOrigin: site.consoleOrigin }
+            : {}),
         };
       }
     } catch {
@@ -135,7 +139,10 @@ export function originsFromEnv(
     undefined;
   const web = env.EVOWORK_WEB_ORIGIN?.trim() || bundled.webOrigin?.trim() || undefined;
   const share = env.EVOWORK_SHARE_ORIGIN?.trim() || bundled.shareOrigin?.trim() || undefined;
+  const consoleSite =
+    space === 'company' && (env.EVOWORK_CONSOLE_ORIGIN?.trim() || bundled.consoleOrigin?.trim());
   return {
+    ...(consoleSite ? { consoleOrigin: consoleSite.replace(/\/$/, '') } : {}),
     ...(web ? { webOrigin: web.replace(/\/$/, '') } : {}),
     ...(identity ? { identityOrigin: identity.replace(/\/$/, '') } : {}),
     ...(share ? { shareOrigin: share.replace(/\/$/, '') } : {}),

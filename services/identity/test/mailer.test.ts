@@ -17,6 +17,30 @@ const continuation = new URLSearchParams({
 }).toString();
 
 describe('事务邮件与桌面继续登录', () => {
+  it.each(['invite', 'reset', 'verify'] as const)(
+    '企业 %s 链接保留站点路径并隐藏请求中的令牌',
+    async (template) => {
+      let text = '';
+      const mailer = configuredMailer(
+        {
+          EVOWORK_MAIL_TRANSPORT: 'api',
+          EVOWORK_MAIL_API_KEY: 'test',
+          EVOWORK_MAIL_FROM: 'a@example.com',
+        },
+        'https://account.example.com/enterprise',
+        async (_, init) => {
+          text = JSON.parse(String(init?.body)).text;
+          return Response.json({ id: 'accepted' });
+        },
+      );
+      await mailer.send({ to: 'user@example.org', template, token: 'single-use' });
+      const url = new URL(text.split('\n')[1]!);
+      expect(url.pathname).toBe('/enterprise/' + template);
+      expect(url.search).toBe('');
+      expect(url.hash).toBe('#token=single-use');
+    },
+  );
+
   it('验证邮件含原始公开 PKCE 参数，外部回调和多余参数不能进入邮件', () => {
     expect(desktopContinuation(continuation)).not.toContain('ignored');
     for (const redirect of [

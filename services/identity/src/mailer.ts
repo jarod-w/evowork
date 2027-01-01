@@ -156,8 +156,12 @@ export function desktopContinuation(raw: unknown): string | undefined {
 
 function messageText(message: MailMessage, webOrigin: string): { subject: string; text: string } {
   if (isTokenMail(message)) {
-    const url = new URL(TOKEN_PATH[message.template], webOrigin);
-    url.searchParams.set('token', message.token);
+    const base = new URL(webOrigin);
+    base.pathname = base.pathname.replace(/\/?$/, '/');
+    const url = new URL(TOKEN_PATH[message.template].slice(1), base);
+    // 企业子路径使用片段传递一次性凭据，避免经过反向代理的请求日志。旧站仍按查询参数读取。
+    if (base.pathname === '/') url.searchParams.set('token', message.token);
+    else url.hash = new URLSearchParams({ token: message.token }).toString();
     for (const [key, value] of new URLSearchParams(message.continuation))
       url.searchParams.set(key, value);
     const title = { verify: '验证邮箱', reset: '重置密码', invite: '加入租户' }[message.template];

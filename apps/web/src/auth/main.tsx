@@ -8,9 +8,10 @@ const style = document.createElement('style');
 style.textContent = TOKENS_CSS;
 document.head.append(style);
 const query = new URLSearchParams(location.search);
-const invite = query.get('token');
+const base = import.meta.env.BASE_URL;
+const invite = new URLSearchParams(location.hash.slice(1)).get('token') ?? query.get('token');
 if (invite) history.replaceState(null, '', location.pathname);
-const action = location.pathname;
+const action = '/' + location.pathname.slice(base.length);
 const signup = action === '/signup',
   reset = action === '/reset',
   activate = Boolean(invite) && ['/verify', '/reset', '/invite'].includes(action);
@@ -24,7 +25,11 @@ function Auth() {
   const [session, authorize] = useState('');
   if (session && spaces && !uri)
     return (
-      <PersonalAccount session={session} spaces={spaces} exit={() => location.replace('/signin')} />
+      <PersonalAccount
+        session={session}
+        spaces={spaces}
+        exit={() => location.replace(base + 'signin')}
+      />
     );
   const title = activate
     ? action === '/invite'
@@ -89,7 +94,7 @@ function Auth() {
             } else if (data.spaces) {
               if (!uri && data.session) authorize(data.session);
               setSpaces(data.spaces.filter((s: Space) => !mode || mode === s.kind));
-            } else if (activate) location.replace('/signin?' + continuation);
+            } else if (activate) location.replace(base + 'signin?' + continuation);
             else setMsg('请查收邮箱中的确认链接。');
           } catch (error) {
             setMsg(error instanceof Error ? error.message : '请求失败');
@@ -157,12 +162,12 @@ function Auth() {
         )}
         <div role="status">{msg}</div>
         {signup || reset || activate ? (
-          <a href={'/signin?' + continuation}>返回登录</a>
+          <a href={base + 'signin?' + continuation}>返回登录</a>
         ) : (
           !spaces && (
             <>
-              <a href={'/signup?' + continuation}>注册个人账号</a>
-              <a href="/reset">忘记密码</a>
+              <a href={base + 'signup?' + continuation}>注册个人账号</a>
+              <a href={base + 'reset'}>忘记密码</a>
             </>
           )
         )}

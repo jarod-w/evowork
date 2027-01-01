@@ -36,6 +36,7 @@ import {
   type Login,
 } from './profile-host.js';
 import { describeStartupFailure } from './startup-failure.js';
+import { originsFromEnv } from './account.js';
 
 /** 真窗口 E2E 注入可观察 launcher；生产入口仍直接使用 `bootstrap`。 */
 export { createServiceHost } from './service-host.js';
@@ -522,7 +523,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
         if (!host.enterprise) throw new Error('请切换到企业工作台');
         if (action === 'openEnterpriseConsole') {
           if (!(await host.enterprise.profile()).manager) throw new Error('仅企业管理者可访问');
-          const origin = process.env.EVOWORK_CONSOLE_ORIGIN;
+          const origin = originsFromEnv(process.env, options.configDir, 'company').consoleOrigin;
           if (!origin || !electron.openExternal) throw new Error('尚未配置管理控制台');
           const url = new URL(origin);
           if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1')

@@ -20,7 +20,8 @@ export async function signin() {
   );
   const state = crypto.randomUUID();
   sessionStorage.setItem('pkce', JSON.stringify({ verifier, state }));
-  const url = new URL('/signin', import.meta.env.VITE_AUTH_ORIGIN ?? 'http://127.0.0.1:5174');
+  const auth = import.meta.env.VITE_AUTH_ORIGIN ?? 'http://127.0.0.1:5174';
+  const url = new URL(auth.replace(/\/$/, '') + '/signin');
   url.search = new URLSearchParams({
     redirect_uri,
     code_challenge: challenge,
