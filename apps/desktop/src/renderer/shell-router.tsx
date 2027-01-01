@@ -1,7 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { App, type EvoworkBridge } from './app.js';
 import { EnterpriseShell } from './enterprise-shell/index.js';
-import type { ProfileView } from '../shared/ipc.js';
+import type { ProfileSwitchBusyView, ProfileView } from '../shared/ipc.js';
+
+export function describeSwitchGuard(
+  busy: ProfileSwitchBusyView | undefined,
+  hasUnsavedDraft: boolean,
+): string | null {
+  const items: string[] = [];
+  if (busy && busy.runningTasks > 0) items.push(`${busy.runningTasks} 个执行中任务`);
+  if (busy?.computerUseActive) items.push('电脑操控');
+  if (busy?.mobileConnected) items.push('手机连接');
+  if (hasUnsavedDraft) items.push('输入框未发送草稿');
+  if (items.length === 0) return null;
+  return `当前存在${items.join('、')}。切换工作空间会中止执行中的任务并断开当前空间连接，确定切换？`;
+}
+
+function hasUnsavedComposerDraft(): boolean {
+  if (typeof document === 'undefined') return false;
+  for (const el of document.querySelectorAll('textarea')) {
+    if (el.value.trim().length > 0) return true;
+  }
+  return false;
+}
+
 export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
   const [profile, setProfile] = useState<ProfileView>(),
     [pending, setPending] = useState(false),
@@ -34,12 +56,14 @@ export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
     };
   }, [profile?.kind, pending]);
   async function change(target?: 'enterprise' | 'personal') {
-    if (
-      !window.confirm(
-        '切换后会结束正在执行的任务、关闭电脑操控并断开手机连接。请先保存编辑，确定切换？',
-      )
-    )
-      return;
+    let latest = profile;
+    try {
+      latest = await bridge.getProfile!();
+    } catch {
+      /* 沿用最近状态做切换前守卫判断 */
+    }
+    const warning = describeSwitchGuard(latest?.switchBusy, hasUnsavedComposerDraft());
+    if (warning && !window.confirm(warning)) return;
     generation.current++;
     setPending(true);
     setMessage('');

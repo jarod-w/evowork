@@ -2447,8 +2447,13 @@ export interface AgentWorkspaceActions {
 }
 
 /** 渲染层只接收可展示的空间信息和授权摘要。 */
+export interface ProfileSwitchBusyView {
+  readonly runningTasks: number;
+  readonly computerUseActive: boolean;
+  readonly mobileConnected: boolean;
+}
 export type ProfileView =
-  | { kind: 'personal' }
+  | { kind: 'personal'; switchBusy?: ProfileSwitchBusyView | undefined }
   | {
       kind: 'enterprise';
       tenantId: string;
@@ -2471,6 +2476,7 @@ export type ProfileView =
         reason: string;
         required_credits: string;
       }[];
+      switchBusy?: ProfileSwitchBusyView | undefined;
     };
 export interface ProfileActions {
   ledgerCall(

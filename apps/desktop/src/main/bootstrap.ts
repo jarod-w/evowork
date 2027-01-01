@@ -32,8 +32,12 @@ import {
   ProfileHost,
   profileRoot,
   loginCompany,
+  resumeCachedCompany,
+  readProfileState,
+  writeProfileState,
   personalOnly,
   type Login,
+  type SavedProfileState,
 } from './profile-host.js';
 import { describeStartupFailure } from './startup-failure.js';
 import { originsFromEnv } from './account.js';
@@ -313,6 +317,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
    */
   const root = process.env.EVOWORK_HOME ?? join(electron.app.getPath('home'), '.evowork');
   const profiles = new ProfileHost();
+  let savedState: SavedProfileState = readProfileState(root);
   const runtimePlatform = options.platform ?? process.platform;
   const window = electron.createWindow({
     ...WINDOW_SIZE,
@@ -435,11 +440,35 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
       },
     });
   };
+  let initialLogin: Login | undefined;
+  if (savedState.lastMode === 'enterprise' && savedState.lastEnterprise) {
+    initialLogin = await resumeCachedCompany({
+      root,
+      saved: savedState.lastEnterprise,
+      configDir: options.configDir,
+      safeStorage: electron.safeStorage,
+      platform: runtimePlatform,
+    });
+    if (initialLogin) {
+      profiles.profile = initialLogin.profile;
+    } else {
+      savedState = { ...savedState, lastMode: 'personal' };
+      writeProfileState(root, savedState);
+    }
+  }
   try {
-    host = buildHost();
+    host = buildHost(initialLogin);
   } catch (error) {
-    reportStartupFailure(error);
-    throw error;
+    if (initialLogin) {
+      initialLogin = undefined;
+      profiles.profile = { kind: 'personal' };
+      savedState = { ...savedState, lastMode: 'personal' };
+      writeProfileState(root, savedState);
+      host = buildHost();
+    } else {
+      reportStartupFailure(error);
+      throw error;
+    }
   }
 
   /*
@@ -467,8 +496,27 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
       if (profiles.switching || quitting) throw new Error('正在切换或关闭工作空间');
       if (action === 'switchProfile') {
         if (!electron.openExternal) throw new Error('无法打开系统浏览器');
-        return profiles.switch(
-          () => loginCompany(options.configDir, electron.openExternal!),
+        const canReuseCached =
+          profiles.profile.kind === 'personal' && savedState.lastEnterprise !== undefined;
+        let nextLogin: Login | undefined;
+        const result = await profiles.switch(
+          async () => {
+            if (canReuseCached && savedState.lastEnterprise) {
+              const cached = await resumeCachedCompany({
+                root,
+                saved: savedState.lastEnterprise,
+                configDir: options.configDir,
+                safeStorage: electron.safeStorage,
+                platform: runtimePlatform,
+              });
+              if (cached) {
+                nextLogin = cached;
+                return cached;
+              }
+            }
+            nextLogin = await loginCompany(options.configDir, electron.openExternal!);
+            return nextLogin;
+          },
           () => host.stop(profiles.profile.kind === 'personal'),
           async (next) => {
             if (quitting) throw new Error('应用正在退出');
@@ -477,6 +525,24 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
           },
           payload === 'enterprise' ? 'enterprise' : payload === 'personal' ? 'personal' : undefined,
         );
+        if (result.kind === 'enterprise' && nextLogin) {
+          savedState = {
+            lastMode: 'enterprise',
+            lastEnterprise: {
+              tenantId: nextLogin.profile.tenantId,
+              userId: nextLogin.profile.userId,
+              company: nextLogin.profile.company,
+              deviceId: nextLogin.deviceId,
+            },
+          };
+        } else {
+          savedState = {
+            lastMode: 'personal',
+            ...(savedState.lastEnterprise ? { lastEnterprise: savedState.lastEnterprise } : {}),
+          };
+        }
+        writeProfileState(root, savedState);
+        return result;
       }
       if (action === 'ledgerCall') {
         if (!host.enterprise) throw new Error('请切换到企业工作台');
@@ -513,8 +579,11 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
         if (generation !== profiles.generation) throw new Error('原工作空间已关闭');
         return result;
       }
-      if (action === 'getProfile')
-        return host.enterprise ? host.enterprise.profile() : profiles.profile;
+      if (action === 'getProfile') {
+        const base = host.enterprise ? await host.enterprise.profile() : profiles.profile;
+        const switchBusy = host.switchGuard?.();
+        return switchBusy ? { ...base, switchBusy } : base;
+      }
       if (
         action === 'requestApp' ||
         action === 'requestCredits' ||
@@ -617,6 +686,23 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
     await host.start();
     resolveReady();
   } catch (error) {
+    if (initialLogin && !quitting) {
+      await host.stop().catch(() => undefined);
+      initialLogin = undefined;
+      profiles.profile = { kind: 'personal' };
+      savedState = { ...savedState, lastMode: 'personal' };
+      writeProfileState(root, savedState);
+      try {
+        host = buildHost();
+        await host.start();
+        resolveReady();
+        return { window, host };
+      } catch (fallbackError) {
+        rejectReady(fallbackError);
+        reportStartupFailure(fallbackError);
+        throw fallbackError;
+      }
+    }
     rejectReady(error);
     if (quitting) return { window, host };
     reportStartupFailure(error);

@@ -1233,6 +1233,8 @@ export interface ServiceHost {
    * 谁要删掉它，`app.test.tsx` 里那条会红。
    */
   rendererSubscribed(): boolean;
+  /** 切换工作空间前的活跃状态检测：完全空闲时返回 undefined，渲染层可免弹窗直切。 */
+  switchGuard?(): import('../shared/ipc.js').ProfileSwitchBusyView | undefined;
   start(): Promise<void>;
   stop(switchingToCompany?: boolean): Promise<void>;
   /** 对账定时器（09 §4.1：启动时 + 每 10 分钟一次） */
@@ -4097,6 +4099,15 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       pendingDeeplink = delivery;
     },
     rendererSubscribed: () => subscribed,
+    switchGuard() {
+      const runningTasks = store.threads.queryThreadIds({
+        statuses: ['running', 'planning'],
+      }).length;
+      const computerUseActive = computerUse.view().state === 'active';
+      const mobileConnected = mobileStatusView().transportState === 'connected';
+      if (runningTasks === 0 && !computerUseActive && !mobileConnected) return undefined;
+      return { runningTasks, computerUseActive, mobileConnected };
+    },
 
     deeplinkLookup: {
       hasTask: (threadId: string) => store.threads.get(threadId) !== undefined,
