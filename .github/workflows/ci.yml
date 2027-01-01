@@ -73,6 +73,14 @@ jobs:
           EVOWORK_TEST_PG: postgresql://postgres:evowork_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: |
           env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js
+          # Ubuntu 托管机上 Electron 需要其配套的 Linux 沙箱。仅在本次验收的
+          # 私有临时目录安装已由 Electron 安装器校验的辅助程序，退出即清理。
+          sandbox_dir=$(mktemp -d "$RUNNER_TEMP/electron-sandbox.XXXXXX")
+          helper=node_modules/electron/dist/chrome-sandbox
+          sudo install -o root -g root -m 4755 "$helper" "$sandbox_dir/chrome-sandbox"
+          mv "$helper" "$sandbox_dir/original"
+          trap 'mv -fT "$sandbox_dir/original" "$helper"; unlink "$sandbox_dir/chrome-sandbox"; rmdir "$sandbox_dir"' EXIT
+          ln -sT "$sandbox_dir/chrome-sandbox" "$helper"
           xvfb-run -a pnpm run test:mvp
 
       - name: 准备本机合成测试依赖
