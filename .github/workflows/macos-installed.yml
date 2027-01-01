@@ -10,15 +10,13 @@ permissions:
 
 jobs:
   upgrade:
+    # Apple Silicon can run the same suite locally when hosted ARM capacity
+    # is exhausted. Set MAC_ARM64_CI=true to also schedule the hosted job.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-26-intel
-            arch: x64
-          - os: macos-15
-            arch: arm64
-    runs-on: ${{ matrix.os }}
+        arch: ${{ fromJSON(vars.MAC_ARM64_CI == 'true' && '["x64","arm64"]' || '["x64"]') }}
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-26-intel' || 'macos-15' }}
     timeout-minutes: 60
     env:
       PREVIOUS: 628d6eb81555c8e8ef9a8061b9b78c4b1cc67dee
@@ -81,7 +79,7 @@ jobs:
         working-directory: previous
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
-        run: bash ../current/scripts/mac-ci-package.sh
+        run: bash ../current/scripts/mac-ci-package.sh previous
       - name: Install candidate dependencies
         timeout-minutes: 8
         working-directory: current

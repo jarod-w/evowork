@@ -6,16 +6,22 @@ test "${CI_RUNNER_KIND:-}" = github-hosted
 unset ELECTRON_SKIP_BINARY_DOWNLOAD
 if [ "$TARGET_ARCH" = x64 ]; then
   node scripts/package.mjs --dry-run
-  export CUSTOM_DMGBUILD_PATH="$PWD/scripts/dmgbuild-license.sh" EVOWORK_NODE="$(command -v node)"
-  pnpm exec electron-builder --mac dmg --x64 --publish never --config build/electron-builder.yml --config.mac.identity=null
-  image=(dist/release/*.dmg)
-  test "${#image[@]}" = 1
-  shasum -a 256 "${image[0]}"
-  hdiutil verify "${image[0]}" >/dev/null
-  point=$(mktemp -d)
-  printf 'Y\n' | hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$point" "${image[0]}"
-  trap 'hdiutil detach "$point"' EXIT
-  ditto "$point/EvoWork.app" installed/EvoWork.app
+  if [ "${1:-}" = previous ]; then
+    # The legacy bundle is only an upgrade source. Exercise the DMG on the candidate.
+    node node_modules/electron-builder/cli.js --mac dir --x64 --publish never --config build/electron-builder.yml --config.mac.identity=null
+    ditto dist/release/mac/EvoWork.app installed/EvoWork.app
+  else
+    export CUSTOM_DMGBUILD_PATH="$PWD/scripts/dmgbuild-license.sh" EVOWORK_NODE="$(command -v node)"
+    node node_modules/electron-builder/cli.js --mac dmg --x64 --publish never --config build/electron-builder.yml --config.mac.identity=null
+    image=(dist/release/*.dmg)
+    test "${#image[@]}" = 1
+    shasum -a 256 "${image[0]}"
+    hdiutil verify "${image[0]}" >/dev/null
+    point=$(mktemp -d)
+    printf 'Y\n' | hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$point" "${image[0]}"
+    trap 'hdiutil detach "$point"' EXIT
+    ditto "$point/EvoWork.app" installed/EvoWork.app
+  fi
 else
   # Native arm64 Electron and Keychain. Only the separate x64 kernel uses Rosetta.
   # This target tests credential and text history only, not native Office or video.
@@ -24,7 +30,7 @@ else
   sed -e 's|from: build/kernel/.*|from: build/kernel/mac-x64|' \
       -e '/^  - from: build\/office\//{N;d;}' -e '/^  - from: build\/ffmpeg\//{N;d;}' \
       build/electron-builder.yml > build/keychain.yml
-  pnpm exec electron-builder --mac dir --arm64 --publish never --config build/keychain.yml --config.mac.identity=null
+  node node_modules/electron-builder/cli.js --mac dir --arm64 --publish never --config build/keychain.yml --config.mac.identity=null
   ditto dist/release/mac-arm64/EvoWork.app installed/EvoWork.app
 fi
 app=installed/EvoWork.app
