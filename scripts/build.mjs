@@ -52,6 +52,17 @@ console.log('\n② 复制 Electron 入口');
  * 写成 .ts 会让 typecheck 因为找不到模块而红），所以 tsc 不会把它带进 dist。
  * 漏了这一步的表现是打包出来的应用**没有入口** —— 而 electron-builder 不会告诉你为什么。
  */
+// Windows 资料库受限进程只加载这些本地资源，不能走 CDN。
+for (const [source, name] of [
+  ['src/main/library-sandbox.mjs', 'library-sandbox.mjs'],
+  ['src/main/library-reader.mjs', 'library-reader.mjs'],
+  ['node_modules/@zip.js/zip.js/dist/zip-native.min.js', 'zip-native.min.js'],
+  ['node_modules/@zip.js/zip.js/LICENSE', 'zip-LICENSE.txt'],
+  ['node_modules/pdfjs-dist/build/pdf.min.mjs', 'pdf.min.mjs'],
+  ['node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'pdf.worker.min.mjs'],
+  ['node_modules/pdfjs-dist/LICENSE', 'pdf-LICENSE.txt'],
+])
+  copyFileSync(join(ROOT, 'apps/desktop', source), join(ROOT, 'apps/desktop/dist/main', name));
 const ENTRY = 'apps/desktop/src/main/electron-entry.mjs';
 copyFileSync(join(ROOT, ENTRY), join(ROOT, 'apps/desktop/dist/main/electron-entry.mjs'));
 console.log(`   ${ENTRY} → dist/main/`);

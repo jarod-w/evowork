@@ -95,6 +95,7 @@ export interface BrowserWindowOptions {
 }
 
 export interface ElectronApi {
+  readonly restrictedReader?: import('@evowork/ingest').RestrictedReader | undefined;
   readonly session: {
     readonly defaultSession: {
       setSpellCheckerDictionaryDownloadURL(url: string): void;
@@ -349,6 +350,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<BootstrapRes
       paths: resolvePaths(profileRoot(root, login?.profile ?? { kind: 'personal' })),
       ...(login ? { enterpriseLogin: login } : { personalProfile: true }),
       appServerPath: options.appServerPath,
+      restrictedReader: electron.restrictedReader,
       ...(options.gatewayEntryPath !== undefined
         ? { gatewayEntryPath: options.gatewayEntryPath }
         : {}),

@@ -41,3 +41,41 @@ it('spreadsheet indexing includes row 201 and keeps sheet/row anchors, or report
   const block = result.blocks.find((b) => b.text.includes('后部合同'));
   expect(block?.location).toContain('201');
 });
+
+it.each([
+  ['note.pdf', '%PDF-invalid', 'DAMAGED_PDF'],
+  ['note.docx', 'PK-invalid', 'DAMAGED_OFFICE'],
+  ['note.xlsx', '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 'OLE_CONTAINER'],
+])('文件头不符时无需启动解释器 %s', async (name, bytes, reason) => {
+  const path = join(root, name);
+  writeFileSync(path, bytes, 'latin1');
+  await expect(extractLibraryBody({ path, interpreter: join(root, 'missing') })).rejects.toThrow(
+    reason,
+  );
+});
+
+it('隔离阅读器在无 Python 时可用，拒绝不可信返回及超长正文', async () => {
+  const path = join(root, 'test.pdf');
+  writeFileSync(path, '%PDF-1.7\n');
+  const block = { text: '模拟正文', location: '第 1 页', page: 1, source: 'textLayer' };
+  const value = { blocks: [block], partial: false, ocrCandidates: 0 };
+  const input = { path, interpreter: join(root, 'missing') };
+  await expect(
+    extractLibraryBody({ ...input, restrictedReader: async () => value }),
+  ).resolves.toEqual(value);
+  await expect(
+    extractLibraryBody({
+      ...input,
+      restrictedReader: async () => ({ ...value, blocks: [{ ...block, source: 'unknown' }] }),
+    }),
+  ).rejects.toThrow('LIBRARY_RESULT_INVALID');
+  await expect(
+    extractLibraryBody({
+      ...input,
+      restrictedReader: async () => ({
+        ...value,
+        blocks: [{ ...block, text: 'x'.repeat(2000001) }],
+      }),
+    }),
+  ).rejects.toThrow('LIBRARY_OUTPUT_LIMIT');
+});

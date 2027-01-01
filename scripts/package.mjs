@@ -55,6 +55,13 @@ const problems = [];
 const REQUIRED_ARTIFACTS = [
   'apps/desktop/dist/main/electron-entry.mjs',
   'apps/desktop/dist/main/bootstrap.bundle.js',
+  'apps/desktop/dist/main/library-sandbox.mjs',
+  'apps/desktop/dist/main/library-reader.mjs',
+  'apps/desktop/dist/main/zip-native.min.js',
+  'apps/desktop/dist/main/pdf.min.mjs',
+  'apps/desktop/dist/main/pdf.worker.min.mjs',
+  'apps/desktop/dist/main/pdf-LICENSE.txt',
+  'apps/desktop/dist/main/zip-LICENSE.txt',
   'apps/desktop/dist/preload/index.bundle.cjs',
   'apps/desktop/dist/renderer/index.html',
   'plugins/hooks/evowork-policy/vendor/policy.mjs',

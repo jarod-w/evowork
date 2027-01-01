@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 694 个包。
+共 696 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -260,6 +260,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `@urql/core` | 5.2.0 | MIT |
 | `@urql/exchange-retry` | 1.3.2 | MIT |
 | `@xmldom/xmldom` | 0.8.15 | MIT |
+| `@zip.js/zip.js` | 2.33.0 | BSD-3-Clause |
 | `abort-controller` | 3.0.0 | MIT |
 | `accepts` | 1.3.9 | MIT |
 | `acorn` | 8.18.0 | MIT |
@@ -591,6 +592,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `path-key` | 3.1.1 | MIT |
 | `path-parse` | 1.0.7 | MIT |
 | `path-scurry` | 2.0.2 | BlueOak-1.0.0 |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 |
 | `pg` | 8.16.3 | MIT |
 | `pg-cloudflare` | 1.4.1 | MIT |
 | `pg-connection-string` | 2.14.1 | MIT |

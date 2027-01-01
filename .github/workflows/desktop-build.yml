@@ -2,7 +2,7 @@ name: Desktop build
 
 on:
   push:
-    branches: [ui_based_codex]
+    branches: [ui_based_codex, 'ci/windows-library-*']
   pull_request:
     branches: [ui_based_codex]
 
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, windows-latest]
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/windows-library-') && '["windows-latest"]' || '["macos-26-intel","windows-latest"]') }}
     env:
       CODEX_REV: d583e73c4d1204f1e9f654ef87065e9f0dd07ac7
     steps:
@@ -36,15 +36,31 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
+      - name: 验证 Windows 资料库沙箱与文档提取
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          1..3 | ForEach-Object {
+            Write-Host "Windows library round $_"
+            $output = pnpm exec electron apps/desktop/test/library-reader-smoke.mjs
+            $output | Write-Output
+            if ($LASTEXITCODE -ne 0 -or -not ($output -match 'Library sandbox smoke passed on win32')) {
+              throw 'Native library regression failed'
+            }
+          }
 
       # tar 保留 macOS Helper 的可执行权限，并在任一指定产物缺失时失败。
       - name: 归档编译产物
+        if: "!startsWith(github.ref, 'refs/heads/ci/windows-library-')"
         shell: bash
         run: |
           files=(
             apps/desktop/dist/main/electron-entry.mjs
             apps/desktop/dist/main/bootstrap.bundle.js
             apps/desktop/dist/main/{office,ocr,library}.py
+            apps/desktop/dist/main/{library-sandbox,library-reader,pdf.min,pdf.worker.min}.mjs
+            apps/desktop/dist/main/{zip-native.min.js,pdf-LICENSE.txt,zip-LICENSE.txt}
             apps/desktop/dist/preload/index.bundle.cjs
             apps/desktop/dist/renderer
             dist/{gateway,identity,relay}/main.js
@@ -58,6 +74,7 @@ jobs:
           tar -czf "evowork-$RUNNER_OS-$RUNNER_ARCH.tar.gz" "${files[@]}"
 
       - uses: actions/upload-artifact@v7
+        if: "!startsWith(github.ref, 'refs/heads/ci/windows-library-')"
         with:
           path: evowork-${{ runner.os }}-${{ runner.arch }}.tar.gz
           archive: false
