@@ -54,6 +54,11 @@ export type SecretBackend =
   | /** 用户显式选择的 600 明文文件 */ 'plaintext-fallback'
   | /** 系统钥匙串不可用且用户还没做选择 —— 此时**不保存任何密钥** */ 'unavailable';
 
+// 企业刷新凭据仅允许系统加密后端，不继承个人空间的明文兜底选择。
+export function canStoreEnterpriseCredentials(backend: SecretBackend): boolean {
+  return backend === 'keychain' || backend === 'dpapi' || backend === 'libsecret';
+}
+
 export interface SecretStoreOptions {
   /** `~/.evowork/secrets.bin`（密文） */
   readonly encryptedPath: string;

@@ -40,6 +40,9 @@ jobs:
             }
           }
 
+      - name: 验证 Windows 企业凭据和空间切换
+        run: pnpm exec vitest run apps/desktop/test/service-host.test.ts apps/desktop/test/secret-store.test.ts -t 'A3 个人|企业凭据'
+
   build:
     if: "!startsWith(github.ref, 'refs/heads/ci/windows-library-')"
     name: Build on ${{ matrix.os }}

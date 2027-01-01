@@ -177,7 +177,11 @@ import {
   type ModelAccess,
 } from './model-access.js';
 import { EMPTY_POLICY_VIEW, syncEnterprisePolicy, type PolicyPackView } from './policy-pack.js';
-import { NO_KEYRING_NOTICE, type SafeStorageLike } from './secret-store.js';
+import {
+  canStoreEnterpriseCredentials,
+  NO_KEYRING_NOTICE,
+  type SafeStorageLike,
+} from './secret-store.js';
 import { createLocalServices, type LocalServices } from './local-services.js';
 import { createFileHost } from './file-host.js';
 import { createMediaHost } from './media-host.js';
@@ -1564,7 +1568,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   const hostedSync: { run?: () => void } = {};
   if (login) {
     if (
-      modelAccess.secretBackend !== 'keychain' ||
+      !canStoreEnterpriseCredentials(modelAccess.secretBackend) ||
       !modelAccess.accountVault.set(REFRESH_SECRET, login.refresh)
     ) {
       store.close();

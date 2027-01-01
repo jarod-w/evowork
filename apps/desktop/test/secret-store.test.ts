@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   createSecretStore,
+  canStoreEnterpriseCredentials,
   migratePlaintextSecrets,
   NO_KEYRING_NOTICE,
   type SafeStorageLike,
@@ -56,6 +57,24 @@ function store(over: Partial<Parameters<typeof createSecretStore>[0]> = {}) {
     ...over,
   });
 }
+
+describe('企业凭据存储', () => {
+  it.each(['darwin', 'win32', 'linux'] as const)('接受 %s 的系统加密后端', (platform) => {
+    expect(canStoreEnterpriseCredentials(store({ platform }).backend)).toBe(true);
+  });
+
+  it('即使个人已允许明文兜底，也拒绝明文与不可用的后端', () => {
+    const basic = fakeSafeStorage({ getSelectedStorageBackend: () => 'basic_text' });
+    expect(
+      canStoreEnterpriseCredentials(
+        store({ platform: 'linux', safeStorage: basic, allowPlaintext: true }).backend,
+      ),
+    ).toBe(false);
+    expect(
+      canStoreEnterpriseCredentials(store({ platform: 'win32', safeStorage: undefined }).backend),
+    ).toBe(false);
+  });
+});
 
 describe('钥匙串可用时', () => {
   it('存得进、取得出，而**密文文件里没有密钥原文**', () => {
