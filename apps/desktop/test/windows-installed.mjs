@@ -4,64 +4,28 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, writeFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron } from '@playwright/test';
-import { ZipWriter, Uint8ArrayWriter, TextReader } from '@zip.js/zip.js';
 
-async function office(root, name, parts) {
-  const archive = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false, level: 0 });
-  for (const [key, text] of Object.entries(parts)) await archive.add(key, new TextReader(text));
-  await writeFile(join(root, name), await archive.close());
-}
+const cleanEnv = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([name]) =>
+      !/^(EVOWORK_|ELECTRON_|DEEPSEEK_|OPENAI_|GH_TOKEN|GITHUB_TOKEN|DEBUG$|PWDEBUG$)/iu.test(name),
+  ),
+);
+
 async function fixtures(root, app, round) {
   const count = round * 40000 + 80000;
-  const rows = Array.from(
-    { length: count },
-    (_, i) =>
-      '<row r="' +
-      (i + 1) +
-      '"><c t="inlineStr"><is><t>' +
-      (i === count - 1 ? 'ZXTABLEEND' : String(i + 1)) +
-      '</t></is></c></row>',
-  ).join('');
-  await office(root, '采购明细.xlsx', {
-    'xl/workbook.xml':
-      '<workbook xmlns:r="relationships"><sheets><sheet r:id="a" name="大表"/><sheet r:id="b" name="第二表"/></sheets></workbook>',
-    'xl/_rels/workbook.xml.rels':
-      '<Relationships><Relationship Id="a" Target="worksheets/sheet1.xml"/><Relationship Id="b" Target="worksheets/sheet2.xml"/></Relationships>',
-    'xl/worksheets/sheet1.xml': '<worksheet><sheetData>' + rows + '</sheetData></worksheet>',
-    'xl/worksheets/sheet2.xml':
-      '<worksheet><sheetData><row><c t="inlineStr"><is><t>ZXSECOND</t></is></c></row></sheetData></worksheet>',
-  });
-  await office(root, '规章.docx', {
-    'word/document.xml':
-      '<document><body>' +
-      '<p><r><t>月度采购合同与付款复查</t></r></p>'.repeat(15000) +
-      '<p><r><t>ZXDOCEND</t></r></p></body></document>',
-  });
-  const slides = Array.from({ length: 60 }, (_, i) => i + 1);
-  await office(root, '计划.pptx', {
-    'ppt/presentation.xml':
-      '<presentation xmlns:r="relationships">' +
-      slides.map((i) => '<sldId r:id="s' + i + '"/>').join('') +
-      '</presentation>',
-    'ppt/_rels/presentation.xml.rels':
-      '<Relationships>' +
-      slides
-        .map((i) => '<Relationship Id="s' + i + '" Target="slides/slide' + i + '.xml"/>')
-        .join('') +
-      '</Relationships>',
-    ...Object.fromEntries(
-      slides.map((i) => [
-        'ppt/slides/slide' + i + '.xml',
-        '<sld><p><t>排期 ' + i + '</t></p></sld>',
-      ]),
-    ),
-    'ppt/slides/_rels/slide60.xml.rels':
-      '<Relationships><Relationship Target="../notesSlides/notesSlide60.xml"/></Relationships>',
-    'ppt/notesSlides/notesSlide60.xml': '<notes><p><t>ZXNOTESEND</t></p></notes>',
-  });
+  // The installed interpreter only writes test inputs. All parsing must use sandboxed renderers.
+  const python = join(dirname(executablePath), 'resources', 'office', 'runtime', 'python.exe');
+  await promisify(execFile)(
+    python,
+    ['-I', '-B', join(import.meta.dirname, 'windows-office-fixtures.py'), root, String(count)],
+    { timeout: 120000, windowsHide: true, env: { ...cleanEnv, TMP: root, TEMP: root } },
+  );
   await writeFile(join(root, '损坏.docx'), 'PK-invalid');
   await writeFile(
     join(root, '超长.txt'),
@@ -147,6 +111,15 @@ async function checkIndex(app, page, round, root) {
     '损坏.docx': 'failed',
   });
   assert.deepEqual(await app.evaluate(() => globalThis.librarySandbox), [true, true, true, true]);
+  const ms = Date.now() - start;
+  const searchChecks = await checkSearch(page, count);
+  process.stdout.write(
+    JSON.stringify({ round, count, bytes, ms, searchChecks, sandboxed: 4 }) + '\n',
+  );
+  return count;
+}
+
+async function checkSearch(page, count) {
   const checks = [
     ['ZXTABLEEND', '采购明细.xlsx', String(count)],
     ['ZXSECOND', '采购明细.xlsx', '第二表'],
@@ -173,16 +146,7 @@ async function checkIndex(app, page, round, root) {
     );
     if (where) assert.ok(hits[0][1]?.includes(where), query);
   }
-  process.stdout.write(
-    JSON.stringify({
-      round,
-      count,
-      bytes,
-      ms: Date.now() - start,
-      searchChecks: checks.length,
-      sandboxed: 4,
-    }) + '\n',
-  );
+  return checks.length;
 }
 
 async function openInstalled(executablePath, home) {
@@ -192,11 +156,7 @@ async function openInstalled(executablePath, home) {
     timeout: 60000,
     args: ['--user-data-dir=' + join(home, 'electron')],
     env: {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([name]) => !/^(EVOWORK_|ELECTRON_|DEEPSEEK_|OPENAI_|GH_TOKEN|GITHUB_TOKEN)/iu.test(name),
-        ),
-      ),
+      ...cleanEnv,
       EVOWORK_HOME: home,
     },
   });
@@ -232,6 +192,7 @@ async function keyCheck(app, page, home, expected) {
     return (
       view.secretBackend === 'dpapi' &&
       item?.saved === Boolean(value) &&
+      item?.last4 === (value ? value.slice(-4) : undefined) &&
       (!value || !JSON.stringify(view).includes(value))
     );
   }, expected);
@@ -253,17 +214,26 @@ async function keyCheck(app, page, home, expected) {
 }
 const executablePath = process.argv[2];
 assert.equal(process.platform, 'win32');
+assert.ok(
+  !process.env.DEBUG && !process.env.PWDEBUG,
+  'Disable debug traces for the credential test',
+);
 const root = await mkdtemp(join(tmpdir(), 'evowork-native-'));
 try {
   for (const round of [1, 2, 3]) {
     const home = await mkdtemp(join(root, 'profile-'));
     let expected = '';
+    let count;
     for (const action of ['save', 'rotate', 'delete', 'confirm']) {
       process.stdout.write('Start installed round ' + round + ' phase ' + action + '\n');
       const { app, page } = await openInstalled(executablePath, home);
       try {
         await keyCheck(app, page, home, expected);
-        if (action === 'save') await checkIndex(app, page, round, home);
+        if (action === 'save') count = await checkIndex(app, page, round, home);
+        if (action === 'rotate') {
+          const repeated = await checkSearch(page, count);
+          process.stdout.write('Verified persisted index after restart: ' + repeated + ' checks\n');
+        }
         if (action === 'save' || action === 'rotate') {
           expected = 'test-' + randomBytes(32).toString('hex');
           assert.ok(
