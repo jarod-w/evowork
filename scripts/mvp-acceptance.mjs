@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,42 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(dbHost) && !dbHost.startsWith(
 const live = process.argv.includes('--live-deepseek') ? await liveAdapter() : undefined;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'evowork-acceptance-'));
 console.log('页面截图', dir);
+// CI 与本地共用同一套验收门槛，不允许缺少业务库变量导致整组事务测试被跳过。
+const suites = [
+  'services/identity/test/enterprise.test.ts',
+  'services/business-hub/test/ledger.test.ts',
+  'services/business-hub/test/inventory-costing-and-ar-ap.test.ts',
+];
+const report = path.join(dir, 'transactions.json');
+const guard = spawnSync(
+  process.execPath,
+  [
+    path.join(root, 'node_modules/vitest/vitest.mjs'),
+    'run',
+    ...suites,
+    '--reporter=json',
+    '--outputFile=' + report,
+  ],
+  {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, EVOWORK_TEST_BUSINESS_PG: connectionString },
+  },
+);
+if (guard.error) throw guard.error;
+if (guard.status !== 0) throw Error('MVP 事务回归失败，见 ' + report);
+const tx = JSON.parse(fs.readFileSync(report, 'utf8'));
+for (const suite of suites) {
+  const tests = tx.testResults.find((r) =>
+    r.name
+      .split(path.sep)
+      .join('/')
+      .endsWith('/' + suite),
+  )?.assertionResults;
+  if (!tests?.length || tests.some((t) => t.status !== 'passed'))
+    throw Error('事务测试未完整执行 ' + suite);
+}
+console.log('MVP TRANSACTIONS PASS', tx.numPassedTests);
 const modules = path.join(dir, 'modules');
 await build({
   absWorkingDir: root,
@@ -210,6 +246,8 @@ try {
   await page.getByRole('heading', { name: '管理概览' }).waitFor();
   await page.getByText('业务运行', { exact: true }).waitFor();
   await page.getByText('低于安全库存的档案').waitFor();
+  await page.getByRole('button', { name: '↗ 返回工作空间' }).waitFor();
+  await page.getByRole('button', { name: '退出登录' }).waitFor();
   await shot('overview');
   await btn('组织与成员');
   await btn('＋ 邀请成员');
@@ -452,6 +490,11 @@ try {
   await page.getByLabel('收藏销售报价').click();
   await btn('今日工作');
   await page.getByText('销售报价', { exact: true }).first().waitFor();
+  await page.getByText('● 企业模式').waitFor();
+  await btn('搜索任务');
+  await page.getByRole('dialog', { name: '搜索聊天' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: '搜索聊天' }).waitFor({ state: 'hidden' });
   await shot('home');
   await page.getByText('库存管理 〉').click();
   const file = (rows, ext = 'xlsx') =>
@@ -513,6 +556,7 @@ try {
         }),
     );
   console.log('price to frame', elapsed);
+  if (!(elapsed < 50)) throw Error('快通道重算到下一帧超出 50ms');
   const after = await pool.query('select count(*) n from credit_reservations');
   if (calls.length || before.rows[0].n !== after.rows[0].n)
     throw Error('本地试算不应发起网络请求或预占积分');
@@ -572,11 +616,33 @@ try {
   await btn('任务中心');
   await page.getByLabel('任务状态').selectOption('completed');
   await page
-    .getByText(/报价单 · /)
+    .getByText(/青山商行 · A01 询价/)
     .first()
     .waitFor();
   await page.getByLabel('任务来源').selectOption('manual');
+  await page
+    .getByText(/负责人 陈晓岚/)
+    .first()
+    .waitFor();
+  await page.getByPlaceholder('搜索任务或负责人').fill('青山商行');
+  await page
+    .getByText(/青山商行 · A01 询价/)
+    .first()
+    .waitFor();
   await shot('tasks-4');
+  await btn('今日工作');
+  const recent = page.locator('section.ew-business-card').filter({ hasText: '最近成果' });
+  await recent.locator('.ew-business-row').first().waitFor();
+  await recent
+    .getByText(/青山商行 · A01 询价/)
+    .first()
+    .waitFor();
+  await shot('recent');
+  await recent
+    .getByText(/青山商行 · A01 询价/)
+    .first()
+    .click();
+  await page.getByRole('button', { name: '询价列表' }).waitFor();
   // A8 先走真实过账事务，再从构建后的财务页下载文件，核对 XLSX 的文本单元格。
   const { unzipSync, strFromU8 } = createRequire(
     new URL('../services/industrial-runtime/package.json', import.meta.url),
@@ -754,6 +820,146 @@ try {
   await shot('movements-2');
   await btn('上一页');
   await page.getByText(/第 1 页/).waitFor();
+  // 眼镜原型算例和同单多行共用物料使用独立的测试账套，避免干扰 A8。
+  await page.goto('about:blank');
+  a.tenantId = 'eyewear-' + role;
+  await call('master', {
+    items: [
+      { ...item, itemId: 'A01', name: '经典方框眼镜', unit: '副' },
+      {
+        itemId: 'L',
+        type: 'material',
+        unit: '片',
+        category: '镜片',
+        name: '镜片',
+        cost: '2',
+        opening: '240',
+      },
+      { itemId: 'B', name: '其他配件', type: 'material', unit: '套', opening: '1000', cost: '6' },
+    ],
+    boms: [
+      {
+        itemId: 'A01',
+        baseQty: '1',
+        inhouse: '4',
+        outside: '2',
+        lines: [
+          { itemId: 'L', qtyPerBase: '2' },
+          { itemId: 'B', qtyPerBase: '1' },
+        ],
+      },
+    ],
+  });
+  await page.goto('http://127.0.0.1:5177/');
+  await page.getByText('库存管理 〉').first().click();
+  await btn('AI 报价');
+  await file(
+    [
+      ['客户', '型号', '数量', '目标单价', '税率'],
+      ['星屿光学', 'A01', '100', '20', '0'],
+    ],
+    'csv',
+  );
+  await page
+    .getByText(/1,600|1600/)
+    .first()
+    .waitFor();
+  await page.getByText('3 项核对已完成', { exact: false }).first().waitFor();
+  for (const amount of ['¥2,000.00', '¥1,600.00', '¥400.00', '20.00%'])
+    await page.locator('.ew-stats').getByText(amount, { exact: true }).waitFor();
+  await shot('eyewear');
+  await page.locator('.psi-progress summary').filter({ hasText: '仓库助手' }).click();
+  await page.getByText(/L 需 200 · 可用 240/).waitFor();
+  await btn('调整条件');
+  await page.getByLabel('含税单价（元）').first().waitFor();
+  await page.goto('about:blank');
+  const xy = ['X', 'Y'];
+  await call('master', {
+    items: [
+      ...xy.map((itemId) => ({ ...item, itemId })),
+      { itemId: 'M', name: 'M', type: 'material', unit: '片', opening: '0', cost: '1', pack: '10' },
+    ],
+    boms: xy.map((itemId) => ({
+      itemId,
+      baseQty: '1',
+      inhouse: '0',
+      outside: '1',
+      lines: [{ itemId: 'M', qtyPerBase: '1' }],
+    })),
+  });
+  const proposalX = await call('draft_lines', {
+    lines: xy.map((itemId) => ({
+      itemId,
+      kind: 'quote',
+      qty: '1',
+      price: '50',
+      partner: '甲',
+      taxPct: '0',
+    })),
+  });
+  const saleX = await call('convert', {
+    refs: (await call('submit', { refs: proposalX.records })).records,
+  });
+  for (const row of saleX.records) await call('handoff', { ...row, itemId: 'M' });
+  await page.goto('http://127.0.0.1:5177/');
+  await page.getByText('采购管理 〉').first().click();
+  await page
+    .getByText(/M · 10/)
+    .first()
+    .waitFor();
+  if ((await page.getByText(/M · 10/).count()) !== 1) throw Error('共用物料应只有一个整包采购建议');
+  await shot('shared-material');
+  await page.getByText(/M · 10/).click();
+  const buyField = page.getByLabel('数量', { exact: true }).first();
+  if ((await buyField.inputValue()) !== '10') throw Error('合并补料未带入正确数量');
+
+  console.log('A4 EYEWEAR → A5 SHARED MATERIAL PASS');
+
+  // 两种计价方法均从空账套过账，并直接核对财务端导出的报表和加工商对账单。
+  for (const method of ['moving_weighted_avg', 'fifo']) {
+    await page.goto('about:blank');
+    a.tenantId = 'shrinkage-' + method;
+    await call('policy', { method, deductible: true });
+    await call('master', {
+      items: [item, { ...item, itemId: 'B', type: 'material', cost: '1', opening: '10' }],
+      boms: [
+        {
+          itemId: 'A',
+          baseQty: '1',
+          inhouse: '0',
+          outside: '1',
+          lines: [{ itemId: 'B', qtyPerBase: '1' }],
+        },
+      ],
+    });
+    const order = await confirmedOrder('sale', '10', '50', '0');
+    const assembly = await call('assemble', { ...order, qty: '10', processor: '外协' });
+    await call('cancel', ref(assembly));
+    const reason = '盘点核对';
+    const count = await call('count', { itemId: 'A', counted: '5', reason });
+    await call('adjust', ref(await call('submit', ref(count))));
+    const docs = (await call('books', {})).books.postings;
+    const stock = (kind) => docs.find((d) => d.kind === kind).stock;
+    await call('fee_adjust', { original: stock('assembly'), reason, delta: '1000' });
+    await call('reverse', { original: stock('adjust'), reason });
+    await financePage();
+    await statement('subcontractor', '外协', '20.00');
+    await btn('经营报表');
+    const exports = page.getByRole('button', { name: '导出 Excel', exact: true });
+    await readDownload(exports.nth(0), [
+      ['销售成本', '0.00'],
+      ['经营毛利', '0.00'],
+      ['经营净利', '0.00'],
+    ]);
+    await readDownload(exports.nth(2), [
+      ['存货结存成本', '30.00'],
+      ['应付余额', '20.00'],
+    ]);
+    await shot('shrinkage-' + method);
+    console.log('A8 SHRINKAGE → FEE → REVERSAL PASS', method);
+  }
+  await page.goto('about:blank');
+  a.tenantId = factory.tenantId;
   // 以真实预占结算生成平台损耗。只使用临时身份库，不请求模型。
   if (!live) {
     page = opsPage;

@@ -373,3 +373,51 @@
     grid-template-columns: 1fr;
   }
 }
+
+.ew-business-tools,
+.ew-business-tools button,
+.ew-business-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.ew-business-tools {
+  margin-left: auto;
+  gap: var(--space-16);
+  color: var(--company-muted);
+}
+.ew-business-tools kbd {
+  padding-inline: var(--space-6);
+  border: thin solid var(--company-edge);
+  border-radius: var(--r-sm);
+  font: inherit;
+  font-size: 0.85em;
+}
+.ew-business .ew-business-tools span {
+  color: var(--company-brand);
+}
+.ew-business-tools button:hover {
+  color: var(--company-brand);
+}
+.ew-business-title {
+  justify-content: space-between;
+}
+.ew-business-title :is(h1, p) {
+  margin: 0;
+}
+.ew-business-title p {
+  margin-top: var(--space-8);
+}
+.ew-business .ew-business-title button {
+  background: var(--company-brand);
+  color: var(--bg-surface);
+  border-radius: var(--r-md);
+  padding: var(--space-8) var(--space-16);
+}
+.ew-business-row b + small {
+  margin-top: var(--space-4);
+}
+.ew-business .ew-business-row em:is([data-status='pending'], [data-status='pending_approval']) {
+  color: var(--warning-text);
+  background: var(--warning-weak);
+}

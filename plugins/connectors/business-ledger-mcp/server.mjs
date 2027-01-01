@@ -76,8 +76,7 @@ async function call({ name, arguments: input }) {
     },
     body: JSON.stringify({
       op: name,
-      input:
-        name === 'explode_bom' ? { ...input, partner: '备料', price: '0', taxPct: '0' } : input,
+      input,
       key: randomUUID(),
     }),
   });

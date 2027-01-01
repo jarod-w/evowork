@@ -134,3 +134,18 @@
   border-radius: var(--r-md);
   white-space: nowrap;
 }
+
+.ew-task-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
+}
+.ew-task-filters .ew-activity-tools {
+  margin: 0;
+}
+.ew-task-filters .ew-business-tabs button[aria-current='true'] {
+  box-shadow: inset 0 calc(-1 * var(--space-2)) var(--company-brand);
+}

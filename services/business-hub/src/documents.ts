@@ -29,7 +29,7 @@ import {
   valid,
   visible,
   inScope,
-  openPurchaseQty,
+  purchaseNeeds,
   type Context,
   type Content,
   type Document,
@@ -140,6 +140,27 @@ async function save(
     ]);
   return { recordId: id, rowVersion: rv };
 }
+async function checkNeed(c: Context, orderId: string, itemId: string, except?: string) {
+  const origin = await document(c, orderId);
+  const {
+    rows: [need],
+  } = await c.db.query(
+    `select * from (${purchaseNeeds}) n where order_id=$3 and item_id=$4 and gap>0`,
+    [c.a.tenantId, except ?? null, orderId, itemId],
+  );
+  const direct = visible(c, origin) || (has(c, inventory, true) && inScope(c, origin));
+  check(need?.requested || direct || (!need && except), '请核对补料授权');
+  check(
+    origin.kind === 'sale' && ['confirmed', 'partial_shipped'].includes(origin.status) && need,
+    '关联订单已取消或没有此缺口，请重新核对补料',
+    409,
+  );
+  check(
+    new D(direct ? need.total : need.delegated).gt(need.outstanding),
+    '已有采购覆盖缺口，请刷新后核对',
+    409,
+  );
+}
 export async function draft(
   c: Context,
   input: unknown,
@@ -156,18 +177,7 @@ export async function draft(
   );
   if (d.orderId) {
     valid(d.kind === 'purchase');
-    const origin = await document(c, d.orderId);
-    const related = await c.db.query(
-      `select requested,required_qty-consumed_qty-held_qty>${openPurchaseQty(!!p.revision)} uncovered from biz_stock_reservations r where tenant_id=$1 and order_id=$2 and item_id=$3 and not released and required_qty>consumed_qty+held_qty`,
-      [c.a.tenantId, d.orderId, d.itemId, ...(p.revision ? [p.revision.id] : [])],
-    );
-    check(
-      related.rows[0]?.requested ||
-        visible(c, origin) ||
-        (has(c, inventory, true) && inScope(c, origin)),
-    );
-    valid(related.rowCount, '关联订单没有此缺口');
-    check(related.rows[0].uncovered, '已有采购覆盖缺口，请刷新后核对', 409);
+    await checkNeed(c, d.orderId, d.itemId, p.revision?.id);
   }
   const old = p.revision ? await document(c, p.revision.id, p.revision.rowVersion) : undefined;
   if (old) check((old.group_id ?? undefined) === group, '请整单修订');
@@ -274,6 +284,8 @@ async function lineAction(
   check(visible(c, d) && has(c, app, op !== 'export' || !c.readonly));
   const { draft: s } = d.snapshot;
   const g = item(c, s.itemId);
+  if (d.kind === 'purchase' && d.parent_id && ['submit', 'confirm'].includes(op))
+    await checkNeed(c, d.parent_id, s.itemId, d.id);
   let status = d.status,
     accept = false;
   switch (op) {

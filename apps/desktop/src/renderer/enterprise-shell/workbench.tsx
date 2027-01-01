@@ -525,38 +525,70 @@ export function Workbench({
               {reply.calculation.target && money(reply.calculation.target)}
             </div>
           )}
+          {app === inventory && reply?.app === inventory && reply.requirements && (
+            <div className="psi-local">
+              <b>备料核对</b>
+              {reply.requirements.map((r) => (
+                <p key={r.itemId} data-warning={Number(r.gap) > 0}>
+                  {r.itemId} · 需 {r.need} · 可用 {r.available} · 建议采购 {r.buyQty}
+                </p>
+              ))}
+            </div>
+          )}
           {!active && (
             <div className="psi-feed">
+              {app === sales && totals && tab !== '单据' ? (
+                <p className="psi-request">
+                  {draft.partner} ·{' '}
+                  {multi
+                    ? lines.length + ' 行询价'
+                    : g?.id +
+                      ' × ' +
+                      draft.qty +
+                      ' ' +
+                      g?.unit +
+                      '，每' +
+                      g?.unit +
+                      ' ' +
+                      draft.price +
+                      ' 元'}
+                  ，核对成本和备料。
+                </p>
+              ) : null}
               <strong>EvoWork</strong>
-              <h2>
-                {multi
-                  ? manifest.name + ' · ' + lines.length + ' 行明细'
-                  : g
-                    ? g.id + ' · ' + manifest.name
-                    : manifest.name}
-              </h2>
-              <p>
-                {app === finance
-                  ? '按往来单位核对原单、退货抵减和收付款。核销前先确认流水与单据。'
-                  : app === sales
-                    ? multi
-                      ? draft.partner + ' · 整单试算'
-                      : result?.canSubmit && g
-                        ? draft.partner +
-                          ' · ' +
-                          draft.qty +
-                          ' ' +
-                          g.unit +
-                          ' · 每' +
-                          g.unit +
-                          ' ' +
-                          draft.price +
-                          ' 元'
-                        : '填写询价条件，或将询价表拖到右侧。'
-                    : app === inventory
-                      ? '查看库存和订单缺口，核对备料后办理出入库。'
-                      : '导入供应商报价，对照上次采购价核对涨幅。'}
-              </p>
+              {!(app === sales && totals && tab !== '单据') && (
+                <>
+                  <h2>
+                    {multi
+                      ? manifest.name + ' · ' + lines.length + ' 行明细'
+                      : g
+                        ? g.id + ' · ' + manifest.name
+                        : manifest.name}
+                  </h2>
+                  <p>
+                    {app === finance
+                      ? '按往来单位核对原单、退货抵减和收付款。核销前先确认流水与单据。'
+                      : app === sales
+                        ? multi
+                          ? draft.partner + ' · 整单试算'
+                          : result?.canSubmit && g
+                            ? draft.partner +
+                              ' · ' +
+                              draft.qty +
+                              ' ' +
+                              g.unit +
+                              ' · 每' +
+                              g.unit +
+                              ' ' +
+                              draft.price +
+                              ' 元'
+                            : '填写询价条件，或将询价表拖到右侧。'
+                        : app === inventory
+                          ? '查看库存和订单缺口，核对备料后办理出入库。'
+                          : '导入供应商报价，对照上次采购价核对涨幅。'}
+                  </p>
+                </>
+              )}
               {tab === '单据' && app === sales ? (
                 <div className="psi-local">
                   <b>仓库助手 · 销售订单</b>
@@ -582,11 +614,19 @@ export function Workbench({
                 !multi &&
                 result?.canSubmit && (
                   <>
-                    <div className="psi-local">
-                      <b>本机试算 · 不消耗积分</b>
+                    <div className="psi-local psi-progress">
+                      <div>
+                        3 项核对已完成 <small>本机试算 · 不消耗积分</small>
+                      </div>
                       <details>
                         <summary>
-                          采购助手 · {g?.hasBom ? result.rows.length + ' 项物料' : '商品成本'}
+                          <b>采购助手</b>
+                          <small>
+                            {g?.hasBom
+                              ? '已核对 ' + result.rows.length + ' 项物料成本'
+                              : '已核对商品成本'}{' '}
+                            · 单位成本 {money(result.unitCost)}
+                          </small>
                         </summary>
                         {result.rows.map((r) => (
                           <p key={r.itemId}>
@@ -597,7 +637,13 @@ export function Workbench({
                       </details>
                       <details>
                         <summary>
-                          仓库助手 · {gaps.length ? '缺 ' + gaps.length + ' 项' : '库存充足'}
+                          <b>仓库助手</b>
+                          <small>
+                            {gaps.length
+                              ? '缺 ' + gaps.length + ' 项，展开查看建议采购量'
+                              : '库存充足'}{' '}
+                            · 已核对 {requirements.length} 项
+                          </small>
                         </summary>
                         {requirements.map((r) => (
                           <p key={r.itemId} data-warning={Number(r.gap) > 0}>
@@ -608,7 +654,11 @@ export function Workbench({
                       </details>
                       <details>
                         <summary>
-                          报价助手 · {result.needsApproval ? '低于审批线' : '已达审批线'}
+                          <b>报价助手</b>
+                          <small>
+                            差额率 {Number(result.marginRatePct).toFixed(2)}% ·{' '}
+                            {result.needsApproval ? '低于审批线，需审批' : '已达审批线'}
+                          </small>
                         </summary>
                         差额率 {Number(result.marginRatePct).toFixed(2)}% · 审批线{' '}
                         {data?.rules.floor}%
@@ -961,8 +1011,9 @@ export function Workbench({
                     <div className={general ? 'psi-hero psi-general' : 'psi-hero'}>
                       <div>
                         <small>
-                          {(editing?.groupId ?? editing?.id)?.slice(0, 8) ?? manifest.name} ·
-                          内部试算{multi && ' · 明细 1 / 共 ' + lines.length + ' 行'}
+                          {(editing?.groupId ?? editing?.id)?.slice(0, 8) ?? manifest.name}{' '}
+                          <b className="psi-internal">内部试算</b>
+                          {multi && ' · 明细 1 / 共 ' + lines.length + ' 行'}
                         </small>
                         <h1>
                           {g ? g.id + ' ' + g.itemName : app === sales ? '新建询价' : '供应商报价'}
@@ -1004,14 +1055,15 @@ export function Workbench({
                       />
                     )}
                     <div className="psi-actions">
+                      {result?.canSubmit && tab === '报价试算' && <h3>成本构成</h3>}
+                      <span />
                       {app === sales ? (
-                        <button onClick={() => setExpanded(!expanded)}>
+                        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
                           {expanded ? '收起条件' : '调整条件'}
                         </button>
                       ) : (
                         <b>询价条件</b>
                       )}
-                      <span />
                       <button
                         onClick={() =>
                           download('询价模板', [
@@ -1251,7 +1303,6 @@ function Cost({
 
   return (
     <>
-      <h3>成本构成</h3>
       {draft.materialRef && <p>核心材料参考价 {draft.materialRef} 元 · 仅供核对，不替换台账成本</p>}
       <div className="psi-strip">
         {lines.map((l, i) => (
@@ -1466,10 +1517,16 @@ function Documents({
                   {Number(r.gap) > 0
                     ? r.itemId === d.itemId && d.canAssemble
                       ? '待组装 ' + r.gap
-                      : '缺 ' + r.gap + (Number(r.buyQty) === 0 ? ' · 已有采购覆盖' : '')
+                      : '缺 ' +
+                        r.gap +
+                        (r.merged
+                          ? ' · 同单合并补料'
+                          : Number(r.buyQty) === 0
+                            ? ' · 已有采购覆盖'
+                            : '')
                     : '齐套'}
                 </span>
-                {Number(r.buyQty) > 0 &&
+                {(Number(r.buyQty) > 0 || (r.merged && !data.grants.includes(purchase))) &&
                   (r.itemId !== d.itemId || !d.canAssemble) &&
                   (data.grants.includes(purchase) ? (
                     <button onClick={() => buy(id, r.itemId, r.buyQty)}>采购补料 {r.buyQty}</button>

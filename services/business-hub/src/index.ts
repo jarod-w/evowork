@@ -2,6 +2,8 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import {
   packs,
+  materialBom,
+  industryPack,
   finance,
   sales,
   purchase,
@@ -17,6 +19,9 @@ import {
   load,
   rulesFor,
   draftSchema,
+  text,
+  qty as quantityRequired,
+  item,
   Fault,
   type Auth,
   type Context,
@@ -149,15 +154,32 @@ async function execute(c: Context, op: string, input: Record<string, unknown>): 
   }
   if (op === 'snapshot') return { data: await snapshot(c, input) };
   if (op.startsWith('query_')) return { model: await queryAgent(c, op, input) };
-  if (['calc_quote', 'compare_purchase', 'explode_bom', 'preview'].includes(op)) {
+  if (op === 'explode_bom') {
+    check(has(c, inventory));
+    // 兼容旧连接器的占位字段，仅用款号和数量展开 BOM，不走销售报价和红线判断。
+    const { itemId, qty } = z.object({ itemId: text, qty: quantityRequired }).parse(input);
+    const formula = item(c, itemId, qty).formula;
+    valid(formula, '此商品没有物料清单');
+    const requirements = industryPack(c.rules.industry).engines.inventory.explode!(
+      qty,
+      materialBom(c.items, c.rules, formula),
+    ).rows.map(({ itemId, need, available, gap, buyQty, leftover }) => ({
+      itemId,
+      need,
+      available,
+      gap,
+      buyQty,
+      leftover,
+    }));
+    return { requirements, model: { status: 'calculated', requirements } };
+  }
+  if (['calc_quote', 'compare_purchase', 'preview'].includes(op)) {
     const d = draftSchema.parse(
       op === 'preview'
         ? input
         : { ...input, kind: op === 'compare_purchase' ? 'purchase' : 'quote' },
     );
-    check(has(c, op === 'explode_bom' ? inventory : d.kind === 'purchase' ? purchase : sales));
-    if (op === 'explode_bom')
-      valid(c.items.find((i) => i.id === d.itemId)?.formula, '此商品没有物料清单');
+    check(has(c, d.kind === 'purchase' ? purchase : sales));
     const s = await calculate(c, d),
       local: Reply = {
         draft: d,

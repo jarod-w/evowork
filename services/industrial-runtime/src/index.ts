@@ -162,26 +162,33 @@ export function quoteInput(items: Goods[], rules: Rules, d: Draft): QuoteInput {
       ...fields,
       itemCost: item.inventoryCost ?? item.lastBuyPrice ?? item.standardCost ?? null,
     };
-  const { baseQty, lines, inhouse, outside } = item.formula;
+  return {
+    ...fields,
+    bom: materialBom(items, rules, item.formula, d.loss),
+    laborUnitCost: item.formula.inhouse,
+    otherUnitCost: item.formula.outside,
+    riskPct: rules.risk,
+  };
+}
+export function materialBom(
+  items: Goods[],
+  rules: Rules,
+  { baseQty, lines }: Formula,
+  loss?: string,
+) {
   const materials = [...new Set(lines.map((l) => l.itemId))].map((id) => {
     const m = items.find((i) => i.id === id);
     if (!m) throw new RangeError('未找到物料');
     return { ...m, itemId: id, ruleLossPct: m.category === '镜片' ? rules.loss : '0' };
   });
   return {
-    ...fields,
-    bom: {
-      baseQty,
-      materials,
-      lines: lines.map((l) =>
-        d.loss !== undefined && materials.some((m) => m.id === l.itemId && m.category === '镜片')
-          ? { ...l, overrideLossPct: d.loss }
-          : l,
-      ),
-    },
-    laborUnitCost: inhouse,
-    otherUnitCost: outside,
-    riskPct: rules.risk,
+    baseQty,
+    materials,
+    lines: lines.map((l) =>
+      loss !== undefined && materials.some((m) => m.id === l.itemId && m.category === '镜片')
+        ? { ...l, overrideLossPct: loss }
+        : l,
+    ),
   };
 }
 export function preview(items: Goods[], rules: Rules, d: Draft) {
@@ -215,7 +222,14 @@ export type RecordView = Omit<Draft, 'price' | 'kind'> & {
   remaining: string;
   canReview: boolean;
   needsApproval: boolean;
-  shortages: { requested: boolean; itemId: string; gap: string; buyQty: string; held: string }[];
+  shortages: {
+    merged?: boolean;
+    requested: boolean;
+    itemId: string;
+    gap: string;
+    buyQty: string;
+    held: string;
+  }[];
   canAssemble: boolean;
   comparison?: ReturnType<typeof strategies.compare>;
   requirements?: ReturnType<typeof quoteBatch>['requirements'];
@@ -284,6 +298,11 @@ export type ArchiveFile = {
   sha256: string;
 };
 export type WorkEntry = {
+  documentStatus?: string | null;
+  partner?: string | null;
+  qty?: string | null;
+  unit?: string | null;
+  version?: number | null;
   groupId?: string | null;
   lineNo?: number | null;
   id: string;

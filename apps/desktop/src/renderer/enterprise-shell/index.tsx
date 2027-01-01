@@ -1,4 +1,4 @@
-import { Results, TaskCenter } from './activity.js';
+import { Results, TaskCenter, RecentResults } from './activity.js';
 import { BusinessManageView } from './business-manage-view.js';
 import { applications, type Application, type Reply } from '@evowork/industrial-runtime';
 import { useEffect, useState, useRef, type ReactNode } from 'react';
@@ -216,6 +216,7 @@ export function EnterpriseNav({
   );
 }
 export function EnterpriseHome({
+  openSearch,
   showScenes,
   showTasks,
   video,
@@ -239,6 +240,7 @@ export function EnterpriseHome({
   bridge: EvoworkBridge;
   tasks: readonly TaskRowView[];
   scenarios: readonly Scenario[];
+  openSearch: () => void;
   showScenes: () => void;
   showTasks: () => void;
   video: () => void;
@@ -256,6 +258,7 @@ export function EnterpriseHome({
 }) {
   const p = space.profile;
 
+  const [revision, reload] = useState(0);
   const [queue, setQueue] = useState<Reply['queue']>([]);
   const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -280,7 +283,7 @@ export function EnterpriseHome({
     return () => {
       current = false;
     };
-  }, [bridge, p, panel]);
+  }, [bridge, p, panel, revision]);
   const [filter, setFilter] = useState('全部');
   const [keyword, search] = useState(''),
     [only, setOnly] = useState(false);
@@ -421,22 +424,36 @@ export function EnterpriseHome({
       <header>
         <b>{panel}</b>
         <span>
-          {panel === '任务中心'
-            ? '跟进当前工作、等待原因和验收记录。'
-            : today.toLocaleDateString('zh-CN', {
-                month: 'long',
-                day: 'numeric',
-                weekday: 'short',
-              })}
+          {today.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })}
         </span>
-        <button onClick={space.refresh}>刷新</button>
-        {panel === '任务中心' && (
-          <button className="ew-business-enter" onClick={newTask}>
-            ＋ 新建任务
+        <div className="ew-business-tools">
+          <button onClick={openSearch} aria-label="搜索任务" aria-keyshortcuts="Meta+K Control+K">
+            {renderIcon('search')} 搜索{' '}
+            <kbd>{document.documentElement.dataset.platform === 'macos' ? '⌘ K' : 'Ctrl K'}</kbd>
           </button>
-        )}
+          <span title={p.company}>● 企业模式</span>
+          <button
+            onClick={() => {
+              space.refresh();
+              reload((n) => n + 1);
+            }}
+          >
+            刷新
+          </button>
+        </div>
       </header>
       <div className="ew-business-body">
+        {panel === '任务中心' && (
+          <div className="ew-business-title">
+            <div>
+              <h1>任务中心</h1>
+              <p>跟进当前工作、等待原因和验收记录。</p>
+            </div>
+            <button className="ew-business-enter" onClick={newTask}>
+              ＋ 新建任务
+            </button>
+          </div>
+        )}
         {panel === '今日工作' && (
           <section className="ew-business-hero">
             <h1>今天有什么工作交给我？</h1>
@@ -554,7 +571,7 @@ export function EnterpriseHome({
           </>
         )}
         {panel === '任务中心' ? (
-          <TaskCenter {...activity} queue={queue ?? []} />
+          <TaskCenter revision={revision} {...activity} queue={queue ?? []} />
         ) : (
           panel !== '业务场景' && (
             <div className="ew-business-grid">
@@ -592,11 +609,11 @@ export function EnterpriseHome({
                     ))}
                 {list(tasks.filter((t) => localMatch(t, filter)))}
               </section>
-              <section className="ew-business-card">
+              <section className="ew-business-card ew-manage">
                 <h2>
                   最近成果 <button onClick={showResults}>查看全部 〉</button>
                 </h2>
-                {list(tasks.filter((t) => t.hasArtifacts))}
+                <RecentResults {...activity} revision={revision} />
               </section>
             </div>
           )

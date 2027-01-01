@@ -378,6 +378,7 @@ function Console() {
         <header>
           <b>管理控制台</b>
           <span className="tag">{c.name}</span>
+          <button onClick={() => location.assign('evowork://home')}>↗ 返回工作空间</button>
           <button onClick={() => location.replace('/')}>退出登录</button>
         </header>
         <div className="content" key={tab + c.authz_version + '-' + revision}>

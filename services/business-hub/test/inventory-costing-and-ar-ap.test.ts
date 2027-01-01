@@ -106,6 +106,238 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
       },
     ],
   });
+  it.each(['moving_weighted_avg', 'fifo'])(
+    'A8 %s 盘亏后补差并冲销，实物、库存、应付和毛利同步还原',
+    async (method) => {
+      const { call, order, read } = company('loss-' + method, boss.industryCode);
+      await call('policy', { method, deductible: true });
+      await call('master', kit());
+      const made = await call('assemble', {
+        ...(await order('sale', '10', '10', '0')),
+        qty: '10',
+        processor: '外协',
+      });
+      await call('cancel', ref(made));
+      const stock = async (kind: string) =>
+        (await read()).postings.find((p) => p.kind === kind)!.stock;
+      const assembly = await stock('assembly');
+      const count = await call('count', { itemId: 'A', counted: '5', reason });
+      await call('adjust', ref(await call('submit', ref(count))));
+      const original = await stock('adjust');
+      await call('fee_adjust', { original: assembly, reason, delta: '1000' });
+      const before = await read();
+      expect(before.reports[0]!.rows).toContainEqual(['销售成本', '0.00']);
+      expect(before.reports[0]!.rows).toContainEqual(['经营净利', '-15.00']);
+      await call('reverse', { original, reason });
+      const after = await read();
+      expect(after.reports[0]!.rows).toEqual(
+        expect.arrayContaining([
+          ['销售成本', '0.00'],
+          ['经营毛利', '0.00'],
+          ['经营净利', '0.00'],
+        ]),
+      );
+      expect(after.reports[2]!.rows).toEqual(
+        expect.arrayContaining([
+          ['存货结存成本', '30.00'],
+          ['应付余额', '20.00'],
+        ]),
+      );
+      expect(
+        (await call('snapshot', { app: inventory })).data!.items.find((i) => i.id === 'A')?.onHand,
+      ).toBe('10');
+    },
+  );
+  it('A8 混合销售和盘亏，正负补差各归原单，退货与冲销不串层', async () => {
+    const { call, order, read } = company('mixed-loss', boss.industryCode);
+    await call('master', kit());
+    const made = await call('assemble', {
+      ...(await order('sale', '10', '50', '0')),
+      qty: '10',
+      processor: '外协',
+    });
+    const shipped = await call('ship', { ...ref(made), qty: '4' });
+    await call('cancel', ref(shipped));
+    const count = await call('count', { itemId: 'A', counted: '0', reason });
+    await call('adjust', ref(await call('submit', ref(count))));
+    const stocks = (await read()).postings;
+    const stock = (kind: string) => stocks.find((p) => p.kind === kind)!.stock;
+    for (const delta of ['1333', '-333'])
+      await call('fee_adjust', { original: stock('assembly'), reason, delta });
+    expect((await read()).reports[0]!.rows).toContainEqual(['销售成本', '12.00']);
+    await call('return_goods', { original: stock('sale_out'), qty: '4', reason });
+    expect((await read()).reports[2]!.rows).toContainEqual(['存货结存成本', '12.00']);
+    await call('reverse', { original: stock('adjust'), reason });
+    expect((await read()).reports[2]!.rows).toContainEqual(['存货结存成本', '30.00']);
+  });
+  const materialOrder = (orderId: string, qty = '10') => ({
+    kind: 'purchase',
+    partner: '乙',
+    itemId: 'B',
+    qty,
+    price: '2',
+    taxPct: '0',
+    orderId,
+  });
+  it('A5 同单两行交办同一物料，只取一次整包，并发草稿只能覆盖一次，收货优先补整单', async () => {
+    const { call, owner } = company('shared-demand', boss.industryCode);
+    const setup = kit();
+    const skus = ['A', 'C'];
+    await call('master', {
+      items: [
+        ...skus.map((itemId) => ({ ...item, itemId })),
+        { ...setup.items[1], opening: '0', pack: '10' },
+      ],
+      boms: skus.map((itemId) => ({ ...setup.boms[0], itemId })),
+    });
+    const lines = skus.map((itemId) => ({
+      itemId,
+      kind: 'quote',
+      partner: '甲',
+      qty: '1',
+      price: '50',
+      taxPct: '0',
+    }));
+    const q = await call('draft_lines', { lines });
+    const s = await call('convert', { refs: (await call('submit', { refs: q.records })).records });
+    for (const row of s.records!) await call('handoff', { ...row, itemId: 'B' });
+    const buyer = {
+      ...owner,
+      roleCode: 'member',
+      userId: 'buyer',
+      dataScope: 'self',
+      grantedApps: owner.grantedApps.filter((g) => g.appId === purchase),
+    };
+    const demand = async () => (await call('snapshot', { app: purchase }, buyer)).data!.demand;
+    expect(await demand()).toEqual([{ itemId: 'B', orderId: s.records![0]!.id, buyQty: '10' }]);
+    const drafts = await Promise.allSettled(
+      s.records!.map((r) => call('draft', { draft: materialOrder(r.id) }, buyer)),
+    );
+    expect(drafts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await demand()).toEqual([]);
+    const draft = drafts.find((r) => r.status === 'fulfilled')!.value;
+    const approved = await call('approve', ref(await call('submit', ref(draft), buyer)));
+    const po = await call('confirm', ref(approved), buyer);
+    await call('receive', { ...ref(po), qty: '10' });
+    const stock = (await call('snapshot', { app: inventory })).data!.items.find(
+      (i) => i.id === 'B',
+    );
+    expect(stock).toMatchObject({ reserved: '2', available: '8' });
+  });
+  it('A5 单行交办只展示授权缺口，合并后整单先于其他订单收货', async () => {
+    const { call, owner, order } = company('partial-handoff', boss.industryCode);
+    const setup = kit();
+    await call('master', {
+      ...setup,
+      items: [item, { ...setup.items[1], opening: '0', pack: '10' }],
+    });
+    const older = await order('sale', '10', '10', '0');
+    const lines = ['2', '10'].map((qty) => ({
+      kind: 'quote',
+      qty,
+      partner: '甲',
+      itemId: 'A',
+      price: '50',
+      taxPct: '0',
+    }));
+    const proposed = await call('draft_lines', { lines });
+    const sale = await call('convert', {
+      refs: (await call('submit', { refs: proposed.records })).records,
+    });
+    const buyer = {
+      ...owner,
+      userId: 'buyer',
+      dataScope: 'self',
+      grantedApps: owner.grantedApps.filter((g) => g.appId === purchase),
+    };
+    const demand = async () => (await call('snapshot', { app: purchase }, buyer)).data!.demand;
+    const [first, second] = sale.records!;
+    await call('handoff', { ...first, itemId: 'B' });
+    expect(await demand()).toMatchObject([{ buyQty: '10' }]);
+    await call('handoff', { ...second, itemId: 'B' });
+    expect(await demand()).toEqual([{ orderId: first!.id, itemId: 'B', buyQty: '20' }]);
+    const po = await call('draft', { draft: materialOrder(first!.id, '20') });
+    const ordered = await call('confirm', ref(await call('submit', ref(po))));
+    await call('receive', { ...ref(ordered), qty: '12' });
+    const salesDocs = (await call('snapshot', { app: sales })).data!.docs;
+    const gap = (id: string) =>
+      salesDocs.find((r) => r.id === id)?.shortages.find((r) => r.itemId === 'B')?.gap;
+    expect([gap(first!.id), gap(second!.id), gap(older.id)]).toEqual(['0', '0', '10']);
+    const warehouse = {
+      ...owner,
+      grantedApps: owner.grantedApps.filter((g) => g.appId === inventory),
+    };
+    const tasks = (await call('tasks', {}, warehouse)).tasks!;
+    expect(tasks.some((t) => t.doc === po.recordId)).toBe(true);
+    expect(tasks.some((t) => t.partner || t.version)).toBe(false);
+  });
+  it.each(['submit', 'confirm'])('A5 原订单取消后拦截未下达的补料单 %s', async (op) => {
+    const { call, order } = company('stale-' + op, boss.industryCode);
+    const setup = kit();
+    await call('master', { ...setup, items: [item, { ...setup.items[1], opening: '0' }] });
+    const sale = await order('sale', '10', '10', '0');
+    await call('handoff', { ...sale, itemId: 'B' });
+    const draft = await call('draft', { draft: materialOrder(sale.id) });
+    const po = op === 'submit' ? draft : await call('submit', ref(draft));
+    await call('cancel', sale);
+    await expect(call(op, ref(po))).rejects.toThrow('关联订单');
+    expect((await call('snapshot', { app: purchase })).data!.docs[0]!.status).toBe(
+      op === 'submit' ? 'draft' : 'approved',
+    );
+  });
+  it.each(['return_goods', 'reverse'])('A5 %s 回补待交付订单并移除旧采购建议', async (op) => {
+    const { call, order, read } = company('restore-' + op);
+    await call('master', { items: [{ ...item, opening: '10', cost: '1' }] });
+    await call('ship', { ...(await order('sale', '10', '5', '0')), qty: '10' });
+    const other = await order('sale', '10', '5', '0');
+    await call('handoff', { ...other, itemId: 'A' });
+    const original = (await read()).postings.find((p) => p.kind === 'sale_out')!.stock;
+    await call(op, { original, reason, ...(op === 'reverse' ? {} : { qty: '10' }) });
+    expect((await call('snapshot', { app: inventory })).data!.items[0]).toMatchObject({
+      reserved: '10',
+      available: '0',
+    });
+    expect((await call('snapshot', { app: purchase })).data!.demand).toEqual([]);
+    await expect(
+      call('draft', { draft: { ...materialOrder(other.id), itemId: 'A' } }),
+    ).rejects.toThrow('缺口');
+  });
+  it('A5 物料逐批取整，余单有现货时续占，不产生多余补料', async () => {
+    const { call, order } = company('ceil', boss.industryCode);
+    const setup = kit();
+    await call('master', {
+      items: [item, { ...setup.items[1], opening: '2' }],
+      boms: [{ ...setup.boms[0], lines: [{ itemId: 'B', qtyPerBase: '0.5' }] }],
+    });
+    const sale = await order('sale', '2', '10', '0');
+    const made = await call('assemble', { ...sale, qty: '1', processor: '外协' });
+    const snapshot = (await call('snapshot', { app: inventory })).data!;
+    expect(snapshot.items.find((i) => i.id === 'B')).toMatchObject({
+      reserved: '1',
+      available: '0',
+    });
+    await expect(call('handoff', { ...ref(made), itemId: 'B' })).rejects.toThrow('缺口');
+    await call('assemble', { ...ref(made), qty: '1', processor: '外协' });
+  });
+  it.each([false, true])('A5 备料只返回物料需求，成本传输开关 %s 不带出报价审批', async (allow) => {
+    const { call, owner } = company('bom-only-' + allow, boss.industryCode);
+    await call('master', kit());
+    const a = {
+      ...owner,
+      grantedApps: owner.grantedApps.filter((g) => g.appId === inventory),
+      allow_cost_to_model: allow,
+    };
+    const r = await call('explode_bom', { itemId: 'A', qty: '8' }, a, randomUUID(), 'agent');
+    expect(r.model).toEqual({
+      status: 'calculated',
+      requirements: [
+        { itemId: 'B', need: '8', gap: '0', available: '10', buyQty: '0', leftover: '0' },
+      ],
+    });
+    expect(r.calculation).toBeUndefined();
+    expect((await call('queue')).queue).toEqual([]);
+  });
+
   it.each(['10', '6'])('盘亏前成品占 %s 件，指定释放后按原 BOM 补齐组装需求', async (opening) => {
     const { call, order } = company('count-build-' + opening, boss.industryCode);
     await call('master', kit(opening));

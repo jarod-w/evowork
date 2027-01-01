@@ -3,7 +3,7 @@ import { refreshBuyPrice } from './schema.js';
 import { z } from 'zod';
 import { inventory } from '@evowork/industrial-runtime';
 import { D, check, valid, text, qty, has, item, type Context } from './domain.js';
-import { bill, stockDoc } from './stock.js';
+import { bill, replenish, stockDoc } from './stock.js';
 import { movement, portion, type Part } from './layers.js';
 
 // 退货抵减已核销单时，超出部分退回原流水，成为可再次核销的预收或预付。
@@ -55,9 +55,31 @@ export async function fee(c: Context, input: unknown) {
   ).rows[0];
   valid(r, '没有可调整的加工费');
   const part = portion(p.delta, new D(r.remaining_qty), r.qty);
+  // 盘亏也会扣减成本层。锁定补差时尚未冲销的盘亏单，按累计数量倒挤尾分。
+  const losses = await c.db.query(
+    `select l.stock_id, (part->>'qty')::numeric qty
+     from biz_inventory_ledger l cross join lateral jsonb_array_elements(l.cost_allocations_json) part
+     where l.tenant_id=$1 and l.item_id=$2 and l.move_type='adjust' and l.qty<0
+       and part->>'layerId'=$3 and not exists (
+         select from biz_stock_docs x where x.tenant_id=l.tenant_id and x.kind='reverse'
+           and x.details->>'original'=l.stock_id)
+     order by l.id`,
+    [c.a.tenantId, r.item_id, r.layer],
+  );
+  const lossParts: Record<string, string> = {};
+  let allocated = new D(part);
+  let units = new D(r.remaining_qty);
+  for (const loss of losses.rows) {
+    units = units.add(loss.qty);
+    const cumulative = new D(portion(p.delta, units, r.qty));
+    lossParts[loss.stock_id] = cumulative.sub(allocated).toFixed();
+    allocated = cumulative;
+  }
   const stock = await stockDoc(c, 'fee_adjust', r.doc_id, {
     ...p,
-    soldFen: new D(p.delta).sub(part).toFixed(),
+    lossParts,
+    lossFen: allocated.sub(part).toFixed(),
+    soldFen: new D(p.delta).sub(allocated).toFixed(),
   });
   await correct(c, stock, 'ap', r.id, p.delta, p.delta);
   const layer = await c.db.query(
@@ -87,6 +109,16 @@ export async function reverse(c: Context, op: string, input: unknown) {
   if (sale)
     for (const row of (await c.db.query(soldFees('shipment'), args)).rows)
       fees.set(row.layer, row.fen);
+  if (s.kind === 'adjust') {
+    const adjustments = await c.db.query(
+      `select b.id layer, sum((f.details->'lossParts'->>$2)::bigint) fen
+       from biz_stock_docs f join biz_inventory_cost_layers b
+         on b.tenant_id=f.tenant_id and b.stock_id=f.details->>'original'
+       where f.tenant_id=$1 and f.kind='fee_adjust' and (f.details->'lossParts') ? $2 group by b.id`,
+      args,
+    );
+    for (const row of adjustments.rows) fees.set(row.layer, row.fen);
+  }
   const partial = op === 'return_goods';
   valid(partial ? (sale || purchase) && p.qty : !p.qty && !p.layer);
   const rows = (
@@ -149,6 +181,7 @@ export async function reverse(c: Context, op: string, input: unknown) {
         amount.toFixed(),
         parts,
       );
+      if (sale || s.kind === 'adjust') await replenish(c, g.id, null);
     } else {
       check(new D(g.available).gte(qty), '原单数量已预占或已使用，不能冲销', 409);
       await movement(

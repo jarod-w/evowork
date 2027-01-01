@@ -28,11 +28,30 @@ export class Fault extends Error {
 export function check(ok: unknown, message = '当前账号无权执行此操作', status = 403): asserts ok {
   if (!ok) throw new Fault(status, message);
 }
-// 草稿至部分收货都占用待购量。修订时排除正在编辑的采购行。
-export const openPurchaseQty = (except = false) => `(select coalesce(sum(p.qty-p.fulfilled),0)
-from biz_documents p where p.tenant_id=r.tenant_id and p.parent_id=r.order_id
-and p.item_id=r.item_id and p.kind='purchase'
-and p.status not in ('cancelled','received','rejected','closed') ${except ? 'and p.id<>$4' : ''})`;
+// 同单同料只按净缺口取一次整包。已下达的在途采购在源行取消后仍占量，
+// 尚未下达的失效草稿不阻塞其他行。修订、提交及下达时排除本采购行。
+export const purchaseNeeds = `
+with due as (
+  select coalesce(d.group_id::text,d.id) batch,p.item_id,sum(p.qty-p.fulfilled) outstanding
+  from biz_documents p join biz_documents d on d.tenant_id=p.tenant_id and d.id=p.parent_id
+  where p.tenant_id=$1 and p.kind='purchase' and p.id is distinct from $2::text
+    and (p.status in ('ordered','partial_received') or
+      (p.status in ('draft','pending_approval','approved') and exists (
+        select from biz_stock_reservations a where a.tenant_id=d.tenant_id and a.order_id=d.id
+        and a.item_id=p.item_id and not a.released and a.required_qty>a.consumed_qty+a.held_qty)))
+  group by 1,2
+), lines as (
+  select r.requested,r.order_id,r.item_id,r.kind,r.held_qty,d.line_no,
+    coalesce(d.group_id::text,d.id) batch,r.required_qty-r.held_qty-r.consumed_qty gap
+  from biz_stock_reservations r join biz_documents d on d.tenant_id=r.tenant_id and d.id=r.order_id
+  where r.tenant_id=$1 and not r.released
+)
+select l.*,coalesce(outstanding,0) outstanding,
+  sum(gap) over same_item total,
+  sum(case when requested then gap else 0 end) over same_item delegated,
+  row_number() over(partition by batch,item_id order by (gap>0) desc,requested desc,line_no) priority
+from lines l left join due using(batch,item_id)
+window same_item as (partition by batch,item_id)`;
 export function valid(ok: unknown, message = '请检查单据内容'): asserts ok {
   check(ok, message, 422);
 }

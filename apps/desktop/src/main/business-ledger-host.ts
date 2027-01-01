@@ -63,7 +63,7 @@ export function businessLedgerHost(
         if (pending.size >= 500) pending.delete(pending.values().next().value!);
         pending.add(local.recordId);
       }
-      if (local.draft || local.recordId)
+      if (local.draft || local.recordId || local.requirements)
         notify({
           ...local,
           app:

@@ -167,7 +167,10 @@ export async function autoPost(c: Context) {
     if (kind === 'adjust') add('6602', -inventory);
     if (kind === 'opening') add('4104', -inventory);
     if (kind === 'assembly') add('6602', -BigInt(s.details.inhouse_cost_fen));
-    if (kind === 'fee_adjust') add('6401', BigInt(s.details.soldFen));
+    if (kind === 'fee_adjust') {
+      add('6401', BigInt(s.details.soldFen));
+      add('6602', BigInt(s.details.lossFen ?? 0));
+    }
     if (kind === 'account') {
       add('1002', BigInt(s.details.opening));
       add('4104', -BigInt(s.details.opening));

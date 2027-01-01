@@ -4,6 +4,7 @@ import {
   type Application,
   type HistoryEntry,
   type Reply,
+  type WorkEntry,
 } from '@evowork/industrial-runtime';
 import type { LibraryDataView, ProfileView, TaskRowView } from '../../shared/ipc.js';
 import type { EvoworkBridge } from '../app.js';
@@ -11,6 +12,7 @@ import { renderIcon } from '../components/icons.js';
 import './management.css';
 
 type Activity = {
+  revision?: number | undefined;
   newTask: () => void;
   profile: Extract<ProfileView, { kind: 'enterprise' }>;
   bridge: EvoworkBridge;
@@ -90,9 +92,69 @@ function useActivity({ profile, bridge }: Activity, op: 'tasks' | 'history', rev
     message: error ? '暂时无法读取企业单据，请刷新或核对授权。' : response ? '' : '正在读取…',
   };
 }
+function workName(t: WorkEntry) {
+  const title = t.kind === 'quote' ? '询价' : label(t.kind);
+  return [
+    t.partner,
+    t.item ? t.item + ' ' + title : title,
+    t.lineNo ? '第 ' + t.lineNo + ' 行' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+export function RecentResults(props: Activity) {
+  const { response, message } = useActivity(props, 'tasks', props.revision);
+  const entries = [
+    ...props.tasks
+      .filter((t) => t.hasArtifacts)
+      .map((t) => ({
+        key: 'local:' + t.id,
+        time: t.updatedAt,
+        title: t.title || '未命名任务',
+        info: t.timeLabel,
+        version: '',
+        go: () => props.open(t.id),
+      })),
+    ...(response?.tasks ?? [])
+      .filter(
+        (t) =>
+          t.doc &&
+          t.version &&
+          ['approved', 'posted', 'shipped', 'received', 'converted'].includes(
+            t.documentStatus ?? '',
+          ),
+      )
+      .map((t) => ({
+        key: 'doc:' + t.id,
+        time: Date.parse(t.date),
+        title: workName(t),
+        info: label(t.kind) + ' · ' + date(t.date),
+        version: 'V' + t.version,
+        go: () => props.industrial(t.app, t.doc!),
+      })),
+  ]
+    .sort((a, b) => b.time - a.time)
+    .slice(0, 5);
+  return (
+    <>
+      {entries.map((r) => (
+        <button key={r.key} className="ew-business-row" onClick={r.go}>
+          {renderIcon('file-text')}
+          <span>
+            {r.title}
+            <small>{r.info}</small>
+          </span>
+          <em>{r.version} 〉</em>
+        </button>
+      ))}
+      {message && <p role="status">{message}</p>}
+      {!message && !entries.length && <p>暂无工作成果</p>}
+    </>
+  );
+}
 export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']> }) {
   const { tasks, open, profile, industrial, queue } = props;
-  const { response, message } = useActivity(props, 'tasks');
+  const { response, message } = useActivity(props, 'tasks', props.revision);
   const [tab, select] = useState('全部'),
     [status, filter] = useState(''),
     [source, from] = useState(''),
@@ -102,6 +164,7 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
     ...tasks.map((t) => ({
       key: 'local' + t.id,
       title: t.title || '未命名任务',
+      detail: '',
       owner: '我',
       status: paused.has(t.id) ? 'budget_paused' : t.status,
       source: t.source === 'automation' ? 'auto' : (t.source ?? 'manual'),
@@ -110,12 +173,8 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
     })),
     ...(response?.tasks ?? []).map((t) => ({
       key: t.id,
-      title: [
-        label(t.kind),
-        t.item,
-        (t.groupId ?? t.doc)?.slice(0, 8),
-        t.lineNo ? '第 ' + t.lineNo + ' 行' : '',
-      ]
+      title: workName(t),
+      detail: [t.qty && t.qty + (t.unit ?? ''), (t.groupId ?? t.doc)?.slice(0, 8)]
         .filter(Boolean)
         .join(' · '),
       owner: t.owner === profile.userId ? '我' : (profile.memberNames?.[t.owner] ?? '其他成员'),
@@ -129,6 +188,7 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
       .map((r) => ({
         key: r.id,
         title: r.itemId + ' · ' + r.action,
+        detail: '',
         owner: '我',
         status: 'pending',
         source: 'collab',
@@ -143,6 +203,7 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
       [
         r.title,
         r.key,
+        r.detail,
         r.owner,
         r.owner === '我' ? profile.memberName : '',
         label(r.status),
@@ -163,58 +224,60 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
   const shown = candidates.filter((r) => inTab(r, tab));
   return (
     <section className="ew-business-card ew-manage">
-      <div className="ew-business-tabs">
-        {['全部', '待我确认', '协作中', '已完成'].map((t) => (
-          <button
-            key={t}
-            aria-current={tab === t}
-            onClick={() => {
-              select(t);
-              filter('');
+      <div className="ew-task-filters">
+        <div className="ew-business-tabs">
+          {['全部', '待我确认', '协作中', '已完成'].map((t) => (
+            <button
+              key={t}
+              aria-current={tab === t}
+              onClick={() => {
+                select(t);
+                filter('');
+              }}
+            >
+              {t} <small>{candidates.filter((r) => inTab(r, t)).length}</small>
+            </button>
+          ))}
+        </div>
+        <div className="ew-activity-tools">
+          <input
+            type="search"
+            placeholder="搜索任务或负责人"
+            value={search}
+            onChange={(e) => query(e.target.value)}
+          />
+          <select
+            aria-label="任务状态"
+            value={status}
+            onChange={(e) => {
+              filter(e.target.value);
+              select('全部');
             }}
           >
-            {t} <small>{candidates.filter((r) => inTab(r, t)).length}</small>
-          </button>
-        ))}
-      </div>
-      <div className="ew-activity-tools">
-        <input
-          type="search"
-          placeholder="搜索任务或负责人"
-          value={search}
-          onChange={(e) => query(e.target.value)}
-        />
-        <select
-          aria-label="任务状态"
-          value={status}
-          onChange={(e) => {
-            filter(e.target.value);
-            select('全部');
-          }}
-        >
-          <option value="">全部状态</option>
-          {[
-            ...new Set([
-              'pending_approval',
-              'running',
-              'budget_paused',
-              'completed',
-              ...rows.map((r) => r.status),
-            ]),
-          ].map((s) => (
-            <option key={s} value={s}>
-              {label(s)}
-            </option>
-          ))}
-        </select>
-        <select aria-label="任务来源" value={source} onChange={(e) => from(e.target.value)}>
-          <option value="">全部来源</option>
-          {[...new Set(rows.map((r) => r.source))].map((s) => (
-            <option key={s} value={s}>
-              {label(s)}
-            </option>
-          ))}
-        </select>
+            <option value="">全部状态</option>
+            {[
+              ...new Set([
+                'pending_approval',
+                'running',
+                'budget_paused',
+                'completed',
+                ...rows.map((r) => r.status),
+              ]),
+            ].map((s) => (
+              <option key={s} value={s}>
+                {label(s)}
+              </option>
+            ))}
+          </select>
+          <select aria-label="任务来源" value={source} onChange={(e) => from(e.target.value)}>
+            <option value="">全部来源</option>
+            {[...new Set(rows.map((r) => r.source))].map((s) => (
+              <option key={s} value={s}>
+                {label(s)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       {message && <p role="status">{message}</p>}
       {!shown.length && !message && <p>暂无符合条件的任务</p>}
@@ -222,12 +285,19 @@ export function TaskCenter(props: Activity & { queue: NonNullable<Reply['queue']
         <button key={r.key} className="ew-business-row" onClick={r.go}>
           {renderIcon('file-text')}
           <span>
-            {r.title}
+            <b>{r.title}</b>
             <small>
-              {label(r.source)} · {r.owner} {r.time ? date(r.time) : ''}
+              负责人{' '}
+              {r.owner === '我'
+                ? profile.memberName
+                  ? profile.memberName + '（我）'
+                  : '我'
+                : r.owner}{' '}
+              · {label(r.source)}
+              {r.detail && ' · ' + r.detail} {r.time ? date(r.time) : ''}
             </small>
           </span>
-          <em>{label(r.status)}</em>
+          <em data-status={r.status}>{label(r.status)}</em> 〉
         </button>
       ))}
     </section>

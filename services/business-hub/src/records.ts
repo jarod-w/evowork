@@ -27,9 +27,12 @@ export async function taskList(c: Context): Promise<Reply> {
   const grants = c.a.grantedApps.filter((g) => has(c, g.appId)).map((g) => g.appId);
   const tasks = (
     await c.db.query(
-      `select w.id,w.app_id app,w.status,w.owner_user_id owner,w.kind,d.group_id "groupId",d.line_no "lineNo",d.item_id item,w.linked_doc_id doc,w.updated_at as date,
+      `select w.id,w.app_id app,w.status,w.owner_user_id owner,w.kind,d.group_id "groupId",d.line_no "lineNo",d.item_id item,case when w.id=d.id then d.status end "documentStatus",
+ case when w.id=d.id then d.partner end partner,case when w.id=d.id then trim_scale(d.qty)::text end qty,
+ i.unit,case when w.id=d.id then d.content_version end version,w.linked_doc_id doc,w.updated_at as date,
  case when w.source='manual' and d.source='agent' then 'agent' else w.source end as source
- from biz_work_records w left join biz_documents d on w.tenant_id=d.tenant_id and d.id=w.linked_doc_id where w.tenant_id=$1 and (w.owner_user_id=$2 or $3 or w.department_id=any($4)) and w.app_id=any($5) order by w.updated_at desc`,
+ from biz_work_records w left join biz_documents d on w.tenant_id=d.tenant_id and d.id=w.linked_doc_id
+ left join biz_items i on i.tenant_id=d.tenant_id and i.id=d.item_id where w.tenant_id=$1 and (w.owner_user_id=$2 or $3 or w.department_id=any($4)) and w.app_id=any($5) order by w.updated_at desc`,
       [c.a.tenantId, c.a.userId, c.a.dataScope === 'all', c.a.departmentIds, grants],
     )
   ).rows;

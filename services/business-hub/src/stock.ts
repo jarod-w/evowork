@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { movement as move, deductible } from './layers.js';
 import { explodeBom } from '@evowork/industrial-app';
-import { inventory, quoteInput } from '@evowork/industrial-runtime';
+import { inventory, materialBom } from '@evowork/industrial-runtime';
 import {
   D,
   check,
@@ -93,13 +93,7 @@ async function hold(c: Context, order: string, id: string, kind: string, require
 function needs(c: Context, d: Document, n: string) {
   const { draft, rules, formula } = d.snapshot;
   valid(formula, '订单未锁定物料清单');
-  const input = quoteInput(
-    c.items.map((i) => (i.id === draft.itemId ? { ...i, formula } : i)),
-    rules,
-    draft,
-  );
-  valid('bom' in input);
-  return explodeBom(n, input.bom).rows;
+  return explodeBom(n, materialBom(c.items, rules, formula, draft.loss)).rows;
 }
 export async function reserve(c: Context, d: Document) {
   const { draft, formula } = d.snapshot;
@@ -124,7 +118,8 @@ export async function replenish(c: Context, id: string, order: string | null) {
     await c.db.query(
       `select r.kind,r.order_id,r.required_qty-r.consumed_qty-r.held_qty gap from biz_stock_reservations r
  join biz_documents d on d.tenant_id=r.tenant_id and d.id=r.order_id where r.tenant_id=$1 and r.item_id=$2 and not r.released and r.required_qty>r.consumed_qty+r.held_qty
- order by (r.order_id=$3) desc,coalesce(r.accepted_at,d.created_at),d.id for update of r`,
+ order by (r.order_id=$3) desc, (d.group_id=(select group_id from biz_documents where tenant_id=$1 and id=$3)) desc nulls last,
+ coalesce(r.accepted_at,d.created_at),d.id for update of r`,
       [t, id, order],
     )
   ).rows;
@@ -190,10 +185,10 @@ async function resizeMaterials(c: Context, d: Document, remaining: InstanceType<
       `update biz_stock_reservations set required_qty=consumed_qty+$4::numeric,held_qty=least(held_qty,$4::numeric),row_version=row_version+1 where tenant_id=$1 and order_id=$2 and item_id=$3`,
       [c.a.tenantId, d.id, r.item_id, next],
     );
-    if (new D(r.held_qty).gt(next)) {
-      await sync(c, r.item_id);
-      await replenish(c, r.item_id, null);
-    }
+    const held = new D(r.held_qty);
+    if (held.gt(next)) await sync(c, r.item_id);
+    // 分批向上取整可能增加余单用量。先补本单，释放的余料则按接单时间回补。
+    if (!held.eq(next)) await replenish(c, r.item_id, held.lt(next) ? d.id : null);
   }
 }
 async function consume(c: Context, order: string, id: string, n: string) {

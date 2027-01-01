@@ -984,6 +984,10 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
         pushToast({ tone: 'success', text: '这份产物在本机，已经打开资料库。' });
         return;
       case 'home':
+        if (enterprise) {
+          closeLedger();
+          setPanel('今日工作');
+        }
         // 首页不是独立视图：它是 `task` 视图在没有选中任务时的样子（NAV_TO_VIEW 的 new-task）
         setActiveTaskId(null);
         setView('task');
@@ -4955,6 +4959,7 @@ export function App({ bridge, space }: { readonly bridge: EvoworkBridge; readonl
         frame(<Composer {...composer} value={draft} onChange={changeDraft} />)
       ) : activeTaskId === null && enterprise ? (
         <EnterpriseHome
+          openSearch={() => setSearchOpen(true)}
           showScenes={() => setPanel('业务场景')}
           showTasks={() => setPanel('任务中心')}
           video={() => setView('video-studio')}

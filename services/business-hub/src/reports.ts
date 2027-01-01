@@ -172,11 +172,18 @@ export async function books(c: Context, period: string): Promise<Books> {
   const [cost] = await rows(`select coalesce(sum(cost_fen),0) inventory,
  coalesce(-sum(cost_fen) filter(where fiscal_period=$2 and move_type in ('sale_out','sale_return','cost_adjust')),0) cogs from biz_inventory_ledger where tenant_id=$1 and fiscal_period<=$2`);
   const [assembly] = await rows(
-    `select coalesce(sum((details->>'inhouse_cost_fen')::bigint),0) labor,coalesce(sum((details->>'soldFen')::bigint),0) sold from biz_stock_docs where tenant_id=$1 and fiscal_period=$2`,
+    `select coalesce(sum((details->>'inhouse_cost_fen')::bigint),0) labor,coalesce(sum((details->>'soldFen')::bigint),0) sold,
+      coalesce(sum((details->>'lossFen')::bigint),0) -
+      (select coalesce(sum(l.cost_fen),0) from biz_inventory_ledger l join biz_stock_docs s
+        on s.tenant_id=l.tenant_id and s.id=l.stock_id
+        left join biz_stock_docs o on o.tenant_id=s.tenant_id and o.id=s.details->>'original'
+        where l.tenant_id=$1 and l.fiscal_period=$2 and
+        (s.kind='adjust' or (s.kind='reverse' and o.kind='adjust'))) loss
+      from biz_stock_docs where tenant_id=$1 and fiscal_period=$2`,
   );
   const cogs = new D(cost.cogs).add(assembly.sold),
     gross = sales.sub(cogs),
-    expenses = amounts('expense').sub(assembly.labor);
+    expenses = amounts('expense').sub(assembly.labor).add(assembly.loss);
   const balance = (customer: boolean) =>
     sum(bills.filter((b) => (b.kind === 'customer') === customer).map((b) => b.balance));
   const advance = (customer: boolean) =>
@@ -194,6 +201,7 @@ export async function books(c: Context, period: string): Promise<Books> {
           经营毛利: gross,
           期间费用支出: amounts('expense'),
           '减 · 转入组装的自有加工': assembly.labor,
+          ...(new D(assembly.loss).isZero() ? {} : { '加 · 盘亏净损失': assembly.loss }),
           期间费用净额: expenses,
           经营净利: gross.sub(expenses),
         }),

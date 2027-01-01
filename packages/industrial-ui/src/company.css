@@ -103,7 +103,7 @@
   padding-inline: 4%;
   border-bottom: thin solid var(--company-edge);
 }
-.company > main > header button {
+.company > main > header button:first-of-type {
   margin-left: auto;
 }
 .company .content {

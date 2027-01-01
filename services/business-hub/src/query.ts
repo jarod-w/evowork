@@ -18,7 +18,7 @@ import {
   item,
   visible,
   inScope,
-  openPurchaseQty,
+  purchaseNeeds,
   text,
   type Context,
   type Document,
@@ -75,15 +75,12 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
   const t = [c.a.tenantId],
     stock = app === inventory;
   const docs: RecordView[] = [];
-  const holds = (
-    await c.db.query(
-      `select requested,order_id,item_id,kind,held_qty,required_qty-held_qty-consumed_qty gap,${openPurchaseQty()} outstanding from biz_stock_reservations r where tenant_id=$1 and not released`,
-      t,
-    )
-  ).rows;
-  function toBuy(h: { gap: string; outstanding: string; item_id: string }) {
+  const holds = (await c.db.query(purchaseNeeds, [c.a.tenantId, null])).rows;
+  function toBuy(h: (typeof holds)[number], delegated = false) {
+    if (h.priority !== '1') return '0';
     const pack = new D(item(c, h.item_id).packSize);
-    return D.max(0, new D(h.gap).minus(h.outstanding)).div(pack).ceil().mul(pack).toFixed();
+    const gap = new D(delegated ? h.delegated : h.total);
+    return D.max(0, gap.minus(h.outstanding)).div(pack).ceil().mul(pack).toFixed();
   }
   const records = (await c.db.query<Document>(docQuery, t)).rows;
   const scoped = new Map(records.filter((d) => inScope(c, d)).map((d) => [d.id, d]));
@@ -107,6 +104,7 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
           gap: gap.toFixed(),
           held: new D(h.held_qty).toFixed(),
           buyQty: toBuy(h),
+          ...(h.priority !== '1' && new D(h.total).gt(h.outstanding) ? { merged: true } : {}),
         };
       });
     docs.push({
@@ -237,7 +235,7 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
         ? holds
             .filter((h) => h.requested && new D(h.gap).gt(0))
             .flatMap((h) => {
-              const buyQty = toBuy(h);
+              const buyQty = toBuy(h, true);
               return buyQty === '0'
                 ? []
                 : [{ itemId: String(h.item_id), orderId: String(h.order_id), buyQty }];
