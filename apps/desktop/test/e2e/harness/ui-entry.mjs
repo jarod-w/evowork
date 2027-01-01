@@ -10,7 +10,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -110,7 +110,10 @@ function testHome() {
     throw new Error('只允许重开本夹具的临时目录');
   return { home, workspace: join(home, 'workspace'), kernelHome: join(home, '.evowork/kernel') };
 }
-const { home, workspace, kernelHome } = testHome();
+const { home, workspace } = testHome();
+process.env.EVOWORK_HOME = join(home, '.evowork');
+const kernelHome = join(home, '.evowork', 'profiles', 'personal', 'kernel');
+mkdirSync(kernelHome, { recursive: true });
 // A fresh SQLite home also needs a fresh Chromium profile; drafts persist in localStorage.
 app.setPath('userData', home);
 /*
@@ -271,7 +274,7 @@ function writeCustomModels(records) {
       '',
     );
   }
-  writeFileSync(join(home, '.evowork', 'models.toml'), lines.join('\n'), { mode: 0o600 });
+  writeFileSync(join(dirname(kernelHome), 'models.toml'), lines.join('\n'), { mode: 0o600 });
 }
 
 /** 登记的模型必须出现在宿主写给内核的目录里，否则登记等于没做，而用例会以别的样子红 */
