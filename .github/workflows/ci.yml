@@ -73,6 +73,11 @@ jobs:
           EVOWORK_TEST_PG: postgresql://postgres:evowork_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: |
           env -u ELECTRON_SKIP_BINARY_DOWNLOAD node node_modules/electron/install.js
+          # GitHub 的 Ubuntu 镜像限制非特权用户命名空间。复用验收使用的系统 Chrome
+          # 沙箱，仅替换临时安装目录中的副本，不提升工作区二进制的权限。
+          helper=/opt/google/chrome/chrome-sandbox
+          test -x "$helper" && test -u "$helper" && test "$(stat -c %u "$helper")" = 0 || exit 1
+          ln -sfT "$helper" node_modules/electron/dist/chrome-sandbox
           xvfb-run -a pnpm run test:mvp
 
       - name: 准备本机合成测试依赖
