@@ -237,9 +237,14 @@ async function upgrade(round, crossVersionKey) {
       'dump-keychain',
       process.env.MAC_TEST_KEYCHAIN,
     ]);
-    const count = stdout.split('"svce"<blob>=').length - 1;
-    log({ testServiceCount: count });
-    assert.equal(count, 1, 'Expected the one explicitly provisioned test service');
+    // macOS can add unrelated services to a default keychain during a long run.
+    // Count exactly the expected service and account, never the whole keychain.
+    const items = stdout
+      .split(/^class: /m)
+      .filter((item) => item.includes('"svce"<blob>="@evowork/desktop Safe Storage"'));
+    log({ testServiceCount: items.length });
+    assert.equal(items.length, 1, 'Expected one EvoWork Safe Storage service');
+    assert.ok(items[0].includes('"acct"<blob>="@evowork/desktop Key"'));
   }
   await unlink(path); // The managed copy must suffice.
   await rename(app, join(folder, 'previous.app'));
