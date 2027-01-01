@@ -30,6 +30,10 @@ jobs:
         with:
           persist-credentials: false
           path: current
+      - name: Preflight disposable code signing
+        env:
+          CI_RUNNER_KIND: ${{ runner.environment }}
+        run: bash current/scripts/mac-ci-identity.sh probe
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

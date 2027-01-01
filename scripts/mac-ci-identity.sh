@@ -1,6 +1,6 @@
 #!/bin/bash
 # On an ephemeral GitHub runner only. Model a stable application identity without
-# giving CI any distribution credentials or modifying trust or Safe Storage ACLs.
+# giving CI distribution credentials or modifying Safe Storage ACLs.
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${CI_RUNNER_KIND:-}" = github-hosted
@@ -8,6 +8,9 @@ umask 077
 tmp=$(mktemp -d "$RUNNER_TEMP/evowork-sign.XXXXXX")
 kc="$tmp/test.keychain-db"
 cleanup() {
+  if [ -f "$tmp/trusted" ]; then
+    sudo -n security remove-trusted-cert -d "$tmp/cert.pem"
+  fi
   security delete-keychain "$kc" >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
@@ -24,7 +27,18 @@ security create-keychain -p "$pass" "$kc"
 security unlock-keychain -p "$pass" "$kc"
 security import "$tmp/test.p12" -k "$kc" -P "$pass" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$kc" >/dev/null
+# macOS codesign needs a trusted code-signing identity. Scope this to one
+# non-CA leaf, code signing only, and remove trust before the apps are run.
+touch "$tmp/trusted"
+sudo -n security add-trusted-cert -d -r trustRoot -p codeSign -k "$kc" "$tmp/cert.pem"
 identity=$("$ssl" x509 -in "$tmp/cert.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)
+security find-identity -v -p codesigning "$kc" | grep -F "$identity"
+if [ "${1:-}" = probe ]; then
+  echo 'int main(void){return 0;}' | clang -x c - -o "$tmp/probe"
+  codesign --force --timestamp=none --keychain "$kc" --sign "$identity" "$tmp/probe"
+  codesign --verify --strict "$tmp/probe"
+  exit 0
+fi
 for tree in previous current; do
   app="$tree/installed/EvoWork.app"
   # Replace the outer ad hoc signature only. Check the nested code and ASAR.
