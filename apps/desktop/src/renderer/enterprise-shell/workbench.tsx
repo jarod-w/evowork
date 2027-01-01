@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { KpiStatGrid, LedgerDataTable } from '@evowork/industrial-ui';
 import {
   applications,
+  csv,
   negotiation,
   csvReport,
   quoteSummary,
@@ -364,6 +365,43 @@ function LedgerView({
     }
   };
   const mode: Sheet = app === inventory ? sheet : app === sales ? 'quote' : 'purchase';
+  async function importRows(rows: string[][]) {
+    const input = imports(rows, mode, fields, pack.glossary.defaultUnit);
+    const rates = ambiguousRates(rows);
+    if (
+      rates.length &&
+      !window.confirm(
+        '表中有未标明百分号的小数，将按 ' +
+          rates.slice(0, 4).join('、') +
+          (rates.length > 4 ? ' 等' : '') +
+          ' 导入。若 0.13 表示 13%，请取消并在表中填写 13%。确认继续？',
+      )
+    )
+      return;
+    if ('draft' in input && input.draft) {
+      if (
+        (input.lines ?? [input.draft]).some(
+          (line) => !data?.items.some((i) => i.id === line.itemId),
+        )
+      )
+        throw new Error('未找到该编码，请先导入档案');
+      edit({
+        ...input.draft,
+        ...(draft.orderId && draft.itemId === input.draft.itemId ? { orderId: draft.orderId } : {}),
+      });
+      more(input.lines?.slice(1) ?? []);
+    } else if (
+      window.confirm(
+        '确认导入 ' +
+          (rows.length - 1) +
+          ' 行？期初库存及往来将立即入账。' +
+          ('balances' in input
+            ? '未填写往来类型时，应收归为客户，应付归为供应商。加工商须明确选择，同一单位的等额原单须填写不同来源单号。'
+            : ''),
+      )
+    )
+      await run('master', input);
+  }
   async function importFile(file: File) {
     setError('');
     try {
@@ -374,43 +412,29 @@ function LedgerView({
         if (doc.querySelector('parsererror')) throw new Error('无法读取工作表');
         return xmlNode(doc);
       });
-      const input = imports(rows, mode, fields, pack.glossary.defaultUnit);
-      const rates = ambiguousRates(rows);
-      if (
-        rates.length &&
-        !window.confirm(
-          '表中有未标明百分号的小数，将按 ' +
-            rates.slice(0, 4).join('、') +
-            (rates.length > 4 ? ' 等' : '') +
-            ' 导入。若 0.13 表示 13%，请取消并在表中填写 13%。确认继续？',
-        )
-      )
-        return;
-      if ('draft' in input && input.draft) {
-        if (
-          (input.lines ?? [input.draft]).some(
-            (line) => !data?.items.some((i) => i.id === line.itemId),
-          )
-        )
-          throw new Error('未找到该编码，请先导入档案');
-        edit({
-          ...input.draft,
-          ...(draft.orderId && draft.itemId === input.draft.itemId
-            ? { orderId: draft.orderId }
-            : {}),
-        });
-        more(input.lines?.slice(1) ?? []);
-      } else if (
-        window.confirm(
-          '确认导入 ' +
-            (rows.length - 1) +
-            ' 行？期初库存及往来将立即入账。' +
-            ('balances' in input
-              ? '未填写往来类型时，应收归为客户，应付归为供应商。加工商须明确选择，同一单位的等额原单须填写不同来源单号。'
-              : ''),
-        )
-      )
-        await run('master', input);
+      await importRows(rows);
+    } catch (e) {
+      fault(e);
+    }
+  }
+  async function importPastedText(text: string) {
+    setError('');
+    try {
+      const normalized =
+        text.includes('\t') && !text.includes(',')
+          ? text
+              .split(/\r?\n/)
+              .map((line) =>
+                line
+                  .split('\t')
+                  .map((cell) => '"' + cell.replaceAll('"', '""') + '"')
+                  .join(','),
+              )
+              .join('\n')
+          : text;
+      const rows = csv(normalized);
+      if (rows.length < 2) return;
+      await importRows(rows);
     } catch (e) {
       fault(e);
     }
@@ -754,6 +778,16 @@ function LedgerView({
               e.stopPropagation();
               const file = e.dataTransfer.files[0];
               if (file && attach) void importFile(file);
+            }}
+            onPaste={(e) => {
+              if (!attach) return;
+              const target = e.target as HTMLElement | null;
+              if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+              const text = e.clipboardData.getData('text/plain');
+              if (text.includes('\n') && (text.includes(',') || text.includes('\t'))) {
+                e.preventDefault();
+                void importPastedText(text);
+              }
             }}
           >
             <nav>

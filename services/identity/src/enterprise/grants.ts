@@ -63,7 +63,7 @@ export async function effective(db: Db, t: string, user?: string) {
 export async function authorization(db: Db, t: string, u: string) {
   const row = (
     await db.query(
-      `SELECT x.settings,x.matrix_version,pf.managed_hooks,pf.block_sharing,t.redlines,t.industry_code,t.name,t.status company_status,t.license_expires_at,t.authz_version,m.*,p.single_task_credit_cap,p.allow_cost_to_model
+      `SELECT x.settings,x.matrix_version,pf.managed_hooks,pf.block_sharing,t.redlines,t.industry_code,t.name,t.status company_status,t.license_expires_at,t.authz_version,t.sensitive_enabled,m.*,p.single_task_credit_cap,p.allow_cost_to_model
  FROM memberships m JOIN tenants t ON t.id=m.tenant_id JOIN tenant_budget_policies p ON p.tenant_id=t.id left join data_policy_matrix x on x.tenant_id=t.id cross join platform_config pf WHERE t.id=$1 AND user_id=$2`,
       [t, u],
     )
@@ -102,6 +102,7 @@ export async function authorization(db: Db, t: string, u: string) {
     entitledApps,
     grantedApps,
     can_view_cost: active && row.can_view_cost,
+    sensitiveEnabled: Boolean(row.sensitive_enabled),
     matrixVersion: row.matrix_version ?? 0,
     managedHooks: row.managed_hooks,
     blockSharing: row.block_sharing || !!(row.settings && !row.settings.switches.send),
@@ -141,12 +142,18 @@ export async function policy(db: Db, ctx: Context, t: string, u: string) {
       tenant: t,
       issuedAt,
       expiresAt: issuedAt + 3600,
+      graceUntil: issuedAt + 86400,
       models: { disabled: [], allowCustom: false },
       allowManagedHooksOnly: a.managedHooks,
       disableShare: a.blockSharing,
       disableSlots: false,
       forceAudit: false,
       disabledProfiles: [],
+      sensitive: {
+        enabled: a.sensitiveEnabled,
+        executionMode: 'cloud',
+        policyVersion: a.matrixVersion,
+      },
     },
     ctx.keys.kid,
   );

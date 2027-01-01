@@ -1023,26 +1023,84 @@ function Console() {
           {page === '订阅与费用' && fees}
           {tab === '订阅权益' && (
             <section className="card">
-              <h2>{c.name}</h2>
+              <div className="spread">
+                <h2>{c.name} · 商业订阅权益</h2>
+                <span className="tag">
+                  {c.license_expires_at
+                    ? new Date(Date.parse(c.license_expires_at) - 1).toLocaleDateString() + ' 到期'
+                    : '长期有效'}
+                </span>
+              </div>
               <p>
-                {info.entitledApps.length ? '进销存与财务套件' : '尚未开通套件'} · {c.seats_limit}{' '}
-                席 ·{' '}
-                {c.license_expires_at
-                  ? new Date(Date.parse(c.license_expires_at) - 1).toLocaleDateString() + ' 到期'
-                  : '长期有效'}
+                {info.entitledApps.length ? '进销存与财务套件' : '尚未开通套件'} · 已分配席位{' '}
+                {seats} / {c.seats_limit} 席
               </p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>功能应用</th>
+                    <th>应用标识</th>
+                    <th>开通状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(applications).map(([id, label]) => {
+                    const entitled = info.entitledApps.includes(id);
+                    return (
+                      <tr key={id}>
+                        <td>{label}</td>
+                        <td>{id}</td>
+                        <td>{entitled ? '已开通' : '未开通（联系运营增购）'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </section>
           )}
           {tab === '积分账户' && (
             <section className="card">
-              <h2>积分账户</h2>
-              <p>
-                {c.low_balance_warn_line !== null &&
-                Number(c.available) <= Number(c.low_balance_warn_line)
-                  ? '余额预警 · '
-                  : ''}
-                请联系运营充值
-              </p>
+              <div className="spread">
+                <h2>积分账户</h2>
+                <span className="tag">1 元 = 100 积分 · 联系运营充值</span>
+              </div>
+              <table>
+                <tbody>
+                  <tr>
+                    <th>可用积分</th>
+                    <td>{Number(c.available).toLocaleString()}</td>
+                    <th>当前预占</th>
+                    <td>{Number(c.reserved).toLocaleString()}</td>
+                  </tr>
+                  <tr>
+                    <th>本月消耗</th>
+                    <td>{Number(c.month_used).toLocaleString()}</td>
+                    <th>公司月度预算</th>
+                    <td>
+                      {c.monthly_credit_budget !== null
+                        ? Number(c.monthly_credit_budget).toLocaleString()
+                        : '未设置（仅按余额拦截）'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>单任务上限</th>
+                    <td>
+                      {c.single_task_credit_cap !== null
+                        ? Number(c.single_task_credit_cap).toLocaleString()
+                        : '未设置'}
+                    </td>
+                    <th>低余额预警线</th>
+                    <td>
+                      {c.low_balance_warn_line !== null
+                        ? Number(c.low_balance_warn_line).toLocaleString() +
+                          (Number(c.available) <= Number(c.low_balance_warn_line)
+                            ? '（已触发预警）'
+                            : '（正常）')
+                        : '未设置'}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </section>
           )}
           {tab === '额度控制' && (
