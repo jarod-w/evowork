@@ -18,6 +18,7 @@ import { EVENT, type ResponsesRequest } from '../src/protocol.js';
 import { UPSTREAM_DISCONNECTED } from '../src/idle.js';
 import { PRIVATE } from '../src/providers/registry.js';
 import { KERNEL_ERROR, type Provider } from '../src/providers/types.js';
+import { checkAmountStream } from '../src/translate/purchase.js';
 import type { ChatRequest } from '../src/translate/to-chat.js';
 
 /** 一个可脚本化的上游：给它 SSE 行，它就照着回。 */
@@ -681,5 +682,172 @@ describe('MiMo 503 SSE 错误信封', () => {
       response: { error: { code: UPSTREAM_DISCONNECTED, message: 'Internal Server Error' } },
     });
     expect(events.some((e) => e.type === EVENT.completed)).toBe(false);
+  });
+});
+
+describe('DeepSeek 和 Seed 采购问答金额核对', () => {
+  async function answer(prompts: string[], reply: string, model = MODEL) {
+    let sent: ChatRequest | undefined;
+    const provider = fakeProvider({
+      onRequest: (body) => {
+        sent = body as ChatRequest;
+      },
+      lines: [
+        ...[reply.slice(0, 2), reply.slice(2)].map(
+          (content) => 'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }),
+        ),
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+        'data: [DONE]',
+      ],
+    });
+    const events = await collect(
+      runPipeline(
+        request({
+          input: prompts.map((text) => ({
+            type: 'message' as const,
+            role: 'user' as const,
+            content: [{ type: 'input_text' as const, text }],
+          })),
+        }),
+        { requestId: 'purchase' },
+        {
+          ...deps(provider, createModelRegistry([model])),
+          providers: { [model.provider]: provider },
+        },
+      ),
+    );
+    return {
+      sent,
+      reply: events
+        .filter((e) => e.type === EVENT.outputTextDelta)
+        .map((e) => e.delta)
+        .join(''),
+      events,
+    };
+  }
+  it('Seed 单值税额补足单位，纯数字保持无单位，其他私有模型不变', async () => {
+    const seed = {
+      ...MODEL,
+      provider: 'private' as const,
+      upstreamModel: 'doubao-seed-2-1-pro-260915',
+    };
+    const prompt = '含税总价1130元，税率13%，只回复税额。';
+    const tax = await answer([prompt], '130', seed);
+    expect(tax.reply).toBe('130元');
+    expect(JSON.stringify(tax.sent)).toContain('[金额与数量核算]');
+    expect((await answer(['0.000001吨等于多少克？只回复数字。'], '1000', seed)).reply).toBe('1');
+    const other = await answer([prompt], '130', { ...seed, upstreamModel: 'other' });
+    expect(other.reply).toBe('130');
+    expect(JSON.stringify(other.sent)).not.toContain('[金额与数量核算]');
+  });
+  it('禁止工具时逐片返回的错误金额也不能进入对话或最终结果', async () => {
+    const result = await answer(
+      ['禁止使用任何工具。玉米10吨，每吨2100元。只回复金额。'],
+      '4,200,000元',
+    );
+    expect(result.reply).toBe('21000元');
+    expect(JSON.stringify(result.events)).not.toContain('4,200,000');
+    expect(JSON.stringify(result.sent)).toContain('21000');
+  });
+  it('不篡改解释、拒答、长度中断或工具事件，保留推理和用量', async () => {
+    const prompt = '玉米10吨，每吨2100元。只回复金额。';
+    for (const text of [
+      '无法确认价格',
+      '21000元，另有运费',
+      '1,2',
+      '21000 和 16000',
+      '1'.repeat(130),
+    ]) {
+      expect((await answer([prompt], text)).reply).toBe(text);
+    }
+    for (const finish_reason of ['length', 'content_filter', 'tool_calls']) {
+      const verify = checkAmountStream('21000元');
+      const first = verify({ choices: [{ delta: { content: '42', reasoning_content: '核算' } }] });
+      expect(first.choices?.[0]?.delta).toEqual({ content: null, reasoning_content: '核算' });
+      const end = {
+        choices: [
+          {
+            finish_reason,
+            delta: {
+              content: '00',
+              ...(finish_reason === 'tool_calls' ? { tool_calls: [{ id: 'a', index: 0 }] } : {}),
+            },
+          },
+        ],
+      };
+      expect(verify(end)).toEqual({
+        choices: [{ finish_reason, delta: { ...end.choices[0]!.delta, content: '4200' } }],
+      });
+      const usage = { choices: [], usage: { total_tokens: 11 } };
+      expect(verify(usage)).toBe(usage);
+    }
+  });
+  it('按相同单位十进制精确计算，不跨不相关对话拼合', async () => {
+    const rows = ['铝材0.1吨，每吨0.2元。只回复金额。', '铁材3吨，每吨1.02元。只回复金额。'];
+    expect((await answer([rows[0]!], '13元')).reply).toBe('0.02元');
+    expect((await answer([...rows, '两项合计多少元？只回复数字。'], '888')).reply).toBe('3.08');
+    expect((await answer([...rows, '两项共多少吨？只回复数字。'], '213')).reply).toBe('3.1');
+    expect(
+      (await answer([...rows, '2项总计多少元?只回答数字', '两项共多少吨？只回复数字。'], '**213**'))
+        .reply,
+    ).toBe('3.1');
+    expect((await answer([...rows, '换个话题', '两项合计多少元？只回复数字。'], '888')).reply).toBe(
+      '888',
+    );
+  });
+  it.each([
+    ['不含税金额1,000元，增值税率13%，含税金额是多少？只回复数字。', '1130'],
+    ['含税总价1130元，税率13%，只回复税额。', '130元'],
+    ['原价1250元，打八折，只回复优惠金额。', '250元'],
+    ['不含税金额1000元，打九折，税率13%，另加不计税运费20元，只回复应付总额。', '1037元'],
+    ['玉米10吨，每公斤2100元。只回复金额。', '21000000元'],
+    ['玉米10吨，每吨2100元，折扣九折。只回复金额。', '18900元'],
+    ['设备3台，每台不含税单价100元，税率13%，只回复含税金额。', '339元'],
+    ['设备1台，每台含税113元，增值税率13%，只回复税额。', '13元'],
+    ['采购2件，每件含税100元，税率13%，保留两位小数，只回复不含税金额。', '176.99元'],
+    ['设备1台，每台不含税0.05元，税率10%，精确到分，只回复税额。', '0.01元'],
+    ['线材2千米，每米0.125元，优惠12.5%，只回复折后金额。', '218.75元'],
+    ['钢材1.25吨，每千克未税4元，打八五折，税率13%，只回复含税总价。', '4802.5元'],
+    ['油漆1500毫升，每升20元，整单减5元，只回复数字。', '25'],
+    ['0.000001吨等于多少克？只回复数字。', '1'],
+    ['1.2立方米换算成毫升，只回复数字。', '1200000'],
+    ['采购2.5kg，单价80元/公斤，打8.5折，折后金额是多少？只回复数字。', '170'],
+    ['设备1台，每台含税113元，税率13%，保留两位小数，只回复不含税金额。', '100.00元'],
+  ])('复杂单值采购核算 %s', async (prompt, expected) => {
+    const result = await answer(['禁止使用任何工具。' + prompt], '9,999,999元');
+    expect(result.reply).toBe(expected);
+    expect(JSON.stringify(result.sent)).toContain('[金额与数量核算]');
+  });
+  it('同口径跨单位合计，不混加税额和货款', async () => {
+    const a = '铁材0.5吨，每公斤不含税2元，打九折，税率10%，只回复含税金额。';
+    const b = '铜材250千克，每吨不含税1000元，税率10%，只回复含税金额。';
+    const total = '两项合计多少元？只回复数字。';
+    expect((await answer([a, b, total], '888')).reply).toBe('1265');
+    expect((await answer([a, b, total, '两项共多少公斤？只回复数字。'], '888')).reply).toBe('750');
+    expect((await answer([a, b.replace('回复含税金额', '回复税额'), total], '888')).reply).toBe(
+      '888',
+    );
+  });
+  it('不改含糊税费折扣、跨维度、不明确数量、代码或解释', async () => {
+    for (const prompt of [
+      '玉米1 2吨，每吨4元。只回复金额。',
+      '玉米10吨，每升2100元。只回复金额。',
+      '钢材1吨，每吨100元，税率13%，只回复金额。',
+      '设备1台，每台含税100元，税率13%，只回复不含税金额。',
+      '水1升等于多少公斤？只回复数字。',
+      '设备1台，每台100元，优惠101%，只回复金额。',
+      '不含税金额1000元，税率13%，另加运费20元，只回复应付总额。',
+      '原价200元，打九折，另加不计税运费20元，只回复税额。',
+      '设备1台，每台100元，折扣10%，只回复金额。',
+      '设备1台，每台100元，打九折，优惠5%，只回复金额。',
+      '设备1台，每台100元，整单减101元，只回复数字。',
+      '设备1台，每台不含税100元，税率13%，税率9%，只回复税额。',
+      '玉米约10吨，每吨2100元。只回复金额。',
+      '玉米10吨，每吨2100元，满额九折。只回复金额。',
+      '示例代码 10*2100',
+      '玉米10吨，每吨2100元。请说明过程。',
+    ]) {
+      expect((await answer([prompt], '123元')).reply).toBe('123元');
+    }
   });
 });

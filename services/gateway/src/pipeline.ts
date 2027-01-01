@@ -5,6 +5,7 @@
  * （给一个假 provider，断言吐出来的事件序列）。R1 说网关工作量最容易被低估，
  * 而低估的部分几乎全在这条链路的语义细节里 —— 那些细节必须能被单独测。
  */
+import { purchaseAnswer, checkAmountStream } from './translate/purchase.js';
 import { digest, errorFields, type Logger } from '@evowork/logging';
 
 import {
@@ -157,6 +158,32 @@ export async function* runPipeline(
 
   const degradations = new Set<DegradeReason>(converted?.degradations);
   const streaming = converted?.request.stream ?? true;
+  // Seed 通过通用私有适配器接入，只对已验证的采购模型启用单值核算。
+  const verifyPurchase =
+    model.provider === 'deepseek' ||
+    (model.provider === 'private' && model.upstreamModel === 'doubao-seed-2-1-pro-260915');
+  const amount =
+    verifyPurchase && converted ? purchaseAnswer(converted.request.messages) : undefined;
+  const verify = amount !== undefined ? checkAmountStream(amount) : undefined;
+  const outgoing = converted?.request;
+  // 只附机器算出的数值。保留用户的原消息、工具权限与历史顺序。
+  const checkedRequest =
+    amount !== undefined && outgoing
+      ? {
+          ...outgoing,
+          messages: [
+            ...outgoing.messages.slice(0, -1),
+            {
+              role: 'user' as const,
+              content:
+                String(outgoing.messages.at(-1)?.content) +
+                '\n[金额与数量核算] 本次精确计算结果为 ' +
+                amount +
+                '。按要求仅返回该值。',
+            },
+          ],
+        }
+      : outgoing;
   const config = deps.configFor(model);
 
   /*
@@ -177,7 +204,7 @@ export async function* runPipeline(
           config,
           upstreamSignal,
         )
-      : await provider.send(converted!.request, config, upstreamSignal);
+      : await provider.send(checkedRequest!, config, upstreamSignal);
   } catch (err) {
     log?.error('gateway.upstream.unreachable', errorFields(err));
     yield* fail({
@@ -384,7 +411,7 @@ export async function* runPipeline(
         budget = idleMs;
       }
 
-      const events = translator.push(chunk);
+      const events = translator.push(verify ? verify(chunk) : chunk);
       if (events.length > 0 && firstTokenAt === undefined) {
         firstTokenAt = now();
         log?.debug('gateway.stream.first_token', { ttfbMs: firstTokenAt - startedAt });
