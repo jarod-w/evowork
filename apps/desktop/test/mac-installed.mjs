@@ -26,6 +26,16 @@ const env = Object.fromEntries(
 const log = (v) => process.stdout.write(JSON.stringify(v) + '\n');
 const root = await mkdtemp(join(tmpdir(), 'evowork-mac-'));
 async function launch(bundle, home, expectedVersion) {
+  if (mode === 'upgrade' && process.arch === 'arm64' && process.env.GITHUB_ACTIONS === 'true') {
+    // This CI bundle uses an Intel sidecar. Finish Rosetta translation before
+    // starting the unmodified legacy app with its ten-second handshake limit.
+    const start = Date.now();
+    await exec(join(bundle, 'Contents/Resources/kernel/codex-app-server'), ['--help'], {
+      env: { ...env, CODEX_HOME: join(home, 'probe') },
+      timeout: 120000,
+    });
+    log({ sidecarProbeMs: Date.now() - start });
+  }
   const app = await _electron.launch({
     executablePath: join(
       bundle,
@@ -43,6 +53,13 @@ async function launch(bundle, home, expectedVersion) {
     timeout: 60000,
     args: ['--user-data-dir=' + join(home, 'electron')],
     env: { ...env, EVOWORK_HOME: home },
+  });
+  // Only emit known startup failure categories. Never log full IPC, process output or secrets.
+  app.process().stderr?.on('data', (bytes) => {
+    const error = String(bytes).match(
+      /内核握手超时|启动失败|EACCES|ENOENT|EPERM|EADDRINUSE|ETIMEDOUT|errSecInteractionNotAllowed/,
+    );
+    if (error) log({ startupError: error[0] });
   });
   try {
     const page = await app.firstWindow({ timeout: 60000 });

@@ -78,6 +78,10 @@ jobs:
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
         run: bash scripts/mac-ci-package.sh
+      - name: Sign installed copies with a shared disposable test identity
+        env:
+          CI_RUNNER_KIND: ${{ runner.environment }}
+        run: bash current/scripts/mac-ci-identity.sh
       - name: Verify real Keychain across app replacements
         timeout-minutes: 8
         working-directory: current
