@@ -69,6 +69,7 @@ async function launch(bundle, home, expectedVersion) {
       { timeout: 30000 },
     );
     const info = await app.evaluate(({ app, safeStorage }) => ({
+      name: app.getName(),
       version: app.getVersion(),
       arch: process.arch,
       packaged: app.isPackaged && app.getAppPath().endsWith('app.asar'),

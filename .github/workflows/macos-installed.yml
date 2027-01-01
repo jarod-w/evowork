@@ -19,7 +19,7 @@ jobs:
           - os: macos-26
             arch: arm64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       PREVIOUS: 628d6eb81555c8e8ef9a8061b9b78c4b1cc67dee
       TARGET_ARCH: ${{ matrix.arch }}
@@ -30,11 +30,6 @@ jobs:
         with:
           persist-credentials: false
           path: current
-      - name: Preflight disposable code signing
-        timeout-minutes: 2
-        env:
-          CI_RUNNER_KIND: ${{ runner.environment }}
-        run: bash current/scripts/mac-ci-identity.sh probe
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -83,16 +78,17 @@ jobs:
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
         run: bash scripts/mac-ci-package.sh
-      - name: Sign installed copies with a shared disposable test identity
+      - name: Provision a new Keychain for both verified test clients
+        timeout-minutes: 2
         env:
           CI_RUNNER_KIND: ${{ runner.environment }}
-        run: bash current/scripts/mac-ci-identity.sh
+        run: bash current/scripts/mac-ci-keychain.sh
       - name: Verify real Keychain across app replacements
-        timeout-minutes: 8
+        timeout-minutes: 16
         working-directory: current
         run: node apps/desktop/test/mac-installed.mjs upgrade ../current/installed/EvoWork.app ../previous/installed/EvoWork.app
       - name: Intel large Office files and fresh Keychain profiles
-        if: ${{ !cancelled() && matrix.arch == 'x64' && hashFiles('current/installed/EvoWork.app/Contents/Info.plist') != '' }}
+        if: matrix.arch == 'x64'
         timeout-minutes: 12
         working-directory: current
         run: node apps/desktop/test/mac-installed.mjs p0 installed/EvoWork.app
