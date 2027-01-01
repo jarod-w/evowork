@@ -5,6 +5,6 @@
   "company": {
     "webOrigin": "https://account.nucleant.cn/enterprise",
     "identityOrigin": "https://account.nucleant.cn/enterprise",
-    "consoleOrigin": "https://console.nucleant.cn"
+    "consoleOrigin": "https://enterprise.nucleant.cn"
   }
 }
