@@ -54,7 +54,10 @@ export async function createLibraryHost(options: {
   const home = await realpath(options.home);
   const registry = await openLibraryRegistry(join(home, 'library'));
   const projection = createLibraryProjection(options.db);
-  const reader = createLibraryQueryRunner({ databasePath: options.databasePath });
+  const reader = createLibraryQueryRunner({
+    databasePath: options.databasePath,
+    projectedOnly: true,
+  });
   const cache = join(home, 'cache', 'library');
   await mkdir(cache, { recursive: true });
   const runtimeRoot = options.runtimeRoot ?? join(home, 'runtime', 'ocr');
@@ -264,6 +267,8 @@ export async function createLibraryHost(options: {
               await rename(temp, contentFile);
             }
             if (disposed || (epochs.get(id) ?? 0) !== epoch || get(id)?.path !== path) continue;
+            // Overlap the first search process startup with the final hash and index write.
+            if (!pending.size) reader.prepare();
             if ((await sourceDigest(path)) !== hash) throw new Error('LIBRARY_SOURCE_CHANGED');
             if (!result) throw new Error('LIBRARY_NO_RESULT');
             const fresh = get(id);
@@ -522,6 +527,7 @@ export async function createLibraryHost(options: {
           signal: abort.signal,
           details: true,
         });
+        if (!disposed && !abort.signal.aborted) reader.prepare();
         // A query snapshot cannot authorize opening a changed source or expose its stale snippets.
         for (const hit of hits) {
           const record = get(hit.documentId);
@@ -657,6 +663,7 @@ export async function createLibraryHost(options: {
     },
     dispose(): void {
       disposed = true;
+      reader.dispose();
       querying?.abort();
       for (const abort of running.values()) abort.abort();
       pending.clear();

@@ -52,7 +52,7 @@ process.stdin.on('end', () => {
     const allowed = 'WITH allowed(node_id) AS (SELECT value FROM json_each(?)) ';
     const boundVisible = [JSON.stringify(visible)];
     const scope = 'node_id IN (SELECT node_id FROM allowed)';
-    const projected = db.prepare(allowed + 'SELECT count(*) AS count FROM library_document WHERE id IN (SELECT node_id FROM allowed)').get(...boundVisible).count === visible.length;
+    const projected = input.projectedOnly || db.prepare(allowed + 'SELECT count(*) AS count FROM library_document WHERE id IN (SELECT node_id FROM allowed)').get(...boundVisible).count === visible.length;
     const long = input.terms.filter(t=>Array.from(t).length >= 3);
     // Keep FTS as the outer scan; the covering rowid lookup avoids loading its body/meta just for node_id.
     const matchFrom = projected ? 'library_index CROSS JOIN library_chunk c INDEXED BY ix_library_chunk_fts ON c.fts_rowid=library_index.rowid' : 'library_index';
@@ -145,8 +145,45 @@ process.stdin.on('end', () => {
 export function createLibraryQueryRunner(options: {
   readonly databasePath: string;
   readonly timeoutMs?: number;
+  /** Desktop scope may include pending or stopped files with no published chunks. */
+  readonly projectedOnly?: boolean;
 }) {
+  function launch() {
+    return spawn(process.execPath, ['--input-type=commonjs', '--eval', READER], {
+      // Electron's bundled Node mode, same execution convention as the local gateway.
+      env: { ELECTRON_RUN_AS_NODE: '1', LANG: 'en_US.UTF-8' },
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+  }
+  // Preload the runtime only. No database, document scope or terms are sent until search.
+  let spare: { child: ReturnType<typeof launch>; timer: NodeJS.Timeout } | undefined;
+  function takePrepared() {
+    if (!spare) return;
+    const { child, timer } = spare;
+    clearTimeout(timer);
+    spare = undefined;
+    if (!child.killed && child.exitCode === null && child.signalCode === null) return child;
+  }
+  function dispose() {
+    takePrepared()?.kill('SIGKILL');
+  }
+  function prepare() {
+    if (spare) return;
+    try {
+      const child = launch();
+      function discard() {
+        if (spare?.child === child) takePrepared();
+      }
+      child.once('error', discard);
+      child.once('exit', discard);
+      spare = { child, timer: setTimeout(dispose, 15000).unref() };
+    } catch {
+      // A speculative launch must not fail an import. Search will launch on demand.
+    }
+  }
   return {
+    prepare,
+    dispose,
     search(input: LibraryQueryInput): Promise<readonly LibraryQueryHit[]> {
       const terms = libraryTerms(input.query);
       const offset = input.offset ?? 0;
@@ -160,6 +197,7 @@ export function createLibraryQueryRunner(options: {
       if (input.signal?.aborted) return Promise.reject(new Error('LIBRARY_QUERY_CANCELLED'));
       const payload = JSON.stringify({
         path: options.databasePath,
+        projectedOnly: options.projectedOnly === true,
         terms,
         details: input.details === true,
         ids: [...new Set(input.documentIds)],
@@ -167,11 +205,7 @@ export function createLibraryQueryRunner(options: {
       });
       if (Buffer.byteLength(payload) > 1024 * 1024) throw new Error('LIBRARY_QUERY_SCOPE');
       return new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, ['--input-type=commonjs', '--eval', READER], {
-          // Electron's bundled Node mode, same execution convention as the local gateway.
-          env: { ELECTRON_RUN_AS_NODE: '1', LANG: 'en_US.UTF-8' },
-          stdio: ['pipe', 'pipe', 'ignore'],
-        });
+        const child = takePrepared() ?? launch();
         const output: Buffer[] = [];
         let bytes = 0;
         let failure: string | undefined;
