@@ -19,6 +19,13 @@ import {
   type Operator,
   type OpsMe,
 } from './operators.js';
+import {
+  OPS_MODEL_KINDS,
+  OPS_MODEL_KIND_LABELS,
+  OpsModelDrawer,
+  type OpsModel,
+  type OpsModelKind,
+} from './model-drawer.js';
 import { Overview, Governance, type Ranking, type Data, type OverviewSummary } from './panels.js';
 
 const style = document.createElement('style');
@@ -38,17 +45,6 @@ type Company = {
   loss_credits: string;
   reserved: string;
   psi: boolean;
-};
-type Model = {
-  id: string;
-  display_name: string;
-  base_url: string;
-  provider: string;
-  kind: string;
-  upstream_model: string;
-  enabled: boolean;
-  prices: Record<string, string>;
-  rounding: string;
 };
 type Entry = {
   entry_type: string;
@@ -71,23 +67,9 @@ const statusTone: Record<string, BadgeTone> = {
   trial: 'info',
 };
 const types: Record<string, string> = { topup: '线下充值', grant: '赠分', adjust: '调减' };
-const units: Record<string, string[]> = {
-  text: ['token_in', 'token_cached', 'token_out'],
-  image: ['image'],
-  video: ['video_second'],
-  tts: ['tts_char'],
-};
 const OPS_SESSION_KEY = 'ops-session';
 const validOpsRoute = (p: string) =>
   /^\/(?:overview|governance|models|operators|companies(?:\/(?:new|[a-f0-9-]{36}))?)$/.test(p);
-const labels: Record<string, string> = {
-  token_in: '输入 Token',
-  token_cached: '缓存 Token',
-  token_out: '输出 Token',
-  image: '每张图片',
-  video_second: '视频每秒',
-  tts_char: '语音每字',
-};
 
 const deliveryLabels: Record<string, string> = {
   pending: '待发送',
@@ -136,24 +118,13 @@ function Ops() {
     [ledgerSearch, setLedgerSearch] = useState(''),
     [ledgerFrom, setLedgerFrom] = useState(''),
     [ledgerTo, setLedgerTo] = useState('');
-  const [models, setModels] = useState<Model[]>([]),
+  const [models, setModels] = useState<OpsModel[]>([]),
     [free, setFree] = useState(''),
-    [kind, setKind] = useState('text'),
+    [modelKindFilter, setModelKindFilter] = useState<'all' | OpsModelKind>('all'),
+    [addModelKind, setAddModelKind] = useState<OpsModelKind>('text'),
     [modelDrawerOpen, setModelDrawerOpen] = useState(false),
-    [editing, setEditing] = useState<Model>(),
-    [deletingModel, setDeletingModel] = useState<Model | null>(null),
-    [modelBaseUrl, setModelBaseUrl] = useState(''),
-    [modelApiKey, setModelApiKey] = useState(''),
-    [modelUpstream, setModelUpstream] = useState(''),
-    [probeBusy, setProbeBusy] = useState(false),
-    [probeState, setProbeState] = useState<{
-      ok: boolean;
-      message?: string;
-      latencyMs?: number;
-      models?: string[];
-    } | null>(null);
-  const pricingUnits =
-    kind === 'video' && editing?.prices.token_out !== undefined ? ['token_out'] : units[kind]!;
+    [editing, setEditing] = useState<OpsModel>(),
+    [deletingModel, setDeletingModel] = useState<OpsModel | null>(null);
   const [search, setSearch] = useState(''),
     [filter, setFilter] = useState('');
 
@@ -238,42 +209,16 @@ function Ops() {
         choose(data.defaultModel ?? '');
         setEditing(undefined);
         setModelDrawerOpen(false);
-        setKind('text');
       }
     }
     setPage(path);
     history.replaceState(null, '', path);
   }
 
-  function openModelDrawer(m?: Model) {
+  function openModelDrawer(m?: OpsModel, initialKind?: OpsModelKind) {
     setEditing(m);
-    setKind(m?.kind ?? 'text');
-    setModelBaseUrl(m?.base_url ?? '');
-    setModelApiKey('');
-    setModelUpstream(m?.upstream_model ?? '');
-    setProbeState(null);
+    if (!m) setAddModelKind(initialKind ?? (modelKindFilter === 'all' ? 'text' : modelKindFilter));
     setModelDrawerOpen(true);
-  }
-
-  async function probeUpstream() {
-    if (!modelBaseUrl.trim()) {
-      setProbeState({ ok: false, message: '请先填写上游 HTTPS 服务地址' });
-      return;
-    }
-    setProbeBusy(true);
-    setProbeState(null);
-    try {
-      const res = await call('/models/probe', 'POST', {
-        baseUrl: modelBaseUrl.trim(),
-        ...(modelApiKey.trim() ? { apiKey: modelApiKey.trim() } : {}),
-        ...(editing ? { modelId: editing.id } : {}),
-      });
-      setProbeState(res);
-    } catch (e) {
-      setProbeState({ ok: false, message: e instanceof Error ? e.message : '探测失败' });
-    } finally {
-      setProbeBusy(false);
-    }
   }
 
   const go = (path: string) => void run(() => load(path));
@@ -654,62 +599,118 @@ function Ops() {
 
               <section className="card">
                 <div className="c-card-hd">
-                  <h2>托管模型池</h2>
+                  <h2>托管模型池 · {models.length}</h2>
                   <button
                     type="button"
                     className="c-btn c-btn-primary c-btn-sm"
                     onClick={() => openModelDrawer(undefined)}
                   >
-                    ＋ 新增模型
+                    ＋ 添加模型
                   </button>
                 </div>
-                <div className="c-table-wrap">
-                  <table className="c-table">
-                    <thead>
-                      <tr>
-                        <th>模型</th>
-                        <th>协议</th>
-                        <th className="c-ta-c">状态</th>
-                        <th className="c-ta-c">操作</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {models.map((m) => (
-                        <tr key={m.id}>
-                          <td>
-                            <strong>{m.display_name}</strong>
-                            <div className="c-muted c-mono">{m.id}</div>
-                          </td>
-                          <td>{m.provider}</td>
-                          <td className="c-ta-c">
-                            <StatusBadge tone={m.enabled ? 'success' : 'neutral'}>
-                              {m.enabled ? '已启用' : '停用'}
-                            </StatusBadge>
-                          </td>
-                          <td className="c-ta-c">
-                            <div className="c-row" style={{ justifyContent: 'center' }}>
-                              <button
-                                type="button"
-                                className="c-btn c-btn-sm"
-                                onClick={() => openModelDrawer(m)}
-                              >
-                                编辑
-                              </button>
-                              <button
-                                type="button"
-                                className="c-btn c-btn-danger-ghost c-btn-sm"
-                                disabled={busy}
-                                onClick={() => setDeletingModel(m)}
-                              >
-                                删除
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="c-chips" role="group" aria-label="按模型类型筛选">
+                  <button
+                    type="button"
+                    className="c-chip"
+                    aria-pressed={modelKindFilter === 'all'}
+                    onClick={() => setModelKindFilter('all')}
+                  >
+                    全部（{models.length}）
+                  </button>
+                  {OPS_MODEL_KINDS.map((item) => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      className="c-chip"
+                      aria-pressed={modelKindFilter === item.value}
+                      onClick={() => setModelKindFilter(item.value)}
+                    >
+                      {item.label}（{models.filter((m) => m.kind === item.value).length}）
+                    </button>
+                  ))}
                 </div>
+                {(() => {
+                  const visibleModels =
+                    modelKindFilter === 'all'
+                      ? models
+                      : models.filter((m) => m.kind === modelKindFilter);
+                  if (!visibleModels.length) {
+                    return (
+                      <div className="c-empty">
+                        暂无
+                        {modelKindFilter === 'all'
+                          ? '托管模型'
+                          : OPS_MODEL_KIND_LABELS[modelKindFilter]}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="c-table-wrap">
+                      <table className="c-table">
+                        <thead>
+                          <tr>
+                            <th>模型</th>
+                            <th>类型 / 协议</th>
+                            <th className="c-ta-c">状态</th>
+                            <th className="c-ta-c">操作</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibleModels.map((m) => (
+                            <tr key={m.id}>
+                              <td>
+                                <strong>{m.display_name}</strong>
+                                <div className="c-muted c-mono">
+                                  {m.provider}/{m.upstream_model}
+                                </div>
+                              </td>
+                              <td>
+                                <div className="c-row">
+                                  <StatusBadge
+                                    tone={
+                                      m.kind === 'image'
+                                        ? 'brand'
+                                        : m.kind === 'video'
+                                          ? 'info'
+                                          : 'neutral'
+                                    }
+                                  >
+                                    {OPS_MODEL_KIND_LABELS[m.kind] ?? m.kind}
+                                  </StatusBadge>
+                                  <span className="c-muted">{m.provider}</span>
+                                </div>
+                              </td>
+                              <td className="c-ta-c">
+                                <StatusBadge dot tone={m.enabled ? 'success' : 'neutral'}>
+                                  {m.enabled ? '已启用' : '停用'}
+                                </StatusBadge>
+                              </td>
+                              <td className="c-ta-c">
+                                <div className="c-row" style={{ justifyContent: 'center' }}>
+                                  <button
+                                    type="button"
+                                    className="c-btn c-btn-sm"
+                                    onClick={() => openModelDrawer(m)}
+                                  >
+                                    编辑
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="c-btn c-btn-danger-ghost c-btn-sm"
+                                    disabled={busy}
+                                    onClick={() => setDeletingModel(m)}
+                                  >
+                                    删除
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
               </section>
             </div>
           ) : (
@@ -1078,224 +1079,25 @@ function Ops() {
         </div>
       </main>
 
-      {/* ─────────── SlideDrawer：新增 / 编辑托管模型 ─────────── */}
-      <SlideDrawer
+      {/* ─────────── SlideDrawer：新增 / 编辑托管模型（对齐 account.nucleant.cn 体验）─────────── */}
+      <OpsModelDrawer
         open={modelDrawerOpen}
-        title={editing ? `编辑模型 · ${editing.display_name}` : '新增托管模型'}
+        editing={editing}
+        initialKind={addModelKind}
+        existingModels={models}
+        busy={busy}
         onClose={() => {
           setModelDrawerOpen(false);
           setEditing(undefined);
         }}
-      >
-        <form
-          key={editing?.id ?? 'new'}
-          className="c-stack"
-          onSubmit={submit(async (d) => {
-            await call('/models', 'PUT', {
-              ...d,
-              kind,
-              enabled: !!d.enabled,
-              prices: Object.fromEntries(pricingUnits.map((k) => [k, d[k]])),
-            });
-            await load('/models');
-          })}
-        >
-          <div className="c-grid-2">
-            <div className="c-field">
-              <label htmlFor="om-id">模型标识</label>
-              <input
-                id="om-id"
-                className="c-input"
-                name="id"
-                defaultValue={editing?.id}
-                required
-                readOnly={!!editing}
-              />
-            </div>
-            <div className="c-field">
-              <label htmlFor="om-name">名称</label>
-              <input
-                id="om-name"
-                className="c-input"
-                name="displayName"
-                defaultValue={editing?.display_name}
-                required
-              />
-            </div>
-            <div className="c-field">
-              <label htmlFor="om-kind">类型</label>
-              <select
-                id="om-kind"
-                className="c-select"
-                value={kind}
-                onChange={(e) => setKind(e.target.value)}
-                disabled={!!editing}
-              >
-                {Object.keys(units).map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </div>
-            <div className="c-field">
-              <label htmlFor="om-provider">服务商协议</label>
-              <select
-                id="om-provider"
-                className="c-select"
-                key={kind}
-                name="provider"
-                defaultValue={editing?.provider}
-                required
-              >
-                {(kind === 'text'
-                  ? ['deepseek', 'moonshot', 'zhipu', 'openai', 'private']
-                  : kind === 'video'
-                    ? ['ark-seedance']
-                    : ['ark-seedream', 'openai-images']
-                ).map((provider) => (
-                  <option key={provider}>{provider}</option>
-                ))}
-              </select>
-            </div>
-            <div className="c-field">
-              <label htmlFor="om-up">上游模型</label>
-              <input
-                id="om-up"
-                className="c-input"
-                name="upstreamModel"
-                value={modelUpstream}
-                onChange={(e) => setModelUpstream(e.target.value)}
-                required
-              />
-            </div>
-            <div className="c-field">
-              <label htmlFor="om-round">每次结算取整</label>
-              <select
-                id="om-round"
-                className="c-select"
-                required
-                name="rounding"
-                defaultValue={editing?.rounding ?? ''}
-              >
-                <option value="">请选择</option>
-                <option value="ceil">向上取整</option>
-                <option value="floor">向下取整</option>
-                <option value="half_up">四舍五入</option>
-              </select>
-            </div>
-          </div>
-          <div className="c-field">
-            <label htmlFor="om-url">服务地址</label>
-            <input
-              id="om-url"
-              className="c-input"
-              name="baseUrl"
-              type="url"
-              value={modelBaseUrl}
-              onChange={(e) => {
-                setModelBaseUrl(e.target.value);
-                setProbeState(null);
-              }}
-              required
-            />
-          </div>
-          <div className="c-field">
-            <label htmlFor="om-key">API Key</label>
-            <input
-              id="om-key"
-              className="c-input"
-              type="password"
-              name="apiKey"
-              value={modelApiKey}
-              onChange={(e) => {
-                setModelApiKey(e.target.value);
-                setProbeState(null);
-              }}
-              required={!editing}
-              placeholder={editing ? '留空表示不修改' : '必填'}
-              autoComplete="new-password"
-            />
-          </div>
-          <div className="c-stack">
-            <div className="c-row">
-              <button
-                type="button"
-                className="c-btn c-btn-sm"
-                disabled={probeBusy || busy || !modelBaseUrl.trim()}
-                onClick={() => void probeUpstream()}
-              >
-                {probeBusy ? '探测中…' : '测试连接并拉取模型'}
-              </button>
-              {probeState?.ok && (
-                <span className="c-muted">
-                  连接成功 · {probeState.latencyMs ?? 0}ms · 拉取到 {probeState.models?.length ?? 0}{' '}
-                  个上游模型
-                </span>
-              )}
-            </div>
-            {probeState && !probeState.ok && (
-              <div className="c-banner c-banner-danger" role="alert">
-                {probeState.message}
-              </div>
-            )}
-            {probeState?.ok && !!probeState.models?.length && (
-              <div className="c-field">
-                <label htmlFor="om-probed-pick">从上游返回的模型中快选</label>
-                <select
-                  id="om-probed-pick"
-                  className="c-select"
-                  value={probeState.models.includes(modelUpstream) ? modelUpstream : ''}
-                  onChange={(e) => {
-                    if (e.target.value) setModelUpstream(e.target.value);
-                  }}
-                >
-                  <option value="">选择以填入上游模型名称…</option>
-                  {probeState.models.map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-          <div className="c-grid-2">
-            {pricingUnits.map((k) => (
-              <div className="c-field" key={k}>
-                <label htmlFor={`om-p-${k}`}>{labels[k]}（积分）</label>
-                <input
-                  id={`om-p-${k}`}
-                  className="c-input"
-                  name={k}
-                  type="number"
-                  min="0"
-                  step="0.00000001"
-                  defaultValue={editing?.prices[k]}
-                  required
-                />
-              </div>
-            ))}
-          </div>
-          <label className="c-check">
-            <input type="checkbox" name="enabled" defaultChecked={editing?.enabled ?? true} />
-            <span>启用该模型</span>
-          </label>
-          <div className="c-row">
-            <button
-              type="button"
-              className="c-btn"
-              onClick={() => {
-                setModelDrawerOpen(false);
-                setEditing(undefined);
-              }}
-            >
-              取消
-            </button>
-            <button className="c-btn c-btn-primary" disabled={busy}>
-              保存模型
-            </button>
-          </div>
-        </form>
-      </SlideDrawer>
+        call={call}
+        onSaved={async (msg) => {
+          setModelDrawerOpen(false);
+          setEditing(undefined);
+          await load('/models');
+          setNotice(msg);
+        }}
+      />
 
       {/* ─────────── ConfirmDialog：删除托管模型 ─────────── */}
       <ConfirmDialog

@@ -4,6 +4,7 @@ import { buildCsvContent, csvCell } from '../src/ops/csv.js';
 import { Audit } from '../src/ops/audit.js';
 import { Overview } from '../src/ops/panels.js';
 import { ChangePasswordModal, OperatorsPanel } from '../src/ops/operators.js';
+import { OpsModelDrawer, parseManualModelList, sanitizeModelId } from '../src/ops/model-drawer.js';
 
 afterEach(() => {
   cleanup();
@@ -137,5 +138,42 @@ describe('Ops 审计筛选、经营总盘与运营账号面板', () => {
     fireEvent.click(screen.getByText('确认修改'));
     expect(screen.getByRole('alert').textContent).toContain('不一致');
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('OpsModelDrawer 支持默认 URL、测试连接后多选模型并批量提交', async () => {
+    expect(sanitizeModelId('deepseek/v3.2 chat')).toBe('deepseek-v3.2-chat');
+    expect(parseManualModelList('a, b\na\nc')).toEqual(['a', 'b', 'c']);
+
+    const call = vi.fn(async (path: string) => {
+      if (path === '/models/probe') {
+        return { ok: true, latencyMs: 42, models: ['deepseek-chat', 'deepseek-reasoner'] };
+      }
+      return { ok: true };
+    });
+    const onSaved = vi.fn().mockResolvedValue(undefined);
+    render(
+      <OpsModelDrawer
+        open={true}
+        existingModels={[]}
+        busy={false}
+        onClose={vi.fn()}
+        call={call}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect((screen.getByLabelText('上游 base_url') as HTMLInputElement).value).toBe(
+      'https://api.deepseek.com/v1',
+    );
+    fireEvent.change(screen.getByLabelText(/API Key/), { target: { value: 'sk-test-123' } });
+    fireEvent.click(screen.getByText('测试连接'));
+
+    await waitFor(() => expect(screen.getByText(/连接成功/)).toBeTruthy());
+    fireEvent.click(screen.getByText('全选'));
+    fireEvent.click(screen.getByText('批量添加 2 个模型'));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('已批量添加 2 个托管模型'));
+    const putCalls = call.mock.calls.filter((c) => c[0] === '/models');
+    expect(putCalls).toHaveLength(2);
   });
 });

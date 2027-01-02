@@ -103,6 +103,7 @@
   display: flex;
   gap: var(--space-12);
   align-items: center;
+  justify-content: flex-start;
   text-align: left;
   padding: var(--space-8) var(--space-12);
   color: var(--company-nav-muted);
@@ -112,6 +113,9 @@
   font: var(--font-label-weight) var(--font-label-size) / var(--font-label-line) var(--font-cjk);
   min-height: var(--space-32);
   cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .company > aside svg {
   width: var(--layout-icon-size-md);
@@ -123,11 +127,12 @@
   stroke-width: 1.6;
   flex-shrink: 0;
 }
-.company > aside button:hover {
+.company > aside button:hover:not(:disabled) {
   background: var(--company-nav-hover);
   color: var(--text-inverse);
 }
-.company > aside button[aria-current='true'] {
+.company > aside button[aria-current='true'],
+.company > aside button[aria-current='true']:hover {
   background: var(--company-active);
   color: var(--text-inverse);
   font-weight: var(--font-title-2-weight);
@@ -135,10 +140,12 @@
 .company.ops-theme > aside button {
   color: var(--ops-muted);
 }
-.company.ops-theme > aside button:hover {
+.company.ops-theme > aside button:hover:not(:disabled) {
+  background: var(--company-nav-hover);
   color: var(--text-inverse);
 }
-.company.ops-theme > aside button[aria-current='true'] {
+.company.ops-theme > aside button[aria-current='true'],
+.company.ops-theme > aside button[aria-current='true']:hover {
   background: var(--ops-active);
   color: var(--text-inverse);
 }
@@ -399,6 +406,7 @@ button.metric:hover {
 /* ─────────────────────────── Buttons, Inputs, Fields ─────────────────────────── */
 .c-btn,
 .company
+  > main
   :where(button:not(.ew-btn):not(.ew-chip):not(.tab-btn):not(.c-kpi):not(.metric):not(.c-chip)) {
   display: inline-flex;
   align-items: center;
@@ -418,6 +426,7 @@ button.metric:hover {
 }
 .c-btn:hover:not(:disabled),
 .company
+  > main
   :where(
     button:not(.ew-btn):not(.ew-chip):not(.tab-btn):not(.c-kpi):not(.metric):not(.c-chip)
   ):hover:not(:disabled) {
@@ -619,6 +628,63 @@ button.metric:hover {
   border-color: var(--company-brand);
   color: var(--company-brand);
   font-weight: var(--font-title-2-weight);
+}
+
+.c-model-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  padding: var(--space-8);
+  background: var(--bg-sunken);
+}
+.c-model-picker-list {
+  max-height: 14rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.c-model-picker-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: var(--font-caption-size);
+}
+.c-model-picker-item:hover {
+  border-color: var(--border-strong);
+}
+.c-model-picker-item[data-selected='true'] {
+  background: var(--company-tint);
+  border-color: var(--company-brand);
+}
+.c-model-picker-item input {
+  accent-color: var(--company-brand);
+  flex-shrink: 0;
+}
+.c-model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--r-full);
+  background: var(--company-tint);
+  color: var(--company-brand);
+  font-size: var(--font-caption-size);
+}
+.c-model-chip-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 var(--space-2);
+  font-weight: var(--font-title-1-weight);
 }
 
 .c-banner {
