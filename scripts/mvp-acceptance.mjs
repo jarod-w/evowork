@@ -192,6 +192,11 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e));
   const btn = (name) => page.getByRole('button', { name, exact: true }).first().click();
+  const chooseCompany = (name) =>
+    page
+      .getByRole('button')
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .click();
   const field = (name, value) => page.locator('input[name="' + name + '"]').fill(value);
   const shot = (key) => page.screenshot({ path: dir + '/' + key + '.png' });
   // 运营平台、认证、企业管理分别使用独立源。邀请邮件仅保存在内存中。
@@ -208,9 +213,11 @@ try {
   await field('seats', '5');
   await field('initialCredits', '0');
   await btn('开户并发送邀请');
-  await field('amount', '10000');
-  await field('refNo', 'test-payment');
-  await btn('确认入账');
+  await btn('积分入账 / 充值');
+  // 运营端以元录入，账本仍以分和积分分别核对。
+  await page.getByLabel('收款金额（人民币元）').fill('100');
+  await page.getByLabel('单号（必填）').fill('test-payment');
+  await btn('二次确认入账');
   await page.getByText('test-payment', { exact: true }).waitFor();
   const payment = await pool.query(
     "select credit_delta,paid_amount_fen from tenant_credit_ledger where ref_no='test-payment'",
@@ -229,7 +236,7 @@ try {
   await field('seats', '5');
   await page.selectOption('select[name=industry]', 'industry.general-psi');
   await btn('开户并发送邀请');
-  await page.getByText('确认入账').waitFor();
+  await page.getByRole('button', { name: '积分入账 / 充值' }).waitFor();
   const opsPage = page;
   page = await openPage();
   page.setDefaultTimeout(8000);
@@ -246,11 +253,11 @@ try {
   await field('email', account);
   await field('password', password);
   await btn('登录 EvoWork');
-  await btn('天光眼镜');
-  await page.getByRole('heading', { name: '管理概览' }).waitFor();
-  await page.getByText('业务运行', { exact: true }).waitFor();
-  await page.getByText('低于安全库存的档案').waitFor();
-  await page.getByRole('button', { name: '↗ 返回工作空间' }).waitFor();
+  await chooseCompany('天光眼镜');
+  await page.locator('main header').getByText('管理概览', { exact: true }).waitFor();
+  await page.getByText('经营订单 / 待审批', { exact: true }).waitFor();
+  await page.getByText('低于安全库存的物料档案').waitFor();
+  await page.getByRole('button', { name: '返回工作空间' }).waitFor();
   await page.getByRole('button', { name: '退出登录' }).waitFor();
   await page
     .getByText(/本月活跃 \d+ 人/)
@@ -271,7 +278,10 @@ try {
   await btn('＋ 新建部门');
   await field('name', '销售一部');
   await btn('保存部门');
-  await page.getByText('销售一部 · 0 人', { exact: false }).waitFor();
+  const salesDept = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: '销售一部', exact: true }) });
+  await salesDept.getByRole('cell', { name: '0', exact: true }).waitFor();
   await btn('成员管理');
   await btn('＋ 邀请成员');
   await page.selectOption('select[name=departmentId]', { label: '销售一部' });
@@ -282,15 +292,15 @@ try {
   await page.getByText('sales@example.org').first().waitFor();
   await shot('members');
   await btn('组织架构');
-  await page.getByText('销售一部 · 1 人', { exact: false }).waitFor();
-  await btn('查看成员');
+  await salesDept.getByRole('cell', { name: '1', exact: true }).waitFor();
+  await salesDept.getByRole('button', { name: '查看成员' }).click();
   if (
     (await page.locator('tbody tr').filter({ hasText: 'sales@example.org' }).count()) !== 1 ||
     (await page.locator('tbody tr').filter({ hasText: account }).count())
   )
     throw Error('部门筛选失效');
   await btn('权限管理');
-  await btn('角色与数据');
+  await btn('岗位权限汇总');
   const ranges = page.getByRole('table', { name: '岗位权限汇总' });
   await ranges.getByText('审批范围').waitFor();
   await ranges
@@ -323,7 +333,7 @@ try {
       await field('email', loginEmail);
       await field('password', password);
       await btn('登录 EvoWork');
-      await btn(company);
+      await chooseCompany(company);
     });
   const invitation = messages.find((m) => m.to === 'sales@example.org' && m.token);
   if (!invitation) throw Error('未收到员工邀请');
@@ -385,7 +395,7 @@ try {
     await field('email', account);
     await field('password', password);
     await btn('登录 EvoWork');
-    await btn('天光眼镜');
+    await chooseCompany('天光眼镜');
     if ((await exit)[0] !== 0) throw Error('Electron 空间切换失败');
     console.log('ELECTRON PERSONAL → LOGIN → ENTERPRISE → PERSONAL PASS');
   } finally {
@@ -1023,7 +1033,11 @@ try {
     await page.getByText(/平台累计承担 11 积分/).waitFor();
     await shot('loss-alert');
     await btn('返回公司列表');
-    await page.getByText(/平台损耗 11 积分/).waitFor();
+    await page
+      .getByRole('row')
+      .filter({ hasText: '天光眼镜' })
+      .getByText('损耗 11', { exact: true })
+      .waitFor();
     console.log('A6 SETTLEMENT → OPS ALERT PASS');
   }
   if (errors.length) throw errors[0];
