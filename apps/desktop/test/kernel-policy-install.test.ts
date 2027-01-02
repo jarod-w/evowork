@@ -188,46 +188,55 @@ it.runIf(process.platform === 'win32')(
   },
 );
 
-it.runIf(process.platform === 'win32')('Windows 随包策略程序真实拒绝凭据命令并落审计', () => {
-  const paths = resolvePaths(join(dir, 'home'));
-  ensurePaths(paths);
-  const hooks = ensureKernelHooks(paths, {
-    pluginsDir: join(ROOT, 'plugins'),
-    execPath: createRequire(import.meta.url)('electron'),
-  });
-  const manifest = JSON.parse(readFileSync(hooks!.sourcePath, 'utf8'));
-  const command = manifest.hooks.PreToolUse[0].hooks[0].command;
-  const input = {
-    session_id: 'policy-probe',
-    cwd: dir,
-    hook_event_name: 'PreToolUse',
-    tool_name: 'Bash',
-    tool_use_id: 'probe-call',
-    permission_mode: 'default',
-    tool_input: { command: 'cat ~/.ssh/evowork-canary-absent' },
-  };
-  const actual = spawnSync(
-    join(
-      process.env.SystemRoot ?? 'C:\\Windows',
-      'System32',
-      'WindowsPowerShell',
-      'v1.0',
-      'powershell.exe',
-    ),
-    ['-NoProfile', '-NonInteractive', '-Command', command],
-    {
-      input: JSON.stringify(input),
-      encoding: 'utf8',
-      windowsHide: true,
-      env: { ...process.env, EVOWORK_AUDIT_LOG: paths.auditLog },
-    },
-  );
-  expect(actual.status, actual.stderr).toBe(0);
-  expect(actual.stdout, actual.stderr).not.toBe('');
-  expect(JSON.parse(actual.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
-  const records = readFileSync(paths.auditLog, 'utf8')
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line));
-  expect(records.some((record) => record.pathKind === 'credentials')).toBe(true);
-});
+// Windows 托管机上 PowerShell 拉起 Electron 的冷启动可能超过默认的 5 秒。
+// 先限制子进程运行时间，再为断言和清理留出余量。
+const policyHookTimeoutMs = 15_000;
+it.runIf(process.platform === 'win32')(
+  'Windows 随包策略程序真实拒绝凭据命令并落审计',
+  () => {
+    const paths = resolvePaths(join(dir, 'home'));
+    ensurePaths(paths);
+    const hooks = ensureKernelHooks(paths, {
+      pluginsDir: join(ROOT, 'plugins'),
+      execPath: createRequire(import.meta.url)('electron'),
+    });
+    const manifest = JSON.parse(readFileSync(hooks!.sourcePath, 'utf8'));
+    const command = manifest.hooks.PreToolUse[0].hooks[0].command;
+    const input = {
+      session_id: 'policy-probe',
+      cwd: dir,
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_use_id: 'probe-call',
+      permission_mode: 'default',
+      tool_input: { command: 'cat ~/.ssh/evowork-canary-absent' },
+    };
+    const actual = spawnSync(
+      join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      ),
+      ['-NoProfile', '-NonInteractive', '-Command', command],
+      {
+        input: JSON.stringify(input),
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: policyHookTimeoutMs,
+        env: { ...process.env, EVOWORK_AUDIT_LOG: paths.auditLog },
+      },
+    );
+    if (actual.error) throw actual.error;
+    expect(actual.status, actual.stderr).toBe(0);
+    expect(actual.stdout, actual.stderr).not.toBe('');
+    expect(JSON.parse(actual.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+    const records = readFileSync(paths.auditLog, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(records.some((record) => record.pathKind === 'credentials')).toBe(true);
+  },
+  policyHookTimeoutMs + 5_000,
+);
