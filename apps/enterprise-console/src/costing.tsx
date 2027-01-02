@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { StatusBadge } from '@evowork/industrial-ui';
 import { api } from './api.js';
+
 const methods = {
   moving_weighted_avg: '移动加权平均',
   period_weighted_avg: '月末一次加权',
@@ -7,6 +9,7 @@ const methods = {
   fifo: '先进先出',
   fefo: '近效期先出',
 };
+
 type Settings = {
   period: string;
   operate: boolean;
@@ -14,6 +17,7 @@ type Settings = {
   deductible: boolean;
   policies: { category: string; method: keyof typeof methods; locked: boolean }[];
 };
+
 async function call(input?: object) {
   const res = await api<{ settings?: Settings }>('/biz/v1/costing', {
     method: 'POST',
@@ -27,12 +31,14 @@ async function call(input?: object) {
   if (!res.ok) throw new Error(typeof res.error === 'string' ? res.error : res.error.message);
   return res.data.settings;
 }
+
 export function Costing() {
   const [data, set] = useState<Settings>(),
     [error, fail] = useState(''),
     [busy, lock] = useState(false),
     [category, choose] = useState(''),
     [notice, saved] = useState('');
+
   useEffect(() => {
     let active = true;
     void call().then(
@@ -47,13 +53,28 @@ export function Costing() {
       active = false;
     };
   }, []);
+
   const policy = data?.policies.find((p) => p.category === category);
+
   return (
     <section className="card">
-      <h3>存货计价与进项税 · {data?.period}</h3>
-      {error && <p role="alert">{error}</p>}
+      <div className="c-card-hd">
+        <h2>存货计价与进项税{data?.period ? ` · ${data.period}` : ''}</h2>
+        {policy?.locked && <StatusBadge tone="neutral">本年度已锁定</StatusBadge>}
+      </div>
+      {error && (
+        <div className="c-banner c-banner-danger" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="c-banner c-banner-success" role="status">
+          {notice}
+        </div>
+      )}
       {data && (
         <form
+          className="c-stack"
           key={JSON.stringify(data)}
           onSubmit={async (e) => {
             e.preventDefault();
@@ -76,10 +97,12 @@ export function Costing() {
             }
           }}
         >
-          <div className="fields">
-            <label>
-              物料大类
+          <div className="c-grid-3">
+            <div className="c-field">
+              <label htmlFor="cost-cat-input">物料大类</label>
               <input
+                id="cost-cat-input"
+                className="c-input"
                 placeholder="留空为公司默认"
                 list="cost-categories"
                 value={category}
@@ -95,10 +118,12 @@ export function Costing() {
                     <option key={p.category}>{p.category}</option>
                   ))}
               </datalist>
-            </label>
-            <label>
-              计价方法
+            </div>
+            <div className="c-field">
+              <label htmlFor="cost-method-select">计价方法</label>
               <select
+                id="cost-method-select"
+                className="c-select"
                 key={category}
                 name="method"
                 disabled={policy?.locked}
@@ -114,10 +139,12 @@ export function Costing() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              公司进项税
+            </div>
+            <div className="c-field">
+              <label htmlFor="cost-tax-select">公司进项税</label>
               <select
+                id="cost-tax-select"
+                className="c-select"
                 name="tax"
                 disabled={data.locked || !!category}
                 defaultValue={data.deductible ? 'yes' : 'no'}
@@ -125,13 +152,20 @@ export function Costing() {
                 <option value="yes">可抵扣</option>
                 <option value="no">计入存货成本</option>
               </select>
-            </label>
+            </div>
           </div>
-          <p>大类首次出库后，本年度计价方法锁定。首次采购入库后锁定进项税口径。</p>
-          <button className="primary" disabled={!data.operate || busy || policy?.locked}>
-            {policy?.locked ? '本年度已锁定' : '保存计价设置'}
-          </button>{' '}
-          {notice}
+          <div className="c-spread">
+            <span className="c-muted">
+              大类首次出库后，本年度计价方法锁定。首次采购入库后锁定进项税口径。
+            </span>
+            <button
+              className="c-btn c-btn-primary c-btn-sm"
+              disabled={!data.operate || busy || policy?.locked}
+              aria-busy={busy || undefined}
+            >
+              {policy?.locked ? '本年度已锁定' : '保存计价设置'}
+            </button>
+          </div>
         </form>
       )}
     </section>

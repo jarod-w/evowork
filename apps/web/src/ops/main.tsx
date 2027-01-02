@@ -1,11 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TOKENS_CSS } from '@evowork/tokens';
+import {
+  BrandMark,
+  ConfirmDialog,
+  SlideDrawer,
+  StatusBadge,
+  type BadgeTone,
+} from '@evowork/industrial-ui';
 import '@evowork/industrial-ui/company.css';
+import { Icon } from '../components.js';
 import { Overview, Governance, type Ranking, type Data } from './panels.js';
+
 const style = document.createElement('style');
 style.textContent = TOKENS_CSS + 'body{margin:0}';
 document.head.append(style);
+
 type Company = {
   id: string;
   name: string;
@@ -38,11 +48,18 @@ type Entry = {
   ref_no: string;
   created_at: string;
 };
+
 const statuses: Record<string, string> = {
   active: '正常',
   suspended: '停用',
   readonly: '只读',
   trial: '试用',
+};
+const statusTone: Record<string, BadgeTone> = {
+  active: 'success',
+  suspended: 'danger',
+  readonly: 'warning',
+  trial: 'info',
 };
 const types: Record<string, string> = { topup: '线下充值', grant: '赠分', adjust: '调减' };
 const units: Record<string, string[]> = {
@@ -62,6 +79,7 @@ const labels: Record<string, string> = {
   video_second: '视频每秒',
   tts_char: '语音每字',
 };
+
 function Ops() {
   const [ranking, rank] = useState<Ranking[]>([]),
     [gov, manage] = useState<Data>(),
@@ -76,12 +94,22 @@ function Ops() {
   const [models, setModels] = useState<Model[]>([]),
     [free, setFree] = useState(''),
     [kind, setKind] = useState('text'),
+    [modelDrawerOpen, setModelDrawerOpen] = useState(false),
     [editing, setEditing] = useState<Model>();
   const pricingUnits =
     kind === 'video' && editing?.prices.token_out !== undefined ? ['token_out'] : units[kind]!;
   const [search, setSearch] = useState(''),
-    [filter, setFilter] = useState(''),
-    [payment, setPayment] = useState('topup');
+    [filter, setFilter] = useState('');
+
+  // High-risk confirmation modals
+  const [creditModalOpen, setCreditModalOpen] = useState(false),
+    [payment, setPayment] = useState('topup'),
+    [creditAmountInput, setCreditAmountInput] = useState('100'),
+    [creditRefNo, setCreditRefNo] = useState(''),
+    [arrearsModalOpen, setArrearsModalOpen] = useState(false),
+    [statusModalOpen, setStatusModalOpen] = useState(false),
+    [nextStatus, setNextStatus] = useState('active');
+
   async function call(path: string, method = 'GET', body?: unknown, auth = jwt) {
     const res = await fetch('/ops/v1' + path, {
       method,
@@ -103,6 +131,7 @@ function Ops() {
     if (!res.ok) throw new Error(data.error.message);
     return data;
   }
+
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError('');
@@ -114,6 +143,7 @@ function Ops() {
       setBusy(false);
     }
   }
+
   async function load(path: string, auth = jwt) {
     if (path !== '/companies/new') {
       const data = await call(path, 'GET', undefined, auth);
@@ -129,13 +159,16 @@ function Ops() {
         setFree(data.personalFree);
         choose(data.defaultModel ?? '');
         setEditing(undefined);
+        setModelDrawerOpen(false);
         setKind('text');
       }
     }
     setPage(path);
     history.replaceState(null, '', path);
   }
+
   const go = (path: string) => void run(() => load(path));
+
   useEffect(() => {
     let saved = '';
     try {
@@ -148,15 +181,17 @@ function Ops() {
     const target = validOpsRoute(location.pathname) ? location.pathname : '/companies';
     void run(() => load(target, saved));
   }, []);
+
   const submit =
     (fn: (data: Record<string, string>) => Promise<void>) => (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
       void run(() => fn(d));
     };
+
   if (!jwt)
     return (
-      <main className="company login">
+      <main className="company ops-theme login">
         <form
           onSubmit={submit(async (d) => {
             const { accessToken } = await call('/login', 'POST', d);
@@ -170,93 +205,156 @@ function Ops() {
             await load(target, accessToken);
           })}
         >
-          <b className="brand">EvoWork</b>
-          <h1>运营平台</h1>
-          <label>
-            运营邮箱
-            <input type="email" name="email" required />
-          </label>
-          <label>
-            密码
-            <input type="password" name="password" required />
-          </label>
-          <label>
-            动态验证码
-            <input name="otp" autoComplete="one-time-code" pattern="[0-9]{6}" required />
-          </label>
-          {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={busy}>
+          <BrandMark label="EvoWork Ops" />
+          <h1>平台运营后台</h1>
+          <div className="c-field">
+            <label htmlFor="ops-email">运营邮箱</label>
+            <input id="ops-email" className="c-input" type="email" name="email" required />
+          </div>
+          <div className="c-field">
+            <label htmlFor="ops-pwd">密码</label>
+            <input id="ops-pwd" className="c-input" type="password" name="password" required />
+          </div>
+          <div className="c-field">
+            <label htmlFor="ops-otp">动态验证码</label>
+            <input
+              id="ops-otp"
+              className="c-input"
+              name="otp"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              required
+            />
+          </div>
+          {error && (
+            <div className="c-banner c-banner-danger" role="alert">
+              {error}
+            </div>
+          )}
+          <button className="c-btn c-btn-primary" disabled={busy} aria-busy={busy || undefined}>
             登录
           </button>
         </form>
       </main>
     );
+
   const c = detail,
     newCompany = page === '/companies/new',
     pool = page === '/models';
+
+  const parsedCreditVal = Math.max(0, Number(creditAmountInput) || 0);
+  const topupFen = Math.round(parsedCreditVal * 100);
+
   const license = (
     <>
-      <label>
-        总席位
+      <div className="c-field">
+        <label htmlFor="ops-seats">总席位</label>
         <input
+          id="ops-seats"
+          className="c-input"
           type="number"
           min="1"
           required
           name="seats"
           defaultValue={newCompany ? '' : c?.seats_limit}
         />
-      </label>
-      <label>
-        到期日
+      </div>
+      <div className="c-field">
+        <label htmlFor="ops-exp">到期日</label>
         <input
+          id="ops-exp"
+          className="c-input"
           type="date"
           name="expiresAt"
           defaultValue={newCompany ? '' : (c?.expires_at ?? '')}
         />
-      </label>
-      <label>
-        <input type="checkbox" name="psi" defaultChecked={newCompany || c?.psi} />
-        进销存与财务套件
-      </label>
+      </div>
+      <div className="c-field" style={{ justifyContent: 'flex-end' }}>
+        <label className="c-check">
+          <input type="checkbox" name="psi" defaultChecked={newCompany || c?.psi} />
+          <span>进销存与财务套件</span>
+        </label>
+      </div>
     </>
   );
+
+  const headerTitle =
+    page === '/overview'
+      ? '平台总览'
+      : pool
+        ? '平台模型'
+        : page === '/governance'
+          ? '平台治理'
+          : '企业客户';
+
   return (
-    <div className="company">
+    <div className="company ops-theme">
       <aside>
-        <b className="brand">EvoWork</b>
-        <small>运营平台</small>
+        <BrandMark label="EvoWork Ops" />
+        <div className="aside-org">
+          <div className="aside-org-name">INTERNAL OPS</div>
+          <div className="aside-org-sub">平台内部运营后台</div>
+        </div>
         <button aria-current={page === '/overview'} onClick={() => go('/overview')}>
-          平台总览
+          <Icon name="overview" />
+          <span>平台总览</span>
         </button>
         <button aria-current={page.startsWith('/companies')} onClick={() => go('/companies')}>
-          企业客户
+          <Icon name="members" />
+          <span>企业客户</span>
         </button>
         <button aria-current={pool} onClick={() => go('/models')}>
-          平台模型
+          <Icon name="models" />
+          <span>平台模型</span>
         </button>
         <button aria-current={page === '/governance'} onClick={() => go('/governance')}>
-          平台治理
+          <Icon name="shield" />
+          <span>平台治理</span>
         </button>
       </aside>
+
       <main>
+        <div className="ops-strip">
+          <span>内部运营环境 · 所有入账、欠费、状态停用与渠道变更均记录审计日志</span>
+          <span>INTERNAL OPS</span>
+        </div>
         <header>
-          <b>运营平台</b>
-          <button
-            onClick={() => {
-              try {
-                sessionStorage.removeItem(OPS_SESSION_KEY);
-              } catch {
-                /* 仅内存 */
-              }
-              setJwt('');
-              location.replace('/');
-            }}
-          >
-            退出登录
-          </button>
+          <strong>{headerTitle}</strong>
+          <div className="c-row">
+            {page === '/companies' && (
+              <button
+                type="button"
+                className="c-btn c-btn-primary c-btn-sm"
+                onClick={() => go('/companies/new')}
+              >
+                ＋ 新建公司
+              </button>
+            )}
+            <button
+              type="button"
+              className="c-btn c-btn-ghost c-btn-sm"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(OPS_SESSION_KEY);
+                } catch {
+                  /* 仅内存 */
+                }
+                setJwt('');
+                location.replace('/');
+              }}
+            >
+              退出登录
+            </button>
+          </div>
         </header>
+
         <div className="content" key={page}>
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <div className="c-banner c-banner-danger" role="alert">
+              {error}
+            </div>
+          )}
+
           {page === '/overview' ? (
             <Overview rows={ranking} go={go} />
           ) : page === '/governance' ? (
@@ -273,229 +371,289 @@ function Ops() {
               />
             )
           ) : page === '/companies' ? (
-            <>
-              <div className="spread">
-                <h1>企业客户</h1>
-                <button className="primary" onClick={() => go('/companies/new')}>
-                  ＋ 新建公司
-                </button>
+            <section className="card">
+              <div className="c-row">
+                <input
+                  className="c-input c-input-sm c-input-inline"
+                  type="search"
+                  placeholder="搜索公司名称"
+                  onChange={(e) => setSearch(e.target.value)}
+                  value={search}
+                />
+                <select
+                  className="c-select c-input-sm c-input-inline"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="">全部状态</option>
+                  {Object.entries(statuses).map(([k, v]) => (
+                    <option value={k} key={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <section className="card">
-                <div className="row">
-                  <input
-                    type="search"
-                    placeholder="搜索公司名称"
-                    onChange={(e) => setSearch(e.target.value)}
-                    value={search}
-                  />
-                  <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-                    <option value="">全部状态</option>
-                    {Object.entries(statuses).map(([k, v]) => (
-                      <option value={k} key={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
+              {!companies.length ? (
+                <div className="c-empty">尚未开通企业客户</div>
+              ) : (
+                <div className="c-table-wrap">
+                  <table className="c-table">
+                    <thead>
+                      <tr>
+                        <th>公司</th>
+                        <th>行业</th>
+                        <th className="c-ta-c">状态</th>
+                        <th className="c-ta-r">已分配席位</th>
+                        <th className="c-ta-r">可用积分</th>
+                        <th>到期日</th>
+                        <th className="c-ta-c">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {companies
+                        .filter(
+                          (r) =>
+                            r.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+                            (!filter || r.status === filter),
+                        )
+                        .map((r) => (
+                          <tr key={r.id}>
+                            <td>
+                              <strong>{r.name}</strong>
+                            </td>
+                            <td>{r.industry_code.endsWith('mfg') ? '眼镜制造' : '通用贸易'}</td>
+                            <td className="c-ta-c">
+                              <StatusBadge dot tone={statusTone[r.status] ?? 'neutral'}>
+                                {statuses[r.status] ?? r.status}
+                              </StatusBadge>
+                            </td>
+                            <td className="c-ta-r">
+                              {r.seats_used} / {r.seats_limit}
+                            </td>
+                            <td className="c-ta-r">
+                              {Number(r.available).toLocaleString()}{' '}
+                              {Number(r.loss_credits) > 0 && (
+                                <StatusBadge tone="danger">
+                                  损耗 {Number(r.loss_credits).toLocaleString()}
+                                </StatusBadge>
+                              )}
+                            </td>
+                            <td className="c-mono">{r.expires_at ?? '长期'}</td>
+                            <td className="c-ta-c">
+                              <button
+                                type="button"
+                                className="c-btn c-btn-sm"
+                                onClick={() => go('/companies/' + r.id)}
+                              >
+                                管理
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
                 </div>
-                <table>
-                  <thead>
-                    <tr>
-                      {['公司', '行业', '状态', '已分配席位', '可用积分', '到期日', '操作'].map(
-                        (v) => (
-                          <th key={v}>{v}</th>
-                        ),
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {companies
-                      .filter((r) => r.name.includes(search) && (!filter || r.status === filter))
-                      .map((r) => (
-                        <tr key={r.id}>
-                          <td>{r.name}</td>
-                          <td>{r.industry_code.endsWith('mfg') ? '眼镜制造' : '通用贸易'}</td>
-                          <td>{statuses[r.status]}</td>
+              )}
+            </section>
+          ) : pool ? (
+            <div className="c-dual">
+              <div className="c-stack">
+                <form
+                  className="card"
+                  onSubmit={submit(async (d) => {
+                    await call(page, 'PUT', { defaultModel: d.model || null });
+                    await load(page);
+                  })}
+                >
+                  <div className="c-card-hd">
+                    <h2>平台默认模型</h2>
+                  </div>
+                  <div className="c-field">
+                    <label htmlFor="ops-def-model">默认文本模型</label>
+                    <select
+                      id="ops-def-model"
+                      className="c-select"
+                      key={defaultModel}
+                      name="model"
+                      defaultValue={defaultModel}
+                    >
+                      <option value="">按目录顺序</option>
+                      {models
+                        .filter((m) => m.enabled && m.kind === 'text')
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.display_name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="c-row">
+                    <button className="c-btn c-btn-primary c-btn-sm" disabled={busy}>
+                      保存默认模型
+                    </button>
+                  </div>
+                </form>
+
+                <form
+                  className="card"
+                  onSubmit={submit(async (d) => {
+                    await call(page, 'PUT', { personalFree: Number(d.free) });
+                    await load(page);
+                  })}
+                >
+                  <div className="c-card-hd">
+                    <h2>个人空间免费额度</h2>
+                  </div>
+                  <div className="c-field">
+                    <label htmlFor="ops-free">个人空间每月补至（积分）</label>
+                    <input
+                      id="ops-free"
+                      className="c-input"
+                      required
+                      type="number"
+                      min="0"
+                      name="free"
+                      defaultValue={free}
+                    />
+                  </div>
+                  <div className="c-row">
+                    <button className="c-btn c-btn-primary c-btn-sm" disabled={busy}>
+                      保存额度
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <section className="card">
+                <div className="c-card-hd">
+                  <h2>托管模型池</h2>
+                  <button
+                    type="button"
+                    className="c-btn c-btn-primary c-btn-sm"
+                    onClick={() => {
+                      setEditing(undefined);
+                      setKind('text');
+                      setModelDrawerOpen(true);
+                    }}
+                  >
+                    ＋ 新增模型
+                  </button>
+                </div>
+                <div className="c-table-wrap">
+                  <table className="c-table">
+                    <thead>
+                      <tr>
+                        <th>模型</th>
+                        <th>协议</th>
+                        <th className="c-ta-c">状态</th>
+                        <th className="c-ta-c">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {models.map((m) => (
+                        <tr key={m.id}>
                           <td>
-                            {r.seats_used} / {r.seats_limit}
+                            <strong>{m.display_name}</strong>
+                            <div className="c-muted c-mono">{m.id}</div>
                           </td>
-                          <td>
-                            {r.available}
-                            {Number(r.loss_credits) > 0 && (
-                              <strong role="alert"> · 平台损耗 {r.loss_credits} 积分</strong>
-                            )}
+                          <td>{m.provider}</td>
+                          <td className="c-ta-c">
+                            <StatusBadge tone={m.enabled ? 'success' : 'neutral'}>
+                              {m.enabled ? '已启用' : '停用'}
+                            </StatusBadge>
                           </td>
-                          <td>{r.expires_at ?? '长期'}</td>
-                          <td>
-                            <button onClick={() => go('/companies/' + r.id)}>管理</button>
+                          <td className="c-ta-c">
+                            <button
+                              type="button"
+                              className="c-btn c-btn-sm"
+                              onClick={() => {
+                                setEditing(m);
+                                setKind(m.kind);
+                                setModelDrawerOpen(true);
+                              }}
+                            >
+                              编辑
+                            </button>
                           </td>
                         </tr>
                       ))}
-                  </tbody>
-                </table>
-                {!companies.length && <p>尚未开通企业客户</p>}
-              </section>
-            </>
-          ) : pool ? (
-            <>
-              <h1>平台模型</h1>
-              <form
-                className="card"
-                onSubmit={submit(async (d) => {
-                  await call(page, 'PUT', { defaultModel: d.model || null });
-                  await load(page);
-                })}
-              >
-                <label>
-                  平台默认模型
-                  <select key={defaultModel} name="model" defaultValue={defaultModel}>
-                    <option value="">按目录顺序</option>
-                    {models
-                      .filter((m) => m.enabled && m.kind === 'text')
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.display_name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <button>保存默认模型</button>
-              </form>
-              <form
-                className="card"
-                onSubmit={submit(async (d) => {
-                  await call(page, 'PUT', { personalFree: Number(d.free) });
-                  await load(page);
-                })}
-              >
-                <label>
-                  个人空间每月补至（积分）
-                  <input required type="number" min="0" name="free" defaultValue={free} />
-                </label>
-                <button disabled={busy}>保存额度</button>
-              </form>
-              <section className="card">
-                <h2>托管模型池</h2>
-                {models.map((m) => (
-                  <div className="spread" key={m.id}>
-                    {m.display_name} · {m.enabled ? '已启用' : '停用'}
-                    <button
-                      onClick={() => {
-                        setEditing(m);
-                        setKind(m.kind);
-                      }}
-                    >
-                      编辑
-                    </button>
-                  </div>
-                ))}
-              </section>
-              <form
-                key={editing?.id ?? 'new'}
-                className="card"
-                onSubmit={submit(async (d) => {
-                  await call(page, 'PUT', {
-                    ...d,
-                    kind,
-                    enabled: !!d.enabled,
-                    prices: Object.fromEntries(pricingUnits.map((k) => [k, d[k]])),
-                  });
-                  await load(page);
-                })}
-              >
-                <h2>{editing ? '编辑模型' : '新增模型'}</h2>
-                <div className="fields">
-                  <label>
-                    模型标识
-                    <input name="id" defaultValue={editing?.id} required readOnly={!!editing} />
-                  </label>
-                  <label>
-                    名称
-                    <input name="displayName" defaultValue={editing?.display_name} required />
-                  </label>
-                  <label>
-                    类型
-                    <select
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value)}
-                      disabled={!!editing}
-                    >
-                      {Object.keys(units).map((k) => (
-                        <option key={k}>{k}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    服务商协议
-                    <select key={kind} name="provider" defaultValue={editing?.provider} required>
-                      {(kind === 'text'
-                        ? ['deepseek', 'moonshot', 'zhipu', 'openai', 'private']
-                        : kind === 'video'
-                          ? ['ark-seedance']
-                          : ['ark-seedream', 'openai-images']
-                      ).map((provider) => (
-                        <option key={provider}>{provider}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    上游模型
-                    <input name="upstreamModel" defaultValue={editing?.upstream_model} required />
-                  </label>
-                  <label>
-                    服务地址
-                    <input name="baseUrl" type="url" defaultValue={editing?.base_url} required />
-                  </label>
-                  <label>
-                    API Key
-                    <input
-                      type="password"
-                      name="apiKey"
-                      required={!editing}
-                      autoComplete="new-password"
-                    />
-                  </label>
-                  <label>
-                    每次结算取整
-                    <select required name="rounding" defaultValue={editing?.rounding ?? ''}>
-                      <option value="">请选择</option>
-                      <option value="ceil">向上取整</option>
-                      <option value="floor">向下取整</option>
-                      <option value="half_up">四舍五入</option>
-                    </select>
-                  </label>
-                  {pricingUnits.map((k) => (
-                    <label key={k}>
-                      {labels[k]}（积分）
-                      <input
-                        name={k}
-                        type="number"
-                        min="0"
-                        step="0.00000001"
-                        defaultValue={editing?.prices[k]}
-                        required
-                      />
-                    </label>
-                  ))}
-                  <label>
-                    <input
-                      type="checkbox"
-                      name="enabled"
-                      defaultChecked={editing?.enabled ?? true}
-                    />
-                    启用
-                  </label>
+                    </tbody>
+                  </table>
                 </div>
-                <button className="primary" disabled={busy}>
-                  保存模型
-                </button>
-              </form>
-            </>
+              </section>
+            </div>
           ) : (
             <>
-              <div className="spread">
-                <h1>{newCompany ? '新建公司' : c?.name}</h1>
-                <button onClick={() => go('/companies')}>返回公司列表</button>
+              <div className="c-spread">
+                <div className="c-row">
+                  <h1>{newCompany ? '新建公司' : c?.name}</h1>
+                  {!newCompany && c && (
+                    <>
+                      <StatusBadge dot tone={statusTone[c.status] ?? 'neutral'}>
+                        {statuses[c.status] ?? c.status}
+                      </StatusBadge>
+                      {c.arrears && <StatusBadge tone="danger">欠费</StatusBadge>}
+                    </>
+                  )}
+                </div>
+                <button type="button" className="c-btn c-btn-sm" onClick={() => go('/companies')}>
+                  返回公司列表
+                </button>
               </div>
+
+              {!newCompany && c && Number(c.loss_credits) > 0 && (
+                <div className="c-banner c-banner-danger" role="alert">
+                  <strong>超额结算预警</strong>：平台累计承担{' '}
+                  {Number(c.loss_credits).toLocaleString()} 积分，请核对用量与预占配置。
+                </div>
+              )}
+
+              {!newCompany && c && (
+                <section className="card">
+                  <div className="c-spread">
+                    <div>
+                      已分配席位{' '}
+                      <strong>
+                        {c.seats_used} / {c.seats_limit}
+                      </strong>{' '}
+                      · 可用积分 <strong>{Number(c.available).toLocaleString()}</strong> · 预占{' '}
+                      <strong>{Number(c.reserved).toLocaleString()}</strong>
+                    </div>
+                    <div className="c-row">
+                      <button
+                        type="button"
+                        className="c-btn c-btn-primary c-btn-sm"
+                        onClick={() => {
+                          setPayment('topup');
+                          setCreditAmountInput('100');
+                          setCreditRefNo('');
+                          setCreditModalOpen(true);
+                        }}
+                      >
+                        积分入账 / 充值
+                      </button>
+                      <button
+                        type="button"
+                        className="c-btn c-btn-sm"
+                        onClick={() => setArrearsModalOpen(true)}
+                      >
+                        {c.arrears ? '确认结清' : '标记欠费'}
+                      </button>
+                      <button
+                        type="button"
+                        className="c-btn c-btn-danger-ghost c-btn-sm"
+                        onClick={() => {
+                          setNextStatus(c.status === 'trial' ? 'active' : c.status);
+                          setStatusModalOpen(true);
+                        }}
+                      >
+                        变更状态…
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
               <form
                 className="card"
                 onSubmit={submit(async (d) => {
@@ -515,147 +673,403 @@ function Ops() {
                   }
                 })}
               >
-                <h2>公司与订阅权益</h2>
-                <div className="fields">
+                <div className="c-card-hd">
+                  <h2>公司与订阅权益</h2>
+                </div>
+                <div className="c-grid-3">
                   {newCompany && (
                     <>
-                      <label>
-                        公司名称
-                        <input name="name" required />
-                      </label>
-                      <label>
-                        行业
-                        <select name="industry">
+                      <div className="c-field">
+                        <label htmlFor="nc-name">公司名称</label>
+                        <input id="nc-name" className="c-input" name="name" required />
+                      </div>
+                      <div className="c-field">
+                        <label htmlFor="nc-ind">行业</label>
+                        <select id="nc-ind" className="c-select" name="industry">
                           <option value="industry.eyewear-mfg">眼镜制造</option>
                           <option value="industry.general-psi">通用贸易</option>
                         </select>
-                      </label>
-                      <label>
-                        首位管理员邮箱
-                        <input type="email" name="email" required />
-                      </label>
-                      <label>
-                        初始赠分
-                        <input type="number" name="initialCredits" min="0" />
-                      </label>
+                      </div>
+                      <div className="c-field">
+                        <label htmlFor="nc-email">首位管理员邮箱</label>
+                        <input
+                          id="nc-email"
+                          className="c-input"
+                          type="email"
+                          name="email"
+                          required
+                        />
+                      </div>
+                      <div className="c-field">
+                        <label htmlFor="nc-credits">初始赠分</label>
+                        <input
+                          id="nc-credits"
+                          className="c-input"
+                          type="number"
+                          name="initialCredits"
+                          min="0"
+                        />
+                      </div>
                     </>
                   )}
                   {license}
                 </div>
-                <button className="primary" disabled={busy}>
-                  {newCompany ? '开户并发送邀请' : '保存权益'}
-                </button>
-              </form>
-              {!newCompany && c && (
-                <>
-                  <div className="card">
-                    <div className="spread">
-                      {Number(c.loss_credits) > 0 && (
-                        <p role="alert">
-                          超额结算预警 · 平台累计承担 {c.loss_credits} 积分，请核对用量与预占配置。
-                        </p>
-                      )}
-                      已分配席位 {c.seats_used} / {c.seats_limit} · 可用积分 {c.available} · 预占{' '}
-                      {c.reserved}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (confirm(c.arrears ? '确认欠费已结清？' : '确认该企业存在欠费？'))
-                            void run(async () => {
-                              await call(page + '/arrears', 'PATCH', { arrears: !c.arrears });
-                              await load(page);
-                            });
-                        }}
-                      >
-                        {c.arrears ? '确认结清' : '标记欠费'}
-                      </button>
-                      <select
-                        value={c.status}
-                        onChange={(e) => {
-                          const status = e.target.value;
-                          void run(async () => {
-                            await call(page + '/status', 'PATCH', { status });
-                            await load(page);
-                          });
-                        }}
-                      >
-                        {Object.entries(statuses)
-                          .filter(([k]) => k !== 'trial')
-                          .map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                  </div>
-                  <form
-                    className="card"
-                    key={ledger.length}
-                    onSubmit={submit(async (d) => {
-                      await call(page + '/credits', 'POST', {
-                        type: payment,
-                        refNo: d.refNo,
-                        amount: Number(d.amount),
-                      });
-                      await load(page);
-                    })}
+                <div className="c-row">
+                  <button
+                    className="c-btn c-btn-primary c-btn-sm"
+                    disabled={busy}
+                    aria-busy={busy || undefined}
                   >
-                    <h2>积分账户</h2>
-                    <div className="fields">
-                      <label>
-                        操作
-                        <select value={payment} onChange={(e) => setPayment(e.target.value)}>
-                          {Object.entries(types).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        {payment === 'topup' ? '收款金额（人民币分）' : '积分数量'}
-                        <input type="number" name="amount" min="1" required />
-                      </label>
-                      <label>
-                        单号
-                        <input name="refNo" required />
-                      </label>
-                      <button className="primary" disabled={busy}>
-                        确认入账
-                      </button>
-                    </div>
-                    <small>人民币 1 元兑换 100 积分，100 元请填写 10000 分。</small>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>时间</th>
-                          <th>类型</th>
-                          <th>单号</th>
-                          <th>收款（分）</th>
-                          <th>积分变动</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {ledger.map((l) => (
-                          <tr key={l.ref_no}>
-                            <td>{new Date(l.created_at).toLocaleString()}</td>
-                            <td>{types[l.entry_type]}</td>
-                            <td>{l.ref_no}</td>
-                            <td>{l.paid_amount_fen}</td>
-                            <td>{l.credit_delta}</td>
+                    {newCompany ? '开户并发送邀请' : '保存权益'}
+                  </button>
+                </div>
+              </form>
+
+              {!newCompany && c && (
+                <section className="card">
+                  <div className="c-card-hd">
+                    <h2>积分流水</h2>
+                    <span className="c-muted">1 元 = 100 积分</span>
+                  </div>
+                  {!ledger.length ? (
+                    <div className="c-empty">暂无积分流水</div>
+                  ) : (
+                    <div className="c-table-wrap">
+                      <table className="c-table">
+                        <thead>
+                          <tr>
+                            <th>时间</th>
+                            <th>类型</th>
+                            <th>单号</th>
+                            <th className="c-ta-r">收款金额</th>
+                            <th className="c-ta-r">积分变动</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </form>
-                </>
+                        </thead>
+                        <tbody>
+                          {ledger.map((l) => (
+                            <tr key={l.ref_no}>
+                              <td className="c-mono">
+                                {new Date(l.created_at).toLocaleString('zh-CN')}
+                              </td>
+                              <td>{types[l.entry_type] ?? l.entry_type}</td>
+                              <td className="c-mono">{l.ref_no}</td>
+                              <td className="c-ta-r">
+                                ¥{(Number(l.paid_amount_fen) / 100).toFixed(2)}
+                              </td>
+                              <td className="c-ta-r">
+                                <strong>{Number(l.credit_delta).toLocaleString()}</strong>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
               )}
             </>
           )}
         </div>
       </main>
+
+      {/* ─────────── SlideDrawer：新增 / 编辑托管模型 ─────────── */}
+      <SlideDrawer
+        open={modelDrawerOpen}
+        title={editing ? `编辑模型 · ${editing.display_name}` : '新增托管模型'}
+        onClose={() => {
+          setModelDrawerOpen(false);
+          setEditing(undefined);
+        }}
+      >
+        <form
+          key={editing?.id ?? 'new'}
+          className="c-stack"
+          onSubmit={submit(async (d) => {
+            await call('/models', 'PUT', {
+              ...d,
+              kind,
+              enabled: !!d.enabled,
+              prices: Object.fromEntries(pricingUnits.map((k) => [k, d[k]])),
+            });
+            await load('/models');
+          })}
+        >
+          <div className="c-grid-2">
+            <div className="c-field">
+              <label htmlFor="om-id">模型标识</label>
+              <input
+                id="om-id"
+                className="c-input"
+                name="id"
+                defaultValue={editing?.id}
+                required
+                readOnly={!!editing}
+              />
+            </div>
+            <div className="c-field">
+              <label htmlFor="om-name">名称</label>
+              <input
+                id="om-name"
+                className="c-input"
+                name="displayName"
+                defaultValue={editing?.display_name}
+                required
+              />
+            </div>
+            <div className="c-field">
+              <label htmlFor="om-kind">类型</label>
+              <select
+                id="om-kind"
+                className="c-select"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+                disabled={!!editing}
+              >
+                {Object.keys(units).map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </div>
+            <div className="c-field">
+              <label htmlFor="om-provider">服务商协议</label>
+              <select
+                id="om-provider"
+                className="c-select"
+                key={kind}
+                name="provider"
+                defaultValue={editing?.provider}
+                required
+              >
+                {(kind === 'text'
+                  ? ['deepseek', 'moonshot', 'zhipu', 'openai', 'private']
+                  : kind === 'video'
+                    ? ['ark-seedance']
+                    : ['ark-seedream', 'openai-images']
+                ).map((provider) => (
+                  <option key={provider}>{provider}</option>
+                ))}
+              </select>
+            </div>
+            <div className="c-field">
+              <label htmlFor="om-up">上游模型</label>
+              <input
+                id="om-up"
+                className="c-input"
+                name="upstreamModel"
+                defaultValue={editing?.upstream_model}
+                required
+              />
+            </div>
+            <div className="c-field">
+              <label htmlFor="om-round">每次结算取整</label>
+              <select
+                id="om-round"
+                className="c-select"
+                required
+                name="rounding"
+                defaultValue={editing?.rounding ?? ''}
+              >
+                <option value="">请选择</option>
+                <option value="ceil">向上取整</option>
+                <option value="floor">向下取整</option>
+                <option value="half_up">四舍五入</option>
+              </select>
+            </div>
+          </div>
+          <div className="c-field">
+            <label htmlFor="om-url">服务地址</label>
+            <input
+              id="om-url"
+              className="c-input"
+              name="baseUrl"
+              type="url"
+              defaultValue={editing?.base_url}
+              required
+            />
+          </div>
+          <div className="c-field">
+            <label htmlFor="om-key">API Key</label>
+            <input
+              id="om-key"
+              className="c-input"
+              type="password"
+              name="apiKey"
+              required={!editing}
+              placeholder={editing ? '留空表示不修改' : '必填'}
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="c-grid-2">
+            {pricingUnits.map((k) => (
+              <div className="c-field" key={k}>
+                <label htmlFor={`om-p-${k}`}>{labels[k]}（积分）</label>
+                <input
+                  id={`om-p-${k}`}
+                  className="c-input"
+                  name={k}
+                  type="number"
+                  min="0"
+                  step="0.00000001"
+                  defaultValue={editing?.prices[k]}
+                  required
+                />
+              </div>
+            ))}
+          </div>
+          <label className="c-check">
+            <input type="checkbox" name="enabled" defaultChecked={editing?.enabled ?? true} />
+            <span>启用该模型</span>
+          </label>
+          <div className="c-row">
+            <button
+              type="button"
+              className="c-btn"
+              onClick={() => {
+                setModelDrawerOpen(false);
+                setEditing(undefined);
+              }}
+            >
+              取消
+            </button>
+            <button className="c-btn c-btn-primary" disabled={busy}>
+              保存模型
+            </button>
+          </div>
+        </form>
+      </SlideDrawer>
+
+      {/* ─────────── ConfirmDialog：积分充值（按元输入 + 实时预览）─────────── */}
+      <ConfirmDialog
+        open={creditModalOpen && !!c}
+        title={`积分入账 · ${c?.name ?? ''}`}
+        confirmLabel="二次确认入账"
+        tone="primary"
+        busy={busy}
+        onCancel={() => setCreditModalOpen(false)}
+        onConfirm={() => {
+          if (!creditRefNo.trim() || parsedCreditVal <= 0) {
+            setError('请填写有效金额/数量和单号');
+            return;
+          }
+          const amount = payment === 'topup' ? topupFen : Math.round(parsedCreditVal);
+          void run(async () => {
+            await call(page + '/credits', 'POST', {
+              type: payment,
+              refNo: creditRefNo.trim(),
+              amount,
+            });
+            setCreditModalOpen(false);
+            await load(page);
+          });
+        }}
+      >
+        <div className="c-field">
+          <label htmlFor="oc-type">操作类型</label>
+          <select
+            id="oc-type"
+            className="c-select"
+            value={payment}
+            onChange={(e) => setPayment(e.target.value)}
+          >
+            <option value="topup">线下充值（人民币元）</option>
+            <option value="grant">赠分（积分）</option>
+            <option value="adjust">调减（积分）</option>
+          </select>
+        </div>
+        <div className="c-field">
+          <label htmlFor="oc-amt">
+            {payment === 'topup' ? '收款金额（人民币元）' : '积分数量'}
+          </label>
+          <input
+            id="oc-amt"
+            className="c-input"
+            type="number"
+            min="0.01"
+            step={payment === 'topup' ? '0.01' : '1'}
+            value={creditAmountInput}
+            onChange={(e) => setCreditAmountInput(e.target.value)}
+          />
+        </div>
+        <div className="c-ops-preview">
+          <span className="c-muted">入账换算预览（1 元 = 100 积分）</span>
+          <strong>
+            {payment === 'topup'
+              ? `¥${parsedCreditVal.toFixed(2)}（${topupFen.toLocaleString()} 分）→ +${topupFen.toLocaleString()} 积分`
+              : `${payment === 'adjust' ? '-' : '+'}${Math.round(parsedCreditVal).toLocaleString()} 积分`}
+          </strong>
+        </div>
+        <div className="c-field">
+          <label htmlFor="oc-ref">单号（必填）</label>
+          <input
+            id="oc-ref"
+            className="c-input"
+            value={creditRefNo}
+            onChange={(e) => setCreditRefNo(e.target.value)}
+            placeholder="例如：PAY-20270102-01"
+            required
+          />
+        </div>
+      </ConfirmDialog>
+
+      {/* ─────────── ConfirmDialog：欠费状态 ─────────── */}
+      <ConfirmDialog
+        open={arrearsModalOpen && !!c}
+        title={c?.arrears ? '确认欠费结清' : '标记企业欠费'}
+        confirmLabel="确认"
+        busy={busy}
+        onCancel={() => setArrearsModalOpen(false)}
+        onConfirm={() => {
+          if (!c) return;
+          void run(async () => {
+            await call(page + '/arrears', 'PATCH', { arrears: !c.arrears });
+            setArrearsModalOpen(false);
+            await load(page);
+          });
+        }}
+      >
+        <p style={{ margin: 0 }}>
+          确认将「<strong>{c?.name}</strong>」标记为{c?.arrears ? '已结清' : '欠费状态'}？
+        </p>
+      </ConfirmDialog>
+
+      {/* ─────────── ConfirmDialog：变更企业运行状态 ─────────── */}
+      <ConfirmDialog
+        open={statusModalOpen && !!c}
+        title={`变更企业状态 · ${c?.name ?? ''}`}
+        confirmLabel="确认变更"
+        busy={busy}
+        onCancel={() => setStatusModalOpen(false)}
+        onConfirm={() => {
+          void run(async () => {
+            await call(page + '/status', 'PATCH', { status: nextStatus });
+            setStatusModalOpen(false);
+            await load(page);
+          });
+        }}
+      >
+        <div className="c-banner c-banner-danger">
+          切换为「只读」或「停用」将立即影响该企业全部成员的在线会话与业务写入。
+        </div>
+        <div className="c-field">
+          <label htmlFor="os-next">目标状态</label>
+          <select
+            id="os-next"
+            className="c-select"
+            value={nextStatus}
+            onChange={(e) => setNextStatus(e.target.value)}
+          >
+            {Object.entries(statuses)
+              .filter(([k]) => k !== 'trial')
+              .map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+          </select>
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }
+
 createRoot(document.getElementById('root')!).render(<Ops />);

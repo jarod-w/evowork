@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   calculateQuote,
   type AccessLevel,
@@ -307,6 +307,175 @@ export function GrantPreviewDiffTable({ changes }: { changes: readonly GrantChan
         </tbody>
       </table>
       {!rows.length && <p>没有权限变更</p>}
+    </div>
+  );
+}
+
+/* ─────────────────────────── V2.1 Web Shared Primitives ─────────────────────────── */
+
+export function BrandMark({
+  label = 'EvoWork',
+  className,
+}: {
+  label?: string | undefined;
+  className?: string | undefined;
+}) {
+  return (
+    <span className={className ? `c-brand-mark ${className}` : 'c-brand-mark'}>
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--accent)" />
+        <path
+          d="M10 11h12M10 16h8M10 21h12"
+          stroke="var(--text-inverse)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'brand';
+
+export function StatusBadge({
+  tone = 'neutral',
+  dot,
+  children,
+}: {
+  tone?: BadgeTone | undefined;
+  dot?: boolean | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <span className={dot ? `c-badge c-badge-dot c-badge-${tone}` : `c-badge c-badge-${tone}`}>
+      {children}
+    </span>
+  );
+}
+
+export function SlideDrawer({
+  open,
+  title,
+  onClose,
+  footer,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  footer?: ReactNode | undefined;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="c-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="c-drawer">
+        <div className="c-drawer-hd">
+          <h2>{title}</h2>
+          <button
+            type="button"
+            className="c-btn c-btn-ghost c-btn-sm"
+            onClick={onClose}
+            aria-label="关闭"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="c-drawer-body">{children}</div>
+        {footer && <div className="c-drawer-ft">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  confirmLabel = '确认',
+  cancelLabel = '取消',
+  tone = 'danger',
+  busy,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  confirmLabel?: string | undefined;
+  cancelLabel?: string | undefined;
+  tone?: 'danger' | 'primary' | undefined;
+  busy?: boolean | undefined;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, onCancel]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="c-modal-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div className="c-modal">
+        <div className="c-modal-hd">
+          <h3>{title}</h3>
+          <button
+            type="button"
+            className="c-btn c-btn-ghost c-btn-sm"
+            disabled={busy}
+            onClick={onCancel}
+            aria-label="关闭"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="c-modal-body">{children}</div>
+        <div className="c-modal-ft">
+          <button type="button" className="c-btn" disabled={busy} onClick={onCancel}>
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            className={tone === 'danger' ? 'c-btn c-btn-danger' : 'c-btn c-btn-primary'}
+            disabled={busy}
+            aria-busy={busy || undefined}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

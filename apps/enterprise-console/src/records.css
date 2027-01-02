@@ -1,19 +1,11 @@
 .work-scroll {
-  overflow: auto;
-}
-.work-state {
-  display: inline-flex;
-  white-space: nowrap;
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--r-lg);
-  background: var(--bg-hover);
-  color: var(--text-secondary);
-}
-.work-state[data-active='true'] {
-  color: var(--success-text, darkgreen);
-  background: color-mix(in srgb, currentColor 9%, transparent);
+  overflow-x: auto;
 }
 .member-role {
   display: block;
-  color: var(--text-secondary);
+  color: var(--company-muted);
+  font-size: var(--font-caption-size);
+}
+.c-inline-notice {
+  margin: 0;
 }

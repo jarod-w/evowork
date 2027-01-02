@@ -1,17 +1,5 @@
 /**
  * `/s/<share-id>` —— 给链接接收方看的一页（Q41 / 08 §7.4）。
- *
- * ## 这一页的四条硬规则
- *
- * 1. **办公文件不在浏览器里渲染**，只给元数据 + 下载。把 docx 当网页跑，
- *    和 Visualizer 同时给 `allow-scripts` + `allow-same-origin` 是同一类破口（验收口径第 21 条）。
- * 2. **不读账号会话、不带 `authorization`**（第 25 条）。这个目录里不 import `../api.js`，
- *    有测试扫着。
- * 3. **失效页不多说**：过期 / 撤销 / 没有这个链接，都只给一句话，
- *    文件名以外的元数据一个不给。
- * 4. **密码只挡住拿文件**，不因此开通办公文件预览。
- *
- * 页面不依赖账号应用的组件层：它是独立 bundle，样式自带一份最小的。
  */
 import { useEffect, useState } from 'react';
 
@@ -39,6 +27,14 @@ export interface SharePageProps {
   readonly hash?: string;
 }
 
+function fileBadgeCode(contentType: string): string {
+  if (contentType.includes('spreadsheet') || contentType.includes('excel')) return 'XLSX';
+  if (contentType.includes('wordprocessing') || contentType.includes('msword')) return 'DOCX';
+  if (contentType.includes('presentation') || contentType.includes('powerpoint')) return 'PPTX';
+  if (contentType === 'application/pdf') return 'PDF';
+  return 'FILE';
+}
+
 export function SharePage(props: SharePageProps = {}) {
   const pathname = props.pathname ?? window.location.pathname;
   const hash = props.hash ?? window.location.hash;
@@ -48,6 +44,7 @@ export function SharePage(props: SharePageProps = {}) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [grant, setGrant] = useState<string | undefined>();
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [pwError, setPwError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<string | undefined>();
@@ -65,12 +62,10 @@ export function SharePage(props: SharePageProps = {}) {
   }, [id]);
 
   const meta = phase.kind === 'ready' ? phase.view.meta : undefined;
-  /** 失效状态单独取出来：在 JSX 三元里收窄不了联合，索引就会变成 `string | undefined`。 */
   const invalid: InvalidState | undefined =
     phase.kind === 'ready' && phase.view.state !== 'active' ? phase.view.state : undefined;
   const unlocked = meta !== undefined && (!meta.hasPassword || grant !== undefined);
 
-  // 预览只对安全名单里的类型发生，且要等解锁之后
   useEffect(() => {
     if (!id || !meta?.previewable || !unlocked || preview !== undefined) return;
     void fetchBytes(id, grant).then((blob) => {
@@ -95,7 +90,6 @@ export function SharePage(props: SharePageProps = {}) {
     const got = await unlock(id, password);
     setBusy(false);
     if (!got) {
-      // 不区分"密码错"与"链接已失效"：区分开就能拿来枚举
       setPwError('密码不对，或者这个链接已经失效了。');
       return;
     }
@@ -115,13 +109,6 @@ export function SharePage(props: SharePageProps = {}) {
       setDownloadError('没能取到这个文件，可能刚刚失效了。');
       return;
     }
-    /*
-     * 用 object URL + `download` 而不是直接把链接指过去。
-     *
-     * 服务器**不知道文件名**（只收到 digest），所以它写不出 `Content-Disposition`；
-     * 名字只在这个浏览器里（来自链接片段）。这样保存下来的文件有正确的名字，
-     * 而名字一次也没有发给服务器。
-     */
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -135,11 +122,11 @@ export function SharePage(props: SharePageProps = {}) {
       <header className="sh-top">
         <span className="sh-brand">
           <svg className="sh-logo" viewBox="0 0 32 32" aria-hidden="true">
-            <rect x="1" y="1" width="30" height="30" rx="9" fill="var(--accent)" />
+            <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--accent)" />
             <path
               d="M10 11h12M10 16h8M10 21h12"
               stroke="var(--text-inverse)"
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeLinecap="round"
               fill="none"
             />
@@ -165,14 +152,26 @@ export function SharePage(props: SharePageProps = {}) {
 
         {phase.kind === 'ready' && meta ? (
           <section className="sh-card">
-            <div className="sh-head">
-              <span className="sh-name">{name ?? '（文件名未随链接传来）'}</span>
-              <span className="sh-meta">
-                <span className="sh-badge">{typeLabel(meta.contentType)}</span>
-                <span>{formatBytes(meta.sizeBytes)}</span>
-                <span>·</span>
-                <span>{formatRemaining(meta.expiresAt)}</span>
-              </span>
+            <div className="sh-head-row">
+              <div className="sh-head">
+                <span className="sh-name">{name ?? '（文件名未随链接传来）'}</span>
+                <span className="sh-meta">
+                  <span className="sh-badge">{typeLabel(meta.contentType)}</span>
+                  <span>{formatBytes(meta.sizeBytes)}</span>
+                  <span>·</span>
+                  <span>{formatRemaining(meta.expiresAt)}</span>
+                </span>
+              </div>
+              {unlocked ? (
+                <button
+                  className="sh-btn sh-primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onDownload()}
+                >
+                  {busy ? '准备中…' : '下载'}
+                </button>
+              ) : null}
             </div>
 
             {meta.hasPassword && !unlocked ? (
@@ -190,17 +189,28 @@ export function SharePage(props: SharePageProps = {}) {
                   <input
                     id="sh-pw"
                     className="sh-input"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     autoComplete="off"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
-                  <button className="sh-btn" type="submit" disabled={busy || password === ''}>
+                  <button
+                    className="sh-btn"
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? '隐藏' : '显示'}
+                  </button>
+                  <button
+                    className="sh-btn sh-primary"
+                    type="submit"
+                    disabled={busy || password === ''}
+                  >
                     {busy ? '校验中…' : '解锁'}
                   </button>
                 </div>
                 {pwError ? <p className="sh-error">{pwError}</p> : null}
-                <p className="sh-muted">密码不会离开你的浏览器，发出去的是它的哈希。</p>
+                <p className="sh-muted">密码仅在本地计算校验摘要，不会明文发送。</p>
               </form>
             ) : null}
 
@@ -209,38 +219,35 @@ export function SharePage(props: SharePageProps = {}) {
                 {meta.previewable ? (
                   <Preview contentType={meta.contentType} url={preview} />
                 ) : (
-                  <p className="sh-muted">
-                    办公文件不在浏览器里打开 —— 它们会被当成网页跑，那是一类安全问题。
-                    下载后用你本机的软件打开。
-                  </p>
+                  <div className="sh-tile">
+                    <div className="sh-tile-icon" aria-hidden="true">
+                      {fileBadgeCode(meta.contentType)}
+                    </div>
+                    <div className="sh-tile-body">
+                      <div className="sh-tile-title">仅支持下载后本地查看</div>
+                      <p className="sh-muted">
+                        为保证文档格式完整与访问安全，办公文件不在浏览器里打开，请下载后使用本机办公软件查看。
+                      </p>
+                    </div>
+                  </div>
                 )}
 
-                <div className="sh-actions">
-                  <button
-                    className="sh-btn sh-primary"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void onDownload()}
-                  >
-                    {busy ? '准备中…' : '下载'}
-                  </button>
-                  <a className="sh-btn" href={`evowork://share/${meta.id}`}>
+                {downloadError ? <p className="sh-error">{downloadError}</p> : null}
+
+                <div className="sh-footer-row">
+                  <p className="sh-muted">
+                    仅在已安装 EvoWork 且本机存在对应产物时生效，不会把文件同步过来。
+                  </p>
+                  <a className="sh-link" href={`evowork://share/${meta.id}`}>
                     在 EvoWork 中打开
                   </a>
                 </div>
-                {downloadError ? <p className="sh-error">{downloadError}</p> : null}
-                <p className="sh-muted">
-                  「在 EvoWork 中打开」只在这台电脑装了 EvoWork、并且本机有这份产物时才有用；
-                  没有的话它会如实告诉你，不会把文件同步过来。
-                </p>
               </>
             ) : null}
           </section>
         ) : null}
 
-        <p className="sh-foot">
-          这个链接有有效期，到期后云端副本会被自动删除。分享者随时可以撤销它。
-        </p>
+        <p className="sh-foot">链接到期后云端副本将自动删除，分享者随时可以撤销访问。</p>
       </main>
     </div>
   );
@@ -255,12 +262,11 @@ const INVALID_TITLE: Record<InvalidState, string> = {
 };
 
 const INVALID_BODY: Record<InvalidState, string> = {
-  expired: '云端副本已经自动删除了。需要的话，请让分享者重新发一份。',
-  revoked: '分享者撤销了它，云端副本已经删除。',
-  missing: '链接可能打错了，或者它早就失效了。',
+  expired: '云端副本已经自动删除。需要的话，请联系分享者重新发送。',
+  revoked: '分享者撤销了访问权限，云端副本已经删除。',
+  missing: '链接可能输入有误，或该分享已经失效。',
 };
 
-/** 失效页：**文件名以外的元数据一个不给**（08 §7.4）。 */
 function Invalid(props: {
   readonly title: string;
   readonly body: string;
@@ -275,21 +281,14 @@ function Invalid(props: {
   );
 }
 
-/**
- * 预览。
- *
- * PDF 走**沙箱 iframe 且不给 `allow-same-origin`**（08 §7.4）——
- * 给了就等于让一份不可信文件拿到这一页的源，能读这一页的一切。
- * 图片用 `<img>`，它本来就不执行脚本。
- */
 function Preview(props: { readonly contentType: string; readonly url: string | undefined }) {
-  if (!props.url) return <p className="sh-muted">正在取文件…</p>;
+  if (!props.url) return <p className="sh-muted">正在加载预览…</p>;
   if (props.contentType === 'application/pdf') {
     return (
       <>
         <iframe className="sh-preview" src={props.url} sandbox="" title="预览" />
         <p className="sh-muted">
-          出于安全隔离，PDF 预览运行在受限沙箱内；如浏览器未能直接显示，请点击下方「下载」本地查看。
+          如当前浏览器限制沙箱内 PDF 显示，请点击右上角「下载」在本地查看。
         </p>
       </>
     );

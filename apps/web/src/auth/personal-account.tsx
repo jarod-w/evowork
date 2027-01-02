@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import { BrandMark, ConfirmDialog, StatusBadge } from '@evowork/industrial-ui';
+
 type Info = {
   email: string;
   alerts: boolean;
@@ -7,6 +9,7 @@ type Info = {
   reserved: string;
   devices: { name: string; tenant: string; device: string; issued: string; expires: string }[];
 };
+
 export function PersonalAccount({
   session,
   spaces,
@@ -19,11 +22,23 @@ export function PersonalAccount({
   const [profile, set] = useState<Info>(),
     [busy, wait] = useState(false),
     [msg, notice] = useState(''),
-    [mode, edit] = useState('');
+    [msgError, setMsgError] = useState(false),
+    [mode, edit] = useState<'password' | 'close' | ''>(''),
+    [modalError, setModalError] = useState(''),
+    [confirmDevice, setConfirmDevice] = useState<{ device: string; tenant: string } | null>(null),
+    [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
+
+  // Controlled password / close inputs so mismatch errors never discard user input
+  const [curPwd, setCurPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [repPwd, setRepPwd] = useState('');
+  const [closeEmail, setCloseEmail] = useState('');
+
   const send = useCallback(
     async (action: string, fields: Record<string, unknown> = {}) => {
       wait(true);
       notice('');
+      setMsgError(false);
       try {
         const res = await fetch('/auth/v1/account', {
           method: 'POST',
@@ -33,61 +48,154 @@ export function PersonalAccount({
         const data = await res.json();
         if (res.status === 401) {
           exit();
-          return;
+          return false;
         }
         if (!res.ok) throw new Error(data.error.message);
         if (data.signedOut || action === 'logout') {
           exit();
-          return;
+          return true;
         }
         set(data);
         if (action !== 'read') notice('已更新');
+        return true;
       } catch (e) {
         if (action === 'alerts') set((p) => p && { ...p, alerts: !fields.enabled });
+        setMsgError(true);
         notice((e as Error).message);
+        return false;
       } finally {
         wait(false);
       }
     },
     [session, exit],
   );
+
   useEffect(() => {
     void send('read');
   }, [send]);
-  const close = mode === 'close';
+
+  function openModalMode(next: 'password' | 'close') {
+    setCurPwd('');
+    setNewPwd('');
+    setRepPwd('');
+    setCloseEmail('');
+    setModalError('');
+    edit(next);
+  }
+
+  async function submitModal() {
+    setModalError('');
+    if (mode === 'password') {
+      if (!curPwd) {
+        setModalError('请输入当前密码。');
+        return;
+      }
+      if (newPwd.length < 12) {
+        setModalError('新密码至少 12 位，包含字母和数字。');
+        return;
+      }
+      if (newPwd !== repPwd) {
+        setModalError('两次输入的新密码不一致，请重新核对。');
+        return;
+      }
+      const ok = await send('password', { password: curPwd, next: newPwd, repeat: repPwd });
+      if (ok) edit('');
+    } else if (mode === 'close') {
+      if (!closeEmail.trim() || !curPwd) {
+        setModalError('请输入确认邮箱与当前密码。');
+        return;
+      }
+      const ok = await send('close', { email: closeEmail.trim(), password: curPwd });
+      if (ok) edit('');
+    }
+  }
+
+  const usedNum = Number(profile?.used ?? 0);
+  const availNum = Number(profile?.available ?? 0);
+  const totalQuota = usedNum + availNum;
+  const usedPct = totalQuota > 0 ? Math.min(100, Math.round((usedNum / totalQuota) * 100)) : 0;
+
   return (
-    <main className="ew-auth-single">
-      <section className="ew-auth-form">
-        <strong>EvoWork</strong>
-        <div className="ew-card-head">
-          <h1>我的账号</h1>
-          <button className="ew-btn" disabled={busy} onClick={() => void send('logout')}>
-            退出登录
-          </button>
+    <div className="ew-page">
+      <header className="ew-topbar">
+        <BrandMark label="EvoWork" />
+        <span className="ew-grow" />
+        <button
+          type="button"
+          className="c-btn c-btn-sm"
+          disabled={busy}
+          onClick={() => void send('logout')}
+        >
+          退出登录
+        </button>
+      </header>
+
+      <main className="ew-content">
+        <div className="c-spread">
+          <h1 style={{ margin: 0 }}>我的账号</h1>
         </div>
-        {msg && <div role="status">{msg}</div>}
-        {!profile && !busy && (
-          <button className="ew-btn" onClick={exit}>
-            重新登录
-          </button>
+
+        {msg && (
+          <div
+            className={msgError ? 'c-banner c-banner-danger' : 'c-banner c-banner-success'}
+            role={msgError ? 'alert' : 'status'}
+          >
+            {msg}
+          </div>
         )}
+
+        {!profile && !busy && (
+          <section className="ew-card">
+            <div className="c-spread">
+              <span>登录状态已失效，请重新登录。</span>
+              <button type="button" className="c-btn c-btn-primary c-btn-sm" onClick={exit}>
+                重新登录
+              </button>
+            </div>
+          </section>
+        )}
+
         {profile && (
           <>
             <section className="ew-card">
-              <h2>{profile.email}</h2>
-              {spaces.map((s) => (
-                <p key={s.id}>{s.kind === 'personal' ? '个人空间' : s.name + ' · 企业成员'}</p>
-              ))}
-              <button className="ew-btn" onClick={() => edit('password')}>
-                修改密码
-              </button>
+              <div className="c-card-hd">
+                <h2 style={{ margin: 0 }}>{profile.email}</h2>
+                <button
+                  type="button"
+                  className="c-btn c-btn-sm"
+                  onClick={() => openModalMode('password')}
+                >
+                  修改密码
+                </button>
+              </div>
+              <div className="c-row">
+                {spaces.map((s) => (
+                  <StatusBadge key={s.id} tone={s.kind === 'personal' ? 'neutral' : 'brand'}>
+                    {s.kind === 'personal' ? '个人空间' : s.name + ' · 企业成员'}
+                  </StatusBadge>
+                ))}
+              </div>
             </section>
+
             <section className="ew-card">
-              <h2>本月托管额度</h2>
-              <p>
-                已用 {profile.used} 积分 · 可用 {profile.available} · 预占 {profile.reserved}
-              </p>
-              <label>
+              <div className="c-card-hd">
+                <h2 style={{ margin: 0 }}>本月托管额度</h2>
+                <span className="c-muted">{usedPct}%</span>
+              </div>
+              <div className="c-spread">
+                <span>
+                  已用 <strong>{usedNum.toLocaleString()}</strong> 积分 · 可用{' '}
+                  <strong>{availNum.toLocaleString()}</strong> · 预占{' '}
+                  <strong>{Number(profile.reserved).toLocaleString()}</strong>
+                </span>
+              </div>
+              <div className="c-prog-track">
+                <div
+                  className={usedPct >= 80 ? 'c-prog-fill warn' : 'c-prog-fill'}
+                  style={{ width: `${usedPct}%` }}
+                />
+              </div>
+              <label className="c-check">
                 <input
                   type="checkbox"
                   disabled={busy}
@@ -98,132 +206,188 @@ export function PersonalAccount({
                     void send('alerts', { enabled });
                   }}
                 />
-                个人额度使用达到 80% 时邮件提醒我
+                <span>个人额度使用达到 80% 时邮件提醒我</span>
               </label>
             </section>
+
             <section className="ew-card">
-              <h2>已登录的设备</h2>
-              {!profile.devices.length && <p>暂无已登录设备</p>}
-              {profile.devices.map((r) => (
-                <section key={r.tenant + '-' + r.device}>
-                  <h3>
-                    {r.name} · {r.device}
-                  </h3>
-                  <p>凭据更新于 {new Date(r.issued).toLocaleString('zh-CN')}</p>
+              <div className="c-card-hd">
+                <h2 style={{ margin: 0 }}>已登录的设备</h2>
+                {profile.devices.length > 0 && (
                   <button
-                    className="ew-btn"
+                    type="button"
+                    className="c-btn c-btn-danger-ghost c-btn-sm"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirm('确认吊销该设备在此空间的登录？'))
-                        void send('revoke', { device: r.device, tenant: r.tenant });
-                    }}
+                    onClick={() => setConfirmRevokeAll(true)}
                   >
-                    吊销
+                    吊销其他全部设备
                   </button>
-                </section>
-              ))}
-              <button
-                className="ew-btn"
-                disabled={busy}
-                onClick={() => {
-                  if (confirm('将退出其他设备与账号页面，确认继续？')) void send('revoke_all');
-                }}
-              >
-                吊销其他全部设备
-              </button>
+                )}
+              </div>
+              {!profile.devices.length ? (
+                <div className="c-empty">暂无已登录设备</div>
+              ) : (
+                <div className="c-table-wrap">
+                  <table className="c-table">
+                    <thead>
+                      <tr>
+                        <th>所属空间</th>
+                        <th>设备</th>
+                        <th>凭据更新时间</th>
+                        <th className="c-ta-c">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {profile.devices.map((r) => (
+                        <tr key={r.tenant + '-' + r.device}>
+                          <td>
+                            <strong>{r.name}</strong>
+                          </td>
+                          <td className="c-mono">{r.device}</td>
+                          <td className="c-mono">{new Date(r.issued).toLocaleString('zh-CN')}</td>
+                          <td className="c-ta-c">
+                            <button
+                              type="button"
+                              className="c-btn c-btn-danger-ghost c-btn-sm"
+                              disabled={busy}
+                              onClick={() =>
+                                setConfirmDevice({ device: r.device, tenant: r.tenant })
+                              }
+                            >
+                              吊销
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
-            <button className="ew-btn" onClick={() => edit('close')}>
-              注销账号…
-            </button>
-            {mode && (
-              <dialog
-                className="ew-card"
-                ref={(el) => {
-                  if (el && !el.open) el.showModal();
-                }}
-                onCancel={() => edit('')}
-              >
-                <form
-                  className="ew-auth-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const fields = Object.fromEntries(new FormData(e.currentTarget));
-                    if (close && !confirm('注销不可撤销，确认继续？')) return;
-                    if (!close && fields.next !== fields.repeat) {
-                      notice('两次密码不一致');
-                      edit('');
-                      return;
-                    }
-                    void send(mode, fields);
-                    edit('');
-                  }}
+
+            <section className="ew-card">
+              <div className="c-spread">
+                <div>
+                  <strong style={{ color: 'var(--danger-text)' }}>注销账号</strong>
+                  <div className="c-muted">
+                    注销后将解除登录凭据并停用个人空间；仍在企业任职时须先办理交接。
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="c-btn c-btn-danger-ghost c-btn-sm"
+                  onClick={() => openModalMode('close')}
                 >
-                  <h2>{close ? '注销账号' : '修改密码'}</h2>
-                  <p>
-                    {close
-                      ? '注销后将解除登录凭据，停用个人空间，保留去标识的账务记录。本机文件不受影响。仍在企业任职时须先办理交接。'
-                      : '至少 12 位，包含字母和数字。修改后所有设备需要重新登录。'}
-                  </p>
-                  {close && (
-                    <label>
-                      确认邮箱
-                      <input
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        className="ew-input"
-                        required
-                      />
-                    </label>
-                  )}
-                  <label>
-                    当前密码
-                    <input
-                      className="ew-input"
-                      name="password"
-                      type="password"
-                      autoComplete="current-password"
-                      required
-                    />
-                  </label>
-                  {!close && (
-                    <>
-                      <label>
-                        新密码
-                        <input
-                          className="ew-input"
-                          name="next"
-                          type="password"
-                          minLength={12}
-                          autoComplete="new-password"
-                          required
-                        />
-                      </label>
-                      <label>
-                        确认新密码
-                        <input
-                          className="ew-input"
-                          name="repeat"
-                          type="password"
-                          minLength={12}
-                          autoComplete="new-password"
-                          required
-                        />
-                      </label>
-                    </>
-                  )}
-                  <button className="ew-btn" disabled={busy} data-variant="primary">
-                    {close ? '确认注销' : '保存新密码'}
-                  </button>
-                  <button className="ew-btn" type="button" onClick={() => edit('')}>
-                    取消
-                  </button>
-                </form>
-              </dialog>
-            )}
+                  注销账号…
+                </button>
+              </div>
+            </section>
           </>
         )}
-      </section>
-    </main>
+      </main>
+
+      <ConfirmDialog
+        open={confirmDevice !== null}
+        title="吊销设备登录"
+        confirmLabel="确认吊销"
+        busy={busy}
+        onCancel={() => setConfirmDevice(null)}
+        onConfirm={() => {
+          if (!confirmDevice) return;
+          const target = confirmDevice;
+          setConfirmDevice(null);
+          void send('revoke', target);
+        }}
+      >
+        <p style={{ margin: 0 }}>
+          确认吊销设备 <span className="c-mono">{confirmDevice?.device}</span> 在该空间的登录？
+        </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmRevokeAll}
+        title="吊销其他全部设备"
+        confirmLabel="确认吊销"
+        busy={busy}
+        onCancel={() => setConfirmRevokeAll(false)}
+        onConfirm={() => {
+          setConfirmRevokeAll(false);
+          void send('revoke_all');
+        }}
+      >
+        <p style={{ margin: 0 }}>将退出其他设备与当前账号页面以外的全部会话，确认继续？</p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={mode !== ''}
+        title={mode === 'close' ? '注销账号' : '修改密码'}
+        confirmLabel={mode === 'close' ? '确认注销' : '保存新密码'}
+        tone={mode === 'close' ? 'danger' : 'primary'}
+        busy={busy}
+        onCancel={() => edit('')}
+        onConfirm={() => void submitModal()}
+      >
+        {modalError && (
+          <div className="c-banner c-banner-danger" role="alert">
+            {modalError}
+          </div>
+        )}
+        <p className="c-muted" style={{ margin: 0 }}>
+          {mode === 'close'
+            ? '注销不可撤销。将解除登录凭据，停用个人空间，保留去标识的账务记录。本机文件不受影响。仍在企业任职时须先办理交接。'
+            : '至少 12 位，包含字母和数字。修改后所有设备需要重新登录。'}
+        </p>
+        {mode === 'close' && (
+          <div className="c-field">
+            <label htmlFor="acc-close-email">确认邮箱</label>
+            <input
+              id="acc-close-email"
+              className="c-input"
+              type="email"
+              autoComplete="email"
+              value={closeEmail}
+              onChange={(e) => setCloseEmail(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="c-field">
+          <label htmlFor="acc-cur-pwd">当前密码</label>
+          <input
+            id="acc-cur-pwd"
+            className="c-input"
+            type="password"
+            autoComplete="current-password"
+            value={curPwd}
+            onChange={(e) => setCurPwd(e.target.value)}
+          />
+        </div>
+        {mode === 'password' && (
+          <>
+            <div className="c-field">
+              <label htmlFor="acc-new-pwd">新密码</label>
+              <input
+                id="acc-new-pwd"
+                className="c-input"
+                type="password"
+                autoComplete="new-password"
+                value={newPwd}
+                onChange={(e) => setNewPwd(e.target.value)}
+              />
+            </div>
+            <div className="c-field">
+              <label htmlFor="acc-rep-pwd">确认新密码</label>
+              <input
+                id="acc-rep-pwd"
+                className="c-input"
+                type="password"
+                autoComplete="new-password"
+                value={repPwd}
+                onChange={(e) => setRepPwd(e.target.value)}
+              />
+            </div>
+          </>
+        )}
+      </ConfirmDialog>
+    </div>
   );
 }

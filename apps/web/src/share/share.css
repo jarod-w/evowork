@@ -1,9 +1,6 @@
 /*
  * 分享页的样式。**只允许 var(--token)**（01 §9 验收项 1），
  * `test/styles.test.ts` 会把这份文件一起扫。
- *
- * 类名用 `sh-` 前缀而不是 `ew-`：这一页是独立 bundle，
- * 两边的类名不共享，免得有人以为可以互相复用 —— 它们本来就不该互相 import。
  */
 
 html,
@@ -46,8 +43,8 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  font-size: var(--font-label-size);
-  font-weight: var(--font-label-weight);
+  font-size: var(--font-body-lg-size);
+  font-weight: var(--font-title-2-weight);
 }
 
 .sh-logo {
@@ -60,10 +57,10 @@ body {
   width: var(--layout-content-column);
   max-width: 100%;
   margin: 0 auto;
-  padding: var(--space-48) var(--space-24);
+  padding: var(--space-32) var(--space-24);
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
+  gap: var(--space-16);
 }
 
 .sh-card {
@@ -78,7 +75,9 @@ body {
 }
 
 .sh-invalid {
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
+  padding: var(--space-32) var(--space-24);
 }
 
 .sh-title {
@@ -88,16 +87,26 @@ body {
   font-weight: var(--font-title-1-weight);
 }
 
+.sh-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+  flex-wrap: wrap;
+}
+
 .sh-head {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  min-width: 0;
+  flex: 1;
 }
 
 .sh-name {
-  font-size: var(--font-body-lg-size);
-  line-height: var(--font-body-lg-line);
-  font-weight: var(--font-label-weight);
+  font-size: var(--font-title-1-size);
+  line-height: var(--font-title-1-line);
+  font-weight: var(--font-title-1-weight);
   word-break: break-all;
 }
 
@@ -112,6 +121,7 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  flex-wrap: wrap;
   color: var(--text-secondary);
   font-size: var(--font-caption-size);
   line-height: var(--font-caption-line);
@@ -123,10 +133,45 @@ body {
   display: inline-flex;
   align-items: center;
   border-radius: var(--r-full);
-  background: var(--bg-selected);
-  color: var(--text-primary);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
   font-size: var(--font-micro-size);
   font-weight: var(--font-micro-weight);
+}
+
+.sh-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-20);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-subtle);
+}
+
+.sh-tile-icon {
+  width: var(--space-48);
+  height: var(--space-48);
+  border-radius: var(--r-md);
+  background: var(--accent-strong);
+  color: var(--text-inverse);
+  display: grid;
+  place-items: center;
+  font-size: var(--font-caption-size);
+  font-weight: var(--font-title-1-weight);
+  flex-shrink: 0;
+}
+
+.sh-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.sh-tile-title {
+  font-weight: var(--font-title-2-weight);
+  word-break: break-all;
 }
 
 .sh-lock {
@@ -160,7 +205,8 @@ body {
 }
 
 .sh-input:focus-visible,
-.sh-btn:focus-visible {
+.sh-btn:focus-visible,
+.sh-link:focus-visible {
   outline: var(--space-2) solid var(--focus-ring);
   outline-offset: 1px;
 }
@@ -177,13 +223,12 @@ body {
   color: var(--text-primary);
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
 }
 
-/* 主按钮底用 --accent-strong：白字压 --accent 只有 3.16（01 §2.2） */
 .sh-primary {
   background: var(--accent-strong);
   color: var(--text-inverse);
@@ -197,12 +242,6 @@ body {
   cursor: not-allowed;
 }
 
-.sh-actions {
-  display: flex;
-  gap: var(--space-8);
-  flex-wrap: wrap;
-}
-
 .sh-preview {
   width: 100%;
   max-height: var(--layout-visualizer-frame-height);
@@ -210,6 +249,23 @@ body {
   border-radius: var(--r-md);
   background: var(--bg-sunken);
   object-fit: contain;
+}
+
+.sh-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sh-link {
+  color: var(--text-secondary);
+  font-size: var(--font-caption-size);
+  text-decoration: underline;
+  white-space: nowrap;
 }
 
 .sh-muted {

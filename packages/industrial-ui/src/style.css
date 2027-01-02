@@ -30,12 +30,16 @@ button.ew-profile:hover {
 .ew-ind button:disabled,
 button.ew-profile:disabled {
   opacity: 0.6;
+  cursor: not-allowed;
+}
+.ew-ind button[aria-busy='true'],
+button.ew-profile[aria-busy='true'] {
   cursor: wait;
 }
 .ew-profile,
 .ew-approval,
 .ew-calc header,
-.ew-actions {
+.ew-ind .ew-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -51,16 +55,16 @@ button.ew-profile:disabled {
   white-space: nowrap;
 }
 button.ew-profile[data-mode='enterprise'],
-.ew-actions button:last-child {
+.ew-ind .ew-actions button:last-child {
   background: var(--accent-strong);
   color: var(--text-inverse);
 }
-.ew-actions button:last-child:hover,
+.ew-ind .ew-actions button:last-child:hover,
 button.ew-profile[data-mode='enterprise']:hover {
   filter: brightness(0.9);
 }
-.ew-stats,
-.ew-fields {
+.ew-ind.ew-stats,
+.ew-ind .ew-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
   gap: var(--space-12);

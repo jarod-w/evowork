@@ -108,8 +108,13 @@ a {
   width: 44%;
   min-width: var(--layout-dialog-max-width);
   padding: var(--space-48);
-  background: var(--bg-inverse);
-  color: var(--text-inverse);
+  background: linear-gradient(
+    155deg,
+    var(--auth-brand-start) 0%,
+    var(--auth-brand-mid) 55%,
+    var(--auth-brand-end) 100%
+  );
+  color: var(--auth-brand-ink);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -124,7 +129,7 @@ a {
 }
 
 .ew-auth-brand .ew-lede {
-  color: var(--text-tertiary);
+  color: var(--auth-brand-muted);
   font-size: var(--font-body-lg-size);
   line-height: var(--font-body-lg-line);
 }
@@ -142,7 +147,7 @@ a {
   display: flex;
   gap: var(--space-12);
   align-items: flex-start;
-  color: var(--text-tertiary);
+  color: var(--auth-brand-muted);
 }
 
 .ew-auth-claims b {
@@ -151,18 +156,75 @@ a {
 }
 
 .ew-auth-foot {
-  color: var(--text-tertiary);
+  color: var(--auth-brand-muted);
   font-size: var(--font-micro-size);
   line-height: var(--font-micro-line);
 }
 
 .ew-auth-panel {
   flex-grow: 1;
-  padding: var(--space-48);
-  background: var(--bg-surface);
+  padding: var(--space-48) var(--space-24);
+  background: var(--bg-app);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.ew-auth-card {
+  width: var(--layout-dialog-width);
+  max-width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-32);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.ew-ws-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ew-ws-btn:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  background: var(--accent-weak);
+}
+
+.ew-auth-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  font-size: var(--font-caption-size);
+}
+
+.ew-auth-links a {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.ew-auth-links a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 56rem) {
+  .ew-auth-brand {
+    display: none;
+  }
 }
 
 /** 单卡页（注册 / 验证 / 重置 / 改密 / 注销 / 邀请）：整页居中一张卡。 */
@@ -1410,9 +1472,9 @@ a {
 
 .ew-sensitive-box {
   padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-sunken);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-app);
   white-space: pre-wrap;
   word-break: break-word;
   font-size: var(--font-body-size);
@@ -1421,18 +1483,20 @@ a {
 
 .ew-sensitive-mark {
   padding: 0 var(--space-4);
-  border-radius: var(--radius-xs);
-  background: var(--accent-soft);
-  color: var(--text);
+  border-radius: var(--r-xs);
+  background: var(--accent-weak);
+  color: var(--text-primary);
+  font-weight: var(--font-label-weight);
 }
 
 .ew-sensitive-mark[data-action='block'] {
-  background: var(--danger-soft);
+  background: var(--danger-weak);
   color: var(--danger-text);
 }
 
-.ew-sensitive-mark[data-action='mask'] {
-  background: var(--warning-soft);
+.ew-sensitive-mark[data-action='mask'],
+.ew-sensitive-mark[data-action='log'] {
+  background: var(--warning-weak);
   color: var(--warning-text);
 }
 

@@ -1,14 +1,19 @@
 import { useState, useEffect, type FormEvent, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TOKENS_CSS } from '@evowork/tokens';
-import { GrantPreviewDiffTable } from '@evowork/industrial-ui';
+import {
+  BrandMark,
+  ConfirmDialog,
+  GrantPreviewDiffTable,
+  SlideDrawer,
+  StatusBadge,
+} from '@evowork/industrial-ui';
 import { Icon, type IconName } from '../../web/src/components.js';
 import '../../web/src/app.css';
 import './records.css';
 import '@evowork/industrial-ui/style.css';
 import '@evowork/industrial-ui/company.css';
-import { callback, hasSavedSession, logout, request, restoreSession, signin } from './api.js';
-import { api } from './api.js';
+import { api, callback, hasSavedSession, logout, request, restoreSession, signin } from './api.js';
 import { AdminConversations } from '../../web/src/screens/admin-conversations.js';
 import {
   ConversationContext,
@@ -16,6 +21,8 @@ import {
 } from '../../web/src/screens/conversation-source.js';
 import { Costing } from './costing.js';
 import { AdminDataProtection } from './screens/admin-data-protection.js';
+import { Activity } from './activity.js';
+import { GovernancePanel } from './governance.js';
 
 const investigation: ConversationSource = {
   transport: (path, init) => api(path.replace('/v1/admin/', '/tenant/v1/'), init),
@@ -26,20 +33,27 @@ const investigation: ConversationSource = {
   extract: (q, signal) =>
     api('/tenant/v1/conversations/extract', { method: 'POST', signal, body: JSON.stringify(q) }),
 };
+
 const style = document.createElement('style');
 style.textContent = TOKENS_CSS;
 document.head.append(style);
-import { Activity } from './activity.js';
-import { GovernancePanel } from './governance.js';
+
 const groups: Record<string, string[]> = {
   管理概览: [],
   组织与成员: ['成员管理', '组织架构', '席位管理'],
-  权限管理: ['应用授权', '角色与数据', 'AI 执行授权', '外部授权'],
-  订阅与费用: ['订阅权益', '积分账户', '用量分析', '消费明细', '额度控制', '充值与账单'],
-  工作记录: ['全部工作', '员工交办', '协作任务', '自动执行', '异常记录'],
+  权限管理: ['应用授权', '岗位权限汇总', 'AI 执行授权', '外部授权'],
+  订阅与费用: ['订阅与积分', '用量分析', '消费明细', '额度控制', '充值与账单'],
+  工作记录: [],
   系统与安全: ['企业设置', '模型与连接', '数据策略', '登录与设备', '操作日志', '备份与恢复'],
 };
-const icons: IconName[] = ['overview', 'members', 'shield', 'usage', 'models', 'policy'];
+const groupIcons: Record<string, IconName> = {
+  管理概览: 'overview',
+  组织与成员: 'members',
+  权限管理: 'shield',
+  订阅与费用: 'usage',
+  工作记录: 'audit',
+  系统与安全: 'policy',
+};
 const roles: Record<string, string> = {
   member: '员工',
   admin: '企业管理员',
@@ -68,6 +82,7 @@ const applications: Record<string, string> = {
   'psi.purchase': '采购管理',
   'psi.finance': '财务管理',
 };
+
 export interface Member {
   member_name?: string | null;
   userId: string;
@@ -85,8 +100,9 @@ export interface Member {
   data_scope: string;
   apps: { appId: string; level: string }[];
 }
+
 function roleSummary(members: Member[]) {
-  const groups = new Map<string, { cells: string[]; count: number }>();
+  const map = new Map<string, { cells: string[]; count: number }>();
   for (const m of members) {
     if (m.status !== 'active') continue;
     const enabled = m.apps.filter((a) => a.level !== 'none');
@@ -112,10 +128,11 @@ function roleSummary(members: Member[]) {
       approvals.join('、') || '无',
     ];
     const key = JSON.stringify(cells);
-    groups.set(key, { cells, count: (groups.get(key)?.count ?? 0) + 1 });
+    map.set(key, { cells, count: (map.get(key)?.count ?? 0) + 1 });
   }
-  return [...groups.values()];
+  return [...map.values()];
 }
+
 interface Department {
   id: string;
   name: string;
@@ -163,6 +180,7 @@ type Preview = {
   changes: ComponentProps<typeof GrantPreviewDiffTable>['changes'];
   body: Record<string, unknown>;
 };
+
 const options = (map: Record<string, string>) =>
   Object.entries(map).map(([k, v]) => (
     <option key={k} value={k}>
@@ -170,23 +188,92 @@ const options = (map: Record<string, string>) =>
     </option>
   ));
 const num = (v?: string) => (v ? Number(v) : null);
+
+function parseHashRoute(): { page: string; tab: string } {
+  const raw = location.hash.replace(/^#\/?/, '');
+  if (!raw) return { page: '管理概览', tab: '' };
+  const [p, t] = raw.split('/').map((s) => decodeURIComponent(s));
+  if (p && p in groups) {
+    const allowed = groups[p]!;
+    return { page: p, tab: t && allowed.includes(t) ? t : (allowed[0] ?? '') };
+  }
+  return { page: '管理概览', tab: '' };
+}
+
 function Console() {
+  const initialRoute = parseHashRoute();
   const [info, setInfo] = useState<Summary>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('');
-  const [page, setPage] = useState('管理概览'),
-    [tab, setTab] = useState(''),
+  const [page, setPage] = useState(initialRoute.page),
+    [tab, setTab] = useState(initialRoute.tab),
     [scope, setScope] = useState('position'),
     [target, setTarget] = useState(''),
     [preview, setPreview] = useState<Preview>();
   const [initialStatus, setInitialStatus] = useState('');
+  const [initialWorkSource, setInitialWorkSource] = useState<
+    'all' | '员工交办' | '协作任务' | '自动执行' | '异常记录' | undefined
+  >();
   const [summary, setSummary] = useState<{
     orders: number;
     approvals: number;
     warnings: number;
     exceptions: number;
   } | null>();
+  const [workCount, countWork] = useState<{ total: number; exceptions: number; active: number }>(),
+    [keyword, search] = useState(''),
+    [unit, filterDept] = useState(''),
+    [memberPage, setMemberPage] = useState(1);
+  const [leaver, transfer] = useState<Member>();
+  const [handoverNext, setHandoverNext] = useState('');
+  const [handoverReason, setHandoverReason] = useState('员工离职');
+  const [member, setMember] = useState<Member | null>(),
+    [dept, setDept] = useState<Department | null>(),
+    [deletingDept, setDeletingDept] = useState<Department | null>(null),
+    [convoAuditOpen, setConvoAuditOpen] = useState(false);
+  const [revision, reload] = useState(0);
+
+  const load = async () => {
+    setInfo(await request<Summary>('overview'));
+    reload((n) => n + 1);
+  };
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '请求失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (location.pathname === '/callback')
+      void run(async () => {
+        await callback();
+        await load();
+      });
+    else if (hasSavedSession())
+      void run(async () => {
+        if (await restoreSession()) await load();
+      });
+  }, []);
+
+  useEffect(() => {
+    const onHash = () => {
+      const next = parseHashRoute();
+      setPage(next.page);
+      setTab(next.tab);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   useEffect(() => {
     if (!info || page !== '管理概览') return;
     let active = true;
@@ -202,53 +289,38 @@ function Console() {
       active = false;
     };
   }, [info, page]);
-  const [workCount, countWork] = useState<{ total: number; exceptions: number; active: number }>(),
-    [keyword, search] = useState(''),
-    [unit, filterDept] = useState('');
-  const [leaver, transfer] = useState<Member>();
-  const [member, setMember] = useState<Member | null>(),
-    [dept, setDept] = useState<Department | null>();
-  const [revision, reload] = useState(0);
-  const load = async () => {
-    setInfo(await request<Summary>('overview'));
-    reload((n) => n + 1);
-  };
-  async function run(fn: () => Promise<void>) {
-    setBusy(true);
-    setNotice('');
-    setError('');
-    try {
-      await fn();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '请求失败');
-    } finally {
-      setBusy(false);
+
+  function go(
+    group: string,
+    child = groups[group]?.[0] ?? '',
+    opts?: {
+      preserveFilters?: boolean;
+      workSource?: typeof initialWorkSource;
+      workStatus?: string;
+    },
+  ) {
+    setInitialStatus(opts?.workStatus ?? '');
+    setInitialWorkSource(opts?.workSource);
+    if (!opts?.preserveFilters) {
+      search('');
+      filterDept('');
+      setMemberPage(1);
     }
-  }
-  useEffect(() => {
-    if (location.pathname === '/callback')
-      void run(async () => {
-        await callback();
-        await load();
-      });
-    else if (hasSavedSession())
-      void run(async () => {
-        if (await restoreSession()) await load();
-      });
-  }, []);
-  function go(group: string, child = groups[group]?.[0] ?? '') {
-    setInitialStatus('');
-    search('');
-    filterDept('');
     transfer(undefined);
     setPage(group);
     setTab(child);
     setMember(undefined);
     setDept(undefined);
+    setDeletingDept(null);
     setPreview(undefined);
     setError('');
     setNotice('');
+    const hash = child
+      ? `#/${encodeURIComponent(group)}/${encodeURIComponent(child)}`
+      : `#/${encodeURIComponent(group)}`;
+    if (location.hash !== hash) history.replaceState(null, '', hash);
   }
+
   function save(path: string, body: unknown, method = 'POST') {
     return run(async () => {
       try {
@@ -261,16 +333,19 @@ function Console() {
         throw e;
       }
       await load();
-      go(page, tab);
+      // Preserve member search & department filters after saving member/dept edits!
+      go(page, tab, { preserveFilters: true });
       setNotice('已保存');
     });
   }
+
   function form(action: (v: Record<string, string>) => void) {
     return (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       action(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>);
     };
   }
+
   if (!info)
     return (
       <main className="company login">
@@ -280,16 +355,21 @@ function Console() {
             void run(signin);
           }}
         >
-          <b className="brand">EvoWork</b>
+          <BrandMark label="EvoWork" />
           <h1>管理控制台</h1>
-          <p>使用企业负责人或管理员账号登录</p>
-          {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={busy}>
+          <p className="c-muted">使用企业负责人或管理员账号登录</p>
+          {error && (
+            <div className="c-banner c-banner-danger" role="alert">
+              {error}
+            </div>
+          )}
+          <button className="c-btn c-btn-primary" disabled={busy} aria-busy={busy || undefined}>
             {busy ? '正在验证…' : '登录企业账号'}
           </button>
         </form>
       </main>
     );
+
   const { company: c, members, departments, accessRequests, budgetRequests } = info;
   const seats = members.filter((m) => m.seat_assigned).length;
   const find = (id?: string) => members.find((m) => m.userId === id);
@@ -298,593 +378,673 @@ function Console() {
     departments
       .filter((d) => d.parent_id === parent)
       .flatMap((d) => [{ ...d, name: prefix + d.name }, ...tree(d.id, prefix + '　')]);
-  const deptOpts = tree().map((d) => (
-    <option key={d.id} value={d.id}>
-      {d.name}
-    </option>
-  ));
+  const deptOpts = (excludeId?: string) =>
+    tree()
+      .filter((d) => d.id !== excludeId)
+      .map((d) => (
+        <option key={d.id} value={d.id}>
+          {d.name}
+        </option>
+      ));
   const people = members.map((m) => (
     <option value={m.userId} key={m.userId}>
-      {m.email}
+      {m.member_name ? `${m.member_name}（${m.email}）` : m.email}
     </option>
   ));
+
+  const lowBalance =
+    c.low_balance_warn_line !== null && BigInt(c.available) <= BigInt(c.low_balance_warn_line);
+  const hasActiveBoss = members.some(
+    (m) => m.role === 'boss' && m.activated && m.status === 'active' && m.seat_assigned,
+  );
+  const pendingReqs = [...accessRequests, ...budgetRequests];
+
   const queue = (list: Review[], title: string) => (
     <section className="card">
-      <h2>
-        {title} <span className="tag">{list.length}</span>
+      <div className="c-card-hd">
+        <div className="c-row">
+          <h2>{title}</h2>
+          <StatusBadge tone="brand">{list.length}</StatusBadge>
+        </div>
         {page === '管理概览' && (
-          <button onClick={() => go('工作记录', '异常记录')}>异常记录 ›</button>
+          <button
+            type="button"
+            className="c-btn c-btn-ghost c-btn-sm"
+            onClick={() => go('权限管理', '应用授权')}
+          >
+            权限与额度记录 ›
+          </button>
         )}
-      </h2>
+      </div>
       {!list.length ? (
-        <small>暂无待处理申请</small>
+        <div className="c-empty">暂无待处理申请</div>
       ) : (
-        list.map((r) => {
-          const path = (r.app_id ? 'access-requests/' : 'budget/requests/') + r.id;
-          return (
-            <div className="spread" key={r.id}>
-              <div>
-                <b>
-                  {r.app_id
-                    ? applications[r.app_id] + ' · 申请' + levels[r.requested_level!]
-                    : (r.pause_reason === 'task_cap' ? '单任务' : '个人月额度') +
-                      ' · 追加 ' +
-                      r.requested_credits +
-                      ' 积分'}
-                </b>
-                <br />
-                <small>{find(r.user_id ?? r.requested_by)?.email}</small>
-              </div>
-              <div className="row">
-                <button disabled={busy} onClick={() => save(path + '/reject', {})}>
-                  驳回
-                </button>
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => save(path + '/approve', {})}
-                >
-                  批准
-                </button>
-              </div>
-            </div>
-          );
-        })
+        <div className="c-table-wrap">
+          <table className="c-table">
+            <thead>
+              <tr>
+                <th>申请类型</th>
+                <th>申请内容</th>
+                <th>申请人</th>
+                <th className="c-ta-c">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((r) => {
+                const path = (r.app_id ? 'access-requests/' : 'budget/requests/') + r.id;
+                const applicant = find(r.user_id ?? r.requested_by);
+                return (
+                  <tr key={r.id}>
+                    <td>
+                      <StatusBadge tone={r.app_id ? 'info' : 'warning'}>
+                        {r.app_id ? '应用申请' : '额度申请'}
+                      </StatusBadge>
+                    </td>
+                    <td>
+                      <strong>
+                        {r.app_id
+                          ? applications[r.app_id] + ' · 申请' + levels[r.requested_level!]
+                          : (r.pause_reason === 'task_cap' ? '单任务' : '个人月额度') +
+                            ' · 追加 ' +
+                            r.requested_credits +
+                            ' 积分'}
+                      </strong>
+                    </td>
+                    <td>
+                      {applicant
+                        ? applicant.member_name
+                          ? `${applicant.member_name}（${applicant.email}）`
+                          : applicant.email
+                        : '—'}
+                    </td>
+                    <td className="c-ta-c">
+                      <div className="c-row" style={{ justifyContent: 'center' }}>
+                        <button
+                          type="button"
+                          className="c-btn c-btn-sm"
+                          disabled={busy}
+                          onClick={() => void save(path + '/reject', {})}
+                        >
+                          驳回
+                        </button>
+                        <button
+                          type="button"
+                          className="c-btn c-btn-primary c-btn-sm"
+                          disabled={busy}
+                          onClick={() => void save(path + '/approve', {})}
+                        >
+                          批准
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
-  const fees = (
-    <div className="metrics">
-      {[
-        [
-          '已分配席位',
-          seats + ' / ' + c.seats_limit,
-          '本月活跃 ' + (workCount?.active ?? '—') + ' 人',
-        ],
-        ['可用积分', Number(c.available).toLocaleString(), '企业共享 · 预占 ' + c.reserved],
-        ['本月消耗', Number(c.month_used).toLocaleString(), '积分'],
-        page === '管理概览'
-          ? ['工作记录', workCount?.total ?? '—', '查看全部记录']
-          : [
-              '待处理申请',
-              accessRequests.length + budgetRequests.length,
-              '应用 ' + accessRequests.length + ' · 额度 ' + budgetRequests.length,
-            ],
-      ].map(([label, value, desc], i) => (
-        <button
-          type="button"
-          className="metric"
-          key={label}
-          onClick={() => {
-            if (i === 0) go('组织与成员', '席位管理');
-            else if (i === 1) go('订阅与费用', '积分账户');
-            else if (i === 2) go('订阅与费用', '消费明细');
-            else go(page === '管理概览' ? '工作记录' : '管理概览');
-          }}
-        >
-          {label}
-          <Icon name={icons[i + 1]!} />
-          <b>{value}</b>
-          <small>{desc}</small>
-        </button>
-      ))}
-    </div>
+
+  // Member table filtering + pagination
+  const filteredMembers = members.filter(
+    (m) =>
+      (!unit || m.department_id === unit) &&
+      [m.member_name, m.email, m.department, positions[m.position_code], roles[m.role]]
+        .join(' ')
+        .toLowerCase()
+        .includes(keyword.trim().toLowerCase()),
   );
-  const config = tab === '企业设置';
+  const pageSize = 20;
+  const totalMemberPages = Math.max(1, Math.ceil(filteredMembers.length / pageSize));
+  const curMemberPage = Math.min(memberPage, totalMemberPages);
+  const memberSlice = filteredMembers.slice(
+    (curMemberPage - 1) * pageSize,
+    curMemberPage * pageSize,
+  );
+
+  const monthBudgetNum = c.monthly_credit_budget ? Number(c.monthly_credit_budget) : 0;
+  const monthUsedNum = Number(c.month_used);
+  const budgetPct =
+    monthBudgetNum > 0 ? Math.min(100, Math.round((monthUsedNum / monthBudgetNum) * 100)) : 0;
+
   return (
     <div className="company">
       <aside>
-        <b className="brand">EvoWork</b>
-        <strong>{c.name}</strong>
-        <small>管理控制台</small>
-        {Object.keys(groups).map((g, i) => (
+        <BrandMark label="EvoWork" />
+        <div className="aside-org">
+          <div className="aside-org-name" title={c.name}>
+            {c.name}
+          </div>
+          <div className="aside-org-sub">管理控制台</div>
+        </div>
+        {Object.keys(groups).map((g) => (
           <button key={g} aria-current={page === g} onClick={() => go(g)}>
-            <Icon name={icons[i]!} />
-            {g}
+            <Icon name={groupIcons[g]!} />
+            <span>{g}</span>
           </button>
         ))}
         <footer>
-          {user.email}
-          <br />
-          <small>{roles[user.role]}</small>
+          <strong>{user.member_name || user.email}</strong>
+          <span>{roles[user.role]}</span>
         </footer>
       </aside>
+
       <main>
         <header>
-          <b>管理控制台</b>
-          <span className="tag">{c.name}</span>
-          <button onClick={() => location.assign('evowork://home')}>↗ 返回工作空间</button>
-          <button onClick={() => void logout()}>退出登录</button>
-        </header>
-        <div className="content" key={tab + c.authz_version + '-' + revision}>
-          <div className="spread">
-            <h1>{page}</h1>
-            <button onClick={() => void run(load)} disabled={busy}>
+          <div className="c-row">
+            <strong>{page}</strong>
+            <StatusBadge tone="brand">{c.name}</StatusBadge>
+          </div>
+          <div className="c-row">
+            <button
+              type="button"
+              className="c-btn c-btn-sm"
+              onClick={() => void run(load)}
+              disabled={busy}
+              aria-busy={busy || undefined}
+            >
               刷新
             </button>
+            <button
+              type="button"
+              className="c-btn c-btn-sm"
+              onClick={() => location.assign('evowork://home')}
+            >
+              返回工作空间
+            </button>
+            <button
+              type="button"
+              className="c-btn c-btn-ghost c-btn-sm"
+              onClick={() => void logout()}
+            >
+              退出登录
+            </button>
           </div>
-          {!!groups[page]?.length && (
-            <nav className="tabs">
-              {groups[page]?.map((k) => (
-                <button key={k} aria-current={k === tab} onClick={() => go(page, k)}>
-                  {k}
-                </button>
-              ))}
-            </nav>
+        </header>
+
+        {!!groups[page]?.length && (
+          <nav className="tabs-bar" aria-label="二级导航">
+            {groups[page]?.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="tab-btn"
+                aria-current={k === tab}
+                onClick={() => go(page, k)}
+              >
+                {k}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        <div className="content" key={page + ':' + tab + ':' + c.authz_version + '-' + revision}>
+          {error && (
+            <div className="c-banner c-banner-danger" role="alert">
+              {error}
+            </div>
           )}
-          {error && <p role="alert">{error}</p>}
-          {notice && <p role="status">{notice}</p>}
+          {notice && (
+            <div className="c-banner c-banner-success" role="status">
+              {notice}
+            </div>
+          )}
+
+          {/* ─────────── 管理概览 ─────────── */}
           {page === '管理概览' && (
             <>
-              <section className="card">
-                <h2>业务运行</h2>
-                {summary === null ? (
-                  <p role="status">业务摘要暂时不可用，请刷新。</p>
-                ) : (
-                  <div className="metrics">
-                    <button className="metric" onClick={() => go('工作记录', '全部工作')}>
-                      经营订单<b>{summary?.orders ?? '—'}</b>
-                    </button>
-                    <button
-                      className="metric"
-                      onClick={() => {
-                        go('工作记录', '全部工作');
-                        setInitialStatus('pending_approval');
-                      }}
-                    >
-                      待审批<b>{summary?.approvals ?? '—'}</b>
-                    </button>
-                    <div className="metric">
-                      库存预警<b>{summary?.warnings ?? '—'}</b>
-                      <small>低于安全库存的档案</small>
-                    </div>
-                    <button className="metric" onClick={() => go('工作记录', '异常记录')}>
-                      待处理异常<b>{workCount?.exceptions ?? '—'}</b>
-                    </button>
+              {(lowBalance || !hasActiveBoss) && (
+                <div className="c-banner c-banner-warning">
+                  <div>
+                    {lowBalance && (
+                      <span>
+                        <strong>积分余额预警</strong>：当前可用积分{' '}
+                        {Number(c.available).toLocaleString()}，已触发预警线{' '}
+                        {Number(c.low_balance_warn_line).toLocaleString()}。
+                      </span>
+                    )}
+                    {!hasActiveBoss && (
+                      <span>
+                        {lowBalance ? ' ' : ''}
+                        <strong>尚无在职企业负责人</strong>
+                        ：请在组织与成员中指定负责人并核对审批权限。
+                      </span>
+                    )}
                   </div>
-                )}
-                {!members.some(
-                  (m) =>
-                    m.role === 'boss' && m.activated && m.status === 'active' && m.seat_assigned,
-                ) && (
-                  <p>
-                    尚无在职企业负责人。请在组织与成员中指定负责人并检查审批所需的应用和数据权限。
-                  </p>
-                )}
-              </section>
-              {fees}
-              {queue([...accessRequests, ...budgetRequests], '待处理')}
-              {c.low_balance_warn_line !== null &&
-                BigInt(c.available) <= BigInt(c.low_balance_warn_line) && (
-                  <div className="card spread">
-                    积分余额预警
-                    <button onClick={() => go('订阅与费用', '充值与账单')}>联系运营充值</button>
+                  <div className="c-row">
+                    {lowBalance && (
+                      <button
+                        type="button"
+                        className="c-btn c-btn-sm"
+                        onClick={() => go('订阅与费用', '充值与账单')}
+                      >
+                        充值与账单
+                      </button>
+                    )}
+                    {!hasActiveBoss && (
+                      <button
+                        type="button"
+                        className="c-btn c-btn-sm"
+                        onClick={() => go('组织与成员', '成员管理')}
+                      >
+                        设置负责人
+                      </button>
+                    )}
                   </div>
-                )}
+                </div>
+              )}
+
+              <div className="c-kpi-grid">
+                <button
+                  type="button"
+                  className="c-kpi"
+                  onClick={() => go('组织与成员', '席位管理')}
+                >
+                  <div className="c-kpi-label">
+                    <span>已分配席位</span>
+                    <StatusBadge tone="success">正常</StatusBadge>
+                  </div>
+                  <div className="c-kpi-val">
+                    {seats} / {c.seats_limit}
+                  </div>
+                  <div className="c-kpi-sub">本月活跃 {workCount?.active ?? '—'} 人</div>
+                </button>
+
+                <button
+                  type="button"
+                  className={lowBalance ? 'c-kpi warn' : 'c-kpi'}
+                  onClick={() => go('订阅与费用', '订阅与积分')}
+                >
+                  <div className="c-kpi-label">
+                    <span>可用积分</span>
+                    {lowBalance && <StatusBadge tone="warning">低于预警线</StatusBadge>}
+                  </div>
+                  <div className="c-kpi-val">{Number(c.available).toLocaleString()}</div>
+                  <div className="c-kpi-sub">
+                    预占 {Number(c.reserved).toLocaleString()} · 本月消耗{' '}
+                    {Number(c.month_used).toLocaleString()}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="c-kpi"
+                  onClick={() =>
+                    go('工作记录', '', {
+                      workSource: 'all',
+                      workStatus: summary?.approvals ? 'pending_approval' : '',
+                    })
+                  }
+                >
+                  <div className="c-kpi-label">
+                    <span>经营订单 / 待审批</span>
+                  </div>
+                  <div className="c-kpi-val">
+                    {summary === null
+                      ? '—'
+                      : `${summary?.orders ?? '—'} / ${summary?.approvals ?? '—'}`}
+                  </div>
+                  <div className="c-kpi-sub">待处理异常 {workCount?.exceptions ?? '—'} 项</div>
+                </button>
+
+                <div className="c-kpi">
+                  <div className="c-kpi-label">
+                    <span>库存预警</span>
+                    {summary && summary.warnings > 0 && (
+                      <StatusBadge tone="danger">{summary.warnings} 项</StatusBadge>
+                    )}
+                  </div>
+                  <div className="c-kpi-val">
+                    {summary === null ? '—' : (summary?.warnings ?? '—')}
+                  </div>
+                  <div className="c-kpi-sub">低于安全库存的物料档案</div>
+                </div>
+              </div>
+
+              {queue(pendingReqs, '待处理申请')}
             </>
           )}
+
+          {/* ─────────── 组织与成员：席位管理 ─────────── */}
           {tab === '席位管理' && (
             <section className="card">
-              <div className="spread">
+              <div className="c-card-hd">
                 <h2>软件席位</h2>
-                <button onClick={() => go('组织与成员')}>分配与回收席位</button>
+                <button
+                  type="button"
+                  className="c-btn c-btn-sm"
+                  onClick={() => go('组织与成员', '成员管理')}
+                >
+                  分配与回收席位
+                </button>
               </div>
-              <div className="fields">
-                <span>
-                  授权有效期{' '}
-                  {c.license_expires_at
-                    ? new Date(Date.parse(c.license_expires_at) - 1).toLocaleDateString()
-                    : '长期'}
-                </span>
-                <span>
-                  已分配 {seats} / {c.seats_limit}
-                </span>
-                <span>可分配 {c.seats_limit - seats}</span>
-                <span>已停用账号 {members.filter((m) => m.status === 'disabled').length}</span>
+              <div className="c-kpi-grid">
+                <div className="c-kpi">
+                  <div className="c-kpi-label">授权有效期</div>
+                  <div className="c-kpi-val">
+                    {c.license_expires_at
+                      ? new Date(Date.parse(c.license_expires_at) - 1).toLocaleDateString('zh-CN')
+                      : '长期'}
+                  </div>
+                  <div className="c-kpi-sub">到期前请联系运营续费</div>
+                </div>
+                <div className="c-kpi">
+                  <div className="c-kpi-label">已分配席位</div>
+                  <div className="c-kpi-val">
+                    {seats} / {c.seats_limit}
+                  </div>
+                  <div className="c-kpi-sub">重新分配席位不重复赠分</div>
+                </div>
+                <div className="c-kpi">
+                  <div className="c-kpi-label">可分配席位</div>
+                  <div className="c-kpi-val">{Math.max(0, c.seats_limit - seats)}</div>
+                  <div className="c-kpi-sub">增购席位请联系运营</div>
+                </div>
+                <div className="c-kpi">
+                  <div className="c-kpi-label">已停用账号</div>
+                  <div className="c-kpi-val">
+                    {members.filter((m) => m.status === 'disabled').length}
+                  </div>
+                  <div className="c-kpi-sub">停用后自动释放席位</div>
+                </div>
               </div>
-              <p>重新分配席位不重复赠分。增购席位请联系运营。</p>
             </section>
           )}
-          {tab === '角色与数据' && (
+
+          {/* ─────────── 组织与成员：成员管理 ─────────── */}
+          {tab === '成员管理' && (
             <section className="card">
-              <h2>岗位权限汇总</h2>
-              <p>按成员配置汇总。同一岗位有不同权限时分行显示，生效还需账号激活并分配席位。</p>
-              <table aria-label="岗位权限汇总">
-                <thead>
-                  <tr>
-                    {['岗位', '应用范围', '数据范围', '审批范围', '成员数'].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {roleSummary(members).map(({ cells, count }) => (
-                    <tr key={JSON.stringify(cells)}>
-                      {cells.map((value, i) => (
-                        <td key={i}>{value}</td>
-                      ))}
-                      <td>{count}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="c-card-hd">
+                <h2>全部成员 · {filteredMembers.length}</h2>
+                <button
+                  type="button"
+                  className="c-btn c-btn-primary c-btn-sm"
+                  onClick={() => {
+                    transfer(undefined);
+                    setMember(null);
+                  }}
+                >
+                  ＋ 邀请成员
+                </button>
+              </div>
+              <div className="c-row">
+                <input
+                  className="c-input c-input-sm c-input-inline"
+                  type="search"
+                  placeholder="搜索姓名、邮箱、部门或角色"
+                  value={keyword}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    setMemberPage(1);
+                  }}
+                />
+                <select
+                  className="c-select c-input-sm c-input-inline"
+                  value={unit}
+                  onChange={(e) => {
+                    filterDept(e.target.value);
+                    setMemberPage(1);
+                  }}
+                >
+                  <option value="">全部部门</option>
+                  {deptOpts()}
+                </select>
+              </div>
+              {!memberSlice.length ? (
+                <div className="c-empty">暂无符合条件的成员</div>
+              ) : (
+                <>
+                  <div className="c-table-wrap">
+                    <table className="c-table">
+                      <thead>
+                        <tr>
+                          <th>成员</th>
+                          <th>部门</th>
+                          <th>角色 / 岗位 / 数据范围</th>
+                          <th>席位</th>
+                          <th className="c-ta-r">本月积分 / 限额</th>
+                          <th className="c-ta-c">状态</th>
+                          <th className="c-ta-c">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {memberSlice.map((m) => {
+                          const tone =
+                            m.status === 'disabled'
+                              ? 'neutral'
+                              : m.activated
+                                ? 'success'
+                                : 'warning';
+                          const statusLabel =
+                            m.status === 'disabled' ? '已停用' : m.activated ? '已激活' : '待接受';
+                          return (
+                            <tr key={m.userId}>
+                              <td>
+                                <strong>{m.member_name || m.email}</strong>
+                                {m.member_name && <div className="c-muted">{m.email}</div>}
+                              </td>
+                              <td>{m.department || '未分配'}</td>
+                              <td>
+                                <strong>{roles[m.role]}</strong>
+                                <span className="member-role">
+                                  {positions[m.position_code]} · {scopes[m.data_scope]}
+                                  {m.can_view_cost ? ' · 可看成本' : ''}
+                                </span>
+                              </td>
+                              <td>{m.seat_assigned ? '已分配' : '未分配'}</td>
+                              <td className="c-ta-r">
+                                {Number(m.month_used).toLocaleString()} /{' '}
+                                {m.monthly_credit_cap !== null
+                                  ? Number(m.monthly_credit_cap).toLocaleString()
+                                  : '不限制'}
+                              </td>
+                              <td className="c-ta-c">
+                                <StatusBadge dot tone={tone}>
+                                  {statusLabel}
+                                </StatusBadge>
+                              </td>
+                              <td className="c-ta-c">
+                                {m === user ? (
+                                  <span className="c-muted">本人</span>
+                                ) : (
+                                  <div className="c-row" style={{ justifyContent: 'center' }}>
+                                    <button
+                                      type="button"
+                                      className="c-btn c-btn-sm"
+                                      onClick={() => {
+                                        transfer(undefined);
+                                        setMember(m);
+                                      }}
+                                    >
+                                      编辑
+                                    </button>
+                                    {m.status === 'active' && m.seat_assigned && m.activated && (
+                                      <button
+                                        type="button"
+                                        className="c-btn c-btn-danger-ghost c-btn-sm"
+                                        onClick={() => {
+                                          setMember(undefined);
+                                          setHandoverReason('员工离职');
+                                          setHandoverNext('');
+                                          transfer(m);
+                                        }}
+                                      >
+                                        离职交接
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {totalMemberPages > 1 && (
+                    <div className="c-pager">
+                      <span>
+                        第 {curMemberPage} / {totalMemberPages} 页 · 共 {filteredMembers.length} 条
+                      </span>
+                      <div className="c-row">
+                        <button
+                          type="button"
+                          className="c-btn c-btn-sm"
+                          disabled={curMemberPage <= 1}
+                          onClick={() => setMemberPage((p) => Math.max(1, p - 1))}
+                        >
+                          上一页
+                        </button>
+                        <button
+                          type="button"
+                          className="c-btn c-btn-sm"
+                          disabled={curMemberPage >= totalMemberPages}
+                          onClick={() => setMemberPage((p) => Math.min(totalMemberPages, p + 1))}
+                        >
+                          下一页
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
             </section>
           )}
-          {['成员管理', '角色与数据'].includes(tab) && (
-            <>
-              <section className="card">
-                <div className="spread">
-                  <h2>
-                    {tab === '成员管理' ? '全部成员' : '岗位与数据范围'} · {members.length}
-                  </h2>
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      transfer(undefined);
-                      setMember(null);
-                    }}
-                  >
-                    ＋ 邀请成员
-                  </button>
-                </div>
-                <div className="row">
-                  <input
-                    type="search"
-                    placeholder="搜索姓名、部门或角色"
-                    value={keyword}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                  <select value={unit} onChange={(e) => filterDept(e.target.value)}>
-                    <option value="">全部部门</option>
-                    {deptOpts}
-                  </select>
-                </div>
-                <table>
-                  <thead>
-                    <tr>
-                      {[
-                        '成员',
-                        '部门',
-                        '角色 / 岗位',
-                        '席位',
-                        '本月积分 / 限额',
-                        '状态',
-                        '操作',
-                      ].map((v) => (
-                        <th key={v}>{v}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {members
-                      .filter(
-                        (m) =>
-                          (!unit || m.department_id === unit) &&
-                          [
-                            m.member_name,
-                            m.email,
-                            m.department,
-                            positions[m.position_code],
-                            roles[m.role],
-                          ]
-                            .join(' ')
-                            .toLowerCase()
-                            .includes(keyword.trim().toLowerCase()),
-                      )
-                      .map((m) => (
-                        <tr key={m.userId}>
-                          <td>
-                            {m.member_name && (
-                              <strong>
-                                {m.member_name}
-                                <br />
-                              </strong>
-                            )}
-                            {m.email}
-                          </td>
-                          <td>{m.department ?? '未分配'}</td>
-                          <td>
-                            <strong>{roles[m.role]}</strong>
-                            <small className="member-role">
-                              {positions[m.position_code]} · {scopes[m.data_scope]}
-                            </small>
-                          </td>
-                          <td>{m.seat_assigned ? '已分配' : '未分配'}</td>
-                          <td>
-                            {m.month_used} / {m.monthly_credit_cap ?? '—'}
-                          </td>
-                          <td>
-                            <span
-                              className="work-state"
-                              data-active={m.status !== 'disabled' && m.activated}
-                            >
-                              {m.status === 'disabled'
-                                ? '已停用'
-                                : m.activated
-                                  ? '已激活'
-                                  : '待接受'}
-                            </span>
-                          </td>
-                          <td>
-                            {m === user ? (
-                              '本人'
-                            ) : (
-                              <>
+
+          {/* ─────────── 组织与成员：组织架构 ─────────── */}
+          {tab === '组织架构' && (
+            <section className="card">
+              <div className="c-card-hd">
+                <h2>部门树</h2>
+                <button
+                  type="button"
+                  className="c-btn c-btn-primary c-btn-sm"
+                  onClick={() => setDept(null)}
+                >
+                  ＋ 新建部门
+                </button>
+              </div>
+              {!departments.length ? (
+                <div className="c-empty">尚未建立部门</div>
+              ) : (
+                <div className="c-table-wrap">
+                  <table className="c-table">
+                    <thead>
+                      <tr>
+                        <th>部门 / 车间</th>
+                        <th>类型</th>
+                        <th>负责人</th>
+                        <th className="c-ta-r">成员数</th>
+                        <th className="c-ta-c">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tree().map((d) => {
+                        const lead = find(d.lead_user_id ?? '');
+                        const cnt = members.filter((m) => m.department_id === d.id).length;
+                        return (
+                          <tr key={d.id}>
+                            <td>
+                              <strong>{d.name}</strong>
+                            </td>
+                            <td>
+                              <StatusBadge tone="neutral">
+                                {d.dept_type === 'workshop' ? '车间' : '部门'}
+                              </StatusBadge>
+                            </td>
+                            <td>
+                              {lead
+                                ? lead.member_name
+                                  ? `${lead.member_name}（${lead.email}）`
+                                  : lead.email
+                                : '未设置'}
+                            </td>
+                            <td className="c-ta-r">{cnt}</td>
+                            <td className="c-ta-c">
+                              <div className="c-row" style={{ justifyContent: 'center' }}>
                                 <button
+                                  type="button"
+                                  className="c-btn c-btn-ghost c-btn-sm"
                                   onClick={() => {
-                                    transfer(undefined);
-                                    setMember(m);
+                                    filterDept(d.id);
+                                    go('组织与成员', '成员管理', { preserveFilters: true });
                                   }}
+                                >
+                                  查看成员
+                                </button>
+                                <button
+                                  type="button"
+                                  className="c-btn c-btn-sm"
+                                  onClick={() => setDept(departments.find((r) => r.id === d.id))}
                                 >
                                   编辑
                                 </button>
-                                {tab === '成员管理' &&
-                                  m.status === 'active' &&
-                                  m.seat_assigned &&
-                                  m.activated && (
-                                    <button
-                                      onClick={() => {
-                                        setMember(undefined);
-                                        transfer(m);
-                                      }}
-                                    >
-                                      离职交接
-                                    </button>
-                                  )}
-                              </>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                                <button
+                                  type="button"
+                                  className="c-btn c-btn-danger-ghost c-btn-sm"
+                                  onClick={() =>
+                                    setDeletingDept(departments.find((r) => r.id === d.id) ?? null)
+                                  }
+                                >
+                                  删除
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ─────────── 权限管理：岗位权限汇总 ─────────── */}
+          {tab === '岗位权限汇总' && (
+            <section className="card">
+              <div className="c-card-hd">
+                <h2>岗位权限汇总</h2>
+                <button
+                  type="button"
+                  className="c-btn c-btn-sm"
+                  onClick={() => go('组织与成员', '成员管理')}
+                >
+                  前往成员管理调整
+                </button>
+              </div>
+              <p className="c-muted">
+                按在职成员配置汇总。同一岗位有不同权限时分行显示，生效还需账号激活并分配席位。
+              </p>
+              <div className="c-table-wrap">
+                <table className="c-table" aria-label="岗位权限汇总">
+                  <thead>
+                    <tr>
+                      <th>岗位</th>
+                      <th>应用范围</th>
+                      <th>数据范围与成本</th>
+                      <th>审批范围</th>
+                      <th className="c-ta-r">成员数</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {roleSummary(members).map(({ cells, count }) => (
+                      <tr key={JSON.stringify(cells)}>
+                        {cells.map((value, i) => (
+                          <td key={i}>{i === 0 ? <strong>{value}</strong> : value}</td>
+                        ))}
+                        <td className="c-ta-r">{count}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
-              </section>
-              {leaver && (
-                <form
-                  className="card"
-                  onSubmit={form((v) => {
-                    if (window.confirm('确认停用该账号、收回席位和设备，并转交未完成单据？'))
-                      void save('members/' + leaver.userId + '/handover', v);
-                  })}
-                >
-                  <h2>离职交接 · {leaver.email}</h2>
-                  <p>回收 1 席，转移未归档台账事项和部门负责权。历史成果保留原作者。</p>
-                  <div className="fields">
-                    <label>
-                      交接原因
-                      <input name="reason" defaultValue="员工离职" required />
-                    </label>
-                    <label>
-                      交接给
-                      <select name="next" required>
-                        <option value="">选择接收人</option>
-                        {members
-                          .filter(
-                            (r) =>
-                              r !== leaver &&
-                              r.activated &&
-                              r.seat_assigned &&
-                              r.status === 'active',
-                          )
-                          .map((r) => (
-                            <option key={r.userId} value={r.userId}>
-                              {r.email}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                  </div>
-                  <button className="primary" disabled={busy}>
-                    确认交接
-                  </button>
-                  <button type="button" onClick={() => transfer(undefined)}>
-                    取消
-                  </button>
-                </form>
-              )}
-              {member !== undefined && (
-                <form
-                  key={member?.userId ?? 'new'}
-                  className="card"
-                  onSubmit={form(
-                    (v) =>
-                      void save(
-                        member ? 'members/' + member.userId : 'members',
-                        {
-                          ...v,
-                          seat: !!v.seat,
-                          monthlyCap: num(v.monthlyCap),
-                          departmentId: v.departmentId || null,
-                        },
-                        member ? 'PUT' : 'POST',
-                      ),
-                  )}
-                >
-                  <label>
-                    姓名
-                    <input
-                      name="memberName"
-                      maxLength={60}
-                      defaultValue={member?.member_name ?? ''}
-                      placeholder="未填写时使用邮箱前缀"
-                    />
-                  </label>
-                  <h2>{member?.email ?? '邀请成员'}</h2>
-                  <div className="fields">
-                    {!member && (
-                      <label>
-                        邮箱
-                        <input type="email" name="email" required />
-                      </label>
-                    )}
-                    <label>
-                      部门
-                      <select name="departmentId" defaultValue={member?.department_id ?? ''}>
-                        <option value="">未分配</option>
-                        {deptOpts}
-                      </select>
-                    </label>
-                    <label>
-                      岗位
-                      <select name="position" defaultValue={member?.position_code}>
-                        {options(positions)}
-                      </select>
-                    </label>
-                    <label>
-                      角色
-                      <select name="role" defaultValue={member?.role}>
-                        {options(roles)}
-                      </select>
-                    </label>
-                    <label>
-                      数据范围
-                      <select name="dataScope" defaultValue={member?.data_scope}>
-                        {options(scopes)}
-                      </select>
-                    </label>
-                    <label>
-                      个人月上限
-                      <input
-                        type="number"
-                        name="monthlyCap"
-                        min="0"
-                        placeholder="不限制"
-                        defaultValue={member?.monthly_credit_cap ?? ''}
-                      />
-                    </label>
-                    <label>
-                      状态
-                      <select name="status" defaultValue={member?.status}>
-                        <option value="active">启用</option>
-                        {member && <option value="disabled">停用</option>}
-                      </select>
-                    </label>
-                    <label>
-                      <input
-                        name="seat"
-                        type="checkbox"
-                        defaultChecked={member?.seat_assigned ?? true}
-                      />
-                      分配席位
-                    </label>
-                  </div>
-                  <p>
-                    业务审批需要企业负责人角色和应用操作权。财务需要成本可见和全部数据范围，仓管请按实际交接范围授权。
-                  </p>
-                  <div className="row">
-                    <button className="primary" disabled={busy}>
-                      {member ? '保存成员' : '发送邀请'}
-                    </button>
-                    <button type="button" onClick={() => setMember(undefined)}>
-                      取消
-                    </button>
-                  </div>
-                </form>
-              )}
-            </>
+              </div>
+            </section>
           )}
-          {tab === '组织架构' && (
-            <>
-              <section className="card">
-                <div className="spread">
-                  <h2>部门树</h2>
-                  <button onClick={() => setDept(null)}>＋ 新建部门</button>
-                </div>
-                {tree().map((d) => (
-                  <div className="spread" key={d.id}>
-                    <span>
-                      {d.name} · {members.filter((m) => m.department_id === d.id).length} 人 ·{' '}
-                      {find(d.lead_user_id ?? '')?.email ?? '未设负责人'}
-                    </span>
-                    <div className="row">
-                      <button
-                        onClick={() => {
-                          go('组织与成员', '成员管理');
-                          filterDept(d.id);
-                        }}
-                      >
-                        查看成员
-                      </button>
-                      <button onClick={() => setDept(departments.find((r) => r.id === d.id))}>
-                        编辑
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (confirm('确定删除该部门？'))
-                            void save('departments/' + d.id, undefined, 'DELETE');
-                        }}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </section>
-              {dept !== undefined && (
-                <form
-                  className="card"
-                  key={dept?.id ?? 'new'}
-                  onSubmit={form(
-                    (v) =>
-                      void save(
-                        dept ? 'departments/' + dept.id : 'departments',
-                        { ...v, parentId: v.parentId || null, leadUserId: v.leadUserId || null },
-                        dept ? 'PUT' : 'POST',
-                      ),
-                  )}
-                >
-                  <div className="fields">
-                    <label>
-                      名称
-                      <input name="name" required defaultValue={dept?.name} />
-                    </label>
-                    <label>
-                      上级部门
-                      <select name="parentId" defaultValue={dept?.parent_id ?? ''}>
-                        <option value="">公司直属</option>
-                        {deptOpts}
-                      </select>
-                    </label>
-                    <label>
-                      类型
-                      <select name="type" defaultValue={dept?.dept_type}>
-                        <option value="dept">部门</option>
-                        <option value="workshop">车间</option>
-                      </select>
-                    </label>
-                    <label>
-                      负责人
-                      <select name="leadUserId" defaultValue={dept?.lead_user_id ?? ''}>
-                        <option value="">未设置</option>
-                        {people}
-                      </select>
-                    </label>
-                  </div>
-                  <button disabled={busy}>保存部门</button>
-                </form>
-              )}
-            </>
-          )}
+
+          {/* ─────────── 权限管理：应用授权 ─────────── */}
           {tab === '应用授权' && (
             <>
               <form
@@ -909,11 +1069,15 @@ function Console() {
                     }),
                 )}
               >
-                <h2>应用授权</h2>
-                <div className="fields">
-                  <label>
-                    授权方式
+                <div className="c-card-hd">
+                  <h2>应用授权</h2>
+                </div>
+                <div className="c-grid-3">
+                  <div className="c-field">
+                    <label htmlFor="grant-scope">授权方式</label>
                     <select
+                      id="grant-scope"
+                      className="c-select"
                       name="scope"
                       value={scope}
                       onChange={(e) => {
@@ -925,10 +1089,12 @@ function Console() {
                       <option value="department">部门批量</option>
                       <option value="user">个人例外</option>
                     </select>
-                  </label>
-                  <label>
-                    授权对象
+                  </div>
+                  <div className="c-field">
+                    <label htmlFor="grant-target">授权对象</label>
                     <select
+                      id="grant-target"
+                      className="c-select"
                       name="target"
                       required
                       value={target}
@@ -938,171 +1104,231 @@ function Console() {
                       {scope === 'position'
                         ? options(positions)
                         : scope === 'department'
-                          ? deptOpts
+                          ? deptOpts()
                           : people}
                     </select>
-                  </label>
-
-                  <label>
-                    级别
-                    <select name="level">
+                  </div>
+                  <div className="c-field">
+                    <label htmlFor="grant-level">权限级别</label>
+                    <select id="grant-level" className="c-select" name="level">
                       <option value="view">查看</option>
                       <option value="operate">操作</option>
                       <option value="deny">无权限</option>
                       {scope !== 'position' && <option value="inherit">恢复继承</option>}
                     </select>
-                  </label>
-                  <fieldset className="grant-apps" key={scope + ':' + target}>
-                    <legend>选择应用（仅调整勾选项）</legend>
-                    {info.entitledApps.map((k) => (
-                      <label key={k}>
-                        <input type="checkbox" name={'include.' + k} />
-                        {applications[k]}
-                      </label>
-                    ))}
-                  </fieldset>
+                  </div>
+                </div>
+                <fieldset className="grant-apps" key={scope + ':' + target}>
+                  <legend>选择应用（仅调整勾选项）</legend>
+                  {info.entitledApps.map((k) => (
+                    <label key={k} className="c-check">
+                      <input type="checkbox" name={'include.' + k} />
+                      <span>{applications[k]}</span>
+                    </label>
+                  ))}
                   {scope === 'user' && (
-                    <label>
+                    <label className="c-check">
                       <input
                         key={target}
                         type="checkbox"
                         name="canViewCost"
                         defaultChecked={find(target)?.can_view_cost}
                       />
-                      可看成本
+                      <strong>可看成本</strong>
                     </label>
                   )}
+                </fieldset>
+                <div className="c-row">
+                  <button className="c-btn c-btn-sm" disabled={busy || !info.entitledApps.length}>
+                    {info.entitledApps.length ? '预览变更' : '请联系运营开通权益'}
+                  </button>
                 </div>
-                <button disabled={busy || !info.entitledApps.length}>
-                  {info.entitledApps.length ? '预览变更' : '请联系运营开通权益'}
-                </button>
               </form>
+
               {preview && (
                 <section className="card">
                   <GrantPreviewDiffTable changes={preview.changes} />
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void save('grants', { ...preview.body, revision: preview.revision })
-                    }
-                  >
-                    确认授权
-                  </button>
+                  <div className="c-row">
+                    <button
+                      type="button"
+                      className="c-btn c-btn-primary c-btn-sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void save('grants', { ...preview.body, revision: preview.revision })
+                      }
+                    >
+                      确认授权
+                    </button>
+                  </div>
                 </section>
               )}
+
               {queue(accessRequests, '应用使用申请')}
+
               <section className="card">
-                <h2>当前生效权限</h2>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>成员</th>
-                      {Object.values(applications).map((a) => (
-                        <th key={a}>{a}</th>
-                      ))}
-                      <th>成本</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {members.map((m) => (
-                      <tr key={m.userId}>
-                        <td>{m.email}</td>
-                        {Object.keys(applications).map((id) => {
-                          const entry = m.apps.find((a) => a.appId === id);
-                          return <td key={id}>{levels[entry?.level ?? 'none']}</td>;
-                        })}
-                        <td>{m.can_view_cost ? '可见' : '隐藏'}</td>
+                <div className="c-card-hd">
+                  <h2>当前生效权限</h2>
+                </div>
+                <div className="c-table-wrap">
+                  <table className="c-table">
+                    <thead>
+                      <tr>
+                        <th>成员</th>
+                        {Object.values(applications).map((a) => (
+                          <th key={a} className="c-ta-c">
+                            {a}
+                          </th>
+                        ))}
+                        <th className="c-ta-c">成本</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {members.map((m) => (
+                        <tr key={m.userId}>
+                          <td>
+                            <strong>{m.member_name || m.email}</strong>
+                            {m.member_name && <div className="c-muted">{m.email}</div>}
+                          </td>
+                          {Object.keys(applications).map((id) => {
+                            const entry = m.apps.find((a) => a.appId === id);
+                            return (
+                              <td key={id} className="c-ta-c">
+                                {levels[entry?.level ?? 'none']}
+                              </td>
+                            );
+                          })}
+                          <td className="c-ta-c">
+                            <StatusBadge tone={m.can_view_cost ? 'brand' : 'neutral'}>
+                              {m.can_view_cost ? '可见' : '隐藏'}
+                            </StatusBadge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             </>
           )}
-          {page === '订阅与费用' && fees}
-          {tab === '订阅权益' && (
-            <section className="card">
-              <div className="spread">
-                <h2>{c.name} · 商业订阅权益</h2>
-                <span className="tag">
-                  {c.license_expires_at
-                    ? new Date(Date.parse(c.license_expires_at) - 1).toLocaleDateString() + ' 到期'
-                    : '长期有效'}
-                </span>
-              </div>
-              <p>
-                {info.entitledApps.length ? '进销存与财务套件' : '尚未开通套件'} · 已分配席位{' '}
-                {seats} / {c.seats_limit} 席
-              </p>
-              <table>
-                <thead>
-                  <tr>
-                    <th>功能应用</th>
-                    <th>应用标识</th>
-                    <th>开通状态</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(applications).map(([id, label]) => {
-                    const entitled = info.entitledApps.includes(id);
-                    return (
-                      <tr key={id}>
-                        <td>{label}</td>
-                        <td>{id}</td>
-                        <td>{entitled ? '已开通' : '未开通（联系运营增购）'}</td>
+
+          {/* ─────────── 订阅与费用：订阅与积分 ─────────── */}
+          {tab === '订阅与积分' && (
+            <div className="c-dual">
+              <section className="card">
+                <div className="c-card-hd">
+                  <h2>商业订阅权益</h2>
+                  <StatusBadge tone="brand">
+                    {c.license_expires_at
+                      ? new Date(Date.parse(c.license_expires_at) - 1).toLocaleDateString('zh-CN') +
+                        ' 到期'
+                      : '长期有效'}
+                  </StatusBadge>
+                </div>
+                <p className="c-muted">
+                  {info.entitledApps.length ? '进销存与财务套件' : '尚未开通套件'} · 已分配席位{' '}
+                  {seats} / {c.seats_limit} 席
+                </p>
+                <div className="c-table-wrap">
+                  <table className="c-table">
+                    <thead>
+                      <tr>
+                        <th>功能应用</th>
+                        <th>应用标识</th>
+                        <th className="c-ta-c">开通状态</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
+                    </thead>
+                    <tbody>
+                      {Object.entries(applications).map(([id, labelText]) => {
+                        const entitled = info.entitledApps.includes(id);
+                        return (
+                          <tr key={id}>
+                            <td>
+                              <strong>{labelText}</strong>
+                            </td>
+                            <td className="c-mono">{id}</td>
+                            <td className="c-ta-c">
+                              <StatusBadge tone={entitled ? 'success' : 'neutral'}>
+                                {entitled ? '已开通' : '未开通'}
+                              </StatusBadge>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="c-card-hd">
+                  <h2>积分账户</h2>
+                  <StatusBadge tone="neutral">1 元 = 100 积分 · 联系运营充值</StatusBadge>
+                </div>
+                {monthBudgetNum > 0 && (
+                  <div className="c-stack" style={{ gap: 'var(--space-6)' }}>
+                    <div className="c-spread">
+                      <span>
+                        本月消耗 <strong>{monthUsedNum.toLocaleString()}</strong> / 月度预算{' '}
+                        {monthBudgetNum.toLocaleString()}
+                      </span>
+                      <span className="c-muted">{budgetPct}%</span>
+                    </div>
+                    <div className="c-prog-track">
+                      <div
+                        className={
+                          budgetPct >= 90
+                            ? 'c-prog-fill danger'
+                            : budgetPct >= 75
+                              ? 'c-prog-fill warn'
+                              : 'c-prog-fill'
+                        }
+                        style={{ width: `${budgetPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                <div className="c-table-wrap">
+                  <table className="c-table">
+                    <tbody>
+                      <tr>
+                        <td className="c-muted">可用积分</td>
+                        <td className="c-ta-r">
+                          <strong>{Number(c.available).toLocaleString()}</strong>
+                        </td>
+                        <td className="c-muted">当前预占</td>
+                        <td className="c-ta-r">{Number(c.reserved).toLocaleString()}</td>
+                      </tr>
+                      <tr>
+                        <td className="c-muted">单任务上限</td>
+                        <td className="c-ta-r">
+                          {c.single_task_credit_cap !== null
+                            ? Number(c.single_task_credit_cap).toLocaleString()
+                            : '未设置'}
+                        </td>
+                        <td className="c-muted">低余额预警线</td>
+                        <td className="c-ta-r">
+                          {c.low_balance_warn_line !== null
+                            ? `${Number(c.low_balance_warn_line).toLocaleString()}${lowBalance ? '（已触发）' : ''}`
+                            : '未设置'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div className="c-row">
+                  <button
+                    type="button"
+                    className="c-btn c-btn-sm"
+                    onClick={() => go('订阅与费用', '额度控制')}
+                  >
+                    调整额度与预警线
+                  </button>
+                </div>
+              </section>
+            </div>
           )}
-          {tab === '积分账户' && (
-            <section className="card">
-              <div className="spread">
-                <h2>积分账户</h2>
-                <span className="tag">1 元 = 100 积分 · 联系运营充值</span>
-              </div>
-              <table>
-                <tbody>
-                  <tr>
-                    <th>可用积分</th>
-                    <td>{Number(c.available).toLocaleString()}</td>
-                    <th>当前预占</th>
-                    <td>{Number(c.reserved).toLocaleString()}</td>
-                  </tr>
-                  <tr>
-                    <th>本月消耗</th>
-                    <td>{Number(c.month_used).toLocaleString()}</td>
-                    <th>公司月度预算</th>
-                    <td>
-                      {c.monthly_credit_budget !== null
-                        ? Number(c.monthly_credit_budget).toLocaleString()
-                        : '未设置（仅按余额拦截）'}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>单任务上限</th>
-                    <td>
-                      {c.single_task_credit_cap !== null
-                        ? Number(c.single_task_credit_cap).toLocaleString()
-                        : '未设置'}
-                    </td>
-                    <th>低余额预警线</th>
-                    <td>
-                      {c.low_balance_warn_line !== null
-                        ? Number(c.low_balance_warn_line).toLocaleString() +
-                          (Number(c.available) <= Number(c.low_balance_warn_line)
-                            ? '（已触发预警）'
-                            : '（正常）')
-                        : '未设置'}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </section>
-          )}
+
+          {/* ─────────── 订阅与费用：额度控制 ─────────── */}
           {tab === '额度控制' && (
             <>
               <form
@@ -1116,32 +1342,55 @@ function Console() {
                     ),
                 )}
               >
-                <div className="fields">
+                <div className="c-card-hd">
+                  <h2>企业额度控制</h2>
+                </div>
+                <div className="c-grid-3">
                   {[
-                    ['monthly', '公司月度预算', c.monthly_credit_budget],
+                    ['monthly', '公司月度预算（积分）', c.monthly_credit_budget],
                     ['task', '单任务积分上限', c.single_task_credit_cap],
                     ['warning', '余额预警线', c.low_balance_warn_line],
-                  ].map(([k, label, val]) => (
-                    <label key={k}>
-                      {label}
+                  ].map(([k, lbl, val]) => (
+                    <div className="c-field" key={k}>
+                      <label htmlFor={`budget-${k}`}>{lbl}</label>
                       <input
+                        id={`budget-${k}`}
+                        className="c-input"
                         type="number"
                         min="0"
                         name={k!}
                         defaultValue={val ?? ''}
                         placeholder="未设置"
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
-                <button disabled={busy}>保存额度</button>
+                <div className="c-row">
+                  <button className="c-btn c-btn-primary c-btn-sm" disabled={busy}>
+                    保存额度
+                  </button>
+                </div>
               </form>
               {queue(budgetRequests, '追加额度申请')}
             </>
           )}
-          {(page === '工作记录' || ['', '消费明细', '用量分析', '充值与账单'].includes(tab)) && (
-            <Activity key={tab + revision} {...{ tab, members, countWork, go, initialStatus }} />
+
+          {/* ─────────── Activity（概览趋势 / 工作记录 / 用量分析 / 消费明细 / 充值账单）─────────── */}
+          {(page === '管理概览' ||
+            page === '工作记录' ||
+            ['消费明细', '用量分析', '充值与账单'].includes(tab)) && (
+            <Activity
+              key={page + ':' + tab + ':' + revision}
+              tab={page === '工作记录' ? '全部工作' : tab}
+              members={members}
+              countWork={countWork}
+              go={go}
+              initialStatus={initialStatus}
+              initialSource={initialWorkSource}
+            />
           )}
+
+          {/* ─────────── GovernancePanel ─────────── */}
           {[
             '成员管理',
             'AI 执行授权',
@@ -1151,20 +1400,67 @@ function Console() {
             '登录与设备',
             '操作日志',
             '备份与恢复',
-          ].includes(tab) && <GovernancePanel {...{ tab, members, save }} />}
+          ].includes(tab) && (
+            <GovernancePanel
+              tab={tab}
+              members={members}
+              save={save}
+              auditExtraAction={
+                tab === '操作日志' ? (
+                  <button
+                    type="button"
+                    className="c-btn c-btn-sm"
+                    onClick={() => setConvoAuditOpen(true)}
+                  >
+                    对话审计
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+
+          {/* ─────────── 系统与安全：模型与连接（云端目录）─────────── */}
           {tab === '模型与连接' && (
             <section className="card">
-              <h2>云端模型</h2>
-              {info.models.map((m) => (
-                <div className="spread" key={m.id}>
-                  {m.display_name}
-                  {m.id === c.default_model && <span className="tag">默认</span>}
-                </div>
-              ))}
+              <div className="c-card-hd">
+                <h2>云端模型目录</h2>
+              </div>
+              <div className="c-table-wrap">
+                <table className="c-table">
+                  <thead>
+                    <tr>
+                      <th>模型名称</th>
+                      <th>服务商</th>
+                      <th>数据处理主体</th>
+                      <th className="c-ta-c">状态</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {info.models.map((m) => (
+                      <tr key={m.id}>
+                        <td>
+                          <strong>{m.display_name}</strong>
+                        </td>
+                        <td>{m.provider}</td>
+                        <td>{m.recipient}</td>
+                        <td className="c-ta-c">
+                          {m.id === c.default_model ? (
+                            <StatusBadge tone="brand">默认</StatusBadge>
+                          ) : (
+                            <StatusBadge tone="neutral">可用</StatusBadge>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
-          {config && info.entitledApps.includes('psi.finance') && <Costing />}
-          {config && (
+
+          {/* ─────────── 系统与安全：企业设置 ─────────── */}
+          {tab === '企业设置' && info.entitledApps.includes('psi.finance') && <Costing />}
+          {tab === '企业设置' && (
             <form
               className="card"
               onSubmit={form(
@@ -1183,47 +1479,63 @@ function Console() {
                   ),
               )}
             >
-              <div className="fields">
-                <>
-                  <label>
-                    企业名称
-                    <input name="name" required defaultValue={c.name} />
-                  </label>
-                  <label>
-                    默认模型
-                    <select name="model" defaultValue={c.default_model ?? ''}>
-                      <option value="">平台目录</option>
-                      {info.models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.display_name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <input type="checkbox" name="cost" defaultChecked={c.allow_cost_to_model} />
-                    允许成本数据进入模型
-                    <small>
-                      启用后，成本与毛利可能发送至所选模型的服务商。
-                      {info.models.map((m) => (
-                        <span key={m.id}>
-                          <br />
-                          {m.display_name} · {m.provider}（{m.recipient}）
-                        </span>
-                      ))}
-                      {!info.models.length && '尚未配置文本模型'}
-                    </small>
-                  </label>
-                </>
-                <h2>业务红线</h2>
+              <div className="c-card-hd">
+                <h2>基础信息与业务红线</h2>
+                <span className="c-muted">当前策略版本 {c.authz_version}</span>
+              </div>
+              <div className="c-grid-2">
+                <div className="c-field">
+                  <label htmlFor="ent-name">企业名称</label>
+                  <input
+                    id="ent-name"
+                    className="c-input"
+                    name="name"
+                    required
+                    defaultValue={c.name}
+                  />
+                </div>
+                <div className="c-field">
+                  <label htmlFor="ent-model">默认模型</label>
+                  <select
+                    id="ent-model"
+                    className="c-select"
+                    name="model"
+                    defaultValue={c.default_model ?? ''}
+                  >
+                    <option value="">平台目录</option>
+                    {info.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <label className="c-check c-check-card">
+                <input type="checkbox" name="cost" defaultChecked={c.allow_cost_to_model} />
+                <div>
+                  <strong>允许成本数据进入模型</strong>
+                  <div className="c-muted">
+                    启用后，成本与毛利可能发送至所选模型的服务商：
+                    {info.models.length
+                      ? info.models
+                          .map((m) => `${m.display_name} · ${m.provider}（${m.recipient}）`)
+                          .join('；')
+                      : '尚未配置文本模型'}
+                  </div>
+                </div>
+              </label>
+              <div className="c-grid-3">
                 {Object.entries({
                   margin: '差额率审批线',
                   increase: '采购涨幅预警线',
                   ...(c.industry_code === 'industry.eyewear-mfg' ? { loss: '损耗率' } : {}),
                 }).map(([k, v]) => (
-                  <label key={k}>
-                    {v}（%）
+                  <div className="c-field" key={k}>
+                    <label htmlFor={`redline-${k}`}>{v}（%）</label>
                     <input
+                      id={`redline-${k}`}
+                      className="c-input"
                       name={k}
                       type="number"
                       step="any"
@@ -1231,44 +1543,336 @@ function Console() {
                       max="100"
                       defaultValue={c.redlines[k] ?? ''}
                     />
-                  </label>
+                  </div>
                 ))}
               </div>
-              <button disabled={busy}>保存设置</button>
-              <small>当前策略版本 {c.authz_version} · 按成员签发</small>
+              <div className="c-row">
+                <button className="c-btn c-btn-primary c-btn-sm" disabled={busy}>
+                  保存设置
+                </button>
+              </div>
             </form>
           )}
-          {tab === '操作日志' && (
-            <details className="card">
-              <summary>对话审计</summary>
-              <p>仅供独立授权的调阅人员使用。调阅和提炼将记录事由。</p>
-              <ConversationContext.Provider value={investigation}>
-                <AdminConversations
-                  members={members.map((m) => ({
-                    id: m.userId,
-                    email: m.email,
-                    role: m.role === 'admin' || m.role === 'boss' ? 'admin' : 'member',
-                    quotaClass: '',
-                  }))}
-                  models={info.models.map((m) => ({
-                    id: m.id,
-                    displayName: m.display_name,
-                    kind: 'text',
-                    provider: '',
-                    adapter: '',
-                    upstreamModel: m.id,
-                    credentialSource: 'hosted',
-                  }))}
-                />
-              </ConversationContext.Provider>
-            </details>
-          )}
+
+          {/* ─────────── 系统与安全：数据策略（DLP）─────────── */}
           {tab === '数据策略' && (
-            <AdminDataProtection onGo={() => go('系统与安全')} onToast={setNotice} />
+            <AdminDataProtection
+              onGo={(targetTab) => go('系统与安全', targetTab)}
+              onToast={setNotice}
+            />
           )}
         </div>
       </main>
+
+      {/* ─────────── SlideDrawer：邀请 / 编辑成员 ─────────── */}
+      <SlideDrawer
+        open={member !== undefined}
+        title={member ? `编辑成员 · ${member.member_name || member.email}` : '邀请成员'}
+        onClose={() => setMember(undefined)}
+      >
+        {member !== undefined && (
+          <form
+            key={member?.userId ?? 'new'}
+            className="c-stack"
+            onSubmit={form(
+              (v) =>
+                void save(
+                  member ? 'members/' + member.userId : 'members',
+                  {
+                    ...v,
+                    seat: !!v.seat,
+                    monthlyCap: num(v.monthlyCap),
+                    departmentId: v.departmentId || null,
+                  },
+                  member ? 'PUT' : 'POST',
+                ),
+            )}
+          >
+            <div className="c-grid-2">
+              <div className="c-field">
+                <label htmlFor="dm-name">姓名</label>
+                <input
+                  id="dm-name"
+                  className="c-input"
+                  name="memberName"
+                  maxLength={60}
+                  defaultValue={member?.member_name ?? ''}
+                  placeholder="未填写时使用邮箱前缀"
+                />
+              </div>
+              <div className="c-field">
+                <label htmlFor="dm-email">邮箱</label>
+                {member ? (
+                  <input id="dm-email" className="c-input" value={member.email} disabled />
+                ) : (
+                  <input
+                    id="dm-email"
+                    className="c-input"
+                    type="email"
+                    name="email"
+                    placeholder="name@company.cn"
+                    required
+                  />
+                )}
+              </div>
+              <div className="c-field">
+                <label htmlFor="dm-dept">部门</label>
+                <select
+                  id="dm-dept"
+                  className="c-select"
+                  name="departmentId"
+                  defaultValue={member?.department_id ?? ''}
+                >
+                  <option value="">未分配</option>
+                  {deptOpts()}
+                </select>
+              </div>
+              <div className="c-field">
+                <label htmlFor="dm-pos">岗位</label>
+                <select
+                  id="dm-pos"
+                  className="c-select"
+                  name="position"
+                  defaultValue={member?.position_code}
+                >
+                  {options(positions)}
+                </select>
+              </div>
+              <div className="c-field">
+                <label htmlFor="dm-role">角色</label>
+                <select id="dm-role" className="c-select" name="role" defaultValue={member?.role}>
+                  {options(roles)}
+                </select>
+              </div>
+              <div className="c-field">
+                <label htmlFor="dm-scope">数据范围</label>
+                <select
+                  id="dm-scope"
+                  className="c-select"
+                  name="dataScope"
+                  defaultValue={member?.data_scope}
+                >
+                  {options(scopes)}
+                </select>
+              </div>
+              <div className="c-field">
+                <label htmlFor="dm-cap">个人月上限（积分）</label>
+                <input
+                  id="dm-cap"
+                  className="c-input"
+                  type="number"
+                  name="monthlyCap"
+                  min="0"
+                  placeholder="不限制"
+                  defaultValue={member?.monthly_credit_cap ?? ''}
+                />
+              </div>
+              <div className="c-field">
+                <label htmlFor="dm-status">状态</label>
+                <select
+                  id="dm-status"
+                  className="c-select"
+                  name="status"
+                  defaultValue={member?.status}
+                >
+                  <option value="active">启用</option>
+                  {member && <option value="disabled">停用</option>}
+                </select>
+              </div>
+            </div>
+            <label className="c-check">
+              <input name="seat" type="checkbox" defaultChecked={member?.seat_assigned ?? true} />
+              <span>分配席位</span>
+            </label>
+            <p className="c-muted">
+              业务审批需要企业负责人或部门主管角色及应用操作权。财务需要成本可见和全部数据范围（可在「应用授权」配置个人例外）。
+            </p>
+            <div className="c-row">
+              <button type="button" className="c-btn" onClick={() => setMember(undefined)}>
+                取消
+              </button>
+              <button className="c-btn c-btn-primary" disabled={busy}>
+                {member ? '保存成员' : '发送邀请'}
+              </button>
+            </div>
+          </form>
+        )}
+      </SlideDrawer>
+
+      {/* ─────────── SlideDrawer：新建 / 编辑部门 ─────────── */}
+      <SlideDrawer
+        open={dept !== undefined}
+        title={dept ? `编辑部门 · ${dept.name}` : '新建部门'}
+        onClose={() => setDept(undefined)}
+      >
+        {dept !== undefined && (
+          <form
+            key={dept?.id ?? 'new'}
+            className="c-stack"
+            onSubmit={form(
+              (v) =>
+                void save(
+                  dept ? 'departments/' + dept.id : 'departments',
+                  { ...v, parentId: v.parentId || null, leadUserId: v.leadUserId || null },
+                  dept ? 'PUT' : 'POST',
+                ),
+            )}
+          >
+            <div className="c-field">
+              <label htmlFor="dd-name">名称</label>
+              <input
+                id="dd-name"
+                className="c-input"
+                name="name"
+                required
+                defaultValue={dept?.name}
+              />
+            </div>
+            <div className="c-field">
+              <label htmlFor="dd-parent">上级部门</label>
+              <select
+                id="dd-parent"
+                className="c-select"
+                name="parentId"
+                defaultValue={dept?.parent_id ?? ''}
+              >
+                <option value="">公司直属</option>
+                {deptOpts(dept?.id)}
+              </select>
+            </div>
+            <div className="c-field">
+              <label htmlFor="dd-type">类型</label>
+              <select
+                id="dd-type"
+                className="c-select"
+                name="type"
+                defaultValue={dept?.dept_type ?? 'dept'}
+              >
+                <option value="dept">部门</option>
+                <option value="workshop">车间</option>
+              </select>
+            </div>
+            <div className="c-field">
+              <label htmlFor="dd-lead">负责人</label>
+              <select
+                id="dd-lead"
+                className="c-select"
+                name="leadUserId"
+                defaultValue={dept?.lead_user_id ?? ''}
+              >
+                <option value="">未设置</option>
+                {people}
+              </select>
+            </div>
+            <div className="c-row">
+              <button type="button" className="c-btn" onClick={() => setDept(undefined)}>
+                取消
+              </button>
+              <button className="c-btn c-btn-primary" disabled={busy}>
+                保存部门
+              </button>
+            </div>
+          </form>
+        )}
+      </SlideDrawer>
+
+      {/* ─────────── ConfirmDialog：离职交接 ─────────── */}
+      <ConfirmDialog
+        open={leaver !== undefined}
+        title={`离职交接 · ${leaver?.member_name || leaver?.email || ''}`}
+        confirmLabel="确认交接"
+        busy={busy}
+        onCancel={() => transfer(undefined)}
+        onConfirm={() => {
+          if (!leaver || !handoverNext) {
+            setError('请选择业务交接接收人');
+            return;
+          }
+          void save('members/' + leaver.userId + '/handover', {
+            next: handoverNext,
+            reason: handoverReason || '员工离职',
+          });
+        }}
+      >
+        <div className="c-banner c-banner-danger">
+          确认后将停用该账号、收回 1
+          席并吊销其设备会话，同时转交未归档台账事项和部门负责权。历史成果保留原作者。
+        </div>
+        <div className="c-field">
+          <label htmlFor="ho-reason">交接原因</label>
+          <input
+            id="ho-reason"
+            className="c-input"
+            value={handoverReason}
+            onChange={(e) => setHandoverReason(e.target.value)}
+            required
+          />
+        </div>
+        <div className="c-field">
+          <label htmlFor="ho-next">交接给</label>
+          <select
+            id="ho-next"
+            className="c-select"
+            value={handoverNext}
+            onChange={(e) => setHandoverNext(e.target.value)}
+            required
+          >
+            <option value="">选择接收人</option>
+            {members
+              .filter(
+                (r) => r !== leaver && r.activated && r.seat_assigned && r.status === 'active',
+              )
+              .map((r) => (
+                <option key={r.userId} value={r.userId}>
+                  {r.member_name ? `${r.member_name}（${r.email}）` : r.email}
+                </option>
+              ))}
+          </select>
+        </div>
+      </ConfirmDialog>
+
+      {/* ─────────── ConfirmDialog：删除部门 ─────────── */}
+      <ConfirmDialog
+        open={deletingDept !== null}
+        title="删除部门"
+        confirmLabel="确认删除"
+        busy={busy}
+        onCancel={() => setDeletingDept(null)}
+        onConfirm={() => {
+          if (!deletingDept) return;
+          void save('departments/' + deletingDept.id, undefined, 'DELETE');
+        }}
+      >
+        <p style={{ margin: 0 }}>
+          确认删除部门「<strong>{deletingDept?.name}</strong>」？删除后原部门成员将变为未分配。
+        </p>
+      </ConfirmDialog>
+
+      {/* ─────────── SlideDrawer：对话审计 ─────────── */}
+      <SlideDrawer open={convoAuditOpen} title="对话审计" onClose={() => setConvoAuditOpen(false)}>
+        <p className="c-muted">仅供独立授权的调阅人员使用。调阅和提炼将记录事由。</p>
+        <ConversationContext.Provider value={investigation}>
+          <AdminConversations
+            members={members.map((m) => ({
+              id: m.userId,
+              email: m.email,
+              role: m.role === 'admin' || m.role === 'boss' ? 'admin' : 'member',
+              quotaClass: '',
+            }))}
+            models={info.models.map((m) => ({
+              id: m.id,
+              displayName: m.display_name,
+              kind: 'text',
+              provider: '',
+              adapter: '',
+              upstreamModel: m.id,
+              credentialSource: 'hosted',
+            }))}
+          />
+        </ConversationContext.Provider>
+      </SlideDrawer>
     </div>
   );
 }
+
 createRoot(document.getElementById('root')!).render(<Console />);

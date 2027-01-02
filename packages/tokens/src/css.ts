@@ -62,15 +62,38 @@ export function toCssVariables(): string {
   --company-nav: #10392f;
   --company-active: #206f5b;
   --company-brand: #10775b;
+  --company-brand-hover: #0c5d47;
   --company-ink: #172e27;
   --company-muted: #587069;
   --company-edge: #e1e9e5;
   --company-bg: #f4f7f6;
   --company-tint: #e5f4ed;
-  --company-sidebar: 218px;
+  --company-nav-ink: #eef6f3;
+  --company-nav-muted: rgba(255, 255, 255, 0.78);
+  --company-nav-hover: rgba(255, 255, 255, 0.09);
+  --company-nav-border: rgba(255, 255, 255, 0.1);
+  --company-surface-hover: #f8faf9;
+  --company-warn-surface: #fffcf9;
+  --company-danger-row: #fff6f5;
+  --company-sidebar: 224px;
   --company-desktop-sidebar: 207px;
-  --company-header: 60px;
+  --company-header: 58px;
   --company-desktop-header: 58px;
+  --ops-nav: #181c22;
+  --ops-active: #2c3340;
+  --ops-ink: #e5e7eb;
+  --ops-muted: #9ca3af;
+  --ops-banner-bg: #fef3c7;
+  --ops-banner-border: #f59e0b;
+  --ops-banner-text: #92400e;
+  --ops-badge-bg: rgba(245, 158, 11, 0.14);
+  --ops-badge-border: rgba(245, 158, 11, 0.35);
+  --ops-badge-ink: #fcd34d;
+  --auth-brand-start: #0d2f27;
+  --auth-brand-mid: #10392f;
+  --auth-brand-end: #165442;
+  --auth-brand-ink: #edf7f3;
+  --auth-brand-muted: rgba(237, 247, 243, 0.78);
 
 ${block(LIGHT_NEUTRAL)}
 
@@ -87,15 +110,17 @@ ${block(MOTION)}
   --font-mono: ${FONT_STACK.mono};
 }
 
-/* 高对比模式：**只覆盖三个边框 token**，不改布局、圆角、字号（01 §8.3） */
+/* 高对比模式：**只覆盖边框 token**，不改布局、圆角、字号（01 §8.3） */
 @media (prefers-contrast: more) {
   :root:not([data-contrast='normal']) {
 ${block(LIGHT_HIGH_CONTRAST_BORDERS)}
+    --company-edge: #7c8f89;
   }
 }
 
 :root[data-contrast='high'] {
 ${block(LIGHT_HIGH_CONTRAST_BORDERS)}
+  --company-edge: #7c8f89;
 }
 
 /* prefers-reduced-motion 下动效归零并保留最终态（01 §2.7） */
