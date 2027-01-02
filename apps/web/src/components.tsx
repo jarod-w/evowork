@@ -48,6 +48,7 @@ export type IconName =
   | 'members'
   | 'models'
   | 'usage'
+  | 'audit'
   | 'shield'
   | 'policy'
   | 'search'
@@ -84,6 +85,12 @@ const ICONS: Record<IconName, ReactNode> = {
     </>
   ),
   usage: <path d="M3 13V8M8 13V3M13 13v-3.5" strokeWidth="1.8" />,
+  audit: (
+    <>
+      <rect x="3" y="2" width="10" height="12" rx="1.5" />
+      <path d="M5.5 5h5M5.5 8h5M5.5 11h3" />
+    </>
+  ),
   policy: <path d="M8 1.8 13.2 4v4c0 3-2.2 5.2-5.2 6.2C5 13.2 2.8 11 2.8 8V4z" />,
   shield: (
     <>
