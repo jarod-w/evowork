@@ -175,9 +175,11 @@ export function Workbench({
     pack.entityExtensions.item?.filter((e) => e.includeInExcel).map((e) => e.key) ?? [];
   const [revision, refreshBooks] = useState(0);
   const [tab, setTab] = useState<Tab>(landing(app)),
-    [data, setData] = useState<Snapshot>(),
+    [snapshot, setSnapshot] = useState<{ app: Application; data: Snapshot }>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  // 切换应用的首次渲染先于重载 effect，不能让导入控件读到上一份台账。
+  const data = snapshot?.app === app ? snapshot.data : undefined;
   const [draft, setDraft] = useState<Draft>(blank(app === purchase ? 'purchase' : 'quote')),
     [editing, setEditing] = useState<RecordView>(),
     [sheet, setSheet] = useState<Sheet>('items');
@@ -234,12 +236,12 @@ export function Workbench({
           input: { app, ...(beforeMovement ? { beforeMovement } : {}) },
         });
         if (seq.current === n) {
-          setData(result.data);
+          setSnapshot(result.data ? { app, data: result.data } : undefined);
           setMovementPages(pages);
         }
       } catch (e) {
         if (seq.current === n) {
-          setData(undefined);
+          setSnapshot(undefined);
           fault(e);
         }
       }
@@ -267,7 +269,7 @@ export function Workbench({
   useEffect(() => {
     more([]);
     say('');
-    setData(undefined);
+    setSnapshot(undefined);
     setComparison(undefined);
     setCustomer(undefined);
     setError('');
