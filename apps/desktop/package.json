@@ -41,6 +41,7 @@
     "qrcode-generator": "^2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "saxes": "6.0.0",
     "smol-toml": "1.9.0",
     "@evowork/industrial-ui": "workspace:*",
     "@evowork/industrial-runtime": "workspace:*",

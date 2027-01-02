@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 696 个包。
+共 698 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -656,6 +656,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `safe-regex-test` | 1.1.0 | MIT |
 | `safer-buffer` | 2.1.2 | MIT |
 | `sax` | 1.6.1 | BlueOak-1.0.0 |
+| `saxes` | 6.0.0 | ISC |
 | `scheduler` | 0.26.0, 0.27.0 | MIT |
 | `semver` | 6.3.1, 7.8.5 | ISC |
 | `send` | 0.19.2 | MIT |
@@ -738,6 +739,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `xcode` | 4.0.0 | Apache-2.0 |
 | `xml2js` | 0.6.0 | MIT |
 | `xmlbuilder` | 11.0.1, 15.1.1 | MIT |
+| `xmlchars` | 2.2.0 | MIT |
 | `xtend` | 4.0.2 | MIT |
 | `y18n` | 5.0.8 | ISC |
 | `yallist` | 3.1.1 | ISC |

@@ -149,6 +149,9 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.2.8(react@19.2.8)
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       smol-toml:
         specifier: 1.9.0
         version: 1.9.0

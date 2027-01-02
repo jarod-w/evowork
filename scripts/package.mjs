@@ -62,6 +62,7 @@ const REQUIRED_ARTIFACTS = [
   'apps/desktop/dist/main/pdf.worker.min.mjs',
   'apps/desktop/dist/main/pdf-LICENSE.txt',
   'apps/desktop/dist/main/zip-LICENSE.txt',
+  'apps/desktop/dist/main/xlsx-xml-LICENSE.txt',
   'apps/desktop/dist/preload/index.bundle.cjs',
   'apps/desktop/dist/renderer/index.html',
   'plugins/hooks/evowork-policy/vendor/policy.mjs',
