@@ -1,3 +1,6 @@
+import { aliyunSms } from './sms-provider.js';
+import { expireInvites } from './invitations.js';
+import { token, digest } from './db.js';
 import { releaseExpired, reconcileUnknown, usageLookup } from './reconcile.js';
 import { Investigation, investigationConfig } from './investigation.js';
 import { modelProxy } from './model-proxy.js';
@@ -42,10 +45,17 @@ async function read(req: IncomingMessage, limit = 1024 * 1024) {
 }
 async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string, body: unknown) {
   const method = req.method ?? '';
+  // 复用企业令牌校验。控制台通过同源 /tenant 代理，认证域可走 /auth。
+  if (
+    method === 'POST' &&
+    /^\/auth\/v1\/sms\/(send|verify)$/.test(path) &&
+    (body as { purpose?: unknown } | null)?.purpose === 'sensitive'
+  )
+    path = path.replace('/auth/', '/tenant/');
   if (method === 'GET' && path === '/v1/jwks') return toJwks(ctx.keys, ctx.pqcKeys);
   if (
     method === 'POST' &&
-    (path.startsWith('/auth/v1/') || path === '/v1/oauth/token' || path === '/ops/v1/login')
+    (path.startsWith('/auth/v1/') || path === '/v1/oauth/token' || path.startsWith('/ops/v1/login'))
   )
     return auth(db, ctx, path, body);
   const jwt = bearer(req.headers.authorization) ?? '';
@@ -61,13 +71,14 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
         const current = (
           await db.query<{ authz_version: number }>(
             `SELECT t.authz_version FROM devices d
+             JOIN users u ON u.id=d.user_id AND u.min_token_iat<=$4
              JOIN memberships m ON m.tenant_id=d.tenant_id AND m.user_id=d.user_id
              JOIN tenants t ON t.id=d.tenant_id
              WHERE d.tenant_id=$1 AND d.user_id=$2 AND d.device_id=$3
                AND d.challenge IS NULL AND d.expires_at>now()
                AND m.activated AND m.seat_assigned AND m.status='active'
                AND t.status IN ('active','trial','readonly') LIMIT 1`,
-            [target[1], target[2], device],
+            [target[1], target[2], device, params.get('iat') ?? 0],
           )
         ).rows[0];
         check(current, 404, '企业、成员或设备不可用');
@@ -134,8 +145,8 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
   check(
     (
       await db.query(
-        'SELECT 1 FROM devices WHERE tenant_id=$1 AND user_id=$2 AND device_id=$3 AND challenge IS NULL AND expires_at>now()',
-        [t, u, c.deviceId],
+        'SELECT 1 FROM devices WHERE tenant_id=$1 AND user_id=$2 AND device_id=$3 AND challenge IS NULL AND expires_at>now() AND EXISTS (SELECT 1 FROM users WHERE id=$2 AND min_token_iat<=$4)',
+        [t, u, c.deviceId, c.iat],
       )
     ).rowCount,
     401,
@@ -246,7 +257,9 @@ export async function enterpriseServer(config: Config) {
       const path = new URL(req.url ?? '/', 'http://localhost').pathname;
       if (
         req.method === 'POST' &&
-        (path.startsWith('/auth/') || path === '/ops/v1/login' || path === '/v1/oauth/token')
+        (path.startsWith('/auth/') ||
+          path.startsWith('/ops/v1/login') ||
+          path === '/v1/oauth/token')
       ) {
         check(
           limiter.hit(path, clientIp(req), { windowMs: 60000, limit: 30 }).ok,
@@ -263,7 +276,38 @@ export async function enterpriseServer(config: Config) {
         return;
       }
       const body = await read(req);
-      const result = await transaction(ctx.pool, (db) => dispatch(db, ctx, req, path, body));
+      const jobs: { run: () => Promise<void>; background: boolean }[] = [];
+      const session = req.headers.cookie?.match(/(?:^|; *)ew_verify=([\w-]{43})(?:;|$)/)?.[1];
+      const sid = session ?? token();
+      if (
+        !session &&
+        req.method === 'POST' &&
+        /^(?:\/auth\/v1\/sms|\/ops\/v1\/login|\/tenant\/v1\/(?:sms|members|invitations))/.test(path)
+      ) {
+        res.setHeader(
+          'Set-Cookie',
+          'ew_verify=' +
+            sid +
+            '; Path=/; HttpOnly; SameSite=Strict; Max-Age=1800' +
+            (req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''),
+        );
+      }
+      const scoped = {
+        ...ctx,
+        request: {
+          session: digest(sid),
+          ip: clientIp(req),
+          after: (run: () => Promise<void>, background = false) => jobs.push({ run, background }),
+        },
+      };
+      const result = await transaction(ctx.pool, (db) => dispatch(db, scoped, req, path, body));
+      if (result instanceof Problem) throw result;
+      for (const job of jobs) {
+        const done = job
+          .run()
+          .catch(() => process.stderr.write('identity delivery status unknown\n'));
+        if (!job.background) await done;
+      }
       if (result instanceof Investigation) {
         await result.handle(ctx, req, res, body);
         return;
@@ -326,14 +370,21 @@ export async function enterpriseServer(config: Config) {
           if (!ctx.lookupUsage) await releaseExpired(db);
           await db.query('DELETE FROM account_sessions WHERE expires_at<now()');
           await db.query('DELETE FROM devices WHERE expires_at<now()');
-          await db.query('DELETE FROM invitations WHERE expires_at<now()');
+          await expireInvites(db);
+          await db.query('delete from invitations where tenant_id is null and expires_at<now()');
+          await db.query('delete from sms_challenges where expires_at<now()');
+          await db.query('delete from ops_login_challenges where expires_at<now()');
+          await db.query("delete from sms_limits where at_time<now()-interval '1 day'");
+          await db.query(
+            "update sms_deliveries set state='unknown',error_class='interrupted' where state='pending' and created_at<now()-interval '1 minute'",
+          );
           await db.query(
             "DELETE FROM credit_reservations WHERE status IN ('settled','released') AND expires_at<now()-interval '6 days'",
           );
           return (
             await db.query(
               `update users u set warned_month=$1 from tenants t join tenant_credit_balances b on t.id=b.tenant_id join credit_user_monthly m on t.id=m.tenant_id and m.user_id=t.owner_user_id
-      where u.id=t.owner_user_id and t.kind='personal' and t.status='active' and m.period_month=$1 and not u.warn_opt_out and u.warned_month is distinct from $1 and m.credits_used>0 and m.credits_used>=4*(b.available+b.reserved)
+      where u.email is not null and u.id=t.owner_user_id and t.kind='personal' and t.status='active' and m.period_month=$1 and not u.warn_opt_out and u.warned_month is distinct from $1 and m.credits_used>0 and m.credits_used>=4*(b.available+b.reserved)
       returning u.email,m.credits_used used,m.credits_used+b.available+b.reserved quota`,
               [month()],
             )
@@ -369,7 +420,9 @@ export async function startEnterprise(connectionString: string) {
   };
   const pool = new Pool({ connectionString });
   try {
+    const sms = aliyunSms(env);
     const server = await enterpriseServer({
+      ...(sms ? { sms } : {}),
       pool,
       ...investigationConfig(env),
       ...usageLookup(env),

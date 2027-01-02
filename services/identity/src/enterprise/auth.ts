@@ -1,6 +1,7 @@
 import { balance } from './credits.js';
 import { month } from './db.js';
-import { TOTP } from 'otpauth';
+import { opsFactor } from './ops-factor.js';
+import { sendCode, verifyCode, consume, phoneNumber, keyed, privileged, canReset } from './sms.js';
 import { z } from 'zod';
 import {
   ACCESS_TTL_SEC,
@@ -14,9 +15,11 @@ import {
   verifyPasswordAsync,
   validatePasswordStrength,
 } from '../password.js';
-import { decryptSecret, encryptSecret } from '../secret-box.js';
+import { encryptSecret } from '../secret-box.js';
 import {
   check,
+  lockCompany,
+  checkSeats,
   token,
   digest,
   id,
@@ -29,9 +32,14 @@ import {
 } from './db.js';
 
 const password = z.string().min(1).max(256);
-const credentials = z.object({ email, password });
-const timestamps = () => {
-  const iat = Math.floor(Date.now() / 1000);
+const credentials = z.object({
+  email: email.nullish(),
+  phone: phoneNumber.optional(),
+  password: password.nullish(),
+  proof: z.string().length(43).optional(),
+});
+const timestamps = (minimum = 0) => {
+  const iat = Math.max(minimum, Math.floor(Date.now() / 1000));
   return { iat, exp: iat + ACCESS_TTL_SEC };
 };
 async function hash(value: string) {
@@ -52,32 +60,10 @@ export async function bootstrapOps(ctx: Context) {
     );
   });
 }
-export async function opsLogin(db: Db, ctx: Context, body: unknown) {
-  const input = credentials.extend({ otp: z.string().regex(/^\d{6}$/) }).parse(body);
-  const op = (
-    await db.query("SELECT * FROM platform_ops_users WHERE email=$1 AND status='active'", [
-      input.email,
-    ])
-  ).rows[0];
-  check(
-    op && (await verifyPasswordAsync(input.password, op.password_hash)),
-    401,
-    '账号或验证码错误',
-  );
-  const otp = new TOTP({ secret: decryptSecret(ctx.master, op.otp_enc) });
-  const timestamp = Date.now();
-  const offset = otp.validate({ token: input.otp, window: 1, timestamp });
-  check(
-    offset !== null &&
-      (
-        await db.query(
-          'UPDATE platform_ops_users SET last_counter=$2 WHERE id=$1 AND last_counter<$2',
-          [op.id, otp.counter({ timestamp }) + offset],
-        )
-      ).rowCount,
-    401,
-    '验证码错误或已使用',
-  );
+export async function opsLogin(db: Db, ctx: Context, body: unknown, path = '/ops/v1/login') {
+  const result = await opsFactor(db, ctx, path, body);
+  if (!('authenticated' in result) || !result.authenticated) return result;
+  const op = result.authenticated;
   return {
     accessToken: signOpsToken(
       ctx.keys.privatePem,
@@ -113,16 +99,79 @@ export async function currentMember(db: Db, t: string, u: string, write = false)
     );
   return m;
 }
-async function activate(db: Db, body: unknown) {
-  const input = z.object({ token: z.string().length(43), password }).parse(body);
+async function activate(db: Db, ctx: Context, body: unknown, reset = false) {
+  const input = z
+    .object({
+      token: z.string().length(43).optional(),
+      password,
+      invitationId: z.uuid().optional(),
+      tenantId: z.uuid().optional(),
+      proof: z.string().length(43).optional(),
+    })
+    .parse(body);
+  const grant = input.proof
+    ? await consume(db, ctx, reset ? 'reset' : 'activate', input.proof)
+    : undefined;
+  if (reset) {
+    check(grant);
+    const row = (
+      await db.query(
+        'select id from users where id=$1 and phone_lookup=$2 and phone_verified_at is not null and not phone_risk for update',
+        [grant.subject, grant.phone_lookup],
+      )
+    ).rows[0];
+    check(row && (await canReset(db, row.id)), 403, '请通过独立渠道核验身份');
+    const strength = validatePasswordStrength(input.password);
+    if (!strength.ok) check(false, 400, strength.message);
+    await db.query('update users set password_hash=$2 where id=$1', [
+      row.id,
+      await hash(input.password),
+    ]);
+    await invalidate(db, row.id);
+    return { ok: true };
+  }
+  if (grant)
+    check(
+      input.invitationId === grant.binding.id && input.tenantId === grant.binding.tenantId,
+      400,
+      '邀请与企业不匹配',
+    );
   const inv = (
-    await db.query('DELETE FROM invitations WHERE digest=$1 AND expires_at>now() RETURNING *', [
-      digest(input.token),
-    ])
+    await db.query(
+      "select * from invitations where state='pending' and expires_at>now() and ((channel='email' and digest=$1) or (channel='sms' and id=$2))",
+      [!grant && input.token ? digest(input.token) : null, grant ? input.invitationId : null],
+    )
   ).rows[0];
   check(inv, 400, '链接已失效');
+  if (grant)
+    check(
+      inv.generation === grant.binding.generation &&
+        inv.user_id === grant.subject &&
+        inv.tenant_id === input.tenantId,
+      400,
+      '邀请已失效',
+    );
+  if (inv.tenant_id) {
+    const company = await lockCompany(db, inv.tenant_id);
+    check(
+      ['active', 'trial'].includes(company.status) &&
+        (!company.license_expires_at || company.license_expires_at > new Date()),
+    );
+    await checkSeats(db, inv.tenant_id);
+  }
+  check(
+    (
+      await db.query(
+        "update invitations set state='activated' where id=$1 and digest=$2 and state='pending' and expires_at>clock_timestamp()",
+        [inv.id, inv.digest],
+      )
+    ).rowCount,
+    400,
+    '链接已失效',
+  );
   const u = inv.user_id;
   const user = (await db.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [u])).rows[0];
+  if (grant) check(user.phone_lookup === grant.phone_lookup);
   if (user.password_hash && !inv.reset) {
     check(
       await verifyPasswordAsync(input.password, user.password_hash),
@@ -138,8 +187,14 @@ async function activate(db: Db, body: unknown) {
     ]);
     if (inv.reset) await invalidate(db, u);
   }
+  if (grant)
+    await db.query(
+      'update users set phone_verified_at=coalesce(phone_verified_at,now()) where id=$1',
+      [u],
+    );
   const personal = id();
   if (
+    user.email &&
     (
       await db.query(
         "INSERT INTO tenants(id,name,kind,owner_user_id,seats_limit) VALUES($1,'个人空间','personal',$2,1) ON CONFLICT DO NOTHING",
@@ -157,7 +212,7 @@ async function activate(db: Db, body: unknown) {
     check(
       (
         await db.query(
-          "UPDATE memberships SET activated=true WHERE tenant_id=$1 AND user_id=$2 AND status='active'",
+          "UPDATE memberships SET activated=true WHERE tenant_id=$1 AND user_id=$2 AND status='active' AND seat_assigned AND NOT activated",
           [inv.tenant_id, u],
         )
       ).rowCount,
@@ -171,6 +226,7 @@ async function login(db: Db, ctx: Context, body: unknown) {
   const input = credentials
     .extend({
       account: z.boolean().optional(),
+      space: z.enum(['company', 'personal']).optional(),
       tenantId: z.uuid().optional(),
       redirect_uri: z.string().max(512).optional(),
       code_challenge: z
@@ -180,12 +236,28 @@ async function login(db: Db, ctx: Context, body: unknown) {
       device_id: device.default('browser'),
     })
     .parse(body);
-  const user = (await db.query('SELECT * FROM users WHERE email=$1', [input.email])).rows[0];
+  const grant = input.proof ? await consume(db, ctx, 'login', input.proof) : undefined;
+  const mobile = !!(input.phone || grant);
+  const user = (
+    await db.query(
+      'select * from users where (phone_lookup=$1 and phone_verified_at is not null) or email=$2 for update',
+      [
+        grant?.phone_lookup ?? (input.phone ? keyed(ctx, 'enterprise', input.phone) : null),
+        mobile ? null : input.email,
+      ],
+    )
+  ).rows[0];
+  const smsOnly = !!grant && !input.password;
   check(
-    user?.password_hash && (await verifyPasswordAsync(input.password, user.password_hash)),
+    user?.password_hash &&
+      (!grant || (grant.subject === user.id && !user.phone_risk)) &&
+      (smsOnly ||
+        (input.password && (await verifyPasswordAsync(input.password, user.password_hash)))),
     401,
-    '邮箱或密码错误',
+    '账号或密码错误',
   );
+  if (grant) check(input.tenantId);
+  if (mobile) check(!input.account);
   if (!input.tenantId) {
     const session = input.account ? token() : undefined;
     if (session)
@@ -202,18 +274,20 @@ async function login(db: Db, ctx: Context, body: unknown) {
       spaces: (
         await db.query(
           `SELECT t.id,t.name,t.kind,m.role FROM tenants t JOIN memberships m ON t.id=m.tenant_id
- WHERE m.user_id=$1 AND activated AND seat_assigned AND m.status='active' AND t.status<>'suspended' ORDER BY t.name`,
-          [user.id],
+ WHERE m.user_id=$1 AND activated AND seat_assigned AND m.status='active' AND t.status<>'suspended' AND (not $2 or t.kind='company') ORDER BY t.name`,
+          [user.id, mobile],
         )
       ).rows,
     };
   }
   const m = await currentMember(db, input.tenantId, user.id);
+  if (mobile) check(m.kind === 'company');
+  if (smsOnly) check(!privileged(m.role), 403, '需要补验原密码');
   const uri = input.redirect_uri;
   check(uri && input.code_challenge, 400, '需要 PKCE 授权');
   const consoleLogin = uri === ctx.consoleOrigin + '/callback';
   check(
-    (m.kind === 'personal' &&
+    (m.kind === (input.space ?? 'personal') &&
       uri === 'evowork-mobile://oauth/callback' &&
       /^mob_[0-9a-f]{16}$/.test(input.device_id)) ||
       consoleLogin ||
@@ -222,14 +296,19 @@ async function login(db: Db, ctx: Context, body: unknown) {
   );
   if (consoleLogin) check(m.kind === 'company' && ['boss', 'admin'].includes(m.role));
   const code = token();
-  await db.query("INSERT INTO devices VALUES($1,$2,$3,$4,now()+interval '90 seconds',$5,$6)", [
-    digest(code),
-    input.tenantId,
-    user.id,
-    input.device_id,
-    input.code_challenge,
-    uri,
-  ]);
+  await db.query(
+    "INSERT INTO devices(digest,tenant_id,user_id,device_id,expires_at,challenge,redirect_uri,sms_only,console_login) VALUES($1,$2,$3,$4,now()+interval '90 seconds',$5,$6,$7,$8)",
+    [
+      digest(code),
+      input.tenantId,
+      user.id,
+      input.device_id,
+      input.code_challenge,
+      uri,
+      smsOnly,
+      consoleLogin,
+    ],
+  );
   return { code };
 }
 async function exchange(db: Db, ctx: Context, body: unknown) {
@@ -251,6 +330,14 @@ async function exchange(db: Db, ctx: Context, body: unknown) {
     return { ok: true };
   }
   const code = input.grant_type === 'authorization_code';
+  // 与改密按相同次序先锁用户再消费设备，避免并发刷新重新插入旧会话。
+  const owner = (
+    await db.query(
+      'select u.min_token_iat from users u join devices d on d.user_id=u.id where d.digest=$1 for update of u',
+      [digest(code ? input.code : input.refresh_token)],
+    )
+  ).rows[0];
+  check(owner, 401, '凭据已失效');
   const d = (
     await db.query('DELETE FROM devices WHERE digest=$1 AND expires_at>now() RETURNING *', [
       digest(code ? input.code : input.refresh_token),
@@ -266,6 +353,10 @@ async function exchange(db: Db, ctx: Context, body: unknown) {
       '授权校验失败',
     );
   const m = await currentMember(db, d.tenant_id, d.user_id);
+  check(!d.sms_only || (!privileged(m.role) && m.kind === 'company'));
+  check(
+    !(d.console_login || d.redirect_uri === ctx.consoleOrigin + '/callback') || privileged(m.role),
+  );
   const accessToken = signAccessToken(
     ctx.keys.privatePem,
     {
@@ -278,14 +369,14 @@ async function exchange(db: Db, ctx: Context, body: unknown) {
       aud: m.kind === 'company' ? 'evowork-enterprise' : 'evowork-personal',
       quotaClass: 'default',
       scope: 'gateway',
-      ...timestamps(),
+      ...timestamps(Number(owner.min_token_iat)),
     },
     ctx.keys.kid,
   );
   const refreshToken = token();
   await db.query(
-    "INSERT INTO devices(digest,tenant_id,user_id,device_id,expires_at) VALUES($1,$2,$3,$4,now()+interval '30 days')",
-    [digest(refreshToken), d.tenant_id, d.user_id, d.device_id],
+    "INSERT INTO devices(digest,tenant_id,user_id,device_id,expires_at,sms_only,console_login) VALUES($1,$2,$3,$4,now()+interval '30 days',$5,$6)",
+    [digest(refreshToken), d.tenant_id, d.user_id, d.device_id, d.sms_only, d.console_login],
   );
   return { accessToken, refreshToken };
 }
@@ -294,20 +385,29 @@ export async function auth(db: Db, ctx: Context, path: string, body: unknown) {
   switch (path) {
     case '/auth/v1/account':
       return account(db, body);
+    case '/ops/v1/login/sms':
+    case '/ops/v1/login/bind':
+    case '/ops/v1/login/bind/verify':
     case '/ops/v1/login':
-      return opsLogin(db, ctx, body);
+      return opsLogin(db, ctx, body, path);
+    case '/auth/v1/sms/send':
+      return sendCode(db, ctx, body);
+    case '/auth/v1/sms/verify':
+      return verifyCode(db, ctx, body);
     case '/v1/oauth/token':
       return exchange(db, ctx, body);
     case '/auth/v1/login':
       return login(db, ctx, body);
     case '/auth/v1/activate':
-      return activate(db, body);
+      return activate(db, ctx, body);
     case '/auth/v1/register': {
       const pending = await invite(db, ctx, z.object({ email }).parse(body).email);
       await pending?.send();
       return { ok: true };
     }
     case '/auth/v1/reset': {
+      if (z.object({ proof: z.string().optional() }).parse(body).proof)
+        return activate(db, ctx, body, true);
       const address = z.object({ email }).parse(body).email;
       const user = (
         await db.query(
@@ -331,6 +431,16 @@ export async function auth(db: Db, ctx: Context, path: string, body: unknown) {
   }
 }
 async function invalidate(db: Db, u: string) {
+  // 同秒重登也要区分新旧凭据。同一设备再次上线不能恢复旧 access token。
+  await db.query('update users set min_token_iat=greatest(min_token_iat+1,$2) where id=$1', [
+    u,
+    Math.floor(Date.now() / 1000) + 1,
+  ]);
+  await db.query('delete from invitations where user_id=$1 and reset', [u]);
+  await db.query(
+    "update sms_challenges set verifier=null,proof_hash=null,consumed_at=now() where realm='enterprise' and subject=$1 and consumed_at is null",
+    [u],
+  );
   await db.query('delete from devices where user_id=$1', [u]);
   await db.query('delete from account_sessions where user_id=$1', [u]);
 }

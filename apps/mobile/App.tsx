@@ -204,11 +204,16 @@ export default function App() {
     setIdentityOrigin(nextOrigin);
   };
 
-  const handleSignIn = async (): Promise<void> => {
-    const req = auth.beginPkceAuthorization(OAUTH_REDIRECT_URI);
+  const handleSignIn = async (space: 'company' | 'personal' = 'personal'): Promise<void> => {
+    const req = auth.beginPkceAuthorization(OAUTH_REDIRECT_URI, space);
     const result = await WebBrowser.openAuthSessionAsync(req.authorizeUrl, OAUTH_REDIRECT_URI);
     if (result.type === 'success' && result.url) {
       const parsed = new URL(result.url);
+      if (
+        parsed.origin + parsed.pathname !== OAUTH_REDIRECT_URI &&
+        result.url.split('?')[0] !== OAUTH_REDIRECT_URI
+      )
+        return;
       const code = parsed.searchParams.get('code');
       const stateParam = parsed.searchParams.get('state');
       if (code && stateParam) {

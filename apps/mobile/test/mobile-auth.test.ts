@@ -252,3 +252,32 @@ describe('MobileAuthSession (OAuth PKCE S256 + single-flight refresh + offline l
     expect(detectAndroidPushProvider('')).toBe('fcm');
   });
 });
+
+it('企业浏览器授权独立选择认证域，取消或换票失败保留个人会话', async () => {
+  const vault = createMemoryVault();
+  let failed = false;
+  const auth = new MobileAuthSession({
+    identityOrigin: DEFAULT_CLOUD_IDENTITY_ORIGIN,
+    deviceId: 'mob_0123456789abcdef',
+    vault,
+    crypto: nodeCryptoProvider,
+    fetchFn: async (url) => {
+      if (failed) {
+        expect(String(url)).toBe('https://auth.nucleant.cn/v1/oauth/token');
+        return new Response('', { status: 403 });
+      }
+      return Response.json({ accessToken: 'old-access', refreshToken: 'old-refresh' });
+    },
+  });
+  const uri = 'evowork-mobile://oauth/callback';
+  const personal = auth.beginPkceAuthorization(uri);
+  await auth.completePkceCallback({ state: personal.state, code: 'personal' });
+  const enterprise = auth.beginPkceAuthorization(uri, 'company');
+  expect(new URL(enterprise.authorizeUrl).searchParams.get('space')).toBe('company');
+  expect(auth.currentSession?.accessToken).toBe('old-access');
+  failed = true;
+  await expect(
+    auth.completePkceCallback({ code: 'failed', state: enterprise.state }),
+  ).rejects.toThrow('403');
+  expect(auth.currentSession?.accessToken).toBe('old-access');
+});

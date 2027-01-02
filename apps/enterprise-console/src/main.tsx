@@ -22,6 +22,14 @@ import {
 import { Costing } from './costing.js';
 import { AdminDataProtection } from './screens/admin-data-protection.js';
 import { Activity } from './activity.js';
+import {
+  Recheck,
+  Invitation,
+  InvitationFields,
+  previewRows,
+  sendRows,
+  type Invite,
+} from './invitations.js';
 import { GovernancePanel } from './governance.js';
 
 const investigation: ConversationSource = {
@@ -84,6 +92,7 @@ const applications: Record<string, string> = {
 };
 
 export interface Member {
+  invitation?: Invite;
   member_name?: string | null;
   userId: string;
   email: string;
@@ -228,6 +237,10 @@ function Console() {
   const [leaver, transfer] = useState<Member>();
   const [handoverNext, setHandoverNext] = useState('');
   const [handoverReason, setHandoverReason] = useState('员工离职');
+  const [channel, pickChannel] = useState('sms'),
+    [batch, setBatch] = useState(''),
+    [results, setResults] = useState<string[]>([]),
+    [requestKey, setRequestKey] = useState('');
   const [member, setMember] = useState<Member | null>(),
     [dept, setDept] = useState<Department | null>(),
     [deletingDept, setDeletingDept] = useState<Department | null>(null),
@@ -763,6 +776,10 @@ function Console() {
                   className="c-btn c-btn-primary c-btn-sm"
                   onClick={() => {
                     transfer(undefined);
+                    pickChannel('sms');
+                    setBatch('');
+                    setResults([]);
+                    setRequestKey(crypto.randomUUID());
                     setMember(null);
                   }}
                 >
@@ -841,9 +858,16 @@ function Console() {
                                   : '不限制'}
                               </td>
                               <td className="c-ta-c">
-                                <StatusBadge dot tone={tone}>
-                                  {statusLabel}
-                                </StatusBadge>
+                                {m.invitation ? (
+                                  <Invitation
+                                    item={m.invitation}
+                                    act={(path) => void save(path, {})}
+                                  />
+                                ) : (
+                                  <StatusBadge dot tone={tone}>
+                                    {statusLabel}
+                                  </StatusBadge>
+                                )}
                               </td>
                               <td className="c-ta-c">
                                 {m === user ? (
@@ -1574,47 +1598,65 @@ function Console() {
           <form
             key={member?.userId ?? 'new'}
             className="c-stack"
-            onSubmit={form(
-              (v) =>
-                void save(
-                  member ? 'members/' + member.userId : 'members',
-                  {
-                    ...v,
-                    seat: !!v.seat,
-                    monthlyCap: num(v.monthlyCap),
-                    departmentId: v.departmentId || null,
-                  },
-                  member ? 'PUT' : 'POST',
-                ),
-            )}
+            onSubmit={form((v) => {
+              const fields = {
+                ...v,
+                seat: !!v.seat,
+                monthlyCap: num(v.monthlyCap),
+                departmentId: v.departmentId || null,
+                email: v.email || undefined,
+                password: v.password || undefined,
+              };
+              if (!member && channel === 'batch')
+                return void run(async () => {
+                  const rows = previewRows(batch).filter((r) => !r.issue);
+                  if (!rows.length) throw new Error('请先填写有效的姓名与手机号');
+                  if (v.seat && rows.length > c.seats_limit - seats && !results.length)
+                    throw new Error('可用席位不足，请减少人数或联系运营增购');
+                  await sendRows(batch, requestKey, fields, setResults);
+                  await load();
+                });
+              void save(
+                member ? 'members/' + member.userId : 'members',
+                member ? fields : { ...fields, channel, requestKey },
+                member ? 'PUT' : 'POST',
+              );
+            })}
           >
             <div className="c-grid-2">
-              <div className="c-field">
-                <label htmlFor="dm-name">姓名</label>
-                <input
-                  id="dm-name"
-                  className="c-input"
-                  name="memberName"
-                  maxLength={60}
-                  defaultValue={member?.member_name ?? ''}
-                  placeholder="未填写时使用邮箱前缀"
-                />
-              </div>
-              <div className="c-field">
-                <label htmlFor="dm-email">邮箱</label>
-                {member ? (
-                  <input id="dm-email" className="c-input" value={member.email} disabled />
-                ) : (
+              {(member || channel !== 'batch') && (
+                <div className="c-field">
+                  <label htmlFor="dm-name">姓名</label>
                   <input
-                    id="dm-email"
+                    id="dm-name"
                     className="c-input"
-                    type="email"
-                    name="email"
-                    placeholder="name@company.cn"
-                    required
+                    name="memberName"
+                    maxLength={60}
+                    defaultValue={member?.member_name ?? ''}
+                    required={!member && channel === 'sms'}
+                    placeholder="成员姓名"
                   />
-                )}
-              </div>
+                </div>
+              )}
+              {member ? (
+                <label className="c-field">
+                  联系方式
+                  <input className="c-input" value={member.email} disabled />
+                </label>
+              ) : (
+                <InvitationFields
+                  available={Math.max(0, c.seats_limit - seats)}
+                  channel={channel}
+                  pick={pickChannel}
+                  batch={batch}
+                  change={(s) => {
+                    setBatch(s);
+                    setResults([]);
+                    setRequestKey(crypto.randomUUID());
+                  }}
+                  results={results}
+                />
+              )}
               <div className="c-field">
                 <label htmlFor="dm-dept">部门</label>
                 <select
@@ -1680,6 +1722,12 @@ function Console() {
                 </select>
               </div>
             </div>
+            <Recheck
+              action={member ? 'members/' + member.userId : 'members'}
+              allowSms={
+                !!user?.email && !user.email.includes('@') && (!!member || channel !== 'batch')
+              }
+            />
             <label className="c-check">
               <input name="seat" type="checkbox" defaultChecked={member?.seat_assigned ?? true} />
               <span>分配席位</span>

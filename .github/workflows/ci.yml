@@ -83,6 +83,11 @@ jobs:
           ln -sT "$sandbox_dir/chrome-sandbox" "$helper"
           xvfb-run -a pnpm run test:mvp
 
+      - name: 短信 Phase 1 隔离验收（无真实投递）
+        env:
+          EVOWORK_TEST_PG: postgresql://postgres:evowork_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: node scripts/sms-acceptance.mjs
+
       - name: 准备本机合成测试依赖
         run: pnpm run prepare:ffmpeg
 

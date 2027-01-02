@@ -11,7 +11,7 @@ export function PairingScreen(props: {
   readonly signedIn: boolean;
   readonly identityOrigin: string;
   readonly onChangeIdentityOrigin: (origin: string) => Promise<void>;
-  readonly onSignIn: () => Promise<void>;
+  readonly onSignIn: (space?: 'company' | 'personal') => Promise<void>;
   readonly onPairQr: (uri: string) => Promise<void>;
   readonly onOfflineScanQr?: (() => Promise<string | null>) | undefined;
   readonly onBack?: (() => void) | undefined;
@@ -79,6 +79,11 @@ export function PairingScreen(props: {
                 theme={theme}
                 label="使用浏览器登录"
                 onPress={() => void props.onSignIn()}
+              />
+              <PrimaryButton
+                theme={theme}
+                label="企业账号登录"
+                onPress={() => void props.onSignIn('company')}
               />
             </View>
 

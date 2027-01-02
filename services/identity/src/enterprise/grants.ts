@@ -17,7 +17,9 @@ export async function effective(db: Db, t: string, user?: string) {
   );
   const members = (
     await db.query(
-      `SELECT m.*,u.email,d.name department,coalesce((select credits_used from credit_user_monthly where tenant_id=m.tenant_id and user_id=m.user_id and period_month=to_char(now() at time zone 'UTC','YYYY-MM')),0) month_used FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN departments d ON d.id=m.department_id
+      `SELECT m.*,coalesce(u.phone_mask,left(u.email,1)||'***@'||split_part(u.email,'@',2)) email,
+ (select json_build_object('id',i.id,'channel',i.channel,'state',i.state,'delivery',v.state,'first',i.first_admin)
+ from invitations i left join sms_deliveries v on v.invitation_id=i.id and v.generation=i.generation where i.tenant_id=m.tenant_id and i.user_id=m.user_id order by i.created_at desc limit 1) invitation,d.name department,coalesce((select credits_used from credit_user_monthly where tenant_id=m.tenant_id and user_id=m.user_id and period_month=to_char(now() at time zone 'UTC','YYYY-MM')),0) month_used FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN departments d ON d.id=m.department_id
  WHERE m.tenant_id=$1 AND ($2::text IS NULL OR m.user_id=$2) ORDER BY m.user_id`,
       [t, user],
     )

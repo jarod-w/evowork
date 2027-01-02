@@ -10,6 +10,7 @@ import {
 } from '@evowork/industrial-ui';
 import '@evowork/industrial-ui/company.css';
 import { Icon } from '../components.js';
+import { Factors } from './factors.js';
 import { Overview, Governance, type Ranking, type Data } from './panels.js';
 
 const style = document.createElement('style');
@@ -80,7 +81,28 @@ const labels: Record<string, string> = {
   tts_char: '语音每字',
 };
 
+const deliveryLabels: Record<string, string> = {
+  pending: '待发送',
+  accepted: '已受理',
+  delivered: '已送达',
+  failed: '失败',
+  unknown: '未知',
+};
+const invitationLabels: Record<string, string> = {
+  pending: '待接受',
+  activated: '已激活',
+  revoked: '已撤销',
+  expired: '已过期',
+};
 function Ops() {
+  const [channel, pick] = useState('sms'),
+    [key, newKey] = useState(() => crypto.randomUUID());
+  const [invitation, updateInvite] = useState<{
+    id: string;
+    state: string;
+    delivery: string;
+    channel: string;
+  }>();
   const [ranking, rank] = useState<Ranking[]>([]),
     [gov, manage] = useState<Data>(),
     [defaultModel, choose] = useState('');
@@ -145,12 +167,17 @@ function Ops() {
   }
 
   async function load(path: string, auth = jwt) {
+    if (path === '/companies/new') {
+      pick('sms');
+      newKey(crypto.randomUUID());
+    }
     if (path !== '/companies/new') {
       const data = await call(path, 'GET', undefined, auth);
       if (data.ranking) rank(data.ranking);
       if (data.channels) manage(data);
       if (data.companies) setCompanies(data.companies);
       if (data.company) {
+        updateInvite(data.invitation);
         setDetail(data.company);
         setLedger(data.ledger);
       }
@@ -192,9 +219,12 @@ function Ops() {
   if (!jwt)
     return (
       <main className="company ops-theme login">
-        <form
-          onSubmit={submit(async (d) => {
-            const { accessToken } = await call('/login', 'POST', d);
+        <Factors
+          submit={submit}
+          busy={busy}
+          error={error}
+          call={call}
+          done={async (accessToken) => {
             try {
               sessionStorage.setItem(OPS_SESSION_KEY, accessToken);
             } catch {
@@ -203,38 +233,8 @@ function Ops() {
             setJwt(accessToken);
             const target = validOpsRoute(location.pathname) ? location.pathname : '/companies';
             await load(target, accessToken);
-          })}
-        >
-          <BrandMark label="EvoWork Ops" />
-          <h1>平台运营后台</h1>
-          <div className="c-field">
-            <label htmlFor="ops-email">运营邮箱</label>
-            <input id="ops-email" className="c-input" type="email" name="email" required />
-          </div>
-          <div className="c-field">
-            <label htmlFor="ops-pwd">密码</label>
-            <input id="ops-pwd" className="c-input" type="password" name="password" required />
-          </div>
-          <div className="c-field">
-            <label htmlFor="ops-otp">动态验证码</label>
-            <input
-              id="ops-otp"
-              className="c-input"
-              name="otp"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              required
-            />
-          </div>
-          {error && (
-            <div className="c-banner c-banner-danger" role="alert">
-              {error}
-            </div>
-          )}
-          <button className="c-btn c-btn-primary" disabled={busy} aria-busy={busy || undefined}>
-            登录
-          </button>
-        </form>
+          }}
+        />
       </main>
     );
 
@@ -654,6 +654,49 @@ function Ops() {
                 </section>
               )}
 
+              {!newCompany && invitation && (
+                <section className="card">
+                  <h2>首位管理员邀请</h2>
+                  <div className="c-row">
+                    <span>
+                      {invitationLabels[invitation.state]} ·{' '}
+                      {invitation.channel === 'sms' ? '手机短信' : '邮箱'}
+                      {invitation.delivery ? ' · ' + deliveryLabels[invitation.delivery] : ''}
+                    </span>
+                    {invitation.state === 'pending' &&
+                      [
+                        'resend',
+                        'revoke',
+                        ...(invitation.channel === 'sms' && invitation.delivery === 'accepted'
+                          ? ['query']
+                          : []),
+                      ].map((action) => (
+                        <button
+                          type="button"
+                          key={action}
+                          className="c-btn c-btn-sm"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              await call(
+                                page + '/invitations/' + invitation.id + '/' + action,
+                                'POST',
+                                {},
+                              );
+                              await load(page);
+                            })
+                          }
+                        >
+                          {action === 'resend'
+                            ? '重发邀请'
+                            : action === 'revoke'
+                              ? '撤销邀请'
+                              : '查询回执'}
+                        </button>
+                      ))}
+                  </div>
+                </section>
+              )}
               <form
                 className="card"
                 onSubmit={submit(async (d) => {
@@ -665,7 +708,12 @@ function Ops() {
                     initialCredits: Number(d.initialCredits || 0),
                   };
                   if (newCompany) {
-                    const data = await call('/companies', 'POST', p);
+                    const data = await call('/companies', 'POST', {
+                      ...p,
+                      channel,
+                      requestKey: key,
+                      email: d.email || undefined,
+                    });
                     await load('/companies/' + data.id);
                   } else {
                     await call(page + '/entitlements', 'PUT', p);
@@ -691,13 +739,43 @@ function Ops() {
                         </select>
                       </div>
                       <div className="c-field">
-                        <label htmlFor="nc-email">首位管理员邮箱</label>
+                        <label htmlFor="nc-channel">邀请渠道</label>
+                        <select
+                          id="nc-channel"
+                          className="c-select"
+                          value={channel}
+                          onChange={(e) => pick(e.target.value)}
+                        >
+                          <option value="sms">手机短信</option>
+                          <option value="email">邮箱</option>
+                        </select>
+                      </div>
+                      <label className="c-field">
+                        首位管理员姓名
+                        <input name="memberName" className="c-input" required maxLength={60} />
+                      </label>
+                      {channel === 'sms' && (
+                        <label className="c-field">
+                          首位管理员手机号
+                          <input
+                            name="phone"
+                            type="tel"
+                            className="c-input"
+                            placeholder="中国内地 +86"
+                            required
+                          />
+                        </label>
+                      )}
+                      <div className="c-field">
+                        <label htmlFor="nc-email">
+                          首位管理员邮箱{channel === 'sms' ? '（选填，仅作联系）' : ''}
+                        </label>
                         <input
                           id="nc-email"
                           className="c-input"
                           type="email"
                           name="email"
-                          required
+                          required={channel === 'email'}
                         />
                       </div>
                       <div className="c-field">

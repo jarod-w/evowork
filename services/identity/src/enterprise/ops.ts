@@ -1,3 +1,4 @@
+import { destination, once, issue, manageInvitation, invitationSummary } from './invitations.js';
 import { changes } from './governance.js';
 import { z } from 'zod';
 import { creditsForPayment, type OpsClaims } from '@evowork/account';
@@ -9,9 +10,7 @@ import {
   bump,
   check,
   checkSeats,
-  email,
   id,
-  invite,
   lockCompany,
   name,
   position,
@@ -26,7 +25,8 @@ const license = z.object({
 });
 const company = license.extend({
   name,
-  email,
+  ...destination,
+  memberName: z.string().trim().min(1).max(60).optional(),
   industry: z.enum(['industry.eyewear-mfg', 'industry.general-psi']),
   initialCredits: amount.default(0),
 });
@@ -110,14 +110,13 @@ async function openCompany(db: Db, ctx: Context, op: string, p: z.infer<typeof c
   }
   if (p.initialCredits)
     await deposit(db, t, op, { type: 'grant', amount: p.initialCredits, refNo: 'opening:' + t });
-  const invitation = await invite(db, ctx, p.email, t);
+  const invitation = await issue(db, ctx, t, p, true);
   check(invitation);
   await db.query(
-    "INSERT INTO memberships(tenant_id,user_id,role,position_code,seat_assigned,can_view_cost,data_scope) VALUES($1,$2,'admin','boss',true,true,'all')",
-    [t, invitation.userId],
+    "INSERT INTO memberships(tenant_id,user_id,role,position_code,seat_assigned,can_view_cost,data_scope,member_name) VALUES($1,$2,'admin','boss',true,true,'all',$3)",
+    [t, invitation.userId, p.memberName],
   );
-  await invitation.send();
-  return { id: t };
+  return { id: t, invitationId: invitation.invitationId };
 }
 
 const unit = z.enum(['token_in', 'token_cached', 'token_out', 'image', 'video_second', 'tts_char']);
@@ -313,6 +312,13 @@ export async function operations(
     else await saveModel(db, ctx, body);
     return { ok: true };
   }
+  const pending =
+    /^\/ops\/v1\/companies\/([\w-]+)\/invitations\/([\w-]+)\/(resend|revoke|query)$/.exec(path);
+  if (pending && method === 'POST') {
+    check(root || op.role === 'sales_ops');
+    await lockCompany(db, pending[1]!);
+    return manageInvitation(db, ctx, pending[1]!, pending[2]!, pending[3]!, true);
+  }
   const match =
     /^\/ops\/v1\/companies(?:\/([\w-]+)(?:\/(status|entitlements|credits|arrears))?)?$/.exec(path);
   check(match, 404, '未找到接口');
@@ -332,6 +338,12 @@ export async function operations(
     check(rows.length, 404, '未找到公司');
     return {
       company: rows[0],
+      invitation: (
+        await db.query(
+          invitationSummary + ' and i.first_admin order by i.created_at desc limit 1',
+          [t],
+        )
+      ).rows[0],
       ledger: (
         await db.query(
           'SELECT entry_type,credit_delta,paid_amount_fen,ref_no,created_at FROM tenant_credit_ledger WHERE tenant_id=$1 ORDER BY created_at DESC',
@@ -349,7 +361,8 @@ export async function operations(
   if (!t && method === 'POST') {
     const p = company.parse(body);
     check(root || !p.initialCredits);
-    return openCompany(db, ctx, op.sub, p);
+    check(!p.phone || p.memberName, 400, '请填写管理员姓名');
+    return once(db, ctx, 'open:' + op.sub, p, () => openCompany(db, ctx, op.sub, p));
   }
   check(t);
   await lockCompany(db, t);

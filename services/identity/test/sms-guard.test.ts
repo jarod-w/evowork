@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { SMS_DDL } from '../src/enterprise/schema.js';
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+it('认证域只开放发码和验码，运营因素仅走回环限制的运营入口', () => {
+  const conf = source('../../../build/enterprise-sites.conf');
+  function site(host: string) {
+    const block = conf
+      .split('<VirtualHost')
+      .find((s) => s.includes('ServerName ' + host + '.nucleant.cn'))!;
+    const paths = Array.from(block.matchAll(/ProxyPassMatch "([^"]+)"/g), (m) => new RegExp(m[1]!));
+    return { block, accepts: (path: string) => paths.some((pattern) => pattern.test(path)) };
+  }
+  const auth = site('auth'),
+    ops = site('ops'),
+    share = site('share');
+  for (const path of ['/auth/v1/sms/send', '/auth/v1/sms/verify']) {
+    expect(auth.accepts(path)).toBe(true);
+    expect(ops.accepts(path) || share.accepts(path)).toBe(false);
+  }
+  for (const path of ['/ops/v1/login/sms', '/ops/v1/login/bind', '/ops/v1/login/bind/verify']) {
+    expect(ops.accepts(path)).toBe(true);
+    expect(auth.accepts(path) || share.accepts(path)).toBe(false);
+  }
+  expect(ops.block).toMatch(/<Location \/>\s+Require ip 127\.0\.0\.1/);
+  expect(auth.accepts('/auth/v1/sms/admin')).toBe(false);
+});
+it('验证码不进入数据库明文字段、日志、浏览器持久存储或分享入口', () => {
+  expect(SMS_DDL).not.toMatch(
+    /\b(?:phone|code|otp|request_body|message_body|template_param|plaintext)\s+(text|varchar|jsonb)/i,
+  );
+  for (const f of ['sms', 'ops-factor', 'sms-provider', 'invitations']) {
+    const raw = source('../src/enterprise/' + f + '.ts');
+    expect(raw).not.toMatch(/console\.|process\.(?:stdout|stderr)|\.log\(/);
+  }
+  for (const path of [
+    'web/src/auth/sms',
+    'web/src/ops/factors',
+    'enterprise-console/src/invitations',
+  ]) {
+    const raw = source('../../../apps/' + path + '.tsx');
+    expect(raw).not.toMatch(
+      /localStorage|sessionStorage|document\.cookie|dysmsapi|EVOWORK_SMS_|console\.log/,
+    );
+  }
+});

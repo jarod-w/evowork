@@ -203,12 +203,15 @@ try {
   await page.goto('http://127.0.0.1:5176/');
   await field('email', email);
   await field('password', password);
+  await btn('登录');
   await field('otp', otp.generate());
   const opsLogin = page.waitForResponse((r) => r.url().endsWith('/ops/v1/login'));
   await btn('登录');
   const opsToken = (await (await opsLogin).json()).accessToken;
   await btn('＋ 新建公司');
   await field('name', '天光眼镜');
+  await page.selectOption('#nc-channel', 'email');
+  await field('memberName', '管理员');
   await field('email', account);
   await field('seats', '5');
   await field('initialCredits', '0');
@@ -232,6 +235,8 @@ try {
   await btn('返回公司列表');
   await btn('＋ 新建公司');
   await field('name', '青山贸易');
+  await page.selectOption('#nc-channel', 'email');
+  await field('memberName', '管理员');
   await field('email', account);
   await field('seats', '5');
   await page.selectOption('select[name=industry]', 'industry.general-psi');
@@ -285,18 +290,19 @@ try {
   await btn('成员管理');
   await btn('＋ 邀请成员');
   await page.selectOption('select[name=departmentId]', { label: '销售一部' });
+  await page.selectOption('#dm-channel', 'email');
   await field('email', 'sales@example.org');
   await field('memberName', '林欣');
   await page.selectOption('select[name=position]', 'sales');
   await btn('发送邀请');
-  await page.getByText('sales@example.org').first().waitFor();
+  await page.getByText('s***@example.org').first().waitFor();
   await shot('members');
   await btn('组织架构');
   await salesDept.getByRole('cell', { name: '1', exact: true }).waitFor();
   await salesDept.getByRole('button', { name: '查看成员' }).click();
   if (
-    (await page.locator('tbody tr').filter({ hasText: 'sales@example.org' }).count()) !== 1 ||
-    (await page.locator('tbody tr').filter({ hasText: account }).count())
+    (await page.locator('tbody tr').filter({ hasText: 's***@example.org' }).count()) !== 1 ||
+    (await page.locator('tbody tr').filter({ hasText: 'a***@example.org' }).count())
   )
     throw Error('部门筛选失效');
   await btn('权限管理');

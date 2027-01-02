@@ -116,8 +116,8 @@ export async function modelProxy(
     check(
       (
         await db.query(
-          'SELECT 1 FROM devices WHERE tenant_id=$1 AND user_id=$2 AND device_id=$3 AND challenge IS NULL AND expires_at>now()',
-          [t, u, deviceId],
+          'SELECT 1 FROM devices WHERE tenant_id=$1 AND user_id=$2 AND device_id=$3 AND challenge IS NULL AND expires_at>now() AND EXISTS (SELECT 1 FROM users WHERE id=$2 AND min_token_iat<=$4)',
+          [t, u, deviceId, actor.claims.iat],
         )
       ).rowCount,
       401,

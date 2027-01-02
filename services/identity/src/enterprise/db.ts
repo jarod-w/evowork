@@ -10,7 +10,8 @@ import {
 } from '@evowork/account';
 import { encryptSecret, decryptSecret } from '../secret-box.js';
 import type { Mailer } from '../mailer.js';
-import { ACCOUNT_DDL, ENTERPRISE_DDL, GOVERNANCE_DDL } from './schema.js';
+import type { SmsProvider } from './sms-provider.js';
+import { SMS_DDL, ACCOUNT_DDL, ENTERPRISE_DDL, GOVERNANCE_DDL } from './schema.js';
 
 export type Db = PoolClient;
 export interface Config {
@@ -21,6 +22,7 @@ export interface Config {
     gateway?: { origin: string; token: string };
   };
   pool: Pool;
+  sms?: SmsProvider;
   modelFetch?: typeof fetch;
   lookupUsage?: (requestId: string) => Promise<Record<string, number> | undefined>;
   master: Buffer;
@@ -31,6 +33,11 @@ export interface Config {
   operator?: { email: string; password: string; secret: string };
 }
 export interface Context extends Config {
+  request?: {
+    session: string;
+    ip: string;
+    after: (job: () => Promise<void>, background?: boolean) => void;
+  };
   keys: Es256KeyPair;
   pqcKeys: MlDsa65KeyPair;
 }
@@ -111,6 +118,10 @@ export async function migrate(config: Config): Promise<Context> {
       UPDATE credit_task_totals t SET business_history_key='' WHERE EXISTS (
         SELECT 1 FROM credit_charge_records r WHERE r.tenant_id=t.tenant_id AND r.budget_ref=t.budget_ref AND r.app_id LIKE 'psi.%'
       )`);
+    if (
+      (await db.query('INSERT INTO identity_migrations VALUES(7) ON CONFLICT DO NOTHING')).rowCount
+    )
+      await db.query(SMS_DDL);
     const readKeys = async () => {
       const result = await db.query<{ key_enc: string }>('SELECT key_enc FROM signing_keys');
       const decoded = result.rows.map((r) => JSON.parse(decryptSecret(config.master, r.key_enc)));
@@ -152,27 +163,24 @@ export async function checkSeats(db: Db, t: string) {
   ).rows[0];
   check(Number(counts.used) <= counts.seats_limit, 409, '席位不足，请联系运营增购');
 }
-export async function invite(db: Db, ctx: Context, address: string, tenant?: string) {
+export async function invite(db: Db, ctx: Context, address: string) {
   const user = (
     await db.query(
       'INSERT INTO users(id,email) VALUES($1,$2) ON CONFLICT(email) DO UPDATE SET email=excluded.email RETURNING id,password_hash',
       [id(), address],
     )
   ).rows[0];
-  if (!tenant && user.password_hash) return;
+  if (user.password_hash) return;
   const raw = token();
-  await db.query('DELETE FROM invitations WHERE user_id=$1 AND tenant_id IS NOT DISTINCT FROM $2', [
+  await db.query('DELETE FROM invitations WHERE user_id=$1 AND tenant_id IS NULL AND NOT reset', [
     user.id,
-    tenant,
   ]);
   await db.query(
-    "INSERT INTO invitations(digest,user_id,tenant_id,expires_at) VALUES($1,$2,$3,now()+interval '48 hours')",
-    [digest(raw), user.id, tenant],
+    "INSERT INTO invitations(digest,user_id,expires_at) VALUES($1,$2,now()+interval '48 hours')",
+    [digest(raw), user.id],
   );
-  // 调用方完成席位、部门校验后再发送邀请。
   return {
     userId: String(user.id),
-    send: async () =>
-      ctx.mailer.send({ to: address, template: tenant ? 'invite' : 'verify', token: raw }),
+    send: async () => ctx.mailer.send({ to: address, template: 'verify', token: raw }),
   };
 }

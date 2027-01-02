@@ -17,10 +17,12 @@ import {
 
 import type { SecureVaultAdapter } from '../native/contracts.js';
 
+import { DEFAULT_CLOUD_IDENTITY_ORIGIN } from './identity-origin.js';
 const AUTH_SESSION_STORAGE_KEY = 'evowork.mobile.auth.session.v1';
 const REFRESH_SKEW_MS = 60_000;
 
 export interface StoredAuthSession {
+  readonly enterpriseOrigin?: string;
   readonly accessToken: string;
   readonly refreshToken: string;
   readonly expiresAtMs: number;
@@ -87,7 +89,9 @@ export class MobileAuthSession {
   private readonly now: () => number;
 
   private session: StoredAuthSession | undefined;
-  private pendingPkce: { state: string; codeVerifier: string; redirectUri: string } | undefined;
+  private pendingPkce:
+    | { state: string; codeVerifier: string; redirectUri: string; enterpriseOrigin?: string }
+    | undefined;
   private inflightRefresh: Promise<string> | undefined;
 
   constructor(options: MobileAuthSessionOptions) {
@@ -131,6 +135,7 @@ export class MobileAuthSession {
         typeof parsed.deviceId === 'string'
       ) {
         this.session = {
+          ...(parsed.enterpriseOrigin ? { enterpriseOrigin: parsed.enterpriseOrigin } : {}),
           accessToken: parsed.accessToken,
           refreshToken: parsed.refreshToken,
           expiresAtMs: parsed.expiresAtMs,
@@ -151,11 +156,24 @@ export class MobileAuthSession {
   /**
    * 构造系统浏览器 OAuth 2.0 PKCE (S256) 授权 URL。
    */
-  beginPkceAuthorization(redirectUri: string): PkceAuthorizationRequest {
+  beginPkceAuthorization(
+    redirectUri: string,
+    space: 'personal' | 'company' = 'personal',
+  ): PkceAuthorizationRequest {
     const codeVerifier = toBase64Url(this.crypto.randomBytes(32));
     const codeChallenge = toBase64Url(this.crypto.sha256(utf8ToBytes(codeVerifier)));
     const state = toBase64Url(this.crypto.randomBytes(16));
-    this.pendingPkce = { state, codeVerifier, redirectUri };
+    const origin =
+      space === 'company' &&
+      [DEFAULT_CLOUD_IDENTITY_ORIGIN, 'https://account.nucleant.cn'].includes(this.identityOrigin)
+        ? 'https://auth.nucleant.cn'
+        : this.identityOrigin;
+    this.pendingPkce = {
+      state,
+      codeVerifier,
+      redirectUri,
+      ...(space === 'company' ? { enterpriseOrigin: origin } : {}),
+    };
 
     const query = [
       `response_type=code`,
@@ -167,7 +185,7 @@ export class MobileAuthSession {
     ].join('&');
 
     return {
-      authorizeUrl: `${this.identityOrigin}/signin?space=personal&${query}`,
+      authorizeUrl: `${origin}/signin?space=${space}&${query}`,
       state,
       codeVerifier,
       codeChallenge,
@@ -185,10 +203,10 @@ export class MobileAuthSession {
     if (!this.pendingPkce || this.pendingPkce.state !== input.state) {
       throw new Error('PKCE_STATE_MISMATCH');
     }
-    const { codeVerifier, redirectUri } = this.pendingPkce;
+    const { codeVerifier, redirectUri, enterpriseOrigin } = this.pendingPkce;
     this.pendingPkce = undefined;
 
-    const res = await this.fetchFn(`${this.identityOrigin}/v1/oauth/token`, {
+    const res = await this.fetchFn(`${enterpriseOrigin ?? this.identityOrigin}/v1/oauth/token`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -209,7 +227,7 @@ export class MobileAuthSession {
       refreshToken?: string;
       expires_in?: number;
     };
-    return this.storeTokens(body);
+    return this.storeTokens(body, enterpriseOrigin);
   }
 
   /**
@@ -238,6 +256,7 @@ export class MobileAuthSession {
    * 登出并清空本机 Keychain/Keystore 令牌（断网也必须确保本地凭据彻底清除）。
    */
   async logout(): Promise<void> {
+    const enterpriseOrigin = this.session?.enterpriseOrigin;
     const refreshToken = this.session?.refreshToken;
     this.session = undefined;
     this.pendingPkce = undefined;
@@ -245,25 +264,37 @@ export class MobileAuthSession {
 
     if (!refreshToken) return;
     try {
-      await this.fetchFn(`${this.identityOrigin}/v1/logout`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
+      await this.fetchFn(
+        enterpriseOrigin
+          ? `${enterpriseOrigin}/v1/oauth/token`
+          : `${this.identityOrigin}/v1/logout`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(
+            enterpriseOrigin
+              ? { grant_type: 'revoke', refresh_token: refreshToken }
+              : { refreshToken },
+          ),
+        },
+      );
     } catch {
       /* 离线登出不阻断本地清理 */
     }
   }
 
   private async performRefresh(refreshToken: string): Promise<string> {
-    const res = await this.fetchFn(`${this.identityOrigin}/v1/oauth/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-      }),
-    });
+    const res = await this.fetchFn(
+      `${this.session?.enterpriseOrigin ?? this.identityOrigin}/v1/oauth/token`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+        }),
+      },
+    );
     if (res.status === 401 || res.status === 403) {
       this.session = undefined;
       await this.vault.deleteItem(AUTH_SESSION_STORAGE_KEY);
@@ -279,20 +310,26 @@ export class MobileAuthSession {
       refreshToken?: string;
       expires_in?: number;
     };
-    const next = await this.storeTokens({
-      ...body,
-      refresh_token: body.refresh_token ?? body.refreshToken ?? refreshToken,
-    });
+    const next = await this.storeTokens(
+      {
+        ...body,
+        refresh_token: body.refresh_token ?? body.refreshToken ?? refreshToken,
+      },
+      this.session?.enterpriseOrigin,
+    );
     return next.accessToken;
   }
 
-  private async storeTokens(body: {
-    readonly access_token?: string | undefined;
-    readonly accessToken?: string | undefined;
-    readonly refresh_token?: string | undefined;
-    readonly refreshToken?: string | undefined;
-    readonly expires_in?: number | undefined;
-  }): Promise<StoredAuthSession> {
+  private async storeTokens(
+    body: {
+      readonly access_token?: string | undefined;
+      readonly accessToken?: string | undefined;
+      readonly refresh_token?: string | undefined;
+      readonly refreshToken?: string | undefined;
+      readonly expires_in?: number | undefined;
+    },
+    enterpriseOrigin?: string,
+  ): Promise<StoredAuthSession> {
     const accessToken = body.access_token ?? body.accessToken;
     const refreshToken = body.refresh_token ?? body.refreshToken;
     if (!accessToken || !refreshToken) {
@@ -301,6 +338,7 @@ export class MobileAuthSession {
     const claims = parseJwtClaimsUnsafe(accessToken);
     const expiresAtMs = claims.expMs ?? this.now() + Math.max(60, body.expires_in ?? 900) * 1000;
     const next: StoredAuthSession = {
+      ...(enterpriseOrigin ? { enterpriseOrigin } : {}),
       accessToken,
       refreshToken,
       expiresAtMs,
@@ -308,8 +346,8 @@ export class MobileAuthSession {
       ...(claims.sub ? { sub: claims.sub } : {}),
       ...(claims.tenant ? { tenant: claims.tenant } : {}),
     };
-    this.session = next;
     await this.vault.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(next));
+    this.session = next;
     return next;
   }
 }

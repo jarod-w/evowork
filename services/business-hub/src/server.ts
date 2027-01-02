@@ -65,7 +65,7 @@ export function identityReader(
     // 点名查询单独取得当前可见成员，不复用或缓存姓名。
     const hit = opts?.read && !opts.directory ? authzCache.get(cacheKey) : undefined;
     const cached = hit && hit.expiresAt > Date.now() ? hit.auth : undefined;
-    const params = new URLSearchParams({ device: c.deviceId });
+    const params = new URLSearchParams({ device: c.deviceId, iat: String(c.iat) });
     if (opts?.directory) params.set('directory', '1');
     if (cached?.authz_version !== undefined)
       params.set('cachedVersion', String(cached.authz_version));

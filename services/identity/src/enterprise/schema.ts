@@ -276,3 +276,39 @@ ${Object.entries({
 export const ACCOUNT_DDL = `alter table users add column warn_opt_out boolean not null default false,add column warned_month text;
       create table account_sessions(digest text primary key,user_id text not null references users(id),expires_at timestamptz not null);
       create index account_sessions_user on account_sessions(user_id);`;
+
+export const SMS_DDL = `
+ALTER TABLE users ALTER COLUMN email DROP NOT NULL,
+ ADD COLUMN phone_enc text, ADD COLUMN phone_lookup text UNIQUE,
+ ADD COLUMN phone_verified_at timestamptz, ADD COLUMN phone_mask text,
+ ADD COLUMN min_token_iat bigint NOT NULL DEFAULT 0,
+ ADD COLUMN phone_risk boolean NOT NULL DEFAULT false,
+ ADD CONSTRAINT user_contact CHECK (email IS NOT NULL OR phone_lookup IS NOT NULL);
+ALTER TABLE platform_ops_users ADD COLUMN phone_enc text, ADD COLUMN phone_lookup text UNIQUE,
+ ADD COLUMN phone_verified_at timestamptz, ADD COLUMN phone_mask text;
+ALTER TABLE devices ADD COLUMN sms_only boolean NOT NULL DEFAULT false, ADD COLUMN console_login boolean NOT NULL DEFAULT false;
+ALTER TABLE invitations ADD COLUMN id text NOT NULL UNIQUE DEFAULT gen_random_uuid()::text,
+ ADD COLUMN channel text NOT NULL DEFAULT 'email', ADD COLUMN first_admin boolean NOT NULL DEFAULT false,
+ ADD COLUMN state text NOT NULL DEFAULT 'pending', ADD COLUMN generation int NOT NULL DEFAULT 1,
+ ADD COLUMN optional_contact_enc text, ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
+UPDATE invitations i SET first_admin=true FROM memberships m WHERE i.tenant_id=m.tenant_id AND m.user_id=i.user_id AND m.role='admin' AND NOT EXISTS(SELECT 1 FROM memberships a WHERE a.tenant_id=m.tenant_id AND a.activated);
+CREATE UNIQUE INDEX pending_invitation ON invitations(tenant_id,user_id) WHERE state='pending' AND tenant_id IS NOT NULL;
+CREATE TABLE invitation_requests(scope text, request_key text, fingerprint text NOT NULL, tenant_id text NOT NULL, invitation_id text NOT NULL, PRIMARY KEY(scope,request_key));
+CREATE TABLE sms_challenges(
+ id text PRIMARY KEY, purpose text NOT NULL, realm text NOT NULL, phone_lookup text NOT NULL,
+ session_hash text NOT NULL, subject text, binding jsonb NOT NULL, verifier text,
+ expires_at timestamptz NOT NULL, attempts int NOT NULL DEFAULT 0, consumed_at timestamptz,
+ proof_hash text UNIQUE);
+CREATE INDEX challenge_target ON sms_challenges(phone_lookup,purpose);
+CREATE INDEX challenge_expiry ON sms_challenges(expires_at);
+CREATE TABLE ops_login_challenges(
+ id text PRIMARY KEY, actor text NOT NULL, role text NOT NULL, session_hash text NOT NULL,
+ phone_lookup text, expires_at timestamptz NOT NULL, attempts int NOT NULL DEFAULT 0);
+CREATE TABLE sms_deliveries(
+ id text PRIMARY KEY, invitation_id text, generation int, challenge_id text UNIQUE,
+ template text NOT NULL, state text NOT NULL DEFAULT 'pending', biz_id text,
+ created_at timestamptz NOT NULL DEFAULT now(),accepted_at timestamptz,error_class text,
+ UNIQUE(invitation_id,generation));
+CREATE TABLE sms_limits(bucket text NOT NULL, at_time timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE INDEX sms_window ON sms_limits(bucket,at_time);
+`;

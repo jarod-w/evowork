@@ -1,3 +1,5 @@
+import { destination, once, issue, manageInvitation, expireInvites } from './invitations.js';
+import { privileged, sensitive, sensitiveCode } from './sms.js';
 import { createDefaultSensitivePolicy, parseSensitivePolicyConfig } from '@evowork/sensitive';
 import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { z } from 'zod';
@@ -8,9 +10,7 @@ import {
   bump,
   check,
   checkSeats,
-  email,
   id,
-  invite,
   lockCompany,
   month,
   name,
@@ -78,16 +78,51 @@ async function editMember(
     m.memberName || null,
   ];
   if (!target) {
-    const pending = await invite(db, ctx, member.extend({ email }).parse(body).email, t);
-    check(pending);
-    fields[1] = pending.userId;
-    await db.query(
-      'INSERT INTO memberships(tenant_id,user_id,department_id,role,position_code,seat_assigned,data_scope,monthly_credit_cap,status,can_view_cost,member_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-      fields,
-    );
-    await checkSeats(db, t);
-    await pending.send();
+    const input = member.extend(destination).parse(body);
+    check(m.status === 'active' && (!input.phone || m.memberName), 400, '请填写邀请姓名并启用成员');
+    return once(db, ctx, 'member:' + t + ':' + u, input, async () => {
+      if (privileged(m.role)) await sensitive(db, ctx, u, t, 'members', body);
+      await expireInvites(db, t);
+      const pending = await issue(db, ctx, t, input);
+      check(pending);
+      fields[1] = pending.userId;
+      const inserted = await db.query(
+        'INSERT INTO memberships(tenant_id,user_id,department_id,role,position_code,seat_assigned,data_scope,monthly_credit_cap,status,can_view_cost,member_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(tenant_id,user_id) DO UPDATE SET department_id=$3,role=$4,position_code=$5,seat_assigned=$6,data_scope=$7,monthly_credit_cap=$8,status=$9,can_view_cost=$10,member_name=$11 WHERE NOT memberships.activated RETURNING user_id',
+        fields,
+      );
+      check(inserted.rowCount, 409, '成员已加入企业');
+      await checkSeats(db, t);
+      await bump(db, t);
+      return { id: t, invitationId: pending.invitationId };
+    });
   } else {
+    const existing = (
+      await db.query(
+        'select role,status,seat_assigned,activated from memberships where tenant_id=$1 and user_id=$2',
+        [t, target],
+      )
+    ).rows[0];
+    check(existing, 404, '成员不存在');
+    if (!existing.activated && m.seat)
+      check(
+        (
+          await db.query(
+            "select 1 from invitations where tenant_id=$1 and user_id=$2 and state='pending' and expires_at>now()",
+            [t, target],
+          )
+        ).rowCount,
+        409,
+        '请重新邀请该成员',
+      );
+    if (
+      (privileged(existing.role) || privileged(m.role)) &&
+      (existing.role !== m.role ||
+        m.status !== existing.status ||
+        m.seat !== existing.seat_assigned)
+    )
+      await sensitive(db, ctx, u, t, 'members/' + target, body);
+    if (existing.role !== m.role || m.status !== 'active' || !m.seat)
+      await db.query('delete from devices where tenant_id=$1 and user_id=$2', [t, target]);
     check(
       (
         await db.query(
@@ -215,7 +250,7 @@ async function summary(db: Db, t: string, u: string) {
 export async function memberDirectory(db: Db, auth: Awaited<ReturnType<typeof authorization>>) {
   return (
     await db.query<{ user_id: string; label: string; department: string | null }>(
-      "select m.user_id,coalesce(m.member_name,split_part(u.email,'@',1)) label,d.name department from memberships m join users u on u.id=m.user_id left join departments d on d.id=m.department_id and d.tenant_id=m.tenant_id where m.tenant_id=$1 and (m.user_id=$2 or $3 or m.department_id=any($4))",
+      "select m.user_id,coalesce(m.member_name,split_part(u.email,'@',1),u.phone_mask) label,d.name department from memberships m join users u on u.id=m.user_id left join departments d on d.id=m.department_id and d.tenant_id=m.tenant_id where m.tenant_id=$1 and (m.user_id=$2 or $3 or m.department_id=any($4))",
       [auth.tenantId, auth.userId, auth.dataScope === 'all', auth.departmentIds],
     )
   ).rows;
@@ -274,6 +309,11 @@ export async function tenant(
     return { ok: true };
   }
   check(['boss', 'admin'].includes(m.role));
+  if (method === 'POST' && (path === 'sms/send' || path === 'sms/verify'))
+    return sensitiveCode(db, ctx, u, t, path === 'sms/verify', body);
+  const invitation = /^invitations\/([\w-]+)\/(resend|revoke|query)$/.exec(path);
+  if (invitation && method === 'POST')
+    return manageInvitation(db, ctx, t, invitation[1]!, invitation[2]!);
   const managed = await governance(db, t, u, method, path, body, ctx.master);
   if (managed) return managed;
   if (!write && path === 'data-protection/stats') {
@@ -321,7 +361,8 @@ export async function tenant(
   const review = /^(access-requests|budget\/requests)\/([\w-]+)\/(approve|reject)$/.exec(path);
   if (org?.[1] === 'members') {
     check(org[2] ? method === 'PUT' : method === 'POST');
-    await editMember(db, ctx, t, u, org[2], body);
+    const result = await editMember(db, ctx, t, u, org[2], body);
+    if (result) return result;
   } else if (org) await department(db, t, method, org[2], body);
   else if (method === 'POST' && path === 'grants/preview')
     return change(db, t, u, m.authz_version, body, true);
