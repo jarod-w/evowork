@@ -8,11 +8,9 @@
  *      子目录上（app-server-protocol / extension-api / hooks / skills / core-plugins /
  *      protocol / collaboration-mode-templates）。总提交数没有意义 —— 一天 50 个提交里
  *      49 个改 TUI 与我们无关，剩下 1 个改 v2 协议才是要看的。
- *   ② **断言复核**：把 scripts/kernel-assertions.json（= 设计文档 F1–F29 的机器孪生）逐条
- *      在**当前签出**上重跑。行号漂移只报不failed；needle 消失或枚举变体数变化才算 BROKEN。
- *   ③ **补丁试合并**：patches/evowork/*.patch 能否干净地打到 origin/main 上（K1、D7）。
- *      现在补丁清单只剩 P4，所以通常是空跑 —— 但这个 job 必须在**有补丁之前**就存在，
- *      否则它永远会被推迟到「等有补丁再说」。
+ *   ② **断言复核**：把 scripts/kernel-assertions.json（= 设计文档 F1–F55 的机器孪生）逐条
+ *      在目标版本上重跑。行号漂移只报告；needle 消失或枚举变体数变化才算 BROKEN。
+ *   ③ **补丁试合并**：和构建使用同一份补丁，在同一份源码上直接试打（K1、D7）。
  *
  * 退出码：0 = 无 BROKEN；1 = 有 BROKEN 或补丁冲突。行号漂移不影响退出码（那是常态）。
  *
@@ -23,9 +21,12 @@
  *   EVOWORK_KERNEL_DIR=/path/to/codex node scripts/kernel-drift.mjs
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { patchDirectory, RELEASE_KERNEL } from './kernel-patches.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KERNEL_DIR = resolve(process.env.EVOWORK_KERNEL_DIR ?? join(REPO_ROOT, '..', 'codex'));
@@ -52,7 +53,12 @@ const asJson = args.has('--json');
 const noFetch = args.has('--no-fetch');
 
 function git(cwd, ...cmd) {
-  return execFileSync('git', cmd, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
+  return execFileSync('git', cmd, {
+    cwd,
+    env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(cwd) },
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  }).trim();
 }
 
 function gitSafe(cwd, ...cmd) {
@@ -79,7 +85,13 @@ function collectCommitDrift() {
   let fetched = false;
   let fetchError = null;
   if (!noFetch) {
-    const r = gitSafe(KERNEL_DIR, 'fetch', '--quiet', 'origin', 'main');
+    const r = gitSafe(
+      KERNEL_DIR,
+      'fetch',
+      '--quiet',
+      'origin',
+      '+refs/heads/main:refs/remotes/origin/main',
+    );
     fetched = r.ok;
     if (!r.ok) fetchError = r.out;
   }
@@ -89,11 +101,12 @@ function collectCommitDrift() {
     return { available: true, head, headDate, fetched, fetchError, upstream: null, behind: null };
   }
 
-  const range = `HEAD..origin/main`;
-  const countAll = Number(gitSafe(KERNEL_DIR, 'rev-list', '--count', range).out || '0');
+  const base = args.has('--from-release') ? RELEASE_KERNEL : 'HEAD';
+  const range = `${base}..origin/main`;
+  const countAll = Number(git(KERNEL_DIR, 'rev-list', '--count', range));
   const watched = [];
   for (const p of WATCHED_PATHS) {
-    const n = Number(gitSafe(KERNEL_DIR, 'rev-list', '--count', range, '--', p).out || '0');
+    const n = Number(git(KERNEL_DIR, 'rev-list', '--count', range, '--', p));
     if (n > 0) watched.push({ path: p, commits: n });
   }
   watched.sort((a, b) => b.commits - a.commits);
@@ -116,6 +129,7 @@ function collectCommitDrift() {
     headDate,
     fetched,
     fetchError,
+    base,
     upstream: upstream.out,
     behind: countAll,
     watched,
@@ -183,124 +197,132 @@ function assertionScope(source, needle, scopeLines) {
   return lines.slice(Math.max(0, index - before), index + after + 1).join('\n');
 }
 
-function checkAssertions() {
-  const manifest = JSON.parse(
-    readFileSync(join(REPO_ROOT, 'scripts/kernel-assertions.json'), 'utf8'),
-  );
-  const results = [];
+function checkFact(a, source) {
+  const root = a.root === 'repo' ? REPO_ROOT : source;
+  const abs = join(root, a.file);
+  if (!existsSync(abs)) {
+    return { actualLine: null, problems: [`文件不存在：${a.file}`] };
+  }
+  const src = readFileSync(abs, 'utf8');
+  const problems = [];
 
-  for (const a of manifest.assertions) {
-    const root = a.root === 'repo' ? REPO_ROOT : KERNEL_DIR;
-    const abs = join(root, a.file);
-    if (!existsSync(abs)) {
-      results.push({
-        id: a.id,
-        status: 'BROKEN',
-        detail: `文件不存在：${a.root === 'repo' ? 'repo:' : ''}${a.file}`,
-        summary: a.summary,
-        impact: a.impact,
-      });
-      continue;
-    }
-    const src = readFileSync(abs, 'utf8');
-    const problems = [];
+  const actualLine = lineOf(src, a.needle);
+  if (actualLine == null) {
+    problems.push(`needle 不存在：\`${a.needle}\``);
+  }
 
-    const actualLine = lineOf(src, a.needle);
-    if (actualLine == null) {
-      problems.push(`needle 不存在：\`${a.needle}\``);
+  const scope = assertionScope(src, a.needle, a.scopeLines);
+  for (const must of a.mustContain ?? []) {
+    if (!scope.includes(must)) problems.push(`mustContain 缺失：\`${must}\``);
+  }
+  for (const mustNot of a.mustNotContain ?? []) {
+    if (scope.includes(mustNot))
+      problems.push(`mustNotContain 命中（上游新增了它）：\`${mustNot}\``);
+  }
+  if (a.enumVariants) {
+    const n = countEnumVariants(src, a.enumVariants.name);
+    if (n == null) problems.push(`找不到 enum ${a.enumVariants.name}`);
+    else if (n !== a.enumVariants.expected) {
+      problems.push(`enum ${a.enumVariants.name} 变体数 ${a.enumVariants.expected} → **${n}**`);
     }
-
-    const scope = assertionScope(src, a.needle, a.scopeLines);
-    for (const must of a.mustContain ?? []) {
-      if (!scope.includes(must)) problems.push(`mustContain 缺失：\`${must}\``);
-    }
-    for (const mustNot of a.mustNotContain ?? []) {
-      if (scope.includes(mustNot))
-        problems.push(`mustNotContain 命中（上游新增了它）：\`${mustNot}\``);
-    }
-    if (a.enumVariants) {
-      const n = countEnumVariants(src, a.enumVariants.name);
-      if (n == null) problems.push(`找不到 enum ${a.enumVariants.name}`);
-      else if (n !== a.enumVariants.expected) {
-        problems.push(`enum ${a.enumVariants.name} 变体数 ${a.enumVariants.expected} → **${n}**`);
-      }
-    }
-    if (a.structFields) {
-      const fields = structFieldNames(src, a.structFields.name);
-      if (fields == null) problems.push(`找不到 struct ${a.structFields.name}`);
-      else {
-        for (const forbidden of a.structFields.mustNotHave ?? []) {
-          if (fields.includes(forbidden)) {
-            problems.push(
-              `struct ${a.structFields.name} 新增了字段 \`${forbidden}\` —— 断言可能已被上游推翻（这是好消息，去掉自建部分）`,
-            );
-          }
+  }
+  if (a.structFields) {
+    const fields = structFieldNames(src, a.structFields.name);
+    if (fields == null) problems.push(`找不到 struct ${a.structFields.name}`);
+    else {
+      for (const forbidden of a.structFields.mustNotHave ?? []) {
+        if (fields.includes(forbidden)) {
+          problems.push(
+            `struct ${a.structFields.name} 新增了字段 \`${forbidden}\` —— 断言可能已被上游推翻（这是好消息，去掉自建部分）`,
+          );
         }
       }
     }
+  }
 
-    const moved = actualLine != null && a.line != null && actualLine !== a.line;
-    results.push({
+  return { actualLine, problems };
+}
+
+function checkAssertions(source, commit) {
+  const manifest = JSON.parse(
+    readFileSync(join(REPO_ROOT, 'scripts/kernel-assertions.json'), 'utf8'),
+  );
+  // 共用未变化的断言，只替换发货版本上形状不同的 16 条。
+  const release =
+    commit === RELEASE_KERNEL
+      ? JSON.parse(readFileSync(join(patchDirectory(REPO_ROOT, commit), 'assertions.json'), 'utf8'))
+      : null;
+  if (!manifest.assertions.length) throw new Error('缺少内核断言');
+  const results = manifest.assertions.map((fact) => {
+    const a = release?.assertions.find((item) => item.id === fact.id) ?? fact;
+    const { actualLine, problems } = checkFact(a, source);
+    for (const related of a.also ?? []) {
+      const result = checkFact(related, source);
+      for (const detail of result.problems) problems.push(`${related.file} · ${detail}`);
+    }
+    const expectedLine = release?.lines[fact.id] ?? a.line ?? null;
+    const moved = actualLine != null && expectedLine != null && actualLine !== expectedLine;
+    return {
       id: a.id,
       summary: a.summary,
       impact: a.impact,
       file: a.file,
-      expectedLine: a.line ?? null,
+      expectedLine,
       actualLine,
       status: problems.length ? 'BROKEN' : moved ? 'LINE-MOVED' : 'OK',
-      detail: problems.join('；') || (moved ? `行号 ${a.line} → ${actualLine}` : ''),
-    });
-  }
-
-  return { baseline: manifest.baseline, results };
+      detail: problems.join('；') || (moved ? `行号 ${expectedLine} → ${actualLine}` : ''),
+    };
+  });
+  return { baseline: release?.baseline ?? manifest.baseline, results };
 }
 
-// ─────────────────────────────── ③ 补丁试合并 ───────────────────────────────
-
-function trialMergePatches() {
-  const dir = join(REPO_ROOT, 'patches/evowork');
-  const patches = existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith('.patch'))
-        .sort()
-    : [];
-  if (patches.length === 0) {
+// 直接按构建顺序应用到临时副本。三方合并可能只在有旧 blob 的本机成功。
+function trialMergePatches(source, target) {
+  const dir = patchDirectory(REPO_ROOT, target);
+  const patches = readdirSync(dir)
+    .filter((f) => f.endsWith('.patch'))
+    .sort();
+  if (!patches.length) throw new Error('缺少内核补丁');
+  const out = patches.map((patch) => {
+    const r = gitSafe(source, 'apply', '--whitespace=nowarn', join(dir, patch));
     return {
-      patches: [],
-      note: '补丁清单为空（当前设计只剩 P4 品牌字符串，尚未落成补丁）。job 先立住，等有补丁时零改动生效。',
-    };
-  }
-  if (!existsSync(join(KERNEL_DIR, '.git'))) {
-    return { patches, note: `内核签出不存在，跳过试合并：${KERNEL_DIR}` };
-  }
-
-  const target = gitSafe(KERNEL_DIR, 'rev-parse', 'origin/main').ok ? 'origin/main' : 'HEAD';
-  const out = [];
-  for (const p of patches) {
-    const abs = join(dir, p);
-    // --check 只检查能否应用，不改工作区；不切分支，避免污染开发者的签出
-    const r = gitSafe(KERNEL_DIR, 'apply', '--check', '--3way', abs);
-    out.push({
-      patch: p,
+      patch,
       target,
       applies: r.ok,
       error: r.ok ? null : r.out.split('\n').slice(0, 4).join(' / '),
-    });
-  }
+    };
+  });
   return { patches: out, target };
 }
 
-// ─────────────────────────────── 报告 ───────────────────────────────
+// 使用独立索引导出目标，既不修改内核工作树，也不拿当前 HEAD 冒充 origin/main。
+function verifyRevision(drift) {
+  if (!drift.available || drift.fetchError || (!noFetch && !drift.upstream)) {
+    throw new Error(drift.reason ?? drift.fetchError ?? '未取得 origin/main');
+  }
+  const target = git(KERNEL_DIR, 'rev-parse', noFetch ? 'HEAD' : 'origin/main');
+  const temp = mkdtempSync(join(tmpdir(), 'evowork-kernel-'));
+  const src = join(temp, 'src');
+  try {
+    const options = {
+      cwd: KERNEL_DIR,
+      env: { ...process.env, GIT_INDEX_FILE: join(temp, 'index') },
+    };
+    execFileSync('git', ['read-tree', target], options);
+    execFileSync('git', ['checkout-index', '-a', `--prefix=${src}${sep}`], options);
+    const assertions = checkAssertions(src, target);
+    const merge = trialMergePatches(src, target);
+    return { assertions, merge };
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
 
 const drift = collectCommitDrift();
-const assertions = checkAssertions();
-const merge = trialMergePatches();
-
+const { assertions, merge } = verifyRevision(drift);
 const broken = assertions.results.filter((r) => r.status === 'BROKEN');
 const movedLines = assertions.results.filter((r) => r.status === 'LINE-MOVED');
-const conflicts = Array.isArray(merge.patches)
-  ? merge.patches.filter((p) => p.applies === false)
-  : [];
+const conflicts = merge.patches.filter((p) => !p.applies);
 
 if (asJson) {
   console.log(JSON.stringify({ kernelDir: KERNEL_DIR, drift, assertions, merge }, null, 2));
@@ -312,7 +334,9 @@ if (asJson) {
   if (drift.available) {
     L.push(`- 当前 HEAD：\`${drift.head}\`（${drift.headDate}）`);
     if (drift.upstream) {
-      L.push(`- origin/main：\`${drift.upstream}\`，落后 **${drift.behind}** 个提交`);
+      L.push(
+        `- origin/main：\`${drift.upstream}\`，相对 \`${drift.base}\` 新增 **${drift.behind}** 个提交`,
+      );
     } else {
       L.push(
         `- origin/main 不可用${drift.fetchError ? `（fetch 失败：${drift.fetchError.split('\n')[0]}）` : ''}`,
@@ -373,14 +397,11 @@ if (asJson) {
 
   L.push('## ③ 补丁试合并（K1 / D7）');
   L.push('');
-  if (merge.note) {
-    L.push(merge.note);
-  } else {
-    L.push(`目标：\`${merge.target}\``);
-    L.push('');
-    for (const p of merge.patches) {
-      L.push(`- ${p.applies ? '✅' : '❌'} \`${p.patch}\`${p.error ? ` —— ${p.error}` : ''}`);
-    }
+
+  L.push(`目标：\`${merge.target}\``);
+  L.push('');
+  for (const p of merge.patches) {
+    L.push(`- ${p.applies ? '✅' : '❌'} \`${p.patch}\`${p.error ? ` —— ${p.error}` : ''}`);
   }
   L.push('');
   console.log(L.join('\n'));

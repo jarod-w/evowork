@@ -105,3 +105,10 @@ Linux 打包前在目标架构运行 `node scripts/build-office-runtime.mjs`，
 可使用 `--bundle <离线解释器与wheel目录>` 或 `--from-runtime <完整已安装目录>`。
 输出 `build/office/<os>-<arch>/runtime/`，搬迁后验证解释器、包版本、模块与字体。
 最终验收未通过时停止打包。`verify-packaged-app.mjs` 验证实际随包成品向全新目录本地部署、零下载、零 pip。
+
+
+### 内核复核版本
+
+默认抓取并检查 `origin/main`。使用 `--no-fetch` 检查本地 HEAD 的提交内容。每日任务在完整 main 签出上加 `--from-release` 统计相对发货内核的提交量。脚本把选定版本导出到临时目录，先执行断言，再按构建顺序直接应用补丁，结束后删除副本。源码缺失、抓取失败、断言失效和补丁冲突都应让 CI 失败。
+
+断言的 `also` 列出同一行为涉及的其他文件或局部分支，每项都必须成立。当前版本的结论和路径见 [设计文档 §4](../docs/design/README.md#4-内核实测核对结果)。发布内核升级时需要一并检查 desktop-build 的 CODEX_REV、kernel-patches.mjs、补丁、协议契约和第三方声明。

@@ -1,5 +1,7 @@
 # P6 · 覆盖已有文件要审批（`0001-exec-overwrite-approval.patch`）
 
+上游 `cfbdbdcc4a63` 的审批输入已移到 `request.prepared`，覆盖检查读取 `resolved.command` 和 `cwd`，执行时保留原有审批结论的优先级。
+
 2026-10-01，外部验收 D1-2 复现后用户批准。总纲 §7 P6、10 §2.4。
 
 ## 改了什么

@@ -37,22 +37,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: openai/codex
+          ref: main
           path: codex
+          persist-credentials: false
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      # 内核签出的 HEAD 就是上游最新，直接对比会永远显示"落后 0 个提交"。
-      # 我们要比的是「EvoWork 当前锁定的内核基线」与上游最新的差距，
-      # 所以把内核回退到断言清单里记录的基线提交上，再让脚本 fetch origin/main。
-      - name: 把内核回退到 EvoWork 锁定的基线
-        working-directory: codex
-        run: |
-          BASE=$(node -e "console.log(require('${GITHUB_WORKSPACE}/evowork/scripts/kernel-assertions.json').baseline.commit)")
-          echo "锁定基线：$BASE"
-          git checkout --quiet "$BASE"
 
       - name: 生成报告
         id: report
@@ -60,9 +52,9 @@ jobs:
         env:
           EVOWORK_KERNEL_DIR: ${{ github.workspace }}/codex
         run: |
-          set +e
-          node scripts/kernel-drift.mjs > drift.md
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          status=0
+          node scripts/kernel-drift.mjs --no-fetch --from-release > drift.md || status=$?
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           cat drift.md >> "$GITHUB_STEP_SUMMARY"
           cat drift.md
 

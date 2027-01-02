@@ -69,7 +69,7 @@ jobs:
         id: kernel
         with:
           path: build/kernel
-          key: kernel-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CODEX_REV }}-${{ hashFiles('scripts/build-kernel.mjs', 'patches/evowork/*.patch') }}
+          key: kernel-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.CODEX_REV }}-${{ hashFiles('scripts/build-kernel.mjs', 'scripts/kernel-patches.mjs', 'scripts/kernel-provenance.mjs', 'patches/evowork/**/*.patch') }}
 
       - uses: actions/checkout@v7
         if: steps.kernel.outputs.cache-hit != 'true'

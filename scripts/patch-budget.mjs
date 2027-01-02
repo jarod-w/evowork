@@ -15,8 +15,10 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { patchDirectory, RELEASE_KERNEL } from './kernel-patches.mjs';
+
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PATCH_DIR = join(REPO_ROOT, 'patches/evowork');
+const PATCH_DIR = patchDirectory(REPO_ROOT);
 
 /** CLAUDE.md K1 的硬上限。改这两个数字要先改 CLAUDE.md 与总纲 G3。 */
 const MAX_FILES = 5;
@@ -40,43 +42,44 @@ function parsePatch(text) {
   return { files: [...files], changed };
 }
 
-const patches = existsSync(PATCH_DIR)
-  ? readdirSync(PATCH_DIR)
-      .filter((f) => f.endsWith('.patch'))
-      .sort()
-  : [];
+for (const [version, dir] of [
+  ['main', PATCH_DIR],
+  [RELEASE_KERNEL, patchDirectory(REPO_ROOT, RELEASE_KERNEL)],
+]) {
+  console.log(version);
+  const patches = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith('.patch'))
+        .sort()
+    : [];
 
-const problems = [];
-const rows = [];
-const allFiles = new Set();
-let totalLines = 0;
+  const problems = [];
+  const rows = [];
+  const allFiles = new Set();
+  let totalLines = 0;
 
-for (const name of patches) {
-  const text = readFileSync(join(PATCH_DIR, name), 'utf8');
-  const { files, changed } = parsePatch(text);
-  files.forEach((f) => allFiles.add(f));
-  totalLines += changed;
-  rows.push({ name, files: files.length, changed });
+  for (const name of patches) {
+    const text = readFileSync(join(dir, name), 'utf8');
+    const { files, changed } = parsePatch(text);
+    files.forEach((f) => allFiles.add(f));
+    totalLines += changed;
+    rows.push({ name, files: files.length, changed });
 
-  const rationale = join(PATCH_DIR, `${name.replace(/\.patch$/, '')}.md`);
-  if (!existsSync(rationale)) {
-    problems.push(`\`${name}\` 缺少同名说明文件 \`${name.replace(/\.patch$/, '')}.md\`（D7 要求）`);
-  } else if (!RATIONALE_HEADING.test(readFileSync(rationale, 'utf8'))) {
-    problems.push(
-      `\`${name}\` 的说明文件里没有「为什么扩展点做不到」这一节 —— 要对技能 / MCP / hooks / extension-api 四个扩展点逐一说明（K3）`,
-    );
+    const rationale = join(PATCH_DIR, `${name.replace(/\.patch$/, '')}.md`);
+    if (!existsSync(rationale)) {
+      problems.push(
+        `\`${name}\` 缺少同名说明文件 \`${name.replace(/\.patch$/, '')}.md\`（D7 要求）`,
+      );
+    } else if (!RATIONALE_HEADING.test(readFileSync(rationale, 'utf8'))) {
+      problems.push(
+        `\`${name}\` 的说明文件里没有「为什么扩展点做不到」这一节 —— 要对技能 / MCP / hooks / extension-api 四个扩展点逐一说明（K3）`,
+      );
+    }
   }
-}
 
-console.log('# 内核补丁预算（K1）');
-console.log('');
-if (patches.length === 0) {
-  console.log(
-    '补丁清单为空。当前设计判定真正需要的补丁只剩 **P4（对外可见品牌字符串）** 一项，尚未落成。',
-  );
+  console.log('# 内核补丁预算（K1）');
   console.log('');
-  console.log(`预算：文件 0 / ${MAX_FILES} · 行数 0 / ${MAX_LINES}`);
-} else {
+  if (patches.length === 0) throw new Error('缺少内核补丁 ' + version);
   console.log('| 补丁 | 改动文件数 | 改动行数 |');
   console.log('|---|---|---|');
   for (const r of rows) console.log(`| \`${r.name}\` | ${r.files} | ${r.changed} |`);
@@ -87,26 +90,26 @@ if (patches.length === 0) {
   console.log('');
   console.log('被改的内核文件：');
   for (const f of [...allFiles].sort()) console.log(`- \`${f}\``);
-}
-console.log('');
-
-if (allFiles.size > MAX_FILES) {
-  problems.push(`超出 K1 文件上限：${allFiles.size} > ${MAX_FILES}`);
-}
-if (totalLines > MAX_LINES) {
-  problems.push(`超出 K1 行数上限：${totalLines} > ${MAX_LINES}`);
-}
-
-if (problems.length) {
-  console.log('## ❌ 不合规');
   console.log('');
-  for (const p of problems) console.log(`- ${p}`);
-  console.log('');
-  console.log(
-    '处理顺序（CLAUDE.md §4）：先回到决策树看能不能往**外**推 —— 技能 → MCP → hooks → extension-api；',
-  );
-  console.log('确实都做不到时，先在 docs/ 里写清「为什么扩展点做不到」，再改补丁。');
-  process.exit(1);
-}
 
-console.log('✅ 符合 K1。');
+  if (allFiles.size > MAX_FILES) {
+    problems.push(`超出 K1 文件上限：${allFiles.size} > ${MAX_FILES}`);
+  }
+  if (totalLines > MAX_LINES) {
+    problems.push(`超出 K1 行数上限：${totalLines} > ${MAX_LINES}`);
+  }
+
+  if (problems.length) {
+    console.log('## ❌ 不合规');
+    console.log('');
+    for (const p of problems) console.log(`- ${p}`);
+    console.log('');
+    console.log(
+      '处理顺序（CLAUDE.md §4）：先回到决策树看能不能往**外**推 —— 技能 → MCP → hooks → extension-api；',
+    );
+    console.log('确实都做不到时，先在 docs/ 里写清「为什么扩展点做不到」，再改补丁。');
+    process.exit(1);
+  }
+
+  console.log('✅ 符合 K1。');
+}

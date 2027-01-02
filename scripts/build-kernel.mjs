@@ -24,24 +24,18 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { patchDirectory } from './kernel-patches.mjs';
+import { currentPatches } from './kernel-provenance.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CODEX = resolve(process.env.EVOWORK_CODEX_DIR ?? join(ROOT, '..', 'codex'));
 const SRC = join(ROOT, 'build', '.kernel-src');
 const TARGET = join(ROOT, 'build', '.kernel-target');
-const PATCHES = join(ROOT, 'patches', 'evowork');
 
 const args = new Set(process.argv.slice(2));
 const profile = args.has('--debug') ? 'debug' : 'release';
@@ -72,10 +66,10 @@ if (dirty) {
 }
 
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
-const patches = readdirSync(PATCHES)
-  .filter((name) => name.endsWith('.patch'))
-  .sort();
-const patchList = patches.map((name) => ({ name, sha256: sha(join(PATCHES, name)) }));
+const PATCHES = patchDirectory(ROOT, commit);
+const patchList = currentPatches(ROOT, commit);
+const patches = patchList.map((p) => p.name);
+if (!patches.length) throw new Error('缺少内核补丁');
 const STAMP = join(SRC, '.evowork-stamp');
 const stamp = JSON.stringify({ commit, patches: patchList });
 const upToDate = !checkOnly && existsSync(STAMP) && readFileSync(STAMP, 'utf8') === stamp;

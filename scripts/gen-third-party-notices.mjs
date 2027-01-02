@@ -47,7 +47,7 @@ function readKernelLicenseInfo() {
       ?.trim() ?? '';
   let commit = null;
   try {
-    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+    commit = execFileSync('git', ['rev-parse', '--short=10', 'HEAD'], {
       cwd: KERNEL_DIR,
       encoding: 'utf8',
     }).trim();

@@ -3,3 +3,6 @@
 
 # NSIS Windows license RichEdit control expects CRLF + UTF-8 BOM.
 build/license_*.txt text eol=crlf
+
+# A blank context line in a unified diff is a single space.
+patches/evowork/**/*.patch whitespace=-blank-at-eol

@@ -1,0 +1,297 @@
+{
+  "baseline": {
+    "commit": "d583e73c4d1204f1e9f654ef87065e9f0dd07ac7",
+    "verifiedAt": "2027-01-02",
+    "previousBaselines": [
+      "728cb12fe5 (2026-09-03, 详细设计集 v0.1)",
+      "1c1e17782a (2026-08-31, 总纲 v0.1)"
+    ]
+  },
+  "assertions": [
+    {
+      "id": "F13",
+      "summary": "ThreadItem 共 19 个变体 —— 对话区渲染面是 19 类，不是「消息+工具」两类",
+      "file": "codex-rs/app-server-protocol/src/protocol/v2/item.rs",
+      "needle": "pub enum ThreadItem",
+      "line": 236,
+      "enumVariants": {
+        "name": "ThreadItem",
+        "expected": 19
+      },
+      "impact": "设计 04 §5.2（逐类渲染规范）"
+    },
+    {
+      "id": "F24",
+      "summary": "model_catalog_json 存在时使用 StaticModelsManager；缺失时走 OpenAI 远端目录",
+      "file": "codex-rs/model-provider/src/provider.rs",
+      "needle": "match config_model_catalog {",
+      "line": 551,
+      "scopeLines": {
+        "before": 0,
+        "after": 18
+      },
+      "mustContain": [
+        "StaticModelsManager::new",
+        "OpenAiModelsEndpoint::new",
+        "OpenAiModelsManager::new"
+      ],
+      "impact": "模型下拉真源必须是 EvoWork 网关，不直接用 model/list"
+    },
+    {
+      "id": "F27",
+      "summary": "V2 子代理禁止 app-server 直接输入，后续消息必须由根代理协作工具路由",
+      "file": "codex-rs/app-server/src/request_processors/thread_input.rs",
+      "needle": "direct app-server input is not allowed for multi-agent v2 sub-agents",
+      "line": 9,
+      "scopeLines": {
+        "before": 2,
+        "after": 18
+      },
+      "mustContain": [
+        "can_accept_direct_input",
+        "MultiAgentVersion::V2",
+        "SubAgentSource::ThreadSpawn"
+      ],
+      "impact": "设计 04 §5.6；子代理视图只读，追问经 send_message / followup_task"
+    },
+    {
+      "id": "F28",
+      "summary": "V2 spawn_agent 用 fork_turns 控制创建时上下文快照，默认 all，并返回 canonical agent path",
+      "file": "codex-rs/core/src/tools/handlers/multi_agents_spec.rs",
+      "needle": "\"fork_turns\".to_string(),",
+      "line": 646,
+      "scopeLines": {
+        "before": 8,
+        "after": 130
+      },
+      "mustContain": [
+        "Defaults to `all`",
+        "canonical task name",
+        "final answer will be provided to you",
+        "fork_turns=\"none\"",
+        "fork_turns=\"all\""
+      ],
+      "impact": "设计 04 §5.6.1；上下文只在 spawn 时按 all/none/N 复制，不是持续共享"
+    },
+    {
+      "id": "F29",
+      "summary": "send_message 与 followup_task 共用消息流，只有后者以 TriggerTurn 唤醒空闲代理",
+      "file": "codex-rs/core/src/tools/handlers/multi_agents_v2/message_tool.rs",
+      "needle": "Handles the shared MultiAgentV2 message flow",
+      "line": 41,
+      "scopeLines": {
+        "before": 2,
+        "after": 55
+      },
+      "mustContain": [
+        "MessageDeliveryMode",
+        "MessageDeliveryMode::TriggerTurn",
+        "AgentInput::Message"
+      ],
+      "impact": "设计 04 §5.6；运行中 send_message，空闲 followup_task"
+    },
+    {
+      "id": "F31",
+      "summary": "内核读 SSE 的循环有空闲超时：默认 300s 一帧都没收到就发 idle timeout waiting for SSE，整个回合失败",
+      "file": "codex-rs/codex-api/src/sse/responses.rs",
+      "needle": "response = timeout(idle_timeout, stream.next()) => response,",
+      "line": 591,
+      "scopeLines": {
+        "before": 2,
+        "after": 30
+      },
+      "mustContain": ["idle timeout waiting for SSE"],
+      "impact": "网关必须自己保证连接上一直有帧（server.ts 的心跳）+ 自己先一步判上游死掉（pipeline 的看门狗）"
+    },
+    {
+      "id": "F32",
+      "summary": "response.failed 里内核认不出来的 code → Retryable{message}（认得的 rate_limit_exceeded / slow_down 走 RateLimitExceeded）",
+      "file": "codex-rs/codex-api/src/sse/responses.rs",
+      "needle": "_ => ApiError::Retryable { message, delay },",
+      "line": 468,
+      "scopeLines": {
+        "before": 6,
+        "after": 2
+      },
+      "mustContain": ["rate_limit_exceeded", "try_parse_retry_after"],
+      "impact": "网关的 UPSTREAM_DISCONNECTED 走的就是这个兜底分支：断流/5xx/上游卡死要能自动重试，且 message 要留给用户"
+    },
+    {
+      "id": "F33",
+      "summary": "Stream(..) 可重试（退避）而 ServerOverloaded 是终止态 —— 这决定了网关该用哪个 error.code",
+      "file": "codex-rs/protocol/src/error.rs",
+      "needle": "| CodexErrorDetails::ServerOverloaded",
+      "line": 402,
+      "scopeLines": {
+        "before": 2,
+        "after": 22
+      },
+      "mustContain": ["=> None,", "CodexErrorDetails::Stream(..)", "backoff(retry_count)"],
+      "impact": "用 server_is_overloaded 的后果是**既不重试、又把我们写给用户的话换成内核那句英文**（2026-09-26 三处已改）"
+    },
+    {
+      "id": "F40",
+      "summary": "plugin/list 的 local 类型包含 OpenAI curated 市场（没有远端目录时恒为 true；13 HF5）",
+      "file": "codex-rs/app-server/src/request_processors/plugins.rs",
+      "needle": "/*include_openai_curated*/ !use_remote_global_catalog",
+      "line": 617,
+      "impact": "「套件」Tab 必须按路径滤掉 <kernelHome>/.tmp/（@evowork/catalog 的 listBundles）。它变了不一定是好事：curated 换个目录落盘，过滤就漏了 —— 看一眼新的落盘路径"
+    },
+    {
+      "id": "F47",
+      "summary": "内核只把 error.code == \"context_length_exceeded\" 认作上下文超长；别的码（包括 invalid_prompt）都不触发「标满用量、下一轮先压缩」",
+      "file": "codex-rs/codex-api/src/sse/responses.rs",
+      "needle": "fn is_context_window_error(error: &Error) -> bool {",
+      "line": 721,
+      "scopeLines": {
+        "before": 0,
+        "after": 2
+      },
+      "mustContain": ["Some(\"context_length_exceeded\")"],
+      "impact": "网关把各家的超长报错都映射到这个码（services/gateway/src/providers/registry.ts 的 isContextOverflow）。上游改了码名，那段映射就全部失效，任务又会在超长后卡死"
+    },
+    {
+      "id": "F49",
+      "summary": "configRequirements/read 返回可空的有效 requirements；电脑操控总开关及逐应用/持久约束使用 camelCase 序列化",
+      "file": "codex-rs/app-server-protocol/src/protocol/v2/config.rs",
+      "needle": "pub struct ConfigRequirements {",
+      "line": 413,
+      "scopeLines": {
+        "before": 3,
+        "after": 331
+      },
+      "mustContain": [
+        "#[serde(rename_all = \"camelCase\")]",
+        "pub allow_browser_and_computer_use: Option<bool>",
+        "pub computer_use: Option<ComputerUseRequirements>",
+        "pub allow_persistent_approval: Option<bool>",
+        "pub default_app_access: Option<AllowDenyRequirement>",
+        "pub bundle_ids: Option<BTreeMap<String, AllowDenyRequirement>>",
+        "pub requirements: Option<ConfigRequirements>"
+      ],
+      "impact": "电脑操控 P2 经适配层读取有效 requirements，与 EvoWork 本机 requirements 逐层合并；字段漂移会使准入策略失效，读取失败/形状异常必须保守禁用"
+    },
+    {
+      "id": "F50",
+      "summary": "原生生图工具有功能、provider 能力、模型读图及特定身份门槛（15 §2.2）",
+      "file": "codex-rs/core/src/tools/spec_plan.rs",
+      "needle": "fn image_generation_available(turn_context: &TurnContext, model_info: &ModelInfo) -> bool {",
+      "line": 694,
+      "scopeLines": {
+        "before": 0,
+        "after": 42
+      },
+      "mustContain": [
+        "Feature::ImageGeneration",
+        "PlanType::Free",
+        "capabilities.image_generation",
+        "capabilities.namespace_tools",
+        "InputModality::Image",
+        "provider.uses_openai_actor_authorization()",
+        "provider.requires_openai_auth",
+        "AuthManager::current_auth_uses_codex_backend"
+      ],
+      "impact": "15 的首版路线不以普通 EvoWork BYOK 能启用原生专用生图工具为前提；门槛变化后重新评估路线 A，不得仅靠增加网关端点宣称接通"
+    },
+    {
+      "id": "F51",
+      "summary": "图片扩展配置也检查 OpenAI provider/auth/actor 身份（15 §2.2）",
+      "file": "codex-rs/ext/image-generation/src/extension.rs",
+      "needle": "available: config.model_provider.is_openai()",
+      "line": 41,
+      "scopeLines": {
+        "before": 0,
+        "after": 2
+      },
+      "mustContain": [
+        "config.model_provider.requires_openai_auth",
+        "config.model_provider.uses_openai_actor_authorization()"
+      ],
+      "impact": "15 的原生扩展复用成本评估需要核对这一层及核心工具门槛，不能伪造 provider 身份绕过"
+    },
+    {
+      "id": "F52",
+      "summary": "原生图片模型固定，工具参数未提供模型/尺寸/质量/透明背景/mask（15 §2.2）",
+      "file": "codex-rs/ext/image-generation/src/tool.rs",
+      "needle": "const IMAGE_MODEL: &str = \"gpt-image-2\";",
+      "line": 59,
+      "scopeLines": {
+        "before": 0,
+        "after": 37
+      },
+      "mustContain": [
+        "const MAX_EDIT_IMAGES: usize = 5;",
+        "#[serde(deny_unknown_fields)]",
+        "struct ImagegenArgs {",
+        "prompt: String",
+        "referenced_image_paths: Option<Vec<AbsolutePathBuf>>",
+        "num_last_images_to_include: Option<usize>"
+      ],
+      "mustNotContain": ["mask:", "transparent_background:", "model:", "size:", "quality:"],
+      "impact": "15 提议独立图片能力目录和显式参数；上游若开放工具字段，应重评哪些能力可以复用"
+    },
+    {
+      "id": "F54",
+      "summary": "内核所有「ChatGPT 后端」请求的地址取自配置键 chatgpt_base_url，默认 chatgpt.com（总纲「K6 登记：内核连 ChatGPT 后端」）",
+      "file": "codex-rs/core/src/config/mod.rs",
+      "needle": "chatgpt_base_url: cfg",
+      "line": 4317,
+      "scopeLines": {
+        "before": 0,
+        "after": 3
+      },
+      "mustContain": [".unwrap_or(\"https://chatgpt.com/backend-api/\".to_string())"],
+      "impact": "EvoWork 靠模板根键 chatgpt_base_url = evowork-disabled://… 断掉这类请求；上游改成硬编码地址或换配置键，这个开关就失效，要重跑 scripts/verify-kernel-egress.mjs"
+    },
+    {
+      "id": "F55",
+      "summary": "精选插件预热只看插件功能开关、不看是否登录，地址来自 remote_plugin_service_config（即 chatgpt_base_url）",
+      "file": "codex-rs/core-plugins/src/manager.rs",
+      "needle": "pub async fn featured_plugin_ids_for_config(",
+      "line": 1832,
+      "scopeLines": {
+        "before": 0,
+        "after": 21
+      },
+      "mustContain": [
+        "if !config.plugins_enabled {",
+        "fetch_remote_featured_plugin_ids(",
+        "&remote_plugin_service_config(config)"
+      ],
+      "impact": "未登录也会在启动 / plugin/list 时请求 chatgpt.com（2026-10-22 实测 401）；关插件功能会连本机插件套件一起关，所以改走 chatgpt_base_url"
+    }
+  ],
+  "lines": {
+    "F1": 267,
+    "F2": 674,
+    "F4": 406,
+    "F5": 224,
+    "F6": 16,
+    "F7": 1649,
+    "F8": 1378,
+    "F9": 167,
+    "F12": 33,
+    "F14": 1758,
+    "F15": 95,
+    "F16": 1977,
+    "F17": 2053,
+    "F18": 968,
+    "F19": 441,
+    "F20": 780,
+    "F21": 348,
+    "F22": 780,
+    "F25": 104,
+    "F26": 1319,
+    "F30": 531,
+    "F34": 99,
+    "F35": 800,
+    "F39": 721,
+    "F41": 20,
+    "F42": 147,
+    "F43": 82,
+    "F45": 2258,
+    "F46": 525,
+    "F48": 1660,
+    "F53": 35
+  }
+}

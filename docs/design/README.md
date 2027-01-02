@@ -82,7 +82,34 @@
 
 ---
 
-## 4. 内核实测核对结果（**2026-09-24 协议重新对齐 @ `d583e73c4d12`**）
+## 4. 内核实测核对结果
+
+### 上游兼容性复核（2027-01-02，`cfbdbdcc4a63`）
+
+日常复核和推送检查以实际检出的上游 main 为准。桌面发货仍锁定 `d583e73c4d12`，保留该版本的两份补丁及协议判断。只有完整提交号一致才使用该版本的适配，其他版本必须通过上游检查。缺失签出、断言失效、补丁不能直接应用均阻断 CI。
+
+P6 依据准备后的命令和工作目录判断覆盖写入，保留上游拒绝、人工复核和明确白名单决定。P7 的空树初始化已由上游实现，保留上游的锁、大小限制和损坏恢复，只增补首轮导入、重复准备、成功整理与删除的回归测试。各版本独立核验 K1 预算和构建来源。
+
+| 编号 | 最新结论 | 上游 codex-rs 路径与行号 |
+| --- | --- | --- |
+| F13 | ThreadItem 展平 ThreadItemPayload，保留 19 类载荷并附带起止时间 | `app-server-protocol/src/protocol/v2/item.rs:362`、`app-server-protocol/src/protocol/v2/item.rs:279` |
+| F24 | 显式模型目录优先返回静态管理器，缺省时使用 OpenAI 模型端点与可配置管理器 | `model-provider/src/provider.rs:770` |
+| F27 | 使用 V2 运行时的 V2、V3 子代理禁止 app-server 直接输入 | `app-server/src/request_processors/thread_input.rs:9`、`protocol/src/protocol.rs:3614` |
+| F28 | spawn_agent 的 fork_turns 默认 all，可选 none，返回规范任务名并回传最终答复 | `core/src/tools/handlers/multi_agents_spec.rs:710`、`core/src/tools/handlers/multi_agents_spec.rs:845` |
+| F29 | V2 send_message 仅排队，V3 可唤醒 worker，followup_task 用 TriggerTurn 触发回合 | `core/src/tools/handlers/multi_agents_v2/message_tool.rs:39`、`core/src/tools/handlers/multi_agents_v2/followup_task.rs:40`、`core/src/tools/handlers/multi_agents_v2/send_message.rs:41` |
+| F31 | SSE 读取按拒绝状态和空闲时限计算轮询超时，空闲失败发出 Stream 错误 | `codex-api/src/sse/responses.rs:718` |
+| F32 | response.failed 先识别终止错误，限流采用服务端提示，未知错误保留消息和重试时间 | `codex-api/src/sse/responses_error.rs:88`、`codex-api/src/sse/responses.rs:520` |
+| F33 | Stream 使用退避，ServerOverloaded 仅按服务端重试指示处理 | `protocol/src/error.rs:582`、`protocol/src/error.rs:523` |
+| F40 | plugin/list 显式选择 local 时没有全局远端目录，本地提供方包含精选市场 | `core-plugins/src/provider/local.rs:47`、`app-server/src/request_processors/plugins.rs:613` |
+| F47 | context_length_exceeded 在无状态码或 HTTP 400 时映射到上下文超长，invalid_prompt 独立处理 | `codex-api/src/error.rs:215` |
+| F49 | configRequirements/read 的 requirements 可空，电脑操控和逐应用审批策略使用 camelCase | `app-server-protocol/src/protocol/v2/config.rs:419`、`app-server-protocol/src/protocol/v2/config.rs:907` |
+| F50 | 原生图片工具检查功能、套餐、提供方生图能力、模型读图与身份，不再要求 namespace_tools | `core/src/tools/spec_plan.rs:1115` |
+| F51 | 图片扩展排除同时不满足 OpenAI、OpenAI 认证及 actor 授权的提供方 | `ext/image-generation/src/extension.rs:67` |
+| F52 | 原生图片模型固定 gpt-image-2，最多五张引用，支持 GIF 和透明背景，未开放模型、尺寸、质量和遮罩 | `ext/image-generation/src/tool.rs:80`、`ext/image-generation/src/tool.rs:147` |
+| F54 | 内核从配置读取 chatgpt_base_url，默认值由模型提供方常量给出 | `core/src/config/mod.rs:5187`、`model-provider/src/chatgpt_base_url.rs:6` |
+| F55 | 精选插件预热先检查开关和缓存，再按配置的 ChatGPT 地址查询远端 | `core-plugins/src/manager.rs:2440`、`core-plugins/src/manager.rs:274` |
+
+### 发货内核核对记录（2026-09-24，`d583e73c4d12`）
 
 CLAUDE.md 要求「引用内核代码用 `path:line` 并当场核对」。下表是本轮为写这套文档而实测的结论，路径相对 `../codex/codex-rs/`。**✅ = 总纲判断成立；⚠️ = 需修订总纲**。
 

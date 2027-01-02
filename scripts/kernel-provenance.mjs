@@ -11,11 +11,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { patchDirectory } from './kernel-patches.mjs';
+
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 /** `patches/evowork/*.patch`，按文件名排序 —— build-kernel 打补丁的顺序。 */
-export function currentPatches(root) {
-  const dir = join(root, 'patches', 'evowork');
+export function currentPatches(root, commit) {
+  const dir = patchDirectory(root, commit);
   return readdirSync(dir)
     .filter((name) => name.endsWith('.patch'))
     .sort()
@@ -36,7 +38,7 @@ export function kernelProvenanceProblem(kernelBin, root) {
   const list = (patches) =>
     patches.map((p) => `${p.name}@${p.sha256.slice(0, 12)}`).join(', ') || '（无）';
   const built = list(provenance.patches ?? []);
-  const now = list(currentPatches(root));
+  const now = list(currentPatches(root, provenance.codexCommit));
   if (built !== now) {
     return `${kernelBin} 编的时候的补丁与现在的 patches/evowork/ 不一致（编时：${built}；现在：${now}）—— ${rebuild}`;
   }

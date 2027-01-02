@@ -95,16 +95,45 @@ jobs:
       - name: K1 内核补丁预算
         run: node scripts/patch-budget.mjs
 
-      - name: THIRD_PARTY_NOTICES 是否最新（K5）
-        # 内核签出不在 CI 里，因此只校验 npm 依赖那一段；内核那一段由 kernel-drift 工作流覆盖
-        run: node scripts/gen-third-party-notices.mjs --check || echo "::warning::THIRD_PARTY_NOTICES 需要重新生成（CI 内无内核签出，本步骤仅告警）"
+  # pnpm licenses 包括本机可选二进制。按清单的 macOS ARM64 发货环境校验。
+  release-kernel:
+    name: 发货内核与第三方声明（K5）
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: 读取发货内核版本
+        id: kernel
+        run: node --input-type=module -e "import { RELEASE_KERNEL } from './scripts/kernel-patches.mjs'; console.log('commit=' + RELEASE_KERNEL)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: openai/codex
+          ref: ${{ steps.kernel.outputs.commit }}
+          path: .release-kernel
+          persist-credentials: false
+
+      - name: 发货内核断言、补丁和第三方声明
+        shell: bash
+        env:
+          EVOWORK_KERNEL_DIR: ${{ github.workspace }}/.release-kernel
+        run: |
+          set -o pipefail
+          node scripts/kernel-drift.mjs --no-fetch | tee "$GITHUB_STEP_SUMMARY"
+          node scripts/gen-third-party-notices.mjs --check
 
   # 内核断言复核：CI 里没有 ../codex，所以单独 checkout 一份浅签出。
   # 它与 kernel-drift.yml 的区别是：这个跑在**每个 PR** 上，只用 PR 里锁定的断言清单核对
   # 当前上游 main —— 目的不是发现漂移（那是每日 job 的事），而是防止有人在改设计文档时
   # 顺手写下一个当场就不成立的断言。
   kernel-assertions:
-    name: 内核断言复核（F1–F16）
+    name: 上游 main 断言与补丁复核
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -115,7 +144,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: openai/codex
+          ref: main
           path: codex
+          persist-credentials: false
           fetch-depth: 1
 
       - uses: actions/setup-node@v4
@@ -126,4 +157,7 @@ jobs:
         working-directory: evowork
         env:
           EVOWORK_KERNEL_DIR: ${{ github.workspace }}/codex
-        run: node scripts/kernel-drift.mjs --no-fetch | tee "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/kernel-drift.mjs --no-fetch | tee "$GITHUB_STEP_SUMMARY"
