@@ -1,8 +1,8 @@
 # 30 · 工业应用（ERP 等）功能粒度 Agent 架构与详细设计
 
-> 状态：**v1.6（2026-12-30，`IND-Q1`–`IND-Q12` 全部正式确认；恢复按人/按时间任务消费明细与工作记录积分、补齐 3 项技术防线，适用分支 `feat/industrial-app-agent`）**
-> 前提：**目前没有客户，本设计不承担旧数据、旧协议与旧客户端的兼容**。现有库表、令牌与策略包可以直接重建。
-> 更新日期：2026-12-30
+> **v1.7 · 2027-01-02 · 适用分支 `feat/industrial-app-agent`**。新增 `IND-Q13`，阿里云短信 Phase 1 纳入当前 MVP。短信功能处于设计阶段，尚未开发或上线。
+> **兼容边界**。企业身份库增量升级，保留已启用的邮箱邀请与登录、运营 TOTP、旧个人身份库及旧登录。旧个人账本仍只在隔离环境验证统一方案。本次不重建生产库，不强制历史用户绑定手机号。
+> 短信分期与原工业功能分期并行，交付范围见 §1.2–1.3，身份与短信契约见 §5.7，验收见 §11.2。
 > 交互原型与业务输入：
 > - 桌面端原型：[EvoWork-整体产品原型-V4.11(1).html](../../../docs/EvoWork-%E6%95%B4%E4%BD%93%E4%BA%A7%E5%93%81%E5%8E%9F%E5%9E%8B-V4.11(1).html)
 > - 企业管理控制台原型：[EvoWork-管理控制台-V1.6(2).html](../../../docs/EvoWork-%E7%AE%A1%E7%90%86%E6%8E%A7%E5%88%B6%E5%8F%B0-V1.6(2).html)
@@ -38,12 +38,21 @@
 | 维度 | MVP（Phase 1）必做范围 | MVP 明确弱化 / 后置（Phase 2–4） |
 | --- | --- | --- |
 | **业务功能 Agent** | **进销存 + 业财四大功能 Agent**：<br>① **销** `psi.sales-quote`：询价解析 → 快通道 &lt;50ms 核价试算 → 差额率红线审批 → 导出脱敏客户报价单 &amp; 销售出库扣库存并自动生成应收单<br>② **存** `psi.inventory`：款号/SKU/物料库存台账、可用量核算、安全库存与缺料预警、缺料转采购；底层统一「存货成本层」原生支持 **移动加权平均 / FIFO / FEFO**；**轻量 BOM + 组装入库单**（领用物料、产出成品、结转成本，`IND-Q7`）<br>③ **进** `psi.purchase`：供应商报价单解析、历史比价与涨幅预警、采购收货入库回补库存并自动生成应付单<br>④ **财（F1 轻业财底座）** `psi.finance`：应收/应付/收付款核销、**客户·供应商·加工商欠款余额与一键对账单**、轻量费用/加工费补录、**经营利润表 + 现金流量表 + 简版经营资产负债概览**、月度关账锁与红字冲销 | **F2 标准复式总账与法定资产负债表（8.3 记账凭证、固定资产折旧、增值税进销项、期末损益结转，放 Phase 2）**；工艺路线、工单工序与在制品、MES 车间派工/PDA 扫码报工/计件工资（8.5/8.6）、APS 排程、外协多工序跟踪、QMS 质检（IQC/NCR/CAPA）、合同到期自动巡检、历史样本规则批量回测 |
+| **企业身份与短信（`IND-Q13`）** | **短信 Phase 1**。由 `services/identity` 接入阿里云短信服务 SMS。手机号优先邀请首位管理员和员工、激活、企业登录、密码找回、运营登录二次验证。兼容邮箱和 TOTP，保留原有席位、授权与租户隔离。 | **短信 Phase 2** 个人手机号注册登录、历史账号绑定和账号安全管理。**短信 Phase 3** 业务通知、通知策略及短信费用管理。 |
 | **桌面客户端 (`apps/desktop`)** | ① 顶层壳隔离（`shell-router.tsx` + `enterprise-shell/`）<br>② **双 Profile 一键热切换**（个人/企业账号、模型、密钥、内核与本地库分开）<br>③ V4.11 核心导航壳（今日工作 / 业务场景 / 工作成果 / 轻量业务红线 / 任务中心）+ 双栏功能工作台<br>④ **全部通用办公与生图/视频能力默认显示（`IND-Q3`）** | 多行业模板市场、复杂定时巡检编排页、规则历史样本批量回测弹窗（移至 Phase 3） |
 | **企业管理控制台 (`apps/enterprise-console`, `console.<domain>`)** | 最小治理闭环：部门与成员管理、席位分配、进销存三层应用授权、企业月度与单任务积分上限、报价差额率与采购涨幅红线配置、预算暂停在线追加额度、签发 `PolicyPack v2` | 离职交接工作流、外部服务商临时授权、5×3 完整数据脱敏矩阵配置页、操作日志前后快照 Diff、配置备份恢复、24 子页签中的二级统计报表（全部在 Phase 2 补齐） |
 | **我司运营平台 (`apps/web`, `ops.<domain>`)** | 公司粒度最小闭环（SaaS 在线生效）：新建企业客户、指定首位企业管理员、开通「进销存套件」权益 + 席位上限 + 企业积分充值；认证部署在 `auth.<domain>`，分享页部署在 `share.<domain>`（`IND-Q4`） | 复杂全平台运营驾驶舱、区域代理商管理、自动开票对账、私有化离线 License 导出 UI（协议层 Phase 0 预留，打包与 UI 放 Phase 4） |
 | **数据底座 (`services/business-hub` + PostgreSQL)** | 云端多租户 PostgreSQL 轻量进销存台账（按 `tenant_id` 隔离 + 行级锁/乐观锁防并发超卖）+ 云端对象存储（OSS/S3）+ Excel/CSV 导入导出（`IND-Q2`） | 工厂内网断网私有化一键 Docker 部署包、外部金蝶/用友/自建 ERP 数据库直连与双向实时同步（放 Phase 4） |
 
 ### 1.3 分期演进目标（Phase 2–4）
+
+**短信后续迭代**（不计入本轮 MVP）
+
+- **短信 Phase 2 · 个人账号与安全**。个人手机号注册和登录、历史邮箱用户主动绑定、换号时验证新旧号码及失号恢复、新设备与多设备验证、注销确认。出现两个已存在账号时分别核验归属，禁止按姓名、号码或邮箱自动合并。
+- **短信 Phase 3 · 业务通知**。按企业、接收人和事件配置积分不足、充值、订阅到期、审批待办、库存预警、订单及应收逾期等提醒，扩展安全事件通知、发送统计和费用管理。短信只提示登录查看详情，不携带单据、金额或成本。原有邮件及站内提醒继续工作。
+
+**工业功能路线**（原范围不变）
+
 - **Phase 2（企业控制台全功能 + 财务 F2 标准复式凭证与法定三大表）**：① 补齐 `apps/enterprise-console` 完整 6 大域 24 子页签（离职交接、外部服务商临时授权、5×3 数据分级脱敏、按任务汇总的积分明细、操作日志 Diff、备份恢复）与 `apps/web` 公司级运营总览/模型定价/渠道监管；② 落地 **F2 财务引擎**（会计科目表、进销存/收付款自动生成借贷平衡记账凭证 8.3、期初建账、期末结转损益、严格试算平衡的法定三大财务报表及凭证导出对接金蝶/用友）。
 - **Phase 3（经营分析与智能治理深化）**：补齐桌面端负责人「企业管理」历史样本规则回测（Dry-Run）与定时巡检；基于业财台账横向扩展「单款/工单多维成本核算与毛利复盘（8.4）」「外协加工损耗对账（8.7）」「合同与应收逾期自动催办」。
 - **Phase 4（外部 ERP 连接器、私有化交付与跨行业复制）**：交付 `plugins/connectors/erp-bridge` 对接金蝶/用友/自建眼镜一体化库；落地工厂内网私有化一键 Docker 包（基于预留的 `EnterpriseLicenseEnvelope`）；按需向 MES/QMS 与第二个离散制造行业扩展。
@@ -63,7 +72,7 @@
 | 独立部署域名 / 客户端 | 工程目录 / 构建入口 | 使用角色 | JWT 受众 (`aud`) &amp; 后端入口 | 核心职责与隔离边界 |
 | --- | --- | --- | --- | --- |
 | **`ops.<domain>`**<br>我司平台运营台 | `apps/web/`（运营独立构建产物，建议仅内网/VPN 可达） | 我司运营 / 商务 / 运维 | `aud: 'evowork-ops'` → `services/identity /ops/v1/*` | 公司开户与生命周期、席位上限、行业包与功能权益、企业积分充值与账本、平台模型池与折算倍率、渠道监管；**零企业业务正文访问** |
-| **`auth.<domain>`**<br>统一认证 | `apps/web/`（独立认证入口） | 个人用户 / 企业员工 / 管理员 | 签发 `evowork-personal` 或 `evowork-enterprise` 令牌；`services/identity /auth/*` | 统一 PKCE 登录、注册、邀请激活、改密、个人账号页。桌面端与 `console.<domain>` 都是它的 PKCE 客户端；与 `ops.<domain>` 零共享 Cookie |
+| **`auth.<domain>`**<br>统一认证 | `apps/web/`（独立认证入口） | 个人用户 / 企业员工 / 管理员 | 签发 `evowork-personal` 或 `evowork-enterprise` 令牌；`services/identity /auth/*` | 企业手机号或邮箱登录、邀请激活、密码找回，保留原个人注册与账号页。桌面端与 `console.<domain>` 都是它的 PKCE 客户端；与 `ops.<domain>` 零共享 Cookie |
 | **`share.<domain>`**<br>产物分享 | `apps/web/`（独立 `share.html`） | 外部分享访客（无账号） | 无令牌；`/s/<id>` → `services/share` | 渲染不可信来源的分享产物。**必须与 `auth.<domain>` 不同源**：登录 Cookie 对整个主机生效，同域时一次脚本注入就能借用登录态（守 `share-isolation.test.ts`） |
 | **`console.<domain>`**<br>企业管理控制台 | 新增 `apps/enterprise-console/`（V1.6 原型） | 企业客户老板 / 企业管理员 | `aud: 'evowork-enterprise'` → `services/identity /tenant/v1/*` + `services/business-hub /biz/v1/*` | 本公司组织架构、成员与席位、三层应用授权、额度与红线、工作记录、5×3 数据策略、离职交接、操作日志；受限于运营台授予的公司配额 |
 | **桌面客户端**<br>EvoWork Desktop | 改造 `apps/desktop/`（V4.11 原型 + 经典个人壳） | 个人用户 / 企业员工 / 企业负责人 | 个人 Profile 走个人凭据；企业 Profile 走 `aud: 'evowork-enterprise'` + `PolicyPack v2` | 一键热切换个人模式 ↔ 企业工业工作台；企业态提供进销存双栏工作台（快通道 + 智能通道）与全部通用/创作能力 |
@@ -74,7 +83,7 @@
 flowchart TB
   subgraph L4["L4 三端表现层 (独立 Web 域名 + 双模桌面端)"]
     OpsWeb["我司运营平台 ops.domain (apps/web 重构)\n公司开户 · 席位与权益 · 积分账务 · 平台模型池"]
-    AuthWeb["统一认证 auth.domain\nPKCE登录 · 邀请激活"]
+    AuthWeb["统一认证 auth.domain\n手机号或邮箱 · PKCE 登录 · 邀请激活"]
     ShareWeb["产物分享 share.domain\n/s/:id · 无登录态"]
     EntConsole["企业管理控制台 console.domain (apps/enterprise-console)\n对齐 V1.6: 组织席位 · 三层授权 · 额度红线 · 工作记录"]
     Desktop["桌面客户端 apps/desktop (V4.11 + 经典个人壳)\n双Profile一键热切 · 进销存双栏工作台 · 全量通用/创作"]
@@ -83,6 +92,7 @@ flowchart TB
   subgraph L3Cloud["L3 云端服务层 (SaaS 优先 · 物理分库)"]
     IdentityOps["services/identity (/ops/v1/* & /auth/*)\n公司主档 · 席位池 · 行业权益 · 积分账本 · 模型定价"]
     IdentityTenant["services/identity (/tenant/v1/*)\n部门 · 成员 · 岗位模板 · 三层授权 · PolicyPack v2"]
+    IdentitySms["services/identity 内部模块\n邀请 · 验证码 · 限流 · 发送记录"]
     BizHub["新增 services/business-hub (独立 PostgreSQL + OSS)\n进销存轻台账 · 审批流 · 规则版本 · 工作元数据索引"]
     Gateway["services/gateway\nResponses API 网关 · 每次调用积分预占与结算 · 敏感脱敏"]
   end
@@ -107,6 +117,9 @@ flowchart TB
 
   OpsWeb --> IdentityOps
   AuthWeb --> IdentityOps
+  IdentityOps --> IdentitySms
+  IdentityTenant --> IdentitySms
+  IdentitySms -->|"HTTPS · 固定模板"| AliSms["阿里云短信服务 SMS"]
   ShareWeb --> ShareSvc["services/share"]
   EntConsole --> IdentityTenant
   EntConsole --> BizHub
@@ -444,9 +457,9 @@ export interface IndustryPackManifest {
   - **强事务防超卖**：库存扣减/回补、审批状态流转、企业积分扣减依赖 ACID 事务与行级锁（`SELECT ... FOR UPDATE`）。
   - **关系表 + JSONB 扩展**：进销存共性核心字段严格建列与建索引；行业差异属性（如眼镜的框型/尺寸 `52-18-145`、报价核算快照、操作日志前后 Diff）存 `JSONB` 并按需建 GIN 索引，兼顾严谨与跨行业扩展。
   - **未来 AI 能力平滑演进**：后续扩展企业历史单据语义检索可直接启用 `pgvector`，无需单独运维向量库。
-  - **直接重建**：`services/identity` 现在用同步的 `node:sqlite`，且按“只有一个种子租户、一人只属于一家公司”编写。没有客户，因此**不做 SQLite 迁移，直接以 PostgreSQL 异步仓储重写数据访问层**，并删除“自助注册自动加入唯一租户”的逻辑。生产、测试统一用 PostgreSQL，不维护第二种方言。
+  - **身份库演进**。企业身份与业务服务分别使用独立 PostgreSQL 库。短信 Phase 1 仅增量修改企业身份库，保留现有 `user_id`、成员关系、席位和授权。旧个人 SQLite 库、旧个人登录及相关分享和审计继续运行。手机号验证不能绕过邀请加入企业。
   - **一人多公司**：`memberships` 允许一个用户加入多家公司；令牌只绑定当前选定的一家，切换公司需重新换取令牌。
-  - **个人空间（`IND-Q10`）**：每个个人账号自动拥有一个 `tenants.kind = 'personal'` 的空间，只有本人一个成员，与公司共用同一套积分账，不再单独维护个人额度表。个人空间没有部门、授权、`PolicyPack` 与业务库；运营平台的公司列表不显示它。每月初由系统把可用积分补到运营配置的免费额度，以 `ref_no = personal:<空间>:<月份>` 保证只补一次；不能购买（守 Q42）。
+  - **个人空间（`IND-Q10`，统一账本的目标设计，旧个人账号切换前仅隔离验证）**：每个个人账号自动拥有一个 `tenants.kind = 'personal'` 的空间，只有本人一个成员，与公司共用同一套积分账，不再单独维护个人额度表。个人空间没有部门、授权、`PolicyPack` 与业务库；运营平台的公司列表不显示它。每月初由系统把可用积分补到运营配置的免费额度，以 `ref_no = personal:<空间>:<月份>` 保证只补一次；不能购买（守 Q42）。
   - **租户隔离三道防线**：① 仓储层从令牌取 `tenant_id`，不接受请求体传入；② 每张业务表建 `UNIQUE (tenant_id, id)`，跨表外键一律用 `(tenant_id, xxx_id)` 复合外键；③ 启用 PostgreSQL 行级安全，每个事务 `SET LOCAL app.tenant_id`，应用账号无 `BYPASSRLS`。
 - **文件与附件存储**：SaaS 版使用云端对象存储（OSS / S3，按 `tenants/<tenant_id>/...` 路径隔离 + 短期签名 URL 访问）；数据库只存元数据、SHA-256 校验和与对象键。
 - **桌面端本机存储（`services/store`）**：继续使用 `node:sqlite`（`evowork.db`），仅存本机个人任务投影、文件产物索引与企业离线只读缓存（单目录单归属、无 `tenant_id`，100% 遵守 D10）。
@@ -457,25 +470,44 @@ export interface IndustryPackManifest {
 | --- | --- | --- | --- | --- |
 | **1. 企业核心业务数据** | 商品/SKU/物料、客户/供应商、库存台账与流水、报价/销售/采购单、审批单、规则版本 | `services/business-hub`（SaaS 独立业务库，按 `tenant_id` 强制隔离；Phase 4 支持内网私有化） | **PostgreSQL** | 仅本公司获授权成员与 `console.<domain>` 可见；**`ops.<domain>` 物理隔离、不可见** |
 | **2. 业务附件与交付文件** | 客户版报价单 PDF、询价 Excel/CSV、送货单/报价单拍照原图 | SaaS 对象存储（OSS/S3）；Phase 4 私有化支持 MinIO / 本地卷 | **对象存储 / 文件系统** | 按企业隔离；个人本地草稿不上传 |
-| **3. 身份、权益与计费元数据** | 公司主档、部门、成员、席位、三层授权、权益包、积分账本、按任务/人员/部门/时间的消费明细、操作日志 Diff | `services/identity`（与 `business-hub` 物理分库） | **PostgreSQL** | **严守零业务正文列红线（测试守卫）**；不含提示词、对话正文与内核会话 ID |
+| **3. 身份、权益与计费元数据** | 公司主档、部门、成员、受保护的联系方式、邀请与验证状态、席位、三层授权、权益包、积分账本、按任务/人员/部门/时间的消费明细、操作日志 Diff | `services/identity`（与 `business-hub` 物理分库） | **PostgreSQL** | **严守零业务正文列红线（测试守卫）**；不含提示词、对话正文与内核会话 ID |
 | **4. 员工本机运行态数据** | 个人模式会话与记忆、个人 BYOK 密钥、本机任务投影、企业离线缓存 | `~/.evowork/`（个人与企业分目录隔离） | **本机 SQLite** + 文件 + `safeStorage` | 仅本机 OS 用户；个人数据绝不上传企业库 |
 | **5. 客户既有 ERP 数据**（Phase 4） | 金蝶/用友/自建 ERP 历史账与正式财务凭证 | **留在客户原有 ERP 数据库中** | 客户原 DB | 通过 `erp-bridge-mcp` 受控读写 |
 
 ### 4.3 `services/identity` 核心 Schema 扩展（PostgreSQL · 零业务正文列）
 
-以 PostgreSQL 重建 `tenants`、`users`、`memberships`、`devices`、`signing_keys` 等表，并加入下列两级结构。下面的 `ALTER TABLE` 只为标出相对现有表的新增列，实施时直接写进建表语句，时间列统一 `TIMESTAMPTZ`。所有 DDL 必须继续通过 `no-content-schema.test.ts`。旧的 `quota_accounts`、`quota_classes` 由积分账务替代，不再保留。
+以下为企业 PostgreSQL 身份库的目标结构。已有库使用带版本号的增量迁移，时间统一为 `TIMESTAMPTZ`。DDL 继续通过 `no-content-schema.test.ts`。旧个人库的 `quota_accounts`、`quota_classes` 不在本次变更内。
 
 - **命名约束**：守卫按子串扫描整段 DDL（含注释），表名与注释都不能出现 `title`、`workspace` 等词。`entitlements` 含 `title`，所以公司权益表叫 `tenant_app_licenses`。
 - **角色来源**：`memberships.role` 只取 `boss / admin / finance / dept_lead / member`，直接作为 `PolicyPack v2` 的 `roleCode` 下发，不另做映射。岗位（`position_code`）只决定默认应用模板，不决定审批权。`dept_lead` 审批时还要核对 `departments.lead_user_id`，只能审批本部门单据。
 
 
 ```sql
+-- 允许受邀的新企业用户仅使用手机号。历史邮箱和唯一约束保持不变。
+ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE users
+  ADD COLUMN phone_enc TEXT,
+  ADD COLUMN phone_lookup TEXT UNIQUE,
+  ADD COLUMN phone_verified_at TIMESTAMPTZ,
+  ADD CONSTRAINT ck_identity_channel CHECK (email IS NOT NULL OR phone_lookup IS NOT NULL),
+  ADD CONSTRAINT ck_phone_pair CHECK ((phone_enc IS NULL) = (phone_lookup IS NULL)),
+  ADD CONSTRAINT ck_verified_phone CHECK (phone_verified_at IS NULL OR phone_lookup IS NOT NULL);
+
 -- 1. 平台运营人员（独立于企业成员，仅 ops.<domain> 可登录）
 CREATE TABLE platform_ops_users (
   id              TEXT PRIMARY KEY,
   email           TEXT NOT NULL UNIQUE,
+  phone_enc       TEXT,
+  phone_lookup    TEXT UNIQUE,
+  phone_verified_at TIMESTAMPTZ,
+  otp_enc         TEXT,
+  last_counter    BIGINT NOT NULL DEFAULT -1,
+  CHECK ((phone_enc IS NULL) = (phone_lookup IS NULL)),
+  CHECK (phone_verified_at IS NULL OR phone_lookup IS NOT NULL),
   password_hash   TEXT NOT NULL,
   ops_role        TEXT NOT NULL CHECK (ops_role IN ('super_ops','sales_ops','finance_ops','support_ops')),
+  CHECK (otp_enc IS NOT NULL OR
+         (ops_role IN ('sales_ops','support_ops') AND phone_verified_at IS NOT NULL)),
   status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -709,6 +741,13 @@ CREATE TABLE admin_audit_diffs (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+#### 短信 Phase 1 的身份数据约束（目标设计）
+
+- **人员与账号**。企业沿用 `users.id`，运营沿用 `platform_ops_users.id`，两个命名空间独立。同一企业账号可加入多家公司，只在 `memberships` 增加关联。手机号按 E.164 规范化后加密保存，按身份域分别计算带密钥的查询摘要 `phone_lookup`。号码、摘要与验证时间不得进入 JWT、策略包、模型上下文或业务库。企业没有邮箱时不生成占位邮箱，显示名优先用成员姓名，回退到脱敏标识。依赖邮箱的发送任务跳过空地址。
+- **邀请**。在现有 `invitations` 上扩展邀请 ID、渠道、目标联系标识、企业、有效期和状态。每个企业与受邀人只保留一份有效邀请。邀请的手机号尚未核验时，禁止将其用于登录和找回。已激活账号的已验证联系方式只能由本人按绑定流程维护，管理员重发邀请不得替换它。
+- **验证码与发送记录**。`sms_challenges` 按挑战 ID 保存用途、身份域、号码摘要、流程绑定、带服务端密钥的验证码校验值、到期时间、失败次数和消费状态。`sms_deliveries` 用唯一业务请求号关联邀请或挑战，记录模板标识、受理时间、供应商流水号、投递状态及错误分类。验证和消费必须原子执行。过期或消费后清除校验值，审计只保留必要元数据。
+- **兼容升级**。上方运营表为目标定义，已有表只增量调整。已有运营账号保留原 TOTP 密文和防重放计数。启用短信前先完成绑定，禁止同时缺少可用的第二因素。保留有效的邮箱激活链接。回退时保留新列和关联记录，已开通的手机号账号须有可用登录路径，禁止直接回退到强制邮箱非空的版本。
 
 ### 4.4 `services/business-hub` 进销存核心 Schema（PostgreSQL · 独立物理库）
 
@@ -1342,7 +1381,7 @@ export function evaluateAppGrant(input: {
 
 Phase 0 的 v2 信封在签名正文中增加必填 `industrial` 字段。未开通工业能力时显式传 `null`，不得推断为已授权。按用户生成的企业扩展对象在 Phase 1a 接入，不能把管理员的岗位及权限作为整家公司共享的策略。协议拒绝旧版、未购买应用的授权和重复授权。
 
-将 `POLICY_PACK_SCHEMA_VER` 直接改为 `2` 并删除 v1 解析分支（没有客户，不做双版本下发）。v2 新增工业与企业治理字段：
+企业继续使用 `POLICY_PACK_SCHEMA_VER = 2`，短信验证不改变策略包版本或旧个人登录协议。v2 新增工业与企业治理字段：
 
 ```ts
 export interface PolicyPackIndustrialExt {
@@ -1411,9 +1450,53 @@ export interface PolicyPackIndustrialExt {
 - **`identity` 不可用时**：写请求返回 `503`；读请求在缓存到期后也拒绝，不按旧授权放行。
 - 公司为 `readonly` 或已到期时只能查询和导出；`suspended` 时全部拒绝。
 
+### 5.7 企业手机号与阿里云短信（`IND-Q13`，短信 Phase 1）
+
+**入口与职责**。腾讯云上的 `services/identity` 负责邀请、校验、限流和签发凭据。服务端通过 HTTPS 调用阿里云短信服务（SMS），验证码由 EvoWork 生成、验证。邀请通知与验证码使用分别审核的模板。云服务凭据由服务端管理，单独授权发送及状态查询，与 OSS 凭据隔离。浏览器、桌面端和 Agent 均不能直接调用阿里云。见[短信服务选型](https://help.aliyun.com/zh/sms/product-overview/selection-guide-for-short-message-service-and-sms-verification-service)和[短信模板规范](https://help.aliyun.com/zh/sms/user-guide/create-message-templates-1/)。
+
+#### 5.7.1 从邀请到加入企业
+
+1. 运营开户时指定首位管理员，或企业管理员在「组织与成员」邀请员工。默认使用手机号，也可选择邮箱。一次邀请只选择一个验证渠道。选填的另一联系方式未经本人核验，不用于登录、找回或自动关联账号。
+2. 服务端校验操作者、企业状态、部门、岗位和席位，在同一事务保存开户或成员变更、待接受邀请及发送任务。分配席位时即计入上限，事务提交后才发送通知。发送失败可对原邀请重试，不能重复开户、赠分或占用席位。
+3. 短信引导用户打开 EvoWork 的「接受邀请」，输入手机号并主动获取验证码。通知本身不含密码、登录令牌或可直接激活账号的链接。验证前不展示企业名单。验证后只展示与该号码匹配的有效邀请。用户选择目标公司后，服务端签发绑定该邀请 ID 的一次性激活凭证。每份邀请单独确认，不能用同一凭证加入多家公司。
+4. 新用户设置密码，首次激活成功后才标记已验证的邀请渠道。已有账号须输入原密码或在已登录会话中重新验证本人，再复用原 `user_id`，不得覆盖其密码。仅有邮箱的老账号可继续走邮箱邀请。若发现号码与邮箱指向不同账号，停止自动关联，历史绑定和冲突处理见短信 Phase 2。
+5. 接受时再次校验邀请归属、状态、有效期、企业状态和席位。原子消费邀请并激活对应成员。未分配席位或已停用者不得进入工作台。重复确认不新增成员。邀请沿用 48 小时有效期，重发使旧邀请凭据失效。撤销或到期只回收该待接受邀请预留的席位，不删除账号或影响其他公司。
+
+#### 5.7.2 登录、密码找回与运营二次验证
+
+| 用户 | MVP 登录方式 | 授权边界 |
+| --- | --- | --- |
+| 普通企业员工 | 已验证手机号＋短信验证码，或手机号／原邮箱＋密码 | 短信登录仅面向已有企业成员。未受邀号码不得自行注册或创建企业。发现号码回收或异常换号风险时暂停短信单独登录，要求原密码或独立核验。 |
+| 企业老板、管理员 | 手机号或原邮箱＋密码，敏感操作追加验证 | 仅有短信登录凭据时，进入高权限企业前必须补验密码。变更管理员权限等敏感操作须再次验证本人，未绑定手机的账号使用原有验证渠道。 |
+| 普通运营及客服（`sales_ops`、`support_ops`） | 手机号或运营邮箱＋密码，再用绑定手机短信或 TOTP | 校验密码后才能向已核验的运营号码发码，未绑定时沿用 TOTP。 |
+| 超级运营及财务运营（`super_ops`、`finance_ops`） | 手机号或运营邮箱＋密码＋TOTP | 服务端禁止短信降级或通过企业找回接口重置运营凭据。 |
+
+- **企业选取与回调**。登录后依据服务端有效成员关系选取目标公司，再按该公司角色检查登录强度。桌面端和企业控制台复用 `auth.nucleant.cn` 的授权码与 PKCE S256，仍校验 `state`、设备及回调白名单。验证码不直接换取跨公司令牌。普通员工不能通过控制台换票，切换企业须重新求值。手机号登录不开放个人空间登录。
+- **企业密码找回**。已验证手机号可获取专用重置码，邮箱用户保留原邮件重置入口。校验通过后仅签发短时、一次性的改密凭证。改密后撤销原会话和未用重置凭证，必须重新登录。任何有效企业关系拥有高权限、存在换号风险或联系信息冲突时，禁止仅凭短信重置密码，须通过独立的已验证渠道复核或人工核验。
+- **运营绑定**。已有运营员首次启用短信，须先通过密码和原 TOTP，再验证新号码。保留可用 TOTP。运营人员首次绑定仅适用于运营账号，不开放个人历史账号绑定。不能在登录页指定任意收码号码，无法使用原因素时须独立核验后恢复。运营域继续限制为 SSH 隧道或受信内网。策略依据见 [NIST SP 800-63B，电话网络验证风险](https://pages.nist.gov/800-63-4/sp800-63b.html)。
+
+#### 5.7.3 接口与防重放约束
+
+下列为接口设计，沿用旧邮箱请求和返回语义。新增路径需同步登记身份路由、认证域及运营域的反向代理白名单。运营验证路径仅在运营域开放。
+
+| 入口 | 约束 |
+| --- | --- |
+| `POST /ops/v1/companies`、`POST /tenant/v1/members` | 扩展邀请渠道和手机号，旧请求仅含邮箱时走原邮件流程。企业范围取自已授权的开户结果或成员管理令牌。重发、撤销按邀请 ID 鉴权。批量邀请按行使用幂等键。 |
+| `POST /auth/v1/sms/send`、`POST /auth/v1/sms/verify` | 用途限定为企业邀请、登录、找回或已登录用户的敏感操作。发送返回随机挑战 ID 与重试等待时间，核验后返回绑定用途、号码及浏览器会话的短时一次性凭证。涉及企业操作时还需绑定具体企业与操作。 |
+| `POST /auth/v1/activate`、`/auth/v1/login`、`/auth/v1/reset` | 分别消费邀请、登录、找回凭证。短信激活须提交选定的邀请 ID 并核对目标号码与企业，邮箱激活仍使用原邀请令牌。找回凭证只允许改密。 |
+| `POST /ops/v1/login`、`POST /ops/v1/login/sms` | 密码正确后返回短时登录挑战和允许的因素。后者只向当前挑战绑定的运营号码发送验证码。再次调用登录接口提交挑战 ID 与验证码，服务端校验账号、会话、角色及允许的因素。原密码加 TOTP 请求保持兼容，验证完成后才签发 `evowork-ops`。 |
+
+**建议初值**（待上线前确认）。首批支持中国内地 `+86` 号码。验证码为 6 位随机数字，有效期 5 分钟，同一号码至少间隔 60 秒才能重发，连续 5 次错误使该挑战失效。重发仅保留同一流程最新验证码。重建挑战不能清零累计限流。按号码、IP、设备、企业及平台设置滚动窗口与日上限，叠加[阿里云短信流控](https://help.aliyun.com/zh/sms/user-guide/send-text-messages/)。公开发码与找回统一提示，不能据响应判断账号、企业或邀请是否存在。
+
+**投递与费用**。邀请业务状态与短信投递状态分别展示。调用 [SendSms](https://help.aliyun.com/zh/sms/developer-reference/api-dysmsapi-2017-05-25-sendsms) 受理后保存 `BizId`，按需通过 [QuerySendDetails](https://help.aliyun.com/zh/sms/developer-reference/api-dysmsapi-2017-05-25-querysenddetails) 核对结果。请求超时标记为状态未知，禁止盲目重发。明确失败或超过等待时间后允许用户受限重试。验证码不写入可重放的明文队列。基础认证与邀请短信由平台承担费用，不占用企业模型积分。
+
+**故障处理**。供应商异常时停止自动发送，保留待接受邀请，提示稍后重试。用户仍可使用已设置的手机号密码、已验证邮箱或角色策略允许的 TOTP。禁止自动改发至未验证地址，禁止关闭二次验证以恢复登录。
+
 ---
 
 ## 6. 我司运营平台设计（`ops` / `auth` / `share` 独立域名拆分）
+
+本文 `console.<domain>` 对应现网 `enterprise.nucleant.cn`，认证入口为 `auth.nucleant.cn`，运营入口为 `ops.nucleant.cn`。短信改造不改变域名、SSH 访问限制或各站点的会话边界。
 
 ### 6.1 独立构建与域名隔离方案（`IND-Q4`）
 
@@ -1425,11 +1508,15 @@ export interface PolicyPackIndustrialExt {
 - 所有域名只用 Host-only Cookie，不设置 `Domain` 属性；跨域接口只对登记的来源开放 CORS。
 - `console.<domain>` 通过 `auth.<domain>` 的 PKCE 授权码换取企业令牌，回调地址走固定白名单。`ops.<domain>` 使用独立账号表与独立登录页，并强制二次验证。
 
+**认证页交互**。企业入口提供「验证码登录」「密码登录」「接受邀请」「忘记密码」，保留邮箱入口。发送前展示短信用途，等待期禁用重复发送。错误、过期、频率超限或服务暂不可用时展示下一步操作。接受邀请后返回原授权流程，不在 URL、埋点或浏览器持久存储中保留验证码。个人注册页本期仍使用邮箱。
+
+
 ### 6.2 `ops.<domain>` 公司粒度页面与接口清单
 
 | 页面路由 | 分期 | 核心功能 | 后端 API（`/ops/v1/*`） |
 | --- | --- | --- | --- |
-| `/companies` | **MVP** | 公司列表、搜索/状态筛选、**开户向导**（填公司名/行业/席位数/初始积分/首位管理员邮箱 → 创建公司并发送激活邀请）、启停/设为只读 | `GET/POST /ops/v1/companies`<br>`PATCH /ops/v1/companies/:id/status` |
+| 运营登录 | **MVP** | 运营邮箱或已绑定手机号＋密码。根据服务端返回的角色策略显示短信或身份验证器，超级运营和财务运营仅显示 TOTP。发送按钮展示脱敏号码和倒计时。 | `POST /ops/v1/login`、`POST /ops/v1/login/sms` |
+| `/companies` | **MVP** | 公司列表、搜索/状态筛选、**开户向导**（填公司名/行业/席位数/初始积分/首位管理员姓名与手机号或邮箱 → 创建公司并发送激活邀请）、启停/设为只读 | `GET/POST /ops/v1/companies`<br>`PATCH /ops/v1/companies/:id/status` |
 | `/companies/:id` | **MVP** | 公司详情：调整总席位上限与到期日、勾选开通/撤销商业权益包（如 `pack.psi-core` 进销存套件）、**手工录入充值（填线下收款金额与单号）**、赠分、调减与流水查询、查看席位激活数 | `PUT /ops/v1/companies/:id/entitlements`<br>`POST /ops/v1/companies/:id/credits` |
 | `/models` | **MVP 基础 / Phase 2 完整** | 维护平台托管模型池、设置个人空间每月免费积分、配置各模型 `input/output` Token ↔ 积分折算倍率、控制默认模型目录 | `GET/PUT /ops/v1/models` |
 | `/overview` | **Phase 2** | 平台总览：在服公司数、活跃/到期/欠费统计、全平台席位与月度积分消耗排行 | `GET /ops/v1/overview` |
@@ -1439,7 +1526,7 @@ export interface PolicyPackIndustrialExt {
 
 ### 6.3 现有 `apps/web` 管理功能的去向
 
-现有管理端按租户管理员编写，多数功能应进入企业控制台，而不是运营平台。没有客户，因此直接搬走并删除旧页面，不保留双入口。
+现有管理端按租户管理员编写，多数功能应进入企业控制台，而不是运营平台。页面按职责迁移，保留既有认证兼容路径。
 
 | 现有页面 | 新位置 | 分期 |
 | --- | --- | --- |
@@ -1464,15 +1551,23 @@ export interface PolicyPackIndustrialExt {
 | 一级导航 | 子页签 | 分期 | 核心交互与后端 API |
 | --- | --- | --- | --- |
 | **1. 管理概览** | 概览首页 | **MVP** | 卡片：已用/总席位、可用积分与月消耗、待审应用申请、待处理异常/审批数；API：`GET /tenant/v1/overview` + `GET /biz/v1/work/summary` |
-| **2. 组织与成员** | 成员管理 · 组织架构 · 席位管理 | **MVP**（离职交接放 **Phase 2**） | 部门树 CRUD、邀请/新增成员、分配岗位与席位（超 `seats_limit` 强拦截并提示联系运营增购）、停用成员；API：`CRUD /tenant/v1/departments`、`/tenant/v1/members`；Phase 2 新增 `POST /tenant/v1/members/:id/handover`（联动 `business-hub` 原子移交未归档台账、保留 `origin_user_id`） |
+| **2. 组织与成员** | 成员管理 · 组织架构 · 席位管理 | **MVP**（离职交接放 **Phase 2**） | 部门树 CRUD、手机号或邮箱邀请成员（§5.7）、分配岗位与席位（超 `seats_limit` 强拦截并提示联系运营增购）、停用成员；API：`CRUD /tenant/v1/departments`、`/tenant/v1/members`；Phase 2 新增 `POST /tenant/v1/members/:id/handover`（联动 `business-hub` 原子移交未归档台账、保留 `origin_user_id`） |
 | **3. 权限管理** | 应用授权（**MVP**）<br>角色与数据（**MVP 基础**）<br>AI 执行授权（**Phase 2**）<br>外部授权（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 按岗位模板 / 部门批量 / 个人例外三模式配置进销存应用的“查看 / 操作”级别，并逐人设置“可看成本”；提交前调用 `POST /tenant/v1/grants/preview` 展示**受影响员工变更明细**再确认；处理员工「应用使用申请」；签发新版本 `PolicyPack v2` |
 | **4. 订阅与费用** | 订阅权益 · 积分账户 · 额度控制（**MVP**）<br>用量分析 · 消费明细 · 账单（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 只读查看运营台授予的已购权益与总席位；配置月度预算、单任务积分上限与预警线；处理员工的追加额度申请（按原因区分，§5.5）；API：`GET /tenant/v1/billing/summary`、`PUT /tenant/v1/budget`、`POST /tenant/v1/budget/requests/:id/approve`。消费明细支持按人/按部门/按时间/按任务展示与 CSV 导出（`IND-Q8`）；原型「充值与账单」改为只读账单与“联系运营充值”，不提供在线支付（`IND-Q9`） |
 | **5. 工作记录** | 全部工作 · 异常记录（**MVP**）<br>员工交办 · 协作任务 · 自动执行（**Phase 2**） | **MVP 核心 + Phase 2 完整** | 按状态（待审批/预算暂停/已完成等）筛选 `biz_work_records` 元数据，通过随机 `budget_ref` 关联展示任务积分与分阶段费用时间线（`IND-Q11`）；点击查看关联进销存单据摘要或深链唤起桌面端 |
 | **6. 系统与安全** | 企业设置 · 业务红线（**MVP**）<br>敏感信息保护（**MVP，搬迁现有页面**）<br>模型与连接（含企业私有源：只注册源与签名密钥，Q44）· 数据策略（5×3 矩阵）· 登录与设备 · 操作日志 Diff · 备份与恢复（**Phase 2**） | **MVP 核心 + Phase 2 完整** | MVP 提供企业名称/默认模型选择、“允许成本数据进入模型”开关（默认关闭）与进销存全局红线（差额率审批线、采购涨幅预警线、损耗率）；Phase 2 完整接入 `packages/sensitive` 5×3 数据分级矩阵、在线设备吊销、配置快照 Diff 与一键恢复 |
 
+### 7.2 成员邀请交互（短信 Phase 1）
+
+延用 V1.6「组织与成员 → 成员管理 → 邀请成员」的弹窗、列表和席位提示。邀请渠道默认选「手机短信」，可切换「邮箱」。手机号邀请填写姓名、手机号、部门、岗位、数据范围和席位，邮箱选填。单人邀请与批量导入手机号共用校验规则，批量提交前预览去重结果及可用席位，提交后逐行反馈结果。成员列表仅展示脱敏联系方式。
+
+「待接受／已激活／已撤销／已过期」表示邀请状态，「待发送／已受理／已送达／失败／未知」表示投递状态。待接受时可重发或撤销，已激活时按成员管理规则操作。首位管理员尚未激活时由有权限的运营员在公司详情处理原邀请，避免重复开户。
+
 ---
 
 ## 8. 桌面客户端改造与「双 Profile 一键热切换」设计（`apps/desktop` 对齐 V4.11）
+
+企业空间首次登录、接受邀请或会话过期时，桌面端通过系统浏览器打开 §5.7 的统一认证页。移动端的企业授权复用同一流程及各自已登记的回调。所有客户端只接收授权码，不保存验证码、运营凭据或云服务密钥。用户取消验证时保持原空间可用。个人 BYOK 与旧邮箱入口不触发短信。
 
 ### 8.1 顶层壳隔离策略（化解 6,066 行 `app.tsx` 债务）
 
@@ -1567,6 +1662,7 @@ stateDiagram-v2
 
 | 出网路径 | 触发前提 | 传输内容 | 个人未登录 BYOK 态行为 |
 | --- | --- | --- | --- |
+| `services/identity` → 阿里云短信服务（HTTPS） | 有权限的操作者确认邀请，或用户显式请求验证。仅服务端发送及查询状态 | 目标号码、审核通过的签名与模板标识、最少必要模板参数或查询流水信息。不得传输密码、令牌、单据或对话。日志和错误上报不得包含明文号码、验证码及请求原文 | **零自动请求** |
 | 企业模型网关 → 模型服务商 | 用户在企业 Profile 发起任务 | 用户输入、所选附件内容、MCP 工具返回的业务数据。成本、毛利率与最低达标价默认剔除，仅在企业开启 `allow_cost_to_model` 后包含；敏感信息按 26 篇策略处理 | 不经企业网关；BYOK 直连规则不变 |
 | `services/business-hub`（`/biz/v1/*`） | 仅当用户显式切换至企业 Profile 并完成企业登录 | 进销存结构化单据、库存、审批与规则参数（走 HTTPS + Enterprise JWT） | **绝对零请求** |
 | 企业对象存储（OSS/S3 预签名 URL） | 仅当用户在企业 Profile 上传单据附件或导出归档报价单 | 业务附件与归档交付 PDF/Excel | **绝对零请求** |
@@ -1575,7 +1671,7 @@ stateDiagram-v2
 ### 9.2 必须同步建设的机器守卫（进 `pnpm run check`）
 
 1. **既有守卫保持 100% 全绿**：K1 补丁预算、K2 `@evowork/no-kernel-internals`、D10 `schema-no-tenancy.test.ts`、`services/identity` `no-content-schema.test.ts`、`apps/web` `share-isolation.test.ts`、01 §9 `@evowork/no-style-literals`、IPC `electron-entry-port.test.ts`。
-2. **新增 11 条关键自动化守卫**：
+2. **新增 14 条关键自动化守卫**：
    - **`ops-tenant-isolation.test.ts`**：断言 `aud: 'evowork-ops'` JWT 访问任何 `/tenant/v1/*` 或 `/biz/v1/*` 恒返 `403`；`aud: 'evowork-enterprise'` JWT 篡改请求体 `tenantId` 无法跨租户读写任何一条进销存记录；绕过仓储层直接执行 SQL 时，行级安全仍拦截跨租户访问。
    - **`profile-isolation.test.ts`**：断言切换 Profile 后，`personal` 模式的 `safeStorage` 键、模型列表、`CODEX_HOME` 与 `evowork.db` 路径与 `enterprise:<tenantId>` 零交集，内存 JWT 完整清零。
    - **`inventory-concurrency.test.ts`**：对同一 SKU 并发发起 20 笔销售出库请求，断言最终库存恒 `>= 0`、无超卖、出入库流水累计和与 `on_hand_qty` 严格一致，相同 `idempotency_key` 重试不重复扣减。
@@ -1587,12 +1683,15 @@ stateDiagram-v2
    - **`agent-write-boundary.test.ts`**：断言 `business-ledger-mcp` 不暴露任何过账类工具；`source: 'agent'` 调用确认、过账、付款接口恒返 `403`，「完全访问」模式下也一样；成本开关关闭时工具返回值不含成本字段，且桌面端通过本地受控结果卡片渲染精确试算数据而不回传模型。
    - **`bom-assembly.test.ts`**：断言组装过账时物料减少、成品增加、成本守恒（成品入库成本 = 领料成本 + 自有加工 + 委外加工费），加工费不重复计入期间费用；任一物料不足则整单回滚；产出未被使用时红字冲销完全还原，已被使用时拒绝冲销。
    - **`inventory-costing-and-ar-ap.test.ts`**：断言移动加权平均 / FIFO / FEFO 三种计价策略在多批次入库、并发出库、销售退货/红字冲销下的 COGS 与库存余额分毫不差（无尾差残渣）；断言首笔出库后修改计价法、为该大类新增计价设置、**修改已出库物料的 `item_category`（验证 `trg_item_category_lock`）**，以及修改已关账期间单据均被强制拦截；断言客户/供应商/加工商三类应收应付核销余额与对账单期末数严格相等，且期初/对账/红冲单不与部分唯一索引冲突。
+   - **`sms-invitation.test.ts`**。验证首位管理员和成员的短信及邮箱邀请、批量重复行、席位并发、撤销过期、跨企业确认、重复投递和重发。发送故障不得重复开户、赠分、激活或扣减席位。
+   - **`sms-auth.test.ts`**。验证挑战过期、跨用途或跨身份域使用、同一验证码并发提交只能成功一次、旧码重放、限流与防枚举、密码重置后会话撤销、企业 PKCE 与运营角色限制。不能伪造角色或通过短信绕过高权限 TOTP。
+   - **`sms-provider.test.ts`**。模拟阿里云受理、拒绝、超时、迟到及重复回执。断言无盲目重试，业务状态独立于投递状态，短信不扣模型积分，日志无明文号码和验证码。默认及 CI 必须使用隔离发送器，禁止向外部真实号码或邮箱投递。
 
 ---
 
-## 10. 产品与售前已定决策记录（`IND-Q1`–`IND-Q12`）及总纲回写清单
+## 10. 产品与售前已定决策记录（`IND-Q1`–`IND-Q13`）及总纲回写清单
 
-### 10.1 已定决策表（2026-12-30）
+### 10.1 已定决策表（更新至 2027-01-02）
 
 | 编号 | 决策主题 | 最终结论 | 工程落地影响 |
 | --- | --- | --- | --- |
@@ -1608,8 +1707,11 @@ stateDiagram-v2
 | **IND-Q10** | 个人用户的托管模型额度 | **个人空间，复用积分账** | 每个个人账号一个单人空间（`tenants.kind = 'personal'`），每月补到免费额度；不维护第二套额度表 |
 | **IND-Q11** | 工作记录是否显示积分 | **支持显示（对齐 V1.6 原型）** | `biz_work_records` 存随机 `budget_ref`（非 `threadId`），工作记录聚合展示任务积分与分阶段费用时间线；通用办公任务仍不上传正文与标题 |
 | **IND-Q12** | 操作权限与成本可见性 | **查看 / 操作两级 + “可看成本”开关** | 业务员默认只能查看库存，仓管默认看不到成本；字段由服务端剔除 |
+| **IND-Q13** | 手机号邀请、登录及短信供应商 | **阿里云短信服务 SMS，短信 Phase 1 纳入当前 MVP** | 企业邀请、激活、登录、找回和按角色区分的运营二次验证见 §5.7。保留邮箱与高权限 TOTP。个人账号安全扩展放短信 Phase 2，业务通知与费用管理放短信 Phase 3。 |
 
 ### 10.2 回写 [evowork-on-codex-design.md](../evowork-on-codex-design.md) 的 9 项修订
+
+> 以下为 v1.6 及以前的回写记录。v1.7 的 `IND-Q13` 本轮仅更新本文，后续实施时再同步总纲、账号设计和出网清单。
 
 > **2026-12-30 已回写**：总纲 v0.19（D9、D10、Q18、Q31、Q35、Q37、K6 与新增 §10.1.15）及 [11 §9](11-account-and-models.md) 的决策表（Q31、Q35、Q38、Q42、Q44）。11 篇其余正文尚未改写。
 
@@ -1639,10 +1741,11 @@ stateDiagram-v2
   - 确定积分换算倍率与取整规则。
 - **Phase 1 · MVP**：拆成三段，每段单独验收。上一段未通过，不开始下一段。工期在 Phase 0 按模块拆分工作量后给出，原“约 4 周”没有拆分依据，已撤回。
   - **Phase 1a · 公司与账务底座**：`services/identity` 以 PostgreSQL 重写并支持多公司；`/ops/v1/*` 开户、权益、席位、手工充值；`/tenant/v1/*` 部门、成员、三层授权、预算；内部鉴权接口；个人空间；积分预占与结算；`PolicyPack v2`；`ops` / `auth` / `share` / `console` 四个域名最小闭环与现有页面搬迁（§6.3）；桌面 `profile-host.ts` 与企业壳。验收 A1、A2、A3、A6 的预算部分。
+  - **Phase 1a 增补 · 阿里云短信**（当前 MVP 必交付，待开发）。在企业身份服务内落地 §5.7，完成运营开户、成员邀请、企业认证页和客户端回调适配。先走隔离联调，再按发布环境确认签名、模板、最小权限及发送限额，灰度启用并保留兼容入口。已有 A1–A8 记录不能替代新增短信断言。
   - **Phase 1b · 进销存与组装**：`services/business-hub` 商品、BOM、库存、报价、审批、销售、采购、预占、组装入库；移动加权平均成本；出入库过账时**自动生成应收应付**，并校验关账状态；Excel 导入导出；`industrial-runtime`、`business-ledger-mcp`、`plugins/skills/psi-*`；眼镜行业包与双栏工作台。验收 A4、A5、A6 的库存部分。
   - **Phase 1c · 业财与第二行业**：FIFO / FEFO；应收应付查询、多对多核销、加工费调整、对账单、经营三表、关账与红字冲销；通用贸易行业包。验收 A7、A8。
-- **Phase 2 · 企业控制台 V1.6 全功能 + 财务 F2 标准复式凭证与法定三大表（约 3–4 周）**：① 补齐 `console.<domain>` 完整 6 大域 24 子页签（离职交接、外部临时授权、5×3 敏感策略矩阵、按任务汇总的积分明细、操作日志快照 Diff、备份恢复）与 `ops.<domain>` 完整运营大盘/模型定价/渠道管理；② 落地 **F2 标准复式记账凭证引擎（8.3）**、会计科目与期初建账、期末结转损益、借贷试算平衡的法定三大财务报表及导出对接金蝶/用友凭证。
-- **Phase 3 · 经营成本延伸与规则回测（约 2–3 周）**：落地桌面端负责人规则修改前历史样本 Dry-Run 回测与定时巡检；扩展单款成本毛利复盘、外协损耗对账、合同应收跟踪。
+- **Phase 2 · 企业控制台 V1.6 全功能 + 财务 F2 标准复式凭证与法定三大表（约 3–4 周）**：① 补齐 `console.<domain>` 完整 6 大域 24 子页签（离职交接、外部临时授权、5×3 敏感策略矩阵、按任务汇总的积分明细、操作日志快照 Diff、备份恢复）与 `ops.<domain>` 完整运营大盘/模型定价/渠道管理；② 落地 **F2 标准复式记账凭证引擎（8.3）**、会计科目与期初建账、期末结转损益、借贷试算平衡的法定三大财务报表及导出对接金蝶/用友凭证。另按 §1.3 推进短信 Phase 2 的个人账号及安全管理。
+- **Phase 3 · 经营成本延伸与规则回测（约 2–3 周）**：落地桌面端负责人规则修改前历史样本 Dry-Run 回测与定时巡检；扩展单款成本毛利复盘、外协损耗对账、合同应收跟踪。另按 §1.3 推进短信 Phase 3 的业务通知、配置和费用管理。
 - **Phase 4 · 外部 ERP 连接器、私有化交付包与行业复制（持续演进）**：交付 `erp-bridge-mcp`（金蝶/用友/自建眼镜一体化库）、工厂内网私有化 Docker 一键部署包（启用 `EnterpriseLicenseEnvelope`）、按需扩展 MES/QMS 与第二个离散制造行业。
 
 ### 11.2 Phase 1（MVP）端到端验收标准（8 个场景）
@@ -1657,6 +1760,16 @@ stateDiagram-v2
 | **A6** | 【销】并发出库防超卖与预算暂停 | 确认销售发货出库后实时扣减库存并写 `sale_out` 流水（20 并发出库无负库存）；单任务积分不足时在下一次模型调用前暂停；并发调用不使余额变负；公司余额不足时提示充值，而不是让管理员批准追加；批准单任务追加后，员工点击「继续执行」发起新一轮并保留上下文 |
 | **A7** | 多行业定义包零侵入切换 | 在 `ops.<domain>` 分别开通公司 A（绑定 `industry.general-psi`）与公司 B（绑定 `industry.eyewear-mfg`）；不改任何核心表与主流程代码，两家公司登录后自动呈现各自的行业词典、扩展字段、核价公式与 AI 解析行为 |
 | **A8** | 【财】多计价成本核算、三类往来对账与经营报表 | 两家测试公司分别建账选用「移动加权平均」与「FIFO 先进先出」，录入两批不同单价采购入库并执行销售出库与一次部分退货：断言 COGS、毛利（不含税口径）与期末存货金额与财务顾问提供的手算基准在“分”上一致；断言一笔收款可核销两张应收，余款计入预收；断言销售/采购/加工费单自动生成客户/供应商/加工商应收应付并可一键导出三类对账单、经营利润表、现金流量表与简版资产负债概览；断言首笔出库后修改计价法、为该大类新增计价设置及修改已关账月单据被拦截 |
+
+#### 短信 Phase 1 必验项（并入 A1–A3，待开发后执行）
+
+| 归属 | 正常流程 | 必须拦截或可恢复的情况 |
+| --- | --- | --- |
+| **A1 · 运营与开户** | 普通运营员完成密码＋短信验证，按手机号开通企业，首位管理员验证号码、设置密码并激活。原邮箱开户与 TOTP 登录仍可用。 | 超级运营和财务运营不能改选短信。发送超时后重试只产生一家公司、一笔初始赠分和一份席位分配。运营账号与同号企业账号不能相互换票。 |
+| **A2 · 成员邀请与授权** | 单人及批量邀请、重发、撤销、到期回收。已有账号接受第二家公司邀请后沿用相同用户 ID，岗位与数据范围按企业独立生效。 | 跨公司使用邀请、接受已撤销邀请、超额分配席位、重复激活及借邀请重置已有密码均失败。送达回执不能激活成员。 |
+| **A3 · 登录与恢复** | 员工在客户端完成短信或密码登录、选择企业，管理员经统一认证回调进入控制台。短信重置密码后旧会话失效，邮箱及个人 BYOK 路径回归通过。 | 错误、过期、重复或跨用途验证码均无效。普通员工不能进入管理控制台，低权限会话不能直接切入高权限企业。取消或故障时原空间可用，不能跳过验证。 |
+
+自动化验收使用隔离收件环境与模拟回执，另核对 §9.2 的短信守卫。真实短信到达率需要在单独授权的测试号码上验证，隔离测试不能替代真实投递证据。短信 Phase 2、Phase 3 不作为本轮签收条件。
 
 ---
 
@@ -1680,6 +1793,7 @@ stateDiagram-v2
 
 | 版本 | 日期 | 主要变更内容 |
 | --- | --- | --- |
+| **v1.7** | 2027-01-02 | 新增 `IND-Q13`。阿里云短信接入、企业邀请激活、登录找回与运营二次验证纳入 MVP，补充数据兼容、三端交互、出网、守卫及 A1–A3 验收要求。短信 Phase 2、Phase 3 后置。本版仅为设计修订。 |
 | **v1.6** | 2026-12-30 | 按最终业务拍板与细节复核修订：① 修订 `IND-Q8` / `IND-Q11` / Q43：新增 `credit_charge_records` 并在 `biz_work_records` 保留随机 `budget_ref`（非 `threadId`），恢复支持按人/按部门/按时间的任务消费明细与工作记录费用时间线（对齐 V1.6 原型），仍严守零正文列红线；② 正式确认 `IND-Q7`（单层 BOM + 组装入库 + 预占）纳入 Phase 1b 并接受相应周期，确认个人 Profile 直接使用 `~/.evowork/profiles/personal/` 不迁移旧数据；③ 补齐 3 项技术防线：`biz_items` 新增 `trg_item_category_lock` 防绕过计价法锁定、`allow_cost_to_model = false` 时通过本地受控结果卡片保障对话式核价流畅体验、`biz_ar/biz_ap` 收紧为部分唯一索引并新增 `reversed_ar_id / reversed_ap_id`。 |
 | **v1.5** | 2026-12-30 | 按第二轮评审修订，新增 `IND-Q10`–`IND-Q12`：① 个人账号改用个人空间，与公司共用积分账；② 工作记录去掉积分与 `budget_ref`，报价单去掉会话 ID；③ 应用授权分查看与操作两级，增加“可看成本”；④ 新增按订单行的预占表，写清到货、组装、发货时的流转；⑤ 新增加工费单，避免加工成本重复扣减；⑥ 审批改绑内容版本，与乐观锁分开；⑦ 新增 §5.6 内部鉴权接口；⑧ 堵住计价方法锁定的绕过，补跨年结转；⑨ 统一比价税口径、损耗率与单价的取值顺序、红字冲销边界、盘点单；⑩ 追加额度按暂停原因处理，写明 `budget_ref` 如何关联模型请求；⑪ 补库存、规则与盘点的数据库约束。 |
 | **v1.4** | 2026-12-30 | 按设计漏洞评审修订，新增 `IND-Q7`–`IND-Q9`：① 加入轻量 BOM 与组装入库，补齐成品来源与成本；② 核价公式对齐原型，单价改 6 位小数，利润改不含税口径；③ 红线与审批改由服务端强制并绑定单据版本；④ 限定模型只能查询、试算与建草稿；⑤ 积分统一在 `identity` 预占与结算，支持图片视频，消费只给任务总额与个人月累计；⑥ `identity` 直接重建为 PostgreSQL 多公司模型；⑦ 新增出入库单据、订单明细与核销表，补齐租户隔离与并发约束；⑧ 分享页独立域名，明确现有管理页面去向、Profile 隔离边界与手机端行为；⑨ 因没有客户，删除旧数据、旧策略包与旧目录的兼容设计；⑩ Phase 1 拆成三段；⑪ 计价方法移到 `biz_costing_policies`，角色统一为一套取值。 |
