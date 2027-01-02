@@ -11,7 +11,15 @@ import {
 import '@evowork/industrial-ui/company.css';
 import { Icon } from '../components.js';
 import { Factors } from './factors.js';
-import { Overview, Governance, type Ranking, type Data } from './panels.js';
+import { exportCsvFile } from './csv.js';
+import {
+  ChangePasswordModal,
+  OperatorsPanel,
+  opsRoleLabels,
+  type Operator,
+  type OpsMe,
+} from './operators.js';
+import { Overview, Governance, type Ranking, type Data, type OverviewSummary } from './panels.js';
 
 const style = document.createElement('style');
 style.textContent = TOKENS_CSS + 'body{margin:0}';
@@ -71,7 +79,7 @@ const units: Record<string, string[]> = {
 };
 const OPS_SESSION_KEY = 'ops-session';
 const validOpsRoute = (p: string) =>
-  /^\/(?:overview|governance|models|companies(?:\/(?:new|[a-f0-9-]{36}))?)$/.test(p);
+  /^\/(?:overview|governance|models|operators|companies(?:\/(?:new|[a-f0-9-]{36}))?)$/.test(p);
 const labels: Record<string, string> = {
   token_in: '输入 Token',
   token_cached: '缓存 Token',
@@ -110,7 +118,12 @@ function Ops() {
   const [reissueChannel, setReissueChannel] = useState('sms');
   const [reissueKey, setReissueKey] = useState(() => crypto.randomUUID());
   const [ranking, rank] = useState<Ranking[]>([]),
+    [overviewSummary, setOverviewSummary] = useState<OverviewSummary>(),
     [gov, manage] = useState<Data>(),
+    [me, setMe] = useState<OpsMe>(),
+    [operators, setOperators] = useState<Operator[]>([]),
+    [changePwdOpen, setChangePwdOpen] = useState(false),
+    [notice, setNotice] = useState(''),
     [defaultModel, choose] = useState('');
   const [jwt, setJwt] = useState(''),
     [page, setPage] = useState('/companies'),
@@ -118,12 +131,27 @@ function Ops() {
     [busy, setBusy] = useState(false);
   const [companies, setCompanies] = useState<Company[]>([]),
     [detail, setDetail] = useState<Company>(),
-    [ledger, setLedger] = useState<Entry[]>([]);
+    [ledger, setLedger] = useState<Entry[]>([]),
+    [ledgerType, setLedgerType] = useState(''),
+    [ledgerSearch, setLedgerSearch] = useState(''),
+    [ledgerFrom, setLedgerFrom] = useState(''),
+    [ledgerTo, setLedgerTo] = useState('');
   const [models, setModels] = useState<Model[]>([]),
     [free, setFree] = useState(''),
     [kind, setKind] = useState('text'),
     [modelDrawerOpen, setModelDrawerOpen] = useState(false),
-    [editing, setEditing] = useState<Model>();
+    [editing, setEditing] = useState<Model>(),
+    [deletingModel, setDeletingModel] = useState<Model | null>(null),
+    [modelBaseUrl, setModelBaseUrl] = useState(''),
+    [modelApiKey, setModelApiKey] = useState(''),
+    [modelUpstream, setModelUpstream] = useState(''),
+    [probeBusy, setProbeBusy] = useState(false),
+    [probeState, setProbeState] = useState<{
+      ok: boolean;
+      message?: string;
+      latencyMs?: number;
+      models?: string[];
+    } | null>(null);
   const pricingUnits =
     kind === 'video' && editing?.prices.token_out !== undefined ? ['token_out'] : units[kind]!;
   const [search, setSearch] = useState(''),
@@ -163,6 +191,7 @@ function Ops() {
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       await fn();
     } catch (e) {
@@ -173,6 +202,10 @@ function Ops() {
   }
 
   async function load(path: string, auth = jwt) {
+    if (!me || auth !== jwt) {
+      const profile = await call('/me', 'GET', undefined, auth).catch(() => undefined);
+      if (profile) setMe(profile);
+    }
     if (path === '/companies/new') {
       const enabled = (await call('/companies', 'GET', undefined, auth)).smsInvites === true;
       setSmsInvites(enabled);
@@ -181,8 +214,12 @@ function Ops() {
     }
     if (path !== '/companies/new') {
       const data = await call(path, 'GET', undefined, auth);
-      if (data.ranking) rank(data.ranking);
+      if (data.ranking) {
+        rank(data.ranking);
+        setOverviewSummary(data.summary);
+      }
       if (data.channels) manage(data);
+      if (data.operators) setOperators(data.operators);
       if (data.companies) setCompanies(data.companies);
       if (data.company) {
         setSmsInvites(data.smsInvites === true);
@@ -190,6 +227,10 @@ function Ops() {
         setHasActivatedAdmin(Boolean(data.hasActivatedAdmin));
         setDetail(data.company);
         setLedger(data.ledger);
+        setLedgerType('');
+        setLedgerSearch('');
+        setLedgerFrom('');
+        setLedgerTo('');
       }
       if (data.models) {
         setModels(data.models);
@@ -202,6 +243,37 @@ function Ops() {
     }
     setPage(path);
     history.replaceState(null, '', path);
+  }
+
+  function openModelDrawer(m?: Model) {
+    setEditing(m);
+    setKind(m?.kind ?? 'text');
+    setModelBaseUrl(m?.base_url ?? '');
+    setModelApiKey('');
+    setModelUpstream(m?.upstream_model ?? '');
+    setProbeState(null);
+    setModelDrawerOpen(true);
+  }
+
+  async function probeUpstream() {
+    if (!modelBaseUrl.trim()) {
+      setProbeState({ ok: false, message: '请先填写上游 HTTPS 服务地址' });
+      return;
+    }
+    setProbeBusy(true);
+    setProbeState(null);
+    try {
+      const res = await call('/models/probe', 'POST', {
+        baseUrl: modelBaseUrl.trim(),
+        ...(modelApiKey.trim() ? { apiKey: modelApiKey.trim() } : {}),
+        ...(editing ? { modelId: editing.id } : {}),
+      });
+      setProbeState(res);
+    } catch (e) {
+      setProbeState({ ok: false, message: e instanceof Error ? e.message : '探测失败' });
+    } finally {
+      setProbeBusy(false);
+    }
   }
 
   const go = (path: string) => void run(() => load(path));
@@ -297,15 +369,29 @@ function Ops() {
         ? '平台模型'
         : page === '/governance'
           ? '平台治理'
-          : '企业客户';
+          : page === '/operators'
+            ? '运营账号'
+            : '企业客户';
+
+  const visibleLedger = ledger.filter((l) => {
+    if (ledgerType && l.entry_type !== ledgerType) return false;
+    if (ledgerSearch.trim() && !l.ref_no.toLowerCase().includes(ledgerSearch.trim().toLowerCase()))
+      return false;
+    const day = l.created_at.slice(0, 10);
+    if (ledgerFrom && day < ledgerFrom) return false;
+    if (ledgerTo && day > ledgerTo) return false;
+    return true;
+  });
 
   return (
     <div className="company ops-theme">
       <aside>
         <BrandMark label="EvoWork Ops" />
         <div className="aside-org">
-          <div className="aside-org-name">INTERNAL OPS</div>
-          <div className="aside-org-sub">平台内部运营后台</div>
+          <div className="aside-org-name">
+            {me ? (opsRoleLabels[me.role] ?? me.role) : 'INTERNAL OPS'}
+          </div>
+          <div className="aside-org-sub">{me?.email ?? '平台内部运营后台'}</div>
         </div>
         <button aria-current={page === '/overview'} onClick={() => go('/overview')}>
           <Icon name="overview" />
@@ -315,19 +401,27 @@ function Ops() {
           <Icon name="members" />
           <span>企业客户</span>
         </button>
-        <button aria-current={pool} onClick={() => go('/models')}>
-          <Icon name="models" />
-          <span>平台模型</span>
-        </button>
-        <button aria-current={page === '/governance'} onClick={() => go('/governance')}>
-          <Icon name="shield" />
-          <span>平台治理</span>
-        </button>
+        {me?.role === 'super_ops' && (
+          <>
+            <button aria-current={pool} onClick={() => go('/models')}>
+              <Icon name="models" />
+              <span>平台模型</span>
+            </button>
+            <button aria-current={page === '/governance'} onClick={() => go('/governance')}>
+              <Icon name="shield" />
+              <span>平台治理</span>
+            </button>
+            <button aria-current={page === '/operators'} onClick={() => go('/operators')}>
+              <Icon name="members" />
+              <span>运营账号</span>
+            </button>
+          </>
+        )}
       </aside>
 
       <main>
         <div className="ops-strip">
-          <span>内部运营环境 · 所有入账、欠费、状态停用与渠道变更均记录审计日志</span>
+          <span>内部运营环境 · 所有入账、欠费、状态停用、模型与运营账号变更均记录审计日志</span>
           <span>INTERNAL OPS</span>
         </div>
         <header>
@@ -345,6 +439,13 @@ function Ops() {
             <button
               type="button"
               className="c-btn c-btn-ghost c-btn-sm"
+              onClick={() => setChangePwdOpen(true)}
+            >
+              修改密码
+            </button>
+            <button
+              type="button"
+              className="c-btn c-btn-ghost c-btn-sm"
               onClick={() => {
                 try {
                   sessionStorage.removeItem(OPS_SESSION_KEY);
@@ -352,6 +453,7 @@ function Ops() {
                   /* 仅内存 */
                 }
                 setJwt('');
+                setMe(undefined);
                 location.replace('/');
               }}
             >
@@ -366,9 +468,23 @@ function Ops() {
               {error}
             </div>
           )}
+          {notice && (
+            <div className="c-banner c-banner-success" role="status">
+              {notice}
+            </div>
+          )}
 
           {page === '/overview' ? (
-            <Overview rows={ranking} go={go} />
+            <Overview rows={ranking} summary={overviewSummary} go={go} />
+          ) : page === '/operators' ? (
+            <OperatorsPanel
+              me={me}
+              operators={operators}
+              busy={busy}
+              call={call}
+              run={run}
+              reload={() => load('/operators')}
+            />
           ) : page === '/governance' ? (
             gov && (
               <Governance
@@ -542,11 +658,7 @@ function Ops() {
                   <button
                     type="button"
                     className="c-btn c-btn-primary c-btn-sm"
-                    onClick={() => {
-                      setEditing(undefined);
-                      setKind('text');
-                      setModelDrawerOpen(true);
-                    }}
+                    onClick={() => openModelDrawer(undefined)}
                   >
                     ＋ 新增模型
                   </button>
@@ -575,17 +687,23 @@ function Ops() {
                             </StatusBadge>
                           </td>
                           <td className="c-ta-c">
-                            <button
-                              type="button"
-                              className="c-btn c-btn-sm"
-                              onClick={() => {
-                                setEditing(m);
-                                setKind(m.kind);
-                                setModelDrawerOpen(true);
-                              }}
-                            >
-                              编辑
-                            </button>
+                            <div className="c-row" style={{ justifyContent: 'center' }}>
+                              <button
+                                type="button"
+                                className="c-btn c-btn-sm"
+                                onClick={() => openModelDrawer(m)}
+                              >
+                                编辑
+                              </button>
+                              <button
+                                type="button"
+                                className="c-btn c-btn-danger-ghost c-btn-sm"
+                                disabled={busy}
+                                onClick={() => setDeletingModel(m)}
+                              >
+                                删除
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -859,11 +977,68 @@ function Ops() {
               {!newCompany && c && (
                 <section className="card">
                   <div className="c-card-hd">
-                    <h2>积分流水</h2>
-                    <span className="c-muted">1 元 = 100 积分</span>
+                    <div>
+                      <h2>积分流水 · {visibleLedger.length}</h2>
+                      <span className="c-muted">1 元 = 100 积分</span>
+                    </div>
+                    <div className="c-row">
+                      <select
+                        className="c-select c-input-sm c-input-inline"
+                        aria-label="流水类型"
+                        value={ledgerType}
+                        onChange={(e) => setLedgerType(e.target.value)}
+                      >
+                        <option value="">全部类型</option>
+                        <option value="topup">线下充值</option>
+                        <option value="grant">赠分</option>
+                        <option value="adjust">调减</option>
+                      </select>
+                      <input
+                        className="c-input c-input-sm c-input-inline"
+                        type="search"
+                        placeholder="搜索单号"
+                        aria-label="搜索单号"
+                        value={ledgerSearch}
+                        onChange={(e) => setLedgerSearch(e.target.value)}
+                      />
+                      <input
+                        className="c-input c-input-sm c-input-inline"
+                        type="date"
+                        aria-label="开始日期"
+                        value={ledgerFrom}
+                        onChange={(e) => setLedgerFrom(e.target.value)}
+                      />
+                      <input
+                        className="c-input c-input-sm c-input-inline"
+                        type="date"
+                        aria-label="结束日期"
+                        value={ledgerTo}
+                        onChange={(e) => setLedgerTo(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="c-btn c-btn-sm"
+                        disabled={!visibleLedger.length}
+                        onClick={() =>
+                          exportCsvFile(
+                            `ledger-${c.name}.csv`,
+                            ['时间', '类型', '单号', '收款金额（元）', '积分变动'],
+                            visibleLedger.map((l) => [
+                              new Date(l.created_at).toISOString(),
+                              types[l.entry_type] ?? l.entry_type,
+                              l.ref_no,
+                              (Number(l.paid_amount_fen) / 100).toFixed(2),
+                              l.credit_delta,
+                            ]),
+                          )
+                        }
+                      >
+                        导出 CSV
+                      </button>
+                    </div>
                   </div>
-                  {!ledger.length ? (
-                    <div className="c-empty">暂无积分流水</div>
+                  {!visibleLedger.length ? (
+                    <div className="c-empty">暂无匹配的积分流水</div>
                   ) : (
                     <div className="c-table-wrap">
                       <table className="c-table">
@@ -877,7 +1052,7 @@ function Ops() {
                           </tr>
                         </thead>
                         <tbody>
-                          {ledger.map((l) => (
+                          {visibleLedger.map((l) => (
                             <tr key={l.ref_no}>
                               <td className="c-mono">
                                 {new Date(l.created_at).toLocaleString('zh-CN')}
@@ -987,7 +1162,8 @@ function Ops() {
                 id="om-up"
                 className="c-input"
                 name="upstreamModel"
-                defaultValue={editing?.upstream_model}
+                value={modelUpstream}
+                onChange={(e) => setModelUpstream(e.target.value)}
                 required
               />
             </div>
@@ -1014,7 +1190,11 @@ function Ops() {
               className="c-input"
               name="baseUrl"
               type="url"
-              defaultValue={editing?.base_url}
+              value={modelBaseUrl}
+              onChange={(e) => {
+                setModelBaseUrl(e.target.value);
+                setProbeState(null);
+              }}
               required
             />
           </div>
@@ -1025,10 +1205,58 @@ function Ops() {
               className="c-input"
               type="password"
               name="apiKey"
+              value={modelApiKey}
+              onChange={(e) => {
+                setModelApiKey(e.target.value);
+                setProbeState(null);
+              }}
               required={!editing}
               placeholder={editing ? '留空表示不修改' : '必填'}
               autoComplete="new-password"
             />
+          </div>
+          <div className="c-stack">
+            <div className="c-row">
+              <button
+                type="button"
+                className="c-btn c-btn-sm"
+                disabled={probeBusy || busy || !modelBaseUrl.trim()}
+                onClick={() => void probeUpstream()}
+              >
+                {probeBusy ? '探测中…' : '测试连接并拉取模型'}
+              </button>
+              {probeState?.ok && (
+                <span className="c-muted">
+                  连接成功 · {probeState.latencyMs ?? 0}ms · 拉取到 {probeState.models?.length ?? 0}{' '}
+                  个上游模型
+                </span>
+              )}
+            </div>
+            {probeState && !probeState.ok && (
+              <div className="c-banner c-banner-danger" role="alert">
+                {probeState.message}
+              </div>
+            )}
+            {probeState?.ok && !!probeState.models?.length && (
+              <div className="c-field">
+                <label htmlFor="om-probed-pick">从上游返回的模型中快选</label>
+                <select
+                  id="om-probed-pick"
+                  className="c-select"
+                  value={probeState.models.includes(modelUpstream) ? modelUpstream : ''}
+                  onChange={(e) => {
+                    if (e.target.value) setModelUpstream(e.target.value);
+                  }}
+                >
+                  <option value="">选择以填入上游模型名称…</option>
+                  {probeState.models.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div className="c-grid-2">
             {pricingUnits.map((k) => (
@@ -1068,6 +1296,39 @@ function Ops() {
           </div>
         </form>
       </SlideDrawer>
+
+      {/* ─────────── ConfirmDialog：删除托管模型 ─────────── */}
+      <ConfirmDialog
+        open={deletingModel !== null}
+        title={`删除模型 · ${deletingModel?.display_name ?? ''}`}
+        confirmLabel="确认删除"
+        busy={busy}
+        onCancel={() => setDeletingModel(null)}
+        onConfirm={() => {
+          if (!deletingModel) return;
+          void run(async () => {
+            await call('/models/delete', 'POST', { id: deletingModel.id });
+            setDeletingModel(null);
+            await load('/models');
+          });
+        }}
+      >
+        <p style={{ margin: 0 }}>
+          确认删除托管模型「<strong>{deletingModel?.display_name}</strong>」（
+          <code className="c-mono">{deletingModel?.id}</code>
+          ）？若已被默认配置、企业连接或计费记录引用将阻止删除，可改为停用。
+        </p>
+      </ConfirmDialog>
+
+      <ChangePasswordModal
+        open={changePwdOpen}
+        busy={busy}
+        onClose={() => setChangePwdOpen(false)}
+        onSubmit={async (payload) => {
+          await call('/me/password', 'POST', payload);
+          setNotice('运营密码已更新');
+        }}
+      />
 
       {/* ─────────── ConfirmDialog：积分充值（按元输入 + 实时预览）─────────── */}
       <ConfirmDialog

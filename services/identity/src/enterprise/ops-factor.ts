@@ -27,7 +27,12 @@ async function identify(db: Db, ctx: Context, body: unknown) {
   );
   return op;
 }
-async function totp(db: Db, ctx: Context, op: { id: string; otp_enc: string }, code: string) {
+export async function totp(
+  db: Db,
+  ctx: Context,
+  op: { id: string; otp_enc: string },
+  code: string,
+) {
   const factor = new TOTP({ secret: decryptSecret(ctx.master, op.otp_enc) });
   const timestamp = Date.now();
   const offset = factor.validate({ token: code, window: 1, timestamp });

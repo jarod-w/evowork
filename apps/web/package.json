@@ -14,6 +14,7 @@
     "@evowork/industrial-ui": "workspace:*",
     "@evowork/sensitive": "workspace:*",
     "@evowork/tokens": "workspace:*",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

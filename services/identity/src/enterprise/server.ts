@@ -22,7 +22,8 @@ import {
   type Context,
   type Db,
 } from './db.js';
-import { operations } from './ops.js';
+import { ModelProbeTask, operations } from './ops.js';
+import { assertUpstreamSafe } from '../ssrf.js';
 import { memberDirectory, tenant } from './tenant.js';
 import { authorization, policy } from './grants.js';
 import { balance, finish, reserve } from './credits.js';
@@ -311,6 +312,50 @@ export async function enterpriseServer(config: Config) {
           .run()
           .catch(() => process.stderr.write('identity delivery status unknown\n'));
         if (!job.background) await done;
+      }
+      if (result instanceof ModelProbeTask) {
+        const target = `${result.baseUrl.replace(/\/$/, '')}/models`;
+        const safe = await assertUpstreamSafe(target, { allowPrivate: false });
+        if (!safe.ok) {
+          res.end(JSON.stringify({ ok: false, message: safe.message }));
+          return;
+        }
+        const started = Date.now();
+        try {
+          const upstream = await (ctx.modelFetch ?? fetch)(safe.url, {
+            redirect: 'error',
+            headers: { authorization: `Bearer ${result.apiKey}` },
+            signal: AbortSignal.timeout(8000),
+          });
+          const latencyMs = Date.now() - started;
+          if (!upstream.ok) {
+            res.end(
+              JSON.stringify({
+                ok: false,
+                latencyMs,
+                message: `上游返回 HTTP ${upstream.status}，请检查服务地址与 API Key`,
+              }),
+            );
+            return;
+          }
+          const payload = (await upstream.json().catch(() => null)) as {
+            data?: { id?: string }[];
+          } | null;
+          const models = (payload?.data ?? [])
+            .map((row) => row?.id)
+            .filter((item): item is string => typeof item === 'string')
+            .sort();
+          res.end(JSON.stringify({ ok: true, latencyMs, models }));
+        } catch {
+          res.end(
+            JSON.stringify({
+              ok: false,
+              latencyMs: Date.now() - started,
+              message: '无法连接该上游地址，请检查网络或服务地址',
+            }),
+          );
+        }
+        return;
       }
       if (result instanceof SmsQueryTask) {
         const state = await ctx.sms!.query(

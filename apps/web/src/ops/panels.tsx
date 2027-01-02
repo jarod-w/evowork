@@ -15,7 +15,26 @@ export type Ranking = {
   status: string;
 };
 
-export function Overview({ rows, go }: { rows: Ranking[]; go: (path: string) => void }) {
+export type OverviewSummary = {
+  totalTopupFen: string;
+  monthTopupFen: string;
+  monthCompanyUsed: string;
+  monthPersonalUsed: string;
+  personalUsers: number;
+  personalActiveMonth: number;
+  totalLossCredits: string;
+  totalAvailableCredits: string;
+};
+
+export function Overview({
+  rows,
+  summary,
+  go,
+}: {
+  rows: Ranking[];
+  summary?: OverviewSummary | undefined;
+  go: (path: string) => void;
+}) {
   const activeCount = rows.filter(
     (r) => ['active', 'trial'].includes(r.status) && !r.expired,
   ).length;
@@ -28,6 +47,46 @@ export function Overview({ rows, go }: { rows: Ranking[]; go: (path: string) => 
 
   return (
     <>
+      {summary && (
+        <div className="c-kpi-grid">
+          <div className="c-kpi">
+            <div className="c-kpi-label">累计实收充值</div>
+            <div className="c-kpi-val">
+              ¥
+              {(Number(summary.totalTopupFen) / 100).toLocaleString('zh-CN', {
+                minimumFractionDigits: 2,
+              })}
+            </div>
+            <div className="c-kpi-sub">
+              本月实收 ¥
+              {(Number(summary.monthTopupFen) / 100).toLocaleString('zh-CN', {
+                minimumFractionDigits: 2,
+              })}
+            </div>
+          </div>
+          <div className="c-kpi">
+            <div className="c-kpi-label">本月企业消耗</div>
+            <div className="c-kpi-val">{Number(summary.monthCompanyUsed).toLocaleString()}</div>
+            <div className="c-kpi-sub">
+              企业可用池 {Number(summary.totalAvailableCredits).toLocaleString()} 积分
+            </div>
+          </div>
+          <div className="c-kpi">
+            <div className="c-kpi-label">个人空间用户</div>
+            <div className="c-kpi-val">{summary.personalUsers.toLocaleString()}</div>
+            <div className="c-kpi-sub">
+              本月活跃 {summary.personalActiveMonth} 人 · 补贴消耗{' '}
+              {Number(summary.monthPersonalUsed).toLocaleString()} 积分
+            </div>
+          </div>
+          <div className={Number(summary.totalLossCredits) > 0 ? 'c-kpi warn' : 'c-kpi'}>
+            <div className="c-kpi-label">平台累计损耗</div>
+            <div className="c-kpi-val">{Number(summary.totalLossCredits).toLocaleString()}</div>
+            <div className="c-kpi-sub">超额结算由平台承担的积分</div>
+          </div>
+        </div>
+      )}
+
       <div className="c-kpi-grid">
         <div className="c-kpi">
           <div className="c-kpi-label">在服公司</div>

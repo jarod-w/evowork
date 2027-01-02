@@ -1,3 +1,4 @@
+import { Secret, TOTP } from 'otpauth';
 import {
   destination,
   expireInvites,
@@ -7,16 +8,24 @@ import {
   invitationSummary,
 } from './invitations.js';
 import { changes } from './governance.js';
+import { totp } from './ops-factor.js';
 import { z } from 'zod';
 import { creditsForPayment, type OpsClaims } from '@evowork/account';
 import { positionDefaults } from '@evowork/industrial-app';
-import { encryptSecret } from '../secret-box.js';
+import {
+  PROD_ARGON,
+  hashPasswordAsync,
+  validatePasswordStrength,
+  verifyPasswordAsync,
+} from '../password.js';
+import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { validateUpstreamUrlStatic } from '../ssrf.js';
 import {
   amount,
   bump,
   check,
   checkSeats,
+  email,
   id,
   lockCompany,
   name,
@@ -24,6 +33,40 @@ import {
   type Db,
   type Context,
 } from './db.js';
+
+export class ModelProbeTask {
+  constructor(
+    readonly baseUrl: string,
+    readonly apiKey: string,
+  ) {}
+}
+
+function makeTotp(accountEmail: string) {
+  const secret = new Secret({ size: 20 });
+  const otpauthUri = new TOTP({
+    issuer: 'EvoWork Ops',
+    label: accountEmail,
+    algorithm: 'SHA1',
+    digits: 6,
+    period: 30,
+    secret,
+  }).toString();
+  return { totpSecret: secret.base32, otpauthUri };
+}
+
+async function logOpsAction(
+  db: Db,
+  actorId: string,
+  action: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+) {
+  await db.query(
+    `INSERT INTO admin_audit_diffs(scope,tenant_id,actor_id,action,before_values,after_values)
+ VALUES('ops',null,$1,$2,$3,$4)`,
+    [actorId, action, before, after],
+  );
+}
 
 const license = z.object({
   seats: z.int().min(1).max(100000),
@@ -253,15 +296,207 @@ export async function operations(
   path: string,
   body: unknown,
 ) {
-  check(
-    (
-      await db.query(
-        "SELECT id FROM platform_ops_users WHERE id=$1 AND ops_role=$2 AND status='active'",
-        [op.sub, op.role],
-      )
-    ).rowCount,
-  );
+  const currentOp = (
+    await db.query<{
+      id: string;
+      email: string;
+      ops_role: string;
+      phone_mask: string | null;
+      password_hash: string;
+      otp_enc: string;
+    }>(
+      "SELECT id,email,ops_role,phone_mask,password_hash,otp_enc FROM platform_ops_users WHERE id=$1 AND ops_role=$2 AND status='active'",
+      [op.sub, op.role],
+    )
+  ).rows[0];
+  check(currentOp);
   const root = op.role === 'super_ops';
+  if (path === '/ops/v1/me' && method === 'GET') {
+    return {
+      id: currentOp.id,
+      email: currentOp.email,
+      role: currentOp.ops_role,
+      phoneMask: currentOp.phone_mask,
+    };
+  }
+  if (path === '/ops/v1/me/password' && method === 'POST') {
+    const p = z
+      .strictObject({
+        currentPassword: z.string().min(1).max(256),
+        newPassword: z.string().min(1).max(256),
+        otp: z.string().regex(/^\d{6}$/),
+      })
+      .parse(body);
+    const locked = (
+      await db.query<{ id: string; password_hash: string; otp_enc: string }>(
+        "SELECT id,password_hash,otp_enc FROM platform_ops_users WHERE id=$1 AND status='active' FOR UPDATE",
+        [op.sub],
+      )
+    ).rows[0];
+    check(locked);
+    check(await verifyPasswordAsync(p.currentPassword, locked.password_hash), 403, '当前密码错误');
+    check(await totp(db, ctx, locked, p.otp), 401, '身份验证器动态验证码错误或已使用');
+    check(p.newPassword !== p.currentPassword, 400, '新密码不能与当前密码相同');
+    const strength = validatePasswordStrength(p.newPassword);
+    if (!strength.ok) check(false, 400, strength.message);
+    await db.query('UPDATE platform_ops_users SET password_hash=$2 WHERE id=$1', [
+      op.sub,
+      await hashPasswordAsync(p.newPassword, PROD_ARGON),
+    ]);
+    await db.query('DELETE FROM ops_login_challenges WHERE actor=$1', [op.sub]);
+    await logOpsAction(
+      db,
+      op.sub,
+      'me/password',
+      { email: currentOp.email },
+      { email: currentOp.email, passwordChanged: true },
+    );
+    return { ok: true };
+  }
+  if (path === '/ops/v1/operators') {
+    check(root);
+    if (method === 'GET') {
+      const operators = (
+        await db.query(
+          `SELECT id,email,ops_role,status,phone_mask,phone_verified_at,created_at
+ FROM platform_ops_users ORDER BY created_at ASC, email ASC`,
+        )
+      ).rows;
+      return { operators };
+    }
+    check(method === 'POST');
+    const p = z
+      .strictObject({
+        email,
+        role: z.enum(['super_ops', 'sales_ops', 'finance_ops', 'support_ops']),
+        password: z.string().min(1).max(256),
+      })
+      .parse(body);
+    const strength = validatePasswordStrength(p.password);
+    if (!strength.ok) check(false, 400, strength.message);
+    check(
+      !(await db.query('SELECT 1 FROM platform_ops_users WHERE email=$1', [p.email])).rowCount,
+      409,
+      '该邮箱已存在运营账号',
+    );
+    const newId = id();
+    const { totpSecret, otpauthUri } = makeTotp(p.email);
+    await db.query(
+      `INSERT INTO platform_ops_users(id,email,password_hash,ops_role,otp_enc,status)
+ VALUES($1,$2,$3,$4,$5,'active')`,
+      [
+        newId,
+        p.email,
+        await hashPasswordAsync(p.password, PROD_ARGON),
+        p.role,
+        encryptSecret(ctx.master, totpSecret),
+      ],
+    );
+    await logOpsAction(
+      db,
+      op.sub,
+      'operators/create',
+      {},
+      { id: newId, email: p.email, role: p.role, status: 'active' },
+    );
+    return { id: newId, email: p.email, role: p.role, totpSecret, otpauthUri };
+  }
+  const opTarget =
+    /^\/ops\/v1\/operators\/([\w-]+)\/(status|reset-password|reset-totp|unbind-phone)$/.exec(path);
+  if (opTarget) {
+    check(root);
+    const [, targetId, opAction] = opTarget;
+    const row = (
+      await db.query<{
+        id: string;
+        email: string;
+        ops_role: string;
+        status: string;
+        phone_mask: string | null;
+      }>(
+        'SELECT id,email,ops_role,status,phone_mask FROM platform_ops_users WHERE id=$1 FOR UPDATE',
+        [targetId],
+      )
+    ).rows[0];
+    check(row, 404, '运营账号不存在');
+    if (opAction === 'status' && method === 'PATCH') {
+      const { status } = z.strictObject({ status: z.enum(['active', 'disabled']) }).parse(body);
+      if (status === 'disabled') {
+        check(targetId !== op.sub, 409, '不能停用当前登录的运营账号');
+        if (row.ops_role === 'super_ops') {
+          const remaining = Number(
+            (
+              await db.query(
+                "SELECT count(*) c FROM platform_ops_users WHERE ops_role='super_ops' AND status='active' AND id<>$1",
+                [targetId],
+              )
+            ).rows[0].c,
+          );
+          check(remaining > 0, 409, '至少保留一位启用的超级运营');
+        }
+        await db.query('DELETE FROM ops_login_challenges WHERE actor=$1', [targetId]);
+      }
+      await db.query('UPDATE platform_ops_users SET status=$2 WHERE id=$1', [targetId, status]);
+      await logOpsAction(
+        db,
+        op.sub,
+        'operators/status',
+        { id: row.id, email: row.email, status: row.status },
+        { id: row.id, email: row.email, status },
+      );
+      return { ok: true };
+    }
+    if (opAction === 'reset-password' && method === 'POST') {
+      const { password } = z.strictObject({ password: z.string().min(1).max(256) }).parse(body);
+      const strength = validatePasswordStrength(password);
+      if (!strength.ok) check(false, 400, strength.message);
+      await db.query('UPDATE platform_ops_users SET password_hash=$2 WHERE id=$1', [
+        targetId,
+        await hashPasswordAsync(password, PROD_ARGON),
+      ]);
+      await db.query('DELETE FROM ops_login_challenges WHERE actor=$1', [targetId]);
+      await logOpsAction(
+        db,
+        op.sub,
+        'operators/reset-password',
+        { id: row.id, email: row.email },
+        { id: row.id, email: row.email, passwordReset: true },
+      );
+      return { ok: true };
+    }
+    if (opAction === 'reset-totp' && method === 'POST') {
+      const { totpSecret, otpauthUri } = makeTotp(row.email);
+      await db.query('UPDATE platform_ops_users SET otp_enc=$2,last_counter=-1 WHERE id=$1', [
+        targetId,
+        encryptSecret(ctx.master, totpSecret),
+      ]);
+      await db.query('DELETE FROM ops_login_challenges WHERE actor=$1', [targetId]);
+      await logOpsAction(
+        db,
+        op.sub,
+        'operators/reset-totp',
+        { id: row.id, email: row.email },
+        { id: row.id, email: row.email, totpReset: true },
+      );
+      return { totpSecret, otpauthUri };
+    }
+    if (opAction === 'unbind-phone' && method === 'POST') {
+      await db.query(
+        'UPDATE platform_ops_users SET phone_enc=null,phone_lookup=null,phone_mask=null,phone_verified_at=null WHERE id=$1',
+        [targetId],
+      );
+      await db.query('DELETE FROM ops_login_challenges WHERE actor=$1', [targetId]);
+      await logOpsAction(
+        db,
+        op.sub,
+        'operators/unbind-phone',
+        { id: row.id, email: row.email, phoneMask: row.phone_mask },
+        { id: row.id, email: row.email, phoneMask: null },
+      );
+      return { ok: true };
+    }
+    check(false, 404, '未找到操作');
+  }
   if (path === '/ops/v1/overview' && method === 'GET') {
     const rows = (
       await db.query(`select t.id,t.name,t.status,t.arrears,t.seats_limit,t.license_expires_at<=now() expired, b.available,
@@ -271,7 +506,30 @@ export async function operations(
     left join credit_charge_records x on x.tenant_id=t.id and x.period_month=to_char(now() at time zone 'UTC','YYYY-MM')
     where t.kind='company' group by t.id,b.available,c.name order by coalesce(sum(x.credits_used),0) desc,t.name`)
     ).rows;
-    return { ranking: rows };
+    const summaryRow = (
+      await db.query(`select
+        (select coalesce(sum(paid_amount_fen),0)::text from tenant_credit_ledger where entry_type='topup') total_topup_fen,
+        (select coalesce(sum(paid_amount_fen),0)::text from tenant_credit_ledger where entry_type='topup' and to_char(created_at at time zone 'UTC','YYYY-MM')=to_char(now() at time zone 'UTC','YYYY-MM')) month_topup_fen,
+        (select coalesce(sum(c.credits_used),0)::text from credit_charge_records c join tenants t on t.id=c.tenant_id where t.kind='company' and c.period_month=to_char(now() at time zone 'UTC','YYYY-MM')) month_company_used,
+        (select coalesce(sum(c.credits_used),0)::text from credit_charge_records c join tenants t on t.id=c.tenant_id where t.kind='personal' and c.period_month=to_char(now() at time zone 'UTC','YYYY-MM')) month_personal_used,
+        (select count(*)::int from tenants where kind='personal' and status='active') personal_users,
+        (select count(distinct c.tenant_id)::int from credit_charge_records c join tenants t on t.id=c.tenant_id where t.kind='personal' and c.period_month=to_char(now() at time zone 'UTC','YYYY-MM')) personal_active_month,
+        (select coalesce(sum(loss_credits),0)::text from credit_reservations where loss_credits>0) total_loss_credits,
+        (select coalesce(sum(b.available),0)::text from tenant_credit_balances b join tenants t on t.id=b.tenant_id where t.kind='company') total_available_credits`)
+    ).rows[0];
+    return {
+      ranking: rows,
+      summary: {
+        totalTopupFen: String(summaryRow.total_topup_fen),
+        monthTopupFen: String(summaryRow.month_topup_fen),
+        monthCompanyUsed: String(summaryRow.month_company_used),
+        monthPersonalUsed: String(summaryRow.month_personal_used),
+        personalUsers: Number(summaryRow.personal_users),
+        personalActiveMonth: Number(summaryRow.personal_active_month),
+        totalLossCredits: String(summaryRow.total_loss_credits),
+        totalAvailableCredits: String(summaryRow.total_available_credits),
+      },
+    };
   }
   if (path === '/ops/v1/audit' || path === '/ops/v1/governance') {
     check(root);
@@ -333,6 +591,54 @@ export async function operations(
         p.channel,
       ]);
     }
+    return { ok: true };
+  }
+  if (path === '/ops/v1/models/probe' && method === 'POST') {
+    check(root);
+    const p = z
+      .strictObject({
+        baseUrl: z.url(),
+        apiKey: z.string().trim().max(4096).optional(),
+        modelId: z.string().max(80).optional(),
+      })
+      .parse(body);
+    const staticCheck = validateUpstreamUrlStatic(p.baseUrl, false);
+    if (!staticCheck.ok) check(false, 400, staticCheck.message);
+    let resolvedKey = p.apiKey?.trim() ?? '';
+    if (!resolvedKey && p.modelId) {
+      const existing = (
+        await db.query<{ base_url: string; api_key_enc: string }>(
+          'SELECT base_url,api_key_enc FROM platform_models WHERE id=$1',
+          [p.modelId],
+        )
+      ).rows[0];
+      check(existing && existing.base_url === p.baseUrl, 400, '修改服务地址时请重新填写 API Key');
+      resolvedKey = decryptSecret(ctx.master, existing.api_key_enc);
+    }
+    check(resolvedKey, 400, '请填写 API Key');
+    return new ModelProbeTask(p.baseUrl, resolvedKey);
+  }
+  if (path === '/ops/v1/models/delete' && method === 'POST') {
+    check(root);
+    const { id: modelId } = z.strictObject({ id: z.string().min(1).max(80) }).parse(body);
+    const existing = (
+      await db.query('SELECT id FROM platform_models WHERE id=$1 FOR UPDATE', [modelId])
+    ).rows[0];
+    check(existing, 404, '模型不存在');
+    const referenced = (
+      await db.query(
+        `SELECT 1 FROM platform_config WHERE default_model=$1
+         UNION ALL SELECT 1 FROM tenants WHERE default_model=$1
+         UNION ALL SELECT 1 FROM tenant_models WHERE model_id=$1
+         UNION ALL SELECT 1 FROM credit_charge_records WHERE model_id=$1
+         UNION ALL SELECT 1 FROM credit_reservations WHERE model_id=$1
+         LIMIT 1`,
+        [modelId],
+      )
+    ).rowCount;
+    check(!referenced, 409, '该模型已被默认配置、企业连接或计费记录引用，请改为停用');
+    await db.query('DELETE FROM model_credit_prices WHERE model_id=$1', [modelId]);
+    await db.query('DELETE FROM platform_models WHERE id=$1', [modelId]);
     return { ok: true };
   }
   if (path === '/ops/v1/models') {

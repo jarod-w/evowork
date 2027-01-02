@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { SlideDrawer } from '@evowork/industrial-ui';
+import { exportCsvFile } from './csv.js';
 
 export type Change = {
   id: string;
@@ -13,11 +14,26 @@ export type Change = {
 export function Audit({
   events,
   toolbar,
+  filename = 'audit-log.csv',
 }: {
   events: Change[];
   toolbar?: React.ReactNode | undefined;
+  filename?: string;
 }) {
   const [selected, setSelected] = useState<Change | null>(null);
+  const [keyword, setKeyword] = useState('');
+  const [fromDay, setFromDay] = useState('');
+  const [toDay, setToDay] = useState('');
+
+  const q = keyword.trim().toLowerCase();
+  const visible = events.filter((e) => {
+    if (q && !JSON.stringify(e).toLowerCase().includes(q)) return false;
+    const day = e.created_at.slice(0, 10);
+    if (fromDay && day < fromDay) return false;
+    if (toDay && day > toDay) return false;
+    return true;
+  });
+
   const diffKeys = selected
     ? [...new Set([...Object.keys(selected.before_values), ...Object.keys(selected.after_values)])]
     : [];
@@ -26,10 +42,56 @@ export function Audit({
     <>
       <section className="card">
         <div className="c-card-hd">
-          <h2>操作日志</h2>
-          {toolbar}
+          <h2>操作日志 · {visible.length}</h2>
+          <div className="c-row">
+            {!toolbar && (
+              <input
+                className="c-input c-input-sm c-input-inline"
+                type="search"
+                placeholder="搜索操作人、动作或变更内容"
+                aria-label="搜索操作日志"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+              />
+            )}
+            <input
+              className="c-input c-input-sm c-input-inline"
+              type="date"
+              aria-label="开始日期"
+              value={fromDay}
+              onChange={(e) => setFromDay(e.target.value)}
+            />
+            <input
+              className="c-input c-input-sm c-input-inline"
+              type="date"
+              aria-label="结束日期"
+              value={toDay}
+              onChange={(e) => setToDay(e.target.value)}
+            />
+            {toolbar}
+            <button
+              type="button"
+              className="c-btn c-btn-sm"
+              disabled={!visible.length}
+              onClick={() =>
+                exportCsvFile(
+                  filename,
+                  ['时间', '操作人', '操作内容', '变更前', '变更后'],
+                  visible.map((e) => [
+                    new Date(e.created_at).toISOString(),
+                    e.actor,
+                    e.action,
+                    JSON.stringify(e.before_values),
+                    JSON.stringify(e.after_values),
+                  ]),
+                )
+              }
+            >
+              导出 CSV
+            </button>
+          </div>
         </div>
-        {!events.length ? (
+        {!visible.length ? (
           <div className="c-empty">暂无操作记录</div>
         ) : (
           <div className="c-table-wrap">
@@ -43,7 +105,7 @@ export function Audit({
                 </tr>
               </thead>
               <tbody>
-                {events.map((e) => (
+                {visible.map((e) => (
                   <tr key={e.id}>
                     <td className="c-mono">{new Date(e.created_at).toLocaleString('zh-CN')}</td>
                     <td>{e.actor}</td>
