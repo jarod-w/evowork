@@ -319,9 +319,18 @@ export async function a1(f: Env) {
   const detail = await call(company + '/' + first.id, undefined, superToken);
   assert.equal(detail.invitation.delivery, 'delivered');
   assert.equal(detail.invitation.state, 'pending');
+  assert.equal(detail.hasActivatedAdmin, false);
   assert.equal(detail.ledger.length, 1);
   assert.equal(detail.company.seats_used, '1');
   assert.equal(detail.company.available, '500');
+  // 撤销首发管理员邀请后可通过重新签发恢复，避免新公司死锁
+  await call(path + '/revoke', {}, superToken);
+  const reissued = await call(
+    company + '/' + first.id + '/invitations',
+    { channel: 'sms', phone: adminPhone, memberName: '管理员', requestKey: randomUUID() },
+    superToken,
+  );
+  assert(reissued.invitationId && reissued.invitationId !== first.invitationId);
   assert.equal((await call(company, undefined, superToken)).companies.length, 2);
   await call(
     company,
@@ -436,6 +445,13 @@ export async function a2(f: Env) {
   );
   await call(pathToMember, { ...promote, proof: step.proof }, a.token, 403, false, 'PUT');
   await call(pathToMember, { ...promote, proof: step.proof }, b.token, 200, false, 'PUT');
+  // 交接管理员角色成员必须经过本人二次验证，不能绕过 sensitive()
+  await call(pathToMember + '/handover', { next: targetId, reason: '离职' }, b.token, 409);
+  await call(members, { ...row, phone: '13900000008', requestKey: randomUUID() }, b.token);
+  await call(activate, await f.select('13900000008', b.id));
+  const thirdId = (await pool.query("select id from users where phone_mask='139****0008'")).rows[0]
+    .id;
+  await call(pathToMember + '/handover', { next: thirdId, reason: '离职' }, b.token, 403);
   await f.exchange(b.id, { proof: low.proof }, false, 403);
   await f.exchange(a.id, { proof: low.proof });
   await call('/auth/v1/reset', { proof: reset.proof, password: password + 'X' }, '', 403);

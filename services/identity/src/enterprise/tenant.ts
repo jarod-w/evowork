@@ -79,7 +79,11 @@ async function editMember(
   ];
   if (!target) {
     const input = member.extend(destination).parse(body);
-    check(m.status === 'active' && (!input.phone || m.memberName), 400, '请填写邀请姓名并启用成员');
+    check(
+      m.status === 'active' && m.seat && (!input.phone || m.memberName),
+      400,
+      '请填写邀请姓名并启用成员与席位',
+    );
     return once(db, ctx, 'member:' + t + ':' + u, input, async () => {
       if (privileged(m.role)) await sensitive(db, ctx, u, t, 'members', body);
       await expireInvites(db, t);
@@ -207,7 +211,7 @@ async function department(
     );
   }
 }
-async function summary(db: Db, t: string, u: string) {
+async function summary(db: Db, ctx: Context, t: string, u: string) {
   const company = (
     await db.query(
       `SELECT t.id,t.name,t.status,t.industry_code,t.authz_version,t.seats_limit,t.license_expires_at,t.default_model,t.redlines,p.monthly_credit_budget,p.single_task_credit_cap,p.low_balance_warn_line,p.allow_cost_to_model,b.available,b.reserved,
@@ -237,9 +241,19 @@ async function summary(db: Db, t: string, u: string) {
       [t],
     )
   ).rows;
+  const canSmsRecheck = Boolean(
+    ctx.sms &&
+    (
+      await db.query(
+        'select 1 from users where id=$1 and phone_verified_at is not null and not phone_risk',
+        [u],
+      )
+    ).rowCount,
+  );
   return {
     company,
     userId: u,
+    canSmsRecheck,
     departments,
     models: models.map(({ endpoint, ...r }) => ({ ...r, recipient: new URL(endpoint).hostname })),
     accessRequests,
@@ -266,7 +280,8 @@ export async function tenant(
   days = 7,
 ) {
   const write = method !== 'GET';
-  if (write) await lockCompany(db, t);
+  const isQuery = method === 'POST' && /^invitations\/[\w-]+\/query$/.test(path);
+  if (write && !isQuery) await lockCompany(db, t);
   const m = await currentMember(db, t, u, write);
   check(m.kind === 'company');
   if (!write && path === 'me') {
@@ -314,7 +329,7 @@ export async function tenant(
   const invitation = /^invitations\/([\w-]+)\/(resend|revoke|query)$/.exec(path);
   if (invitation && method === 'POST')
     return manageInvitation(db, ctx, t, invitation[1]!, invitation[2]!);
-  const managed = await governance(db, t, u, method, path, body, ctx.master);
+  const managed = await governance(db, ctx, t, u, method, path, body);
   if (managed) return managed;
   if (!write && path === 'data-protection/stats') {
     const items = (
@@ -352,7 +367,7 @@ export async function tenant(
     return { ...config, allowCustomModels: false };
   }
   if (!write) {
-    const info = await summary(db, t, u);
+    const info = await summary(db, ctx, t, u);
     if (path === 'overview' || path === 'billing/summary') return info;
     if (path === 'members' || path === 'departments') return info[path];
     check(false, 404, '未知接口');

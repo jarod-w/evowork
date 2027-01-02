@@ -67,7 +67,6 @@ export function GovernancePanel({ tab, members, save, auditExtraAction }: Props)
     if (!m) return id;
     return m.member_name ? `${m.member_name}（${m.email}）` : m.email;
   };
-  const emailOf = (id: string) => members.find((m) => m.userId === id)?.email ?? id;
 
   useEffect(() => {
     let active = true;
@@ -165,7 +164,7 @@ export function GovernancePanel({ tab, members, save, auditExtraAction }: Props)
           {g.pending.map((h) => (
             <div key={h.id} className="c-banner c-banner-warning">
               <span>
-                <strong>交接待完成</strong>：{emailOf(h.previous_id)} → {emailOf(h.next_id)}
+                <strong>交接待完成</strong>：{memberLabel(h.previous_id)} → {memberLabel(h.next_id)}
               </span>
               <button
                 type="button"

@@ -1,5 +1,5 @@
 import { aliyunSms } from './sms-provider.js';
-import { expireInvites } from './invitations.js';
+import { expireInvites, SmsQueryTask } from './invitations.js';
 import { token, digest } from './db.js';
 import { releaseExpired, reconcileUnknown, usageLookup } from './reconcile.js';
 import { Investigation, investigationConfig } from './investigation.js';
@@ -308,6 +308,21 @@ export async function enterpriseServer(config: Config) {
           .catch(() => process.stderr.write('identity delivery status unknown\n'));
         if (!job.background) await done;
       }
+      if (result instanceof SmsQueryTask) {
+        const state = await ctx.sms!.query(
+          result.phone,
+          result.bizId,
+          result.sent,
+          result.deliveryId,
+        );
+        if (state === 'delivered' || state === 'failed')
+          await ctx.pool.query(
+            "update sms_deliveries set state=$2,error_class=case when $2='failed' then 'delivery' end where id=$1 and state in ('accepted','unknown')",
+            [result.deliveryId, state],
+          );
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
       if (result instanceof Investigation) {
         await result.handle(ctx, req, res, body);
         return;
@@ -375,6 +390,9 @@ export async function enterpriseServer(config: Config) {
           await db.query('delete from sms_challenges where expires_at<now()');
           await db.query('delete from ops_login_challenges where expires_at<now()');
           await db.query("delete from sms_limits where at_time<now()-interval '1 day'");
+          await db.query(
+            "delete from sms_deliveries where challenge_id is not null and created_at<now()-interval '7 days'",
+          );
           await db.query(
             "update sms_deliveries set state='unknown',error_class='interrupted' where state='pending' and created_at<now()-interval '1 minute'",
           );

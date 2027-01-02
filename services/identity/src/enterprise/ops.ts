@@ -1,4 +1,11 @@
-import { destination, once, issue, manageInvitation, invitationSummary } from './invitations.js';
+import {
+  destination,
+  expireInvites,
+  once,
+  issue,
+  manageInvitation,
+  invitationSummary,
+} from './invitations.js';
 import { changes } from './governance.js';
 import { z } from 'zod';
 import { creditsForPayment, type OpsClaims } from '@evowork/account';
@@ -119,6 +126,58 @@ async function openCompany(db: Db, ctx: Context, op: string, p: z.infer<typeof c
   return { id: t, invitationId: invitation.invitationId };
 }
 
+const firstAdminReissue = z.object({
+  ...destination,
+  memberName: z.string().trim().min(1).max(60).optional(),
+});
+async function reissueFirstAdmin(
+  db: Db,
+  ctx: Context,
+  t: string,
+  p: z.infer<typeof firstAdminReissue>,
+) {
+  const co = await lockCompany(db, t);
+  check(
+    ['trial', 'active'].includes(co.status) &&
+      (!co.license_expires_at || co.license_expires_at > new Date()),
+    409,
+    '公司当前状态不支持发送首发管理员邀请',
+  );
+  await expireInvites(db, t);
+  check(
+    !(
+      await db.query(
+        "SELECT 1 FROM memberships WHERE tenant_id=$1 AND activated AND status='active' AND role IN ('admin','boss')",
+        [t],
+      )
+    ).rowCount,
+    409,
+    '企业已有已激活管理员，请由企业管理员邀请新成员',
+  );
+  check(
+    !(
+      await db.query(
+        "SELECT 1 FROM invitations WHERE tenant_id=$1 AND first_admin AND state='pending' AND expires_at>now()",
+        [t],
+      )
+    ).rowCount,
+    409,
+    '已有待激活的首发管理员邀请，请直接重发或先撤销',
+  );
+  const invitation = await issue(db, ctx, t, p, true);
+  check(invitation);
+  const upserted = await db.query(
+    `INSERT INTO memberships(tenant_id,user_id,role,position_code,seat_assigned,can_view_cost,data_scope,member_name)
+ VALUES($1,$2,'admin','boss',true,true,'all',$3)
+ ON CONFLICT(tenant_id,user_id) DO UPDATE SET role='admin',position_code='boss',seat_assigned=true,can_view_cost=true,data_scope='all',status='active',
+ member_name=coalesce(excluded.member_name,memberships.member_name) WHERE NOT memberships.activated RETURNING user_id`,
+    [t, invitation.userId, p.memberName],
+  );
+  check(upserted.rowCount, 409, '该用户已激活加入企业');
+  await checkSeats(db, t);
+  await bump(db, t);
+  return { id: t, invitationId: invitation.invitationId };
+}
 const unit = z.enum(['token_in', 'token_cached', 'token_out', 'image', 'video_second', 'tts_char']);
 const price = z.string().regex(/^\d{1,10}(\.\d{1,8})?$/);
 const model = z.object({
@@ -316,8 +375,17 @@ export async function operations(
     /^\/ops\/v1\/companies\/([\w-]+)\/invitations\/([\w-]+)\/(resend|revoke|query)$/.exec(path);
   if (pending && method === 'POST') {
     check(root || op.role === 'sales_ops');
-    await lockCompany(db, pending[1]!);
+    if (pending[3] !== 'query') await lockCompany(db, pending[1]!);
     return manageInvitation(db, ctx, pending[1]!, pending[2]!, pending[3]!, true);
+  }
+  const reissue = /^\/ops\/v1\/companies\/([\w-]+)\/invitations$/.exec(path);
+  if (reissue && method === 'POST') {
+    check(root || op.role === 'sales_ops');
+    const p = firstAdminReissue.parse(body);
+    check(!p.phone || p.memberName, 400, '请填写管理员姓名');
+    return once(db, ctx, 'reopen:' + reissue[1]! + ':' + op.sub, p, () =>
+      reissueFirstAdmin(db, ctx, reissue[1]!, p),
+    );
   }
   const match =
     /^\/ops\/v1\/companies(?:\/([\w-]+)(?:\/(status|entitlements|credits|arrears))?)?$/.exec(path);
@@ -338,6 +406,14 @@ export async function operations(
     check(rows.length, 404, '未找到公司');
     return {
       company: rows[0],
+      hasActivatedAdmin: Boolean(
+        (
+          await db.query(
+            "SELECT 1 FROM memberships WHERE tenant_id=$1 AND activated AND status='active' AND role IN ('admin','boss') LIMIT 1",
+            [t],
+          )
+        ).rowCount,
+      ),
       invitation: (
         await db.query(
           invitationSummary + ' and i.first_admin order by i.created_at desc limit 1',

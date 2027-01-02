@@ -103,6 +103,11 @@ function Ops() {
     delivery: string;
     channel: string;
   }>();
+  const [hasActivatedAdmin, setHasActivatedAdmin] = useState(true);
+  const [revokeInviteOpen, setRevokeInviteOpen] = useState(false);
+  const [reissueDrawerOpen, setReissueDrawerOpen] = useState(false);
+  const [reissueChannel, setReissueChannel] = useState('sms');
+  const [reissueKey, setReissueKey] = useState(() => crypto.randomUUID());
   const [ranking, rank] = useState<Ranking[]>([]),
     [gov, manage] = useState<Data>(),
     [defaultModel, choose] = useState('');
@@ -149,8 +154,8 @@ function Ops() {
         /* 仅内存 */
       }
     }
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error.message);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error?.message || `操作失败（HTTP ${res.status}）`);
     return data;
   }
 
@@ -178,6 +183,7 @@ function Ops() {
       if (data.companies) setCompanies(data.companies);
       if (data.company) {
         updateInvite(data.invitation);
+        setHasActivatedAdmin(Boolean(data.hasActivatedAdmin));
         setDetail(data.company);
         setLedger(data.ledger);
       }
@@ -221,8 +227,10 @@ function Ops() {
       <main className="company ops-theme login">
         <Factors
           submit={submit}
+          run={run}
           busy={busy}
           error={error}
+          clearError={() => setError('')}
           call={call}
           done={async (accessToken) => {
             try {
@@ -654,16 +662,42 @@ function Ops() {
                 </section>
               )}
 
-              {!newCompany && invitation && (
+              {!newCompany && c && (invitation || !hasActivatedAdmin) && (
                 <section className="card">
-                  <h2>首位管理员邀请</h2>
+                  <div className="c-card-hd">
+                    <h2>首位管理员邀请</h2>
+                    {!hasActivatedAdmin &&
+                      (!invitation ||
+                        invitation.state === 'expired' ||
+                        invitation.state === 'revoked') && (
+                        <button
+                          type="button"
+                          className="c-btn c-btn-primary c-btn-sm"
+                          disabled={busy}
+                          onClick={() => {
+                            setError('');
+                            setReissueChannel('sms');
+                            setReissueKey(crypto.randomUUID());
+                            setReissueDrawerOpen(true);
+                          }}
+                        >
+                          重新签发首位管理员邀请
+                        </button>
+                      )}
+                  </div>
                   <div className="c-row">
                     <span>
-                      {invitationLabels[invitation.state]} ·{' '}
-                      {invitation.channel === 'sms' ? '手机短信' : '邮箱'}
-                      {invitation.delivery ? ' · ' + deliveryLabels[invitation.delivery] : ''}
+                      {invitation ? (
+                        <>
+                          {invitationLabels[invitation.state]} ·{' '}
+                          {invitation.channel === 'sms' ? '手机短信' : '邮箱'}
+                          {invitation.delivery ? ' · ' + deliveryLabels[invitation.delivery] : ''}
+                        </>
+                      ) : (
+                        '尚无有效首发管理员邀请'
+                      )}
                     </span>
-                    {invitation.state === 'pending' &&
+                    {invitation?.state === 'pending' &&
                       [
                         'resend',
                         'revoke',
@@ -674,9 +708,17 @@ function Ops() {
                         <button
                           type="button"
                           key={action}
-                          className="c-btn c-btn-sm"
+                          className={
+                            action === 'revoke'
+                              ? 'c-btn c-btn-danger-ghost c-btn-sm'
+                              : 'c-btn c-btn-sm'
+                          }
                           disabled={busy}
-                          onClick={() =>
+                          onClick={() => {
+                            if (action === 'revoke') {
+                              setRevokeInviteOpen(true);
+                              return;
+                            }
                             void run(async () => {
                               await call(
                                 page + '/invitations/' + invitation.id + '/' + action,
@@ -684,8 +726,8 @@ function Ops() {
                                 {},
                               );
                               await load(page);
-                            })
-                          }
+                            });
+                          }}
                         >
                           {action === 'resend'
                             ? '重发邀请'
@@ -750,21 +792,28 @@ function Ops() {
                           <option value="email">邮箱</option>
                         </select>
                       </div>
-                      <label className="c-field">
-                        首位管理员姓名
-                        <input name="memberName" className="c-input" required maxLength={60} />
-                      </label>
+                      <div className="c-field">
+                        <label htmlFor="nc-admin-name">首位管理员姓名</label>
+                        <input
+                          id="nc-admin-name"
+                          name="memberName"
+                          className="c-input"
+                          required
+                          maxLength={60}
+                        />
+                      </div>
                       {channel === 'sms' && (
-                        <label className="c-field">
-                          首位管理员手机号
+                        <div className="c-field">
+                          <label htmlFor="nc-admin-phone">首位管理员手机号</label>
                           <input
+                            id="nc-admin-phone"
                             name="phone"
                             type="tel"
                             className="c-input"
                             placeholder="中国内地 +86"
                             required
                           />
-                        </label>
+                        </div>
                       )}
                       <div className="c-field">
                         <label htmlFor="nc-email">
@@ -1109,6 +1158,118 @@ function Ops() {
           确认将「<strong>{c?.name}</strong>」标记为{c?.arrears ? '已结清' : '欠费状态'}？
         </p>
       </ConfirmDialog>
+
+      {/* ─────────── ConfirmDialog：撤销首位管理员邀请 ─────────── */}
+      <ConfirmDialog
+        open={revokeInviteOpen && !!invitation}
+        title="撤销首位管理员邀请"
+        confirmLabel="确认撤销"
+        busy={busy}
+        onCancel={() => setRevokeInviteOpen(false)}
+        onConfirm={() => {
+          if (!invitation) return;
+          void run(async () => {
+            await call(page + '/invitations/' + invitation.id + '/revoke', 'POST', {});
+            setRevokeInviteOpen(false);
+            await load(page);
+          });
+        }}
+      >
+        <p style={{ margin: 0 }}>
+          确认撤销「<strong>{c?.name}</strong>
+          」的首位管理员待激活邀请？撤销后将立即释放其预占席位，可在企业详情页重新签发邀请。
+        </p>
+      </ConfirmDialog>
+
+      {/* ─────────── SlideDrawer：重新签发首位管理员邀请 ─────────── */}
+      <SlideDrawer
+        open={reissueDrawerOpen && !!c}
+        title={`重新签发首位管理员邀请 · ${c?.name ?? ''}`}
+        onClose={() => {
+          setError('');
+          setReissueDrawerOpen(false);
+        }}
+      >
+        <form
+          className="c-stack"
+          onSubmit={submit(async (d) => {
+            await call(page + '/invitations', 'POST', {
+              channel: reissueChannel,
+              requestKey: reissueKey,
+              memberName: d.memberName || undefined,
+              phone: reissueChannel === 'sms' ? d.phone : undefined,
+              email: d.email || undefined,
+            });
+            setReissueDrawerOpen(false);
+            await load(page);
+          })}
+        >
+          {error && (
+            <div className="c-banner c-banner-danger" role="alert">
+              {error}
+            </div>
+          )}
+          <div className="c-field">
+            <label htmlFor="ri-channel">邀请渠道</label>
+            <select
+              id="ri-channel"
+              className="c-select"
+              value={reissueChannel}
+              onChange={(e) => {
+                setReissueChannel(e.target.value);
+                setReissueKey(crypto.randomUUID());
+              }}
+            >
+              <option value="sms">手机短信</option>
+              <option value="email">邮箱</option>
+            </select>
+          </div>
+          <div className="c-field">
+            <label htmlFor="ri-name">首位管理员姓名</label>
+            <input id="ri-name" name="memberName" className="c-input" required maxLength={60} />
+          </div>
+          {reissueChannel === 'sms' && (
+            <div className="c-field">
+              <label htmlFor="ri-phone">首位管理员手机号</label>
+              <input
+                id="ri-phone"
+                name="phone"
+                type="tel"
+                className="c-input"
+                placeholder="中国内地 +86"
+                required
+              />
+            </div>
+          )}
+          <div className="c-field">
+            <label htmlFor="ri-email">
+              首位管理员邮箱{reissueChannel === 'sms' ? '（选填，仅作联系）' : ''}
+            </label>
+            <input
+              id="ri-email"
+              name="email"
+              type="email"
+              className="c-input"
+              required={reissueChannel === 'email'}
+            />
+          </div>
+          <div className="c-row">
+            <button
+              type="button"
+              className="c-btn"
+              onClick={() => {
+                setError('');
+                setReissueDrawerOpen(false);
+              }}
+            >
+              取消
+            </button>
+            <button className="c-btn c-btn-primary" disabled={busy}>
+              签发并发送邀请
+            </button>
+          </div>
+        </form>
+      </SlideDrawer>
 
       {/* ─────────── ConfirmDialog：变更企业运行状态 ─────────── */}
       <ConfirmDialog

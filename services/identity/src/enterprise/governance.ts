@@ -3,7 +3,8 @@ import { encryptSecret } from '../secret-box.js';
 import { validateUpstreamUrlStatic } from '../ssrf.js';
 import { createPublicKey } from 'node:crypto';
 import { initialPolicy } from '@evowork/sensitive';
-import { bump, check, id, name, type Db } from './db.js';
+import { bump, check, id, name, type Context, type Db } from './db.js';
+import { privileged, sensitive } from './sms.js';
 const policy = z.strictObject({
   matrix: z.array(z.array(z.int().min(0).max(2)).length(3)).length(5),
   switches: z.strictObject({
@@ -17,7 +18,7 @@ const target = z.strictObject({ id: z.uuid() });
 export async function changes(db: Db, t?: string) {
   return (
     await db.query(
-      `select a.id,a.action,a.before_values,a.after_values,a.created_at,coalesce(u.email,o.email,a.actor_id) actor from admin_audit_diffs a left join users u on a.scope='tenant' and u.id=a.actor_id left join platform_ops_users o on a.scope='ops' and o.id=a.actor_id where a.scope=$1 and a.tenant_id is not distinct from $2 order by a.id desc limit 300`,
+      `select a.id,a.action,a.before_values,a.after_values,a.created_at,coalesce(u.email,m.member_name,u.phone_mask,o.email,o.phone_mask,a.actor_id) actor from admin_audit_diffs a left join users u on a.scope='tenant' and u.id=a.actor_id left join memberships m on a.scope='tenant' and m.tenant_id=a.tenant_id and m.user_id=a.actor_id left join platform_ops_users o on a.scope='ops' and o.id=a.actor_id where a.scope=$1 and a.tenant_id is not distinct from $2 order by a.id desc limit 300`,
       [t ? 'tenant' : 'ops', t ?? null],
     )
   ).rows;
@@ -43,12 +44,12 @@ async function savePolicy(db: Db, t: string, raw: unknown) {
 }
 export async function governance(
   db: Db,
+  ctx: Context,
   t: string,
   u: string,
   method: string,
   path: string,
   raw: unknown,
-  master: Buffer,
 ) {
   const params = [t];
   const rows = async (query: string) => (await db.query(query, params)).rows;
@@ -96,7 +97,14 @@ export async function governance(
   const match = /^members\/([\w-]+)\/handover$/.exec(path);
   if (match && method === 'POST') {
     const previous = match[1]!;
-    const p = z.strictObject({ next: z.uuid(), reason: name }).parse(raw);
+    const p = z
+      .strictObject({
+        next: z.uuid(),
+        reason: name,
+        password: z.string().max(256).optional(),
+        proof: z.string().length(43).optional(),
+      })
+      .parse(raw);
     check(previous !== u && previous !== p.next, 409, '请选择另一位在职接收人');
     const prior = (
       await db.query(
@@ -108,16 +116,16 @@ export async function governance(
       check(prior.next_id === p.next, 409, '请先完成已有交接');
       return { transfer: prior.id };
     }
-    check(
-      (
-        await db.query(
-          `select 1 from memberships where tenant_id=$1 and user_id=any($2) and activated and seat_assigned and status='active' for update`,
-          [t, [previous, p.next]],
-        )
-      ).rowCount === 2,
-      409,
-      '交接双方需为本公司已激活的在职成员',
-    );
+    const pair = (
+      await db.query<{ user_id: string; role: string }>(
+        `select user_id,role from memberships where tenant_id=$1 and user_id=any($2) and activated and seat_assigned and status='active' for update`,
+        [t, [previous, p.next]],
+      )
+    ).rows;
+    check(pair.length === 2, 409, '交接双方需为本公司已激活的在职成员');
+    const prevRow = pair.find((r) => r.user_id === previous);
+    if (prevRow && privileged(prevRow.role))
+      await sensitive(db, ctx, u, t, 'members/' + previous, raw);
     check(
       !(
         await db.query(
@@ -221,7 +229,7 @@ export async function governance(
       );
       await db.query(
         'insert into tenant_models values($1,$2,$3,$4,$5) on conflict(tenant_id,model_id) do update set endpoint=$3,upstream=$4,api_key_enc=$5',
-        [t, p.model, p.endpoint, p.upstream, encryptSecret(master, p.apiKey)],
+        [t, p.model, p.endpoint, p.upstream, encryptSecret(ctx.master, p.apiKey)],
       );
       break;
     }

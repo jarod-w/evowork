@@ -34,26 +34,54 @@ export async function limit(
   phone: string,
   tenant?: string,
   notification = false,
+  realm: 'enterprise' | 'ops' = 'enterprise',
+  eligible = true,
 ) {
   const r = browser(ctx);
   const buckets: [string, number, number][] = [
-    ['all', 1000, 10000],
     ['ip:' + r.ip, 100, 500],
     ['device:' + r.session, 60, 300],
-    ['phone:' + phone, 10, 20],
   ];
-  if (tenant) buckets.push(['company:' + tenant, 200, 2000]);
-  if (!notification) buckets.push(['cooldown:' + phone, 1, 20]);
+  if (eligible) {
+    buckets.unshift(['all', 1000, 10000]);
+    buckets.push(['phone:' + realm + ':' + phone, 10, 20]);
+    if (tenant) buckets.push(['company:' + tenant, 200, 2000]);
+    if (!notification) buckets.push(['cooldown:' + realm + ':' + phone, 1, 20]);
+  } else if (!notification) {
+    buckets.push(['decoy:' + realm + ':' + r.session + ':' + phone, 1, 20]);
+  }
   for (const [label, hour, day] of buckets) {
     const bucket = keyed(ctx, 'rate', label);
     await db.query('select pg_advisory_xact_lock(hashtextextended($1, 21))', [bucket]);
     const row = (
       await db.query(
         `select count(*) total,count(*) filter(where at_time>clock_timestamp()-$2::interval) recent from sms_limits where bucket=$1 and at_time>clock_timestamp()-interval '1 day'`,
-        [bucket, label.startsWith('cooldown:') ? '60 seconds' : '1 hour'],
+        [
+          bucket,
+          label.startsWith('cooldown:') || label.startsWith('decoy:') ? '60 seconds' : '1 hour',
+        ],
       )
     ).rows[0];
     check(+row.total < day && +row.recent < hour, 429, '操作频繁，请稍后再试');
+    await db.query('insert into sms_limits(bucket) values($1)', [bucket]);
+  }
+}
+export async function limitQuery(db: Db, ctx: Context, deliveryId: string) {
+  const r = browser(ctx);
+  const buckets: [string, number, number][] = [
+    ['query-ip:' + r.ip, 60, 300],
+    ['query:' + deliveryId, 10, 30],
+  ];
+  for (const [label, hour, day] of buckets) {
+    const bucket = keyed(ctx, 'rate', label);
+    await db.query('select pg_advisory_xact_lock(hashtextextended($1, 21))', [bucket]);
+    const row = (
+      await db.query(
+        `select count(*) total,count(*) filter(where at_time>clock_timestamp()-interval '1 hour') recent from sms_limits where bucket=$1 and at_time>clock_timestamp()-interval '1 day'`,
+        [bucket],
+      )
+    ).rows[0];
+    check(+row.total < day && +row.recent < hour, 429, '查询过于频繁，请稍后再试');
     await db.query('insert into sms_limits(bucket) values($1)', [bucket]);
   }
 }
@@ -116,11 +144,12 @@ export async function challenge(
   const lookup = keyed(ctx, realm, phone),
     challengeId = id();
   const code = randomInt(1000000).toString().padStart(6, '0');
-  await limit(db, ctx, phone, tenant);
-  await db.query(
-    `update sms_challenges set verifier=null,proof_hash=null,consumed_at=now() where phone_lookup=$1 and (purpose=$2 or ($2='invite' and purpose='activate')) and consumed_at is null`,
-    [lookup, purpose],
-  );
+  await limit(db, ctx, phone, tenant, false, realm, !!subject);
+  if (subject)
+    await db.query(
+      `update sms_challenges set verifier=null,proof_hash=null,consumed_at=now() where phone_lookup=$1 and (purpose=$2 or ($2='invite' and purpose='activate')) and consumed_at is null`,
+      [lookup, purpose],
+    );
   await db.query(
     `insert into sms_challenges(id,purpose,realm,phone_lookup,subject,session_hash,binding,verifier,expires_at) values($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '5 minutes')`,
     [
@@ -199,7 +228,7 @@ export async function canReset(db: Db, user: string) {
     !spaces.some((s) => privileged(s.role)) &&
     !(
       await db.query(
-        `select 1 from memberships where user_id=$1 and status='active' and activated and role in ('admin','boss')`,
+        `select 1 from memberships where user_id=$1 and status='active' and role in ('admin','boss')`,
         [user],
       )
     ).rowCount
@@ -217,7 +246,7 @@ export async function sendCode(db: Db, ctx: Context, body: unknown) {
   let eligible = false;
   let binding: Record<string, string> = {};
   if (purpose === 'invite') {
-    const list = await invitations(db, user);
+    const list = row && !row.phone_risk ? await invitations(db, user) : [];
     binding = Object.fromEntries(list.map((i) => [i.id, String(i.generation)]));
     eligible = list.length > 0;
   } else if (row?.phone_verified_at && !row.phone_risk) {

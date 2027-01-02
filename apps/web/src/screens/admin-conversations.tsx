@@ -55,9 +55,16 @@ export function AdminConversations({ members, models }: Directory) {
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? '').trim();
     const member = value('member');
+    const lowered = member.toLowerCase();
     const actor =
-      members.find((m) => m.email?.toLowerCase() === member.toLowerCase() || m.phone === member)
-        ?.id ?? member;
+      members.find(
+        (m) =>
+          m.id === member ||
+          m.email?.toLowerCase() === lowered ||
+          m.phone === member ||
+          m.name?.toLowerCase() === lowered ||
+          `${m.name ?? ''}（${m.email ?? m.phone ?? m.id}）`.toLowerCase() === lowered,
+      )?.id ?? member;
     const thread = value('thread');
     const from = value('from'),
       to = value('to');
@@ -108,15 +115,19 @@ export function AdminConversations({ members, models }: Directory) {
               className="ew-input"
               name="member"
               list="audit-members"
-              placeholder="邮箱、手机号或用户 ID"
+              placeholder="姓名、邮箱、手机号或用户 ID"
             />
           </label>
           <datalist id="audit-members">
-            {members.map((m) => (
-              <option key={m.id} value={m.email ?? m.phone ?? m.id}>
-                {m.id}
-              </option>
-            ))}
+            {members.map((m) => {
+              const contact = m.email ?? m.phone ?? m.id;
+              const value = m.name ? `${m.name}（${contact}）` : contact;
+              return (
+                <option key={m.id} value={value}>
+                  {m.id}
+                </option>
+              );
+            })}
           </datalist>
           <Field label="会话号" name="thread" placeholder="全部会话" />
           <Field label="开始日期" name="from" type="date" />

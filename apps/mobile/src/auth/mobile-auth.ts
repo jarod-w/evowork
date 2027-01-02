@@ -93,6 +93,7 @@ export class MobileAuthSession {
     | { state: string; codeVerifier: string; redirectUri: string; enterpriseOrigin?: string }
     | undefined;
   private inflightRefresh: Promise<string> | undefined;
+  private authEpoch = 0;
 
   constructor(options: MobileAuthSessionOptions) {
     this.identityOrigin = options.identityOrigin.replace(/\/+$/, '');
@@ -110,6 +111,7 @@ export class MobileAuthSession {
   setIdentityOrigin(nextOrigin: string): void {
     this.identityOrigin = nextOrigin.replace(/\/+$/, '');
     this.pendingPkce = undefined;
+    this.authEpoch += 1;
   }
 
   get currentSession(): StoredAuthSession | undefined {
@@ -227,7 +229,8 @@ export class MobileAuthSession {
       refreshToken?: string;
       expires_in?: number;
     };
-    return this.storeTokens(body, enterpriseOrigin);
+    this.authEpoch += 1;
+    return this.storeTokens(body, enterpriseOrigin, this.authEpoch);
   }
 
   /**
@@ -258,6 +261,8 @@ export class MobileAuthSession {
   async logout(): Promise<void> {
     const enterpriseOrigin = this.session?.enterpriseOrigin;
     const refreshToken = this.session?.refreshToken;
+    this.authEpoch += 1;
+    this.inflightRefresh = undefined;
     this.session = undefined;
     this.pendingPkce = undefined;
     await this.vault.deleteItem(AUTH_SESSION_STORAGE_KEY);
@@ -284,17 +289,19 @@ export class MobileAuthSession {
   }
 
   private async performRefresh(refreshToken: string): Promise<string> {
-    const res = await this.fetchFn(
-      `${this.session?.enterpriseOrigin ?? this.identityOrigin}/v1/oauth/token`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          grant_type: 'refresh_token',
-          refresh_token: refreshToken,
-        }),
-      },
-    );
+    const epoch = this.authEpoch;
+    const enterpriseOrigin = this.session?.enterpriseOrigin;
+    const res = await this.fetchFn(`${enterpriseOrigin ?? this.identityOrigin}/v1/oauth/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }),
+    });
+    if (this.authEpoch !== epoch) {
+      throw new Error('MOBILE_AUTH_REQUIRED');
+    }
     if (res.status === 401 || res.status === 403) {
       this.session = undefined;
       await this.vault.deleteItem(AUTH_SESSION_STORAGE_KEY);
@@ -310,12 +317,16 @@ export class MobileAuthSession {
       refreshToken?: string;
       expires_in?: number;
     };
+    if (this.authEpoch !== epoch) {
+      throw new Error('MOBILE_AUTH_REQUIRED');
+    }
     const next = await this.storeTokens(
       {
         ...body,
         refresh_token: body.refresh_token ?? body.refreshToken ?? refreshToken,
       },
-      this.session?.enterpriseOrigin,
+      enterpriseOrigin,
+      epoch,
     );
     return next.accessToken;
   }
@@ -329,6 +340,7 @@ export class MobileAuthSession {
       readonly expires_in?: number | undefined;
     },
     enterpriseOrigin?: string,
+    expectedEpoch?: number,
   ): Promise<StoredAuthSession> {
     const accessToken = body.access_token ?? body.accessToken;
     const refreshToken = body.refresh_token ?? body.refreshToken;
@@ -346,7 +358,14 @@ export class MobileAuthSession {
       ...(claims.sub ? { sub: claims.sub } : {}),
       ...(claims.tenant ? { tenant: claims.tenant } : {}),
     };
+    if (expectedEpoch !== undefined && this.authEpoch !== expectedEpoch) {
+      throw new Error('MOBILE_AUTH_REQUIRED');
+    }
     await this.vault.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(next));
+    if (expectedEpoch !== undefined && this.authEpoch !== expectedEpoch) {
+      await this.vault.deleteItem(AUTH_SESSION_STORAGE_KEY);
+      throw new Error('MOBILE_AUTH_REQUIRED');
+    }
     this.session = next;
     return next;
   }

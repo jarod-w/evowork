@@ -132,8 +132,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<ApiR
     }
     if (res.ok && res.headers.get('content-type')?.startsWith('text/event-stream'))
       return { ok: true, data: (await res.text()) as T };
-    const data = await res.json();
-    return res.ok ? { ok: true, data } : { ok: false, error: data.error, status: res.status };
+    const data = await res.json().catch(() => null);
+    return res.ok
+      ? { ok: true, data }
+      : {
+          ok: false,
+          error: data?.error ?? { message: `请求失败（HTTP ${res.status}）`, code: 'failed' },
+          status: res.status,
+        };
   } catch {
     return {
       ok: false,

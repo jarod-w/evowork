@@ -22,6 +22,7 @@ export function PairingScreen(props: {
   const [scanning, setScanning] = useState(false);
   const [manualUri, setManualUri] = useState('');
   const [busy, setBusy] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showEnterpriseServer, setShowEnterpriseServer] = useState(
     props.identityOrigin !== DEFAULT_CLOUD_IDENTITY_ORIGIN,
@@ -40,6 +41,19 @@ export function PairingScreen(props: {
     await props.onChangeIdentityOrigin(check.origin);
   };
 
+  const handleSignIn = async (space?: 'company' | 'personal'): Promise<void> => {
+    if (signingIn) return;
+    setLocalError(null);
+    setSigningIn(true);
+    try {
+      await props.onSignIn(space);
+    } catch (err: unknown) {
+      setLocalError(err instanceof Error ? err.message : '登录失败，请稍后重试。');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const submitQr = async (uri: string): Promise<void> => {
     const trimmed = uri.trim();
     if (!trimmed || busy) return;
@@ -47,6 +61,8 @@ export function PairingScreen(props: {
     setScanning(false);
     try {
       await props.onPairQr(trimmed);
+    } catch (err: unknown) {
+      setLocalError(err instanceof Error ? err.message : '配对失败，请重试。');
     } finally {
       setBusy(false);
     }
@@ -74,16 +90,18 @@ export function PairingScreen(props: {
             <Text style={{ color: theme.textMuted, fontSize: 12, marginTop: 8 }}>
               当前服务器：{props.identityOrigin}
             </Text>
-            <View style={{ marginTop: 14 }}>
+            <View style={{ marginTop: 14, gap: 10 }}>
               <PrimaryButton
                 theme={theme}
-                label="使用浏览器登录"
-                onPress={() => void props.onSignIn()}
+                label={signingIn ? '正在打开登录页…' : '使用浏览器登录'}
+                disabled={signingIn}
+                onPress={() => void handleSignIn()}
               />
-              <PrimaryButton
+              <SecondaryButton
                 theme={theme}
-                label="企业账号登录"
-                onPress={() => void props.onSignIn('company')}
+                label={signingIn ? '正在打开登录页…' : '企业账号登录'}
+                disabled={signingIn}
+                onPress={() => void handleSignIn('company')}
               />
             </View>
 
@@ -197,7 +215,7 @@ export function PairingScreen(props: {
                     void props
                       .onOfflineScanQr?.()
                       .then((decoded) => {
-                        if (decoded) return submitQr(decoded);
+                        if (decoded) return props.onPairQr(decoded.trim());
                         return undefined;
                       })
                       .catch((err: unknown) => {

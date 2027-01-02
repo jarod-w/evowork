@@ -281,3 +281,49 @@ it('企业浏览器授权独立选择认证域，取消或换票失败保留个�
   ).rejects.toThrow('403');
   expect(auth.currentSession?.accessToken).toBe('old-access');
 });
+
+it('logout() racing with an in-flight token refresh never resurrects the cleared session', async () => {
+  const keys = generateEs256KeyPair();
+  const vault = createMemoryVault();
+  let clockMs = 1_700_000_000_000;
+  const token1 = makeJwt(keys.privatePem, Math.floor(clockMs / 1000) + 300);
+  const token2 = makeJwt(keys.privatePem, Math.floor(clockMs / 1000) + 1800);
+
+  let resolveRefresh!: (res: Response) => void;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, string>) : {};
+    if (url.endsWith('/v1/oauth/token') && body.grant_type === 'authorization_code') {
+      return Response.json({ access_token: token1, refresh_token: 'rt_1', expires_in: 300 });
+    }
+    if (url.endsWith('/v1/oauth/token') && body.grant_type === 'refresh_token') {
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    }
+    return Response.json({ ok: true });
+  });
+
+  const auth = new MobileAuthSession({
+    identityOrigin: 'https://id.evowork.cn',
+    deviceId: 'dev_ios_race',
+    vault,
+    crypto: nodeCryptoProvider,
+    fetchFn: fetchMock as unknown as typeof fetch,
+    now: () => clockMs,
+  });
+
+  const req = auth.beginPkceAuthorization('evowork-mobile://oauth/callback');
+  await auth.completePkceCallback({ code: 'code_1', state: req.state });
+
+  // Advance close to expiry so getAccessToken starts an in-flight refresh.
+  clockMs += 270_000;
+  const refreshPromise = auth.getAccessToken();
+
+  // Logout happens BEFORE the refresh HTTP request resolves.
+  await auth.logout();
+  resolveRefresh(Response.json({ access_token: token2, refresh_token: 'rt_2', expires_in: 1800 }));
+
+  await expect(refreshPromise).rejects.toThrow('MOBILE_AUTH_REQUIRED');
+  expect(auth.isSignedIn).toBe(false);
+  expect(await auth.load()).toBeUndefined();
+});

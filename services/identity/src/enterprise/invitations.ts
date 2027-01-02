@@ -1,7 +1,16 @@
 import { z } from 'zod';
 import { encryptSecret, decryptSecret } from '../secret-box.js';
 import { check, email, digest, id, token, bump, type Db, type Context } from './db.js';
-import { browser, contact, keyed, limit, phoneNumber, queue } from './sms.js';
+import { browser, contact, keyed, limit, limitQuery, phoneNumber, queue } from './sms.js';
+
+export class SmsQueryTask {
+  constructor(
+    readonly deliveryId: string,
+    readonly phone: string,
+    readonly bizId: string,
+    readonly sent: Date,
+  ) {}
+}
 
 export const destination = {
   channel: z.enum(['email', 'sms']).optional(),
@@ -153,30 +162,27 @@ export async function manageInvitation(
   action: string,
   first = false,
 ) {
+  const isQuery = action === 'query';
   const row = (
     await db.query(
-      `select i.*,u.phone_enc,u.email,m.activated,m.status member_status,d.id delivery_id,d.state delivery,d.biz_id,d.created_at sent from invitations i
+      `select i.*,u.phone_enc,u.email,m.activated,m.status member_status,m.seat_assigned,d.id delivery_id,d.state delivery,d.biz_id,coalesce(d.accepted_at,d.created_at) sent,d.created_at created_sent from invitations i
  join tenants t on t.id=i.tenant_id join memberships m on m.tenant_id=t.id and m.user_id=i.user_id join users u on u.id=i.user_id
  left join sms_deliveries d on d.invitation_id=i.id and d.generation=i.generation
- where i.id=$1 and i.tenant_id=$2 and i.first_admin=$3 and t.status in ('trial','active') and (t.license_expires_at is null or t.license_expires_at>now()) for update of i`,
+ where i.id=$1 and i.tenant_id=$2 and i.first_admin=$3 and t.status in ('trial','active') and (t.license_expires_at is null or t.license_expires_at>now())${isQuery ? '' : ' for update of i'}`,
       [inv, t, first],
     )
   ).rows[0];
   check(row, 404, '未找到邀请');
-  if (action === 'query') {
+  if (isQuery) {
     check(row.channel === 'sms' && ctx.sms && row.biz_id, 409, '暂时没有可查询的回执');
     if (row.delivery === 'accepted' || row.delivery === 'unknown') {
-      const state = await ctx.sms.query(
+      await limitQuery(db, ctx, row.delivery_id);
+      return new SmsQueryTask(
+        row.delivery_id,
         decryptSecret(ctx.master, row.phone_enc),
         row.biz_id,
         row.sent,
-        row.delivery_id,
       );
-      if (state === 'delivered' || state === 'failed')
-        await db.query(
-          "update sms_deliveries set state=$2,error_class=case when $2='failed' then 'delivery' end where id=$1 and state in ('accepted','unknown')",
-          [row.delivery_id, state],
-        );
     }
     return { ok: true };
   }
@@ -189,11 +195,11 @@ export async function manageInvitation(
     await db.query("update invitations set state='revoked' where id=$1", [inv]);
     await releaseSeat(db, t, row.user_id);
   } else {
-    check(row.member_status === 'active');
+    check(row.member_status === 'active' && row.seat_assigned, 409, '请先为该成员分配有效席位');
     check(
-      !row.sent ||
+      !row.created_sent ||
         row.delivery === 'failed' ||
-        Date.now() - row.sent.getTime() >= (row.delivery === 'unknown' ? 300000 : 60000),
+        Date.now() - row.created_sent.getTime() >= (row.delivery === 'unknown' ? 300000 : 60000),
       429,
       '投递尚在确认，请稍后重试',
     );

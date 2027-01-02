@@ -93,6 +93,7 @@ export function modelKindLabel(kind: ModelKind): string {
 
 export interface AdminMember {
   readonly id: string;
+  readonly name?: string;
   readonly email?: string;
   readonly phone?: string;
   readonly role: Role;

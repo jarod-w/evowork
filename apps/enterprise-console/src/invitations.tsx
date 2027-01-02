@@ -21,7 +21,20 @@ const delivery: Record<string, string> = {
   failed: '失败',
   unknown: '未知',
 };
-export function Invitation({ item, act }: { item: Invite; act: (path: string) => void }) {
+export function Invitation({
+  item,
+  busy = false,
+  act,
+}: {
+  item: Invite;
+  busy?: boolean;
+  act: (path: string, action: 'resend' | 'revoke' | 'query') => void;
+}) {
+  const actions: ('resend' | 'revoke' | 'query')[] = [
+    'resend',
+    'revoke',
+    ...(item.channel === 'sms' && item.delivery === 'accepted' ? (['query'] as const) : []),
+  ];
   return (
     <div className="c-stack">
       <span>
@@ -29,17 +42,14 @@ export function Invitation({ item, act }: { item: Invite; act: (path: string) =>
         {item.delivery ? ' · ' + delivery[item.delivery] : ''}
       </span>
       {!item.first && item.state === 'pending' && (
-        <div className="c-row">
-          {[
-            'resend',
-            'revoke',
-            ...(item.channel === 'sms' && item.delivery === 'accepted' ? ['query'] : []),
-          ].map((key) => (
+        <div className="c-row" style={{ justifyContent: 'center' }}>
+          {actions.map((key) => (
             <button
-              className="c-btn c-btn-sm"
+              className={key === 'revoke' ? 'c-btn c-btn-danger-ghost c-btn-sm' : 'c-btn c-btn-sm'}
               key={key}
               type="button"
-              onClick={() => act('invitations/' + item.id + '/' + key)}
+              disabled={busy}
+              onClick={() => act('invitations/' + item.id + '/' + key, key)}
             >
               {key === 'resend' ? '重发' : key === 'revoke' ? '撤销' : '查询回执'}
             </button>
@@ -75,6 +85,7 @@ export function InvitationFields({
   batch,
   change,
   results,
+  busy = false,
 }: {
   available: number;
   channel: string;
@@ -82,45 +93,52 @@ export function InvitationFields({
   batch: string;
   change: (s: string) => void;
   results: string[];
+  busy?: boolean;
 }) {
   const rows = previewRows(batch);
   return (
     <>
-      <label className="c-field">
-        邀请渠道
+      <div className="c-field">
+        <label htmlFor="dm-channel">邀请渠道</label>
         <select
           className="c-select"
           id="dm-channel"
           value={channel}
+          disabled={busy}
           onChange={(e) => pick(e.target.value)}
         >
           <option value="sms">手机短信</option>
           <option value="batch">批量导入手机号</option>
           <option value="email">邮箱</option>
         </select>
-      </label>
+      </div>
       {channel === 'batch' ? (
-        <>
-          <label className="c-field">
-            导入 CSV
+        <div className="c-stack" style={{ gridColumn: '1 / -1' }}>
+          <div className="c-field">
+            <label htmlFor="dm-batch-csv">导入 CSV</label>
             <input
+              id="dm-batch-csv"
               type="file"
               accept=".csv,text/csv"
+              disabled={busy}
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (f) change(await f.text());
               }}
             />
-          </label>
-          <label className="c-field">
-            姓名，手机号（每行一人）
+          </div>
+          <div className="c-field">
+            <label htmlFor="dm-batch-text">姓名，手机号（每行一人）</label>
             <textarea
+              id="dm-batch-text"
               required
-              className="c-input"
+              rows={5}
+              className="c-textarea"
+              disabled={busy}
               value={batch}
               onChange={(e) => change(e.target.value)}
             />
-          </label>
+          </div>
           <div className="c-stack">
             <strong>
               去重后 {rows.filter((r) => !r.issue).length} 人 · 可用席位 {available}
@@ -132,23 +150,24 @@ export function InvitationFields({
               </div>
             ))}
           </div>
-        </>
+        </div>
       ) : (
         <>
           {channel === 'sms' && (
-            <label className="c-field">
-              手机号
+            <div className="c-field">
+              <label htmlFor="dm-phone">手机号</label>
               <input
+                id="dm-phone"
                 className="c-input"
                 name="phone"
                 type="tel"
                 placeholder="中国内地 +86"
                 required
               />
-            </label>
+            </div>
           )}
-          <label className="c-field">
-            邮箱{channel === 'sms' ? '（选填，仅作联系）' : ''}
+          <div className="c-field">
+            <label htmlFor="dm-email">邮箱{channel === 'sms' ? '（选填，仅作联系）' : ''}</label>
             <input
               className="c-input"
               id="dm-email"
@@ -156,7 +175,7 @@ export function InvitationFields({
               name="email"
               required={channel === 'email'}
             />
-          </label>
+          </div>
         </>
       )}
     </>
@@ -186,14 +205,44 @@ export async function sendRows(
     update([...results]);
   }
 }
-export function Recheck({ action, allowSms }: { action: string; allowSms: boolean }) {
+export function Recheck({
+  action,
+  allowSms,
+  onCredential,
+}: {
+  action: string;
+  allowSms: boolean;
+  onCredential?: (cred: { password?: string; proof?: string }) => void;
+}) {
   const [sms, choose] = useState(false),
     [wait, setWait] = useState(0),
     [challenge, setChallenge] = useState(''),
     [proof, setProof] = useState('');
+  const [password, setPassword] = useState('');
   const [code, update] = useState(''),
     [busy, setBusy] = useState(false),
     [error, warn] = useState('');
+  const useSms = allowSms && sms;
+
+  useEffect(() => {
+    if (!allowSms) {
+      choose(false);
+      setProof('');
+      setChallenge('');
+      update('');
+      warn('');
+      onCredential?.(password ? { password } : {});
+    }
+  }, [allowSms]);
+
+  useEffect(() => {
+    setProof('');
+    setChallenge('');
+    update('');
+    warn('');
+    onCredential?.(useSms ? {} : password ? { password } : {});
+  }, [action]);
+
   useEffect(() => {
     if (wait) {
       const timer = setTimeout(() => setWait(wait - 1), 1000);
@@ -207,6 +256,7 @@ export function Recheck({ action, allowSms }: { action: string; allowSms: boolea
       if (verify) {
         const r = await request<{ proof: string }>('sms/verify', { challengeId: challenge, code });
         setProof(r.proof);
+        onCredential?.({ proof: r.proof });
       } else {
         const r = await request<{ challengeId: string; retryAfter: number }>('sms/send', {
           action,
@@ -224,16 +274,22 @@ export function Recheck({ action, allowSms }: { action: string; allowSms: boolea
   return (
     <div className="c-stack">
       <strong>授予或变更管理权限时需验证本人</strong>
-      {!sms ? (
-        <label className="c-field">
-          当前管理员密码
+      {!useSms ? (
+        <div className="c-field">
+          <label htmlFor="recheck-pwd">当前管理员密码</label>
           <input
+            id="recheck-pwd"
             name="password"
             type="password"
             autoComplete="current-password"
             className="c-input"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              onCredential?.(e.target.value ? { password: e.target.value } : {});
+            }}
           />
-        </label>
+        </div>
       ) : proof ? (
         <>
           <input type="hidden" name="proof" value={proof} />
@@ -251,17 +307,24 @@ export function Recheck({ action, allowSms }: { action: string; allowSms: boolea
           </button>
           {challenge && (
             <>
-              <label className="c-field">
-                短信验证码
+              <div className="c-field">
+                <label htmlFor="recheck-otp">短信验证码</label>
                 <input
+                  id="recheck-otp"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   className="c-input"
                   maxLength={6}
                   value={code}
                   onChange={(e) => update(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (!busy && code.length === 6) void submit(true);
+                    }
+                  }}
                 />
-              </label>
+              </div>
               <button
                 type="button"
                 disabled={busy || code.length !== 6}
@@ -272,7 +335,11 @@ export function Recheck({ action, allowSms }: { action: string; allowSms: boolea
               </button>
             </>
           )}
-          {error && <div role="alert">{error}</div>}
+          {error && (
+            <div className="c-banner c-banner-danger" role="alert">
+              {error}
+            </div>
+          )}
         </>
       )}
       {allowSms && (
@@ -280,12 +347,16 @@ export function Recheck({ action, allowSms }: { action: string; allowSms: boolea
           className="c-btn c-btn-sm"
           type="button"
           onClick={() => {
-            choose(!sms);
+            const nextSms = !sms;
+            choose(nextSms);
             setProof('');
+            setChallenge('');
             update('');
+            warn('');
+            onCredential?.(nextSms ? {} : password ? { password } : {});
           }}
         >
-          {sms ? '改用管理员密码' : '改用短信验证'}
+          {useSms ? '改用管理员密码' : '改用短信验证'}
         </button>
       )}
     </div>

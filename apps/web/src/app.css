@@ -672,6 +672,12 @@ a {
   background: var(--bg-hover);
 }
 
+.ew-btn[aria-pressed='true'] {
+  background: var(--accent-weak);
+  color: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
 .ew-btn[data-variant='danger'] {
   background: var(--danger);
   color: var(--text-inverse);

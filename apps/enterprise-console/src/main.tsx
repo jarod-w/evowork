@@ -160,6 +160,7 @@ interface Review {
 }
 interface Summary {
   userId: string;
+  canSmsRecheck?: boolean;
   company: {
     name: string;
     status: string;
@@ -237,10 +238,15 @@ function Console() {
   const [leaver, transfer] = useState<Member>();
   const [handoverNext, setHandoverNext] = useState('');
   const [handoverReason, setHandoverReason] = useState('员工离职');
+  const [handoverCred, setHandoverCred] = useState<{ password?: string; proof?: string }>({});
+  const [revokingInvite, setRevokingInvite] = useState<{ member: Member; path: string } | null>(
+    null,
+  );
   const [channel, pickChannel] = useState('sms'),
     [batch, setBatch] = useState(''),
     [results, setResults] = useState<string[]>([]),
-    [requestKey, setRequestKey] = useState('');
+    [requestKey, setRequestKey] = useState(''),
+    [batchFieldsStamp, setBatchFieldsStamp] = useState('');
   const [member, setMember] = useState<Member | null>(),
     [dept, setDept] = useState<Department | null>(),
     [deletingDept, setDeletingDept] = useState<Department | null>(null),
@@ -325,6 +331,8 @@ function Console() {
     setMember(undefined);
     setDept(undefined);
     setDeletingDept(null);
+    setRevokingInvite(null);
+    setHandoverCred({});
     setPreview(undefined);
     setError('');
     setNotice('');
@@ -776,10 +784,12 @@ function Console() {
                   className="c-btn c-btn-primary c-btn-sm"
                   onClick={() => {
                     transfer(undefined);
+                    setError('');
                     pickChannel('sms');
                     setBatch('');
                     setResults([]);
                     setRequestKey(crypto.randomUUID());
+                    setBatchFieldsStamp('');
                     setMember(null);
                   }}
                 >
@@ -858,10 +868,15 @@ function Console() {
                                   : '不限制'}
                               </td>
                               <td className="c-ta-c">
-                                {m.invitation ? (
+                                {m.status === 'active' && !m.activated && m.invitation ? (
                                   <Invitation
                                     item={m.invitation}
-                                    act={(path) => void save(path, {})}
+                                    busy={busy}
+                                    act={(path, action) =>
+                                      action === 'revoke'
+                                        ? setRevokingInvite({ member: m, path })
+                                        : void save(path, {})
+                                    }
                                   />
                                 ) : (
                                   <StatusBadge dot tone={tone}>
@@ -890,8 +905,10 @@ function Console() {
                                         className="c-btn c-btn-danger-ghost c-btn-sm"
                                         onClick={() => {
                                           setMember(undefined);
+                                          setError('');
                                           setHandoverReason('员工离职');
                                           setHandoverNext('');
+                                          setHandoverCred({});
                                           transfer(m);
                                         }}
                                       >
@@ -1592,7 +1609,10 @@ function Console() {
       <SlideDrawer
         open={member !== undefined}
         title={member ? `编辑成员 · ${member.member_name || member.email}` : '邀请成员'}
-        onClose={() => setMember(undefined)}
+        onClose={() => {
+          setError('');
+          setMember(undefined);
+        }}
       >
         {member !== undefined && (
           <form
@@ -1606,14 +1626,28 @@ function Console() {
                 departmentId: v.departmentId || null,
                 email: v.email || undefined,
                 password: v.password || undefined,
+                proof: v.proof || undefined,
               };
               if (!member && channel === 'batch')
                 return void run(async () => {
                   const rows = previewRows(batch).filter((r) => !r.issue);
                   if (!rows.length) throw new Error('请先填写有效的姓名与手机号');
-                  if (v.seat && rows.length > c.seats_limit - seats && !results.length)
+                  const { password: _pwd, proof: _prf, ...shared } = fields;
+                  const stamp = JSON.stringify(shared);
+                  let activeKey = requestKey;
+                  if (batchFieldsStamp && batchFieldsStamp !== stamp) {
+                    activeKey = crypto.randomUUID();
+                    setRequestKey(activeKey);
+                    setResults([]);
+                  }
+                  setBatchFieldsStamp(stamp);
+                  if (
+                    v.seat &&
+                    rows.length > c.seats_limit - seats &&
+                    (!results.length || (batchFieldsStamp && batchFieldsStamp !== stamp))
+                  )
                     throw new Error('可用席位不足，请减少人数或联系运营增购');
-                  await sendRows(batch, requestKey, fields, setResults);
+                  await sendRows(batch, activeKey, fields, setResults);
                   await load();
                 });
               void save(
@@ -1623,6 +1657,11 @@ function Console() {
               );
             })}
           >
+            {error && (
+              <div className="c-banner c-banner-danger" role="alert">
+                {error}
+              </div>
+            )}
             <div className="c-grid-2">
               {(member || channel !== 'batch') && (
                 <div className="c-field">
@@ -1639,20 +1678,27 @@ function Console() {
                 </div>
               )}
               {member ? (
-                <label className="c-field">
-                  联系方式
-                  <input className="c-input" value={member.email} disabled />
-                </label>
+                <div className="c-field">
+                  <label htmlFor="dm-contact">联系方式</label>
+                  <input id="dm-contact" className="c-input" value={member.email} disabled />
+                </div>
               ) : (
                 <InvitationFields
                   available={Math.max(0, c.seats_limit - seats)}
                   channel={channel}
-                  pick={pickChannel}
+                  busy={busy}
+                  pick={(nextChannel) => {
+                    pickChannel(nextChannel);
+                    setResults([]);
+                    setRequestKey(crypto.randomUUID());
+                    setBatchFieldsStamp('');
+                  }}
                   batch={batch}
                   change={(s) => {
                     setBatch(s);
                     setResults([]);
                     setRequestKey(crypto.randomUUID());
+                    setBatchFieldsStamp('');
                   }}
                   results={results}
                 />
@@ -1724,9 +1770,7 @@ function Console() {
             </div>
             <Recheck
               action={member ? 'members/' + member.userId : 'members'}
-              allowSms={
-                !!user?.email && !user.email.includes('@') && (!!member || channel !== 'batch')
-              }
+              allowSms={Boolean(info.canSmsRecheck) && (!!member || channel !== 'batch')}
             />
             <label className="c-check">
               <input name="seat" type="checkbox" defaultChecked={member?.seat_assigned ?? true} />
@@ -1751,7 +1795,10 @@ function Console() {
       <SlideDrawer
         open={dept !== undefined}
         title={dept ? `编辑部门 · ${dept.name}` : '新建部门'}
-        onClose={() => setDept(undefined)}
+        onClose={() => {
+          setError('');
+          setDept(undefined);
+        }}
       >
         {dept !== undefined && (
           <form
@@ -1766,6 +1813,11 @@ function Console() {
                 ),
             )}
           >
+            {error && (
+              <div className="c-banner c-banner-danger" role="alert">
+                {error}
+              </div>
+            )}
             <div className="c-field">
               <label htmlFor="dd-name">名称</label>
               <input
@@ -1830,18 +1882,33 @@ function Console() {
         title={`离职交接 · ${leaver?.member_name || leaver?.email || ''}`}
         confirmLabel="确认交接"
         busy={busy}
-        onCancel={() => transfer(undefined)}
+        onCancel={() => {
+          setError('');
+          setHandoverCred({});
+          transfer(undefined);
+        }}
         onConfirm={() => {
           if (!leaver || !handoverNext) {
             setError('请选择业务交接接收人');
             return;
           }
+          const needRecheck = leaver.role === 'admin' || leaver.role === 'boss';
+          if (needRecheck && !handoverCred.password && !handoverCred.proof) {
+            setError('交接管理员或负责人需先完成本人验证');
+            return;
+          }
           void save('members/' + leaver.userId + '/handover', {
             next: handoverNext,
             reason: handoverReason || '员工离职',
+            ...(needRecheck ? handoverCred : {}),
           });
         }}
       >
+        {error && (
+          <div className="c-banner c-banner-danger" role="alert">
+            {error}
+          </div>
+        )}
         <div className="c-banner c-banner-danger">
           确认后将停用该账号、收回 1
           席并吊销其设备会话，同时转交未归档台账事项和部门负责权。历史成果保留原作者。
@@ -1877,6 +1944,34 @@ function Console() {
               ))}
           </select>
         </div>
+        {leaver && (leaver.role === 'admin' || leaver.role === 'boss') && (
+          <Recheck
+            action={'members/' + leaver.userId}
+            allowSms={Boolean(info.canSmsRecheck)}
+            onCredential={setHandoverCred}
+          />
+        )}
+      </ConfirmDialog>
+
+      {/* ─────────── ConfirmDialog：撤销邀请 ─────────── */}
+      <ConfirmDialog
+        open={revokingInvite !== null}
+        title="撤销成员邀请"
+        confirmLabel="确认撤销"
+        busy={busy}
+        onCancel={() => setRevokingInvite(null)}
+        onConfirm={() => {
+          if (!revokingInvite) return;
+          const targetPath = revokingInvite.path;
+          setRevokingInvite(null);
+          void save(targetPath, {});
+        }}
+      >
+        <p style={{ margin: 0 }}>
+          确认撤销「
+          <strong>{revokingInvite?.member.member_name || revokingInvite?.member.email}</strong>
+          」的待激活邀请？撤销后将立即释放其预占席位，原短信或邮件邀请将失效。
+        </p>
       </ConfirmDialog>
 
       {/* ─────────── ConfirmDialog：删除部门 ─────────── */}
@@ -1903,7 +1998,8 @@ function Console() {
           <AdminConversations
             members={members.map((m) => ({
               id: m.userId,
-              email: m.email,
+              ...(m.member_name ? { name: m.member_name } : {}),
+              ...(m.email.includes('@') ? { email: m.email } : { phone: m.email }),
               role: m.role === 'admin' || m.role === 'boss' ? 'admin' : 'member',
               quotaClass: '',
             }))}

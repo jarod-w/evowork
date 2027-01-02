@@ -71,6 +71,7 @@ export default function App() {
   }, [systemScheme, themeOverride]);
 
   const runtimeRef = useRef<RuntimeBundle | null>(null);
+  const signingInRef = useRef(false);
   const [appState, setAppState] = useState<MobileAppState | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [identityOrigin, setIdentityOrigin] = useState<string>(() =>
@@ -205,21 +206,27 @@ export default function App() {
   };
 
   const handleSignIn = async (space: 'company' | 'personal' = 'personal'): Promise<void> => {
-    const req = auth.beginPkceAuthorization(OAUTH_REDIRECT_URI, space);
-    const result = await WebBrowser.openAuthSessionAsync(req.authorizeUrl, OAUTH_REDIRECT_URI);
-    if (result.type === 'success' && result.url) {
-      const parsed = new URL(result.url);
-      if (
-        parsed.origin + parsed.pathname !== OAUTH_REDIRECT_URI &&
-        result.url.split('?')[0] !== OAUTH_REDIRECT_URI
-      )
-        return;
-      const code = parsed.searchParams.get('code');
-      const stateParam = parsed.searchParams.get('state');
-      if (code && stateParam) {
-        await auth.completePkceCallback({ code, state: stateParam });
-        setSignedIn(true);
+    if (signingInRef.current) return;
+    signingInRef.current = true;
+    try {
+      const req = auth.beginPkceAuthorization(OAUTH_REDIRECT_URI, space);
+      const result = await WebBrowser.openAuthSessionAsync(req.authorizeUrl, OAUTH_REDIRECT_URI);
+      if (result.type === 'success' && result.url) {
+        const parsed = new URL(result.url);
+        if (
+          parsed.origin + parsed.pathname !== OAUTH_REDIRECT_URI &&
+          result.url.split('?')[0] !== OAUTH_REDIRECT_URI
+        )
+          return;
+        const code = parsed.searchParams.get('code');
+        const stateParam = parsed.searchParams.get('state');
+        if (code && stateParam) {
+          await auth.completePkceCallback({ code, state: stateParam });
+          setSignedIn(true);
+        }
       }
+    } finally {
+      signingInRef.current = false;
     }
   };
 

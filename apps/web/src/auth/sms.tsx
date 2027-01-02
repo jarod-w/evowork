@@ -9,8 +9,8 @@ async function post(path: string, params: Record<string, unknown>) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || '请稍后重试');
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error?.message || '请稍后重试');
   return data;
 }
 export function SmsAuth({
@@ -31,6 +31,7 @@ export function SmsAuth({
   const [error, warn] = useState(''),
     [busy, work] = useState(false);
   const uri = query.get('redirect_uri');
+  const loginMissingClient = purpose === 'login' && !uri;
   useEffect(() => {
     if (seconds) {
       const timer = setTimeout(() => wait(seconds - 1), 1000);
@@ -51,6 +52,7 @@ export function SmsAuth({
   }
   function send() {
     return run(async () => {
+      if (loginMissingClient) throw new Error('请从客户端或管理控制台重新发起登录');
       const result = await post('sms/send', { phone, purpose });
       challenge(result.challengeId);
       wait(result.retryAfter);
@@ -80,8 +82,11 @@ export function SmsAuth({
       show(data.invitations ?? data.spaces);
       return;
     }
-    const password = fields.get('password');
-    if (selected && purpose === 'login') return authorize(selected, String(password));
+    const password = String(fields.get('password') ?? '');
+    if (purpose === 'reset' && password !== String(fields.get('confirmPassword') ?? '')) {
+      throw new Error('两次输入的新密码不一致');
+    }
+    if (selected && purpose === 'login') return authorize(selected, password);
     await post(purpose === 'reset' ? 'reset' : 'activate', {
       proof,
       password,
@@ -113,25 +118,37 @@ export function SmsAuth({
             短信仅用于{label[purpose]}，验证码 5 分钟内有效。
             {purpose === 'reset' ? '管理员或异常号码请通过已验证邮箱或联系人工核验。' : ''}
           </p>
-          <label className="ew-field">
-            中国内地手机号
+          {loginMissingClient && (
+            <div role="status" className="c-banner c-banner-warning">
+              请从 EvoWork 客户端或企业管理控制台发起短信登录。
+            </div>
+          )}
+          <div className="ew-field">
+            <label className="ew-label" htmlFor="sms-phone">
+              中国内地手机号
+            </label>
             <input
+              id="sms-phone"
               className="ew-input"
               type="tel"
               autoComplete="tel"
               placeholder="+86"
               required
+              disabled={loginMissingClient}
               value={phone}
               onChange={(e) => {
                 change(e.target.value);
                 challenge('');
+                wait(0);
+                warn('');
               }}
             />
-          </label>
+          </div>
           <button
             type="button"
             className="ew-btn"
-            disabled={busy || !!seconds || !phone}
+            data-variant="ghost"
+            disabled={busy || !!seconds || !phone || loginMissingClient}
             onClick={() => void send()}
           >
             {seconds ? seconds + ' 秒后重发' : '获取验证码'}
@@ -141,9 +158,12 @@ export function SmsAuth({
               <p role="status" className="c-muted">
                 符合条件的号码将收到短信。未收到请稍后重试或改用密码。
               </p>
-              <label className="ew-field">
-                短信验证码
+              <div className="ew-field">
+                <label className="ew-label" htmlFor="sms-code">
+                  短信验证码
+                </label>
                 <input
+                  id="sms-code"
                   key={challengeId}
                   className="ew-input"
                   name="code"
@@ -152,7 +172,7 @@ export function SmsAuth({
                   pattern="[0-9]{6}"
                   required
                 />
-              </label>
+              </div>
               <button className="ew-btn" data-variant="primary" disabled={busy}>
                 验证手机号
               </button>
@@ -169,19 +189,51 @@ export function SmsAuth({
                 ? '进入此企业需要补验密码。'
                 : '请设置至少 12 位、含字母和数字的新密码。'}
           </p>
-          <label className="ew-field">
-            {purpose === 'reset' ? '新密码' : '密码'}
+          <div className="ew-field">
+            <label className="ew-label" htmlFor="sms-pwd">
+              {purpose === 'reset' ? '新密码' : '密码'}
+            </label>
             <input
+              id="sms-pwd"
               className="ew-input"
               name="password"
               type="password"
               required
               autoComplete={purpose === 'reset' ? 'new-password' : 'current-password'}
             />
-          </label>
+          </div>
+          {purpose === 'reset' && (
+            <div className="ew-field">
+              <label className="ew-label" htmlFor="sms-pwd-confirm">
+                确认新密码
+              </label>
+              <input
+                id="sms-pwd-confirm"
+                className="ew-input"
+                name="confirmPassword"
+                type="password"
+                required
+                autoComplete="new-password"
+              />
+            </div>
+          )}
           <button className="ew-btn" data-variant="primary" disabled={busy}>
             {purpose === 'reset' ? '重置密码' : purpose === 'invite' ? '确认加入' : '验证并登录'}
           </button>
+          {purpose === 'login' && selected && (choices?.length ?? 0) > 1 && (
+            <button
+              className="ew-btn"
+              data-variant="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                select(undefined);
+                warn('');
+              }}
+            >
+              重新选择企业
+            </button>
+          )}
         </>
       ) : (
         <>
@@ -220,7 +272,7 @@ export function SmsAuth({
           ))}
         </>
       )}
-      <button className="ew-btn" type="button" onClick={back}>
+      <button className="ew-btn" data-variant="ghost" type="button" onClick={back}>
         返回密码登录
       </button>
     </form>

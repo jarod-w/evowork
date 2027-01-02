@@ -128,8 +128,8 @@ function Auth() {
                       : {}),
                   }),
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error.message);
+                const data = await res.json().catch(() => null);
+                if (!res.ok) throw new Error(data?.error?.message || '请求失败');
                 if (data.code && uri) {
                   const target = new URL(uri);
                   target.searchParams.set('code', data.code);
@@ -156,18 +156,38 @@ function Auth() {
             {enterprise && !spaces && (
               <div className="ew-auth-links">
                 {reset ? (
-                  <button type="button" className="ew-btn" onClick={() => choose('reset')}>
+                  <button
+                    type="button"
+                    className="ew-btn"
+                    data-variant="ghost"
+                    onClick={() => choose('reset')}
+                  >
                     手机号找回密码
                   </button>
                 ) : (
                   <>
-                    <button type="button" className="ew-btn" aria-pressed>
+                    <button
+                      type="button"
+                      className="ew-btn"
+                      data-variant="ghost"
+                      aria-pressed="true"
+                    >
                       密码登录
                     </button>
-                    <button type="button" className="ew-btn" onClick={() => choose('login')}>
+                    <button
+                      type="button"
+                      className="ew-btn"
+                      data-variant="ghost"
+                      onClick={() => choose('login')}
+                    >
                       验证码登录
                     </button>
-                    <button type="button" className="ew-btn" onClick={() => choose('invite')}>
+                    <button
+                      type="button"
+                      className="ew-btn"
+                      data-variant="ghost"
+                      onClick={() => choose('invite')}
+                    >
                       接受邀请
                     </button>
                   </>
@@ -254,6 +274,7 @@ function Auth() {
                 )}
                 <button
                   className="ew-btn"
+                  data-variant="ghost"
                   type="reset"
                   onClick={() => {
                     setSpaces(undefined);
