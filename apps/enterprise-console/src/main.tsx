@@ -161,6 +161,7 @@ interface Review {
 interface Summary {
   userId: string;
   canSmsRecheck?: boolean;
+  smsInvites?: boolean;
   company: {
     name: string;
     status: string;
@@ -785,7 +786,7 @@ function Console() {
                   onClick={() => {
                     transfer(undefined);
                     setError('');
-                    pickChannel('sms');
+                    pickChannel(info.smsInvites ? 'sms' : 'email');
                     setBatch('');
                     setResults([]);
                     setRequestKey(crypto.randomUUID());
@@ -870,6 +871,7 @@ function Console() {
                               <td className="c-ta-c">
                                 {m.status === 'active' && !m.activated && m.invitation ? (
                                   <Invitation
+                                    smsInvites={!!info.smsInvites}
                                     item={m.invitation}
                                     busy={busy}
                                     act={(path, action) =>
@@ -1684,6 +1686,7 @@ function Console() {
                 </div>
               ) : (
                 <InvitationFields
+                  smsInvites={!!info.smsInvites}
                   available={Math.max(0, c.seats_limit - seats)}
                   channel={channel}
                   busy={busy}

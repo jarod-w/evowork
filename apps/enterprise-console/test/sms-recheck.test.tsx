@@ -47,20 +47,25 @@ it('Invitation 将操作类型传递给调用方并响应 busy 禁用状态', ()
   const act = vi.fn();
   const { rerender } = render(
     <Invitation
+      smsInvites={false}
       item={{ id: 'inv-1', channel: 'sms', state: 'pending', delivery: 'accepted', first: false }}
       busy={false}
       act={act}
     />,
   );
+  expect(screen.queryByText('重发')).toBeNull();
+  expect(screen.getByText('查询回执')).toBeTruthy();
   fireEvent.click(screen.getByText('撤销'));
   expect(act).toHaveBeenCalledWith('invitations/inv-1/revoke', 'revoke');
 
   rerender(
     <Invitation
+      smsInvites
       item={{ id: 'inv-1', channel: 'sms', state: 'pending', delivery: 'accepted', first: false }}
       busy={true}
       act={act}
     />,
   );
+  expect(screen.getByText('重发')).toBeTruthy();
   expect((screen.getByText('撤销') as HTMLButtonElement).disabled).toBe(true);
 });

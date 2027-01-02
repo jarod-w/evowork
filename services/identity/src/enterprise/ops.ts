@@ -402,10 +402,11 @@ export async function operations(
         [t],
       )
     ).rows;
-    if (!t) return { companies: rows };
+    if (!t) return { companies: rows, smsInvites: !!ctx.sms?.invites };
     check(rows.length, 404, '未找到公司');
     return {
       company: rows[0],
+      smsInvites: !!ctx.sms?.invites,
       hasActivatedAdmin: Boolean(
         (
           await db.query(

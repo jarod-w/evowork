@@ -5,7 +5,7 @@ import { canReset, keyed, limit } from '../src/enterprise/sms.js';
 import type { Context, Db } from '../src/enterprise/db.js';
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-it('认证域只开放发码和验码，运营因素仅走回环限制的运营入口且强制 HTTPS 转发头', () => {
+it('认证域只开放短信状态、发码和验码及账号操作，运营因素仅走回环限制的运营入口且强制 HTTPS 转发头', () => {
   const conf = source('../../../build/enterprise-sites.conf');
   function site(host: string) {
     const block = conf
@@ -17,7 +17,12 @@ it('认证域只开放发码和验码，运营因素仅走回环限制的运营�
   const auth = site('auth'),
     ops = site('ops'),
     share = site('share');
-  for (const path of ['/auth/v1/sms/send', '/auth/v1/sms/verify']) {
+  for (const path of [
+    '/auth/v1/account',
+    '/auth/v1/sms/status',
+    '/auth/v1/sms/send',
+    '/auth/v1/sms/verify',
+  ]) {
     expect(auth.accepts(path)).toBe(true);
     expect(ops.accepts(path) || share.accepts(path)).toBe(false);
   }
@@ -28,18 +33,27 @@ it('认证域只开放发码和验码，运营因素仅走回环限制的运营�
   expect(ops.block).toMatch(/<Location \/>\s+Require ip 127\.0\.0\.1/);
   expect(ops.block).toContain('RequestHeader unset X-Forwarded-For');
   expect(ops.block).toContain('RequestHeader set X-Forwarded-Proto "https"');
-  expect(auth.accepts('/auth/v1/sms/admin')).toBe(false);
+  for (const blocked of [
+    'sms/admin',
+    'sms/bind',
+    'sms/status/details',
+    'account/bind',
+    'account/admin',
+  ])
+    expect(auth.accepts('/auth/v1/' + blocked)).toBe(false);
 });
 it('验证码不进入数据库明文字段、日志、浏览器持久存储或分享入口', () => {
   expect(SMS_DDL).not.toMatch(
     /\b(?:phone|code|otp|request_body|message_body|template_param|plaintext)\s+(text|varchar|jsonb)/i,
   );
-  for (const f of ['sms', 'ops-factor', 'sms-provider', 'invitations']) {
+  for (const f of ['sms', 'ops-factor', 'sms-provider', 'invitations', 'phone-binding']) {
     const raw = source('../src/enterprise/' + f + '.ts');
     expect(raw).not.toMatch(/console\.|process\.(?:stdout|stderr)|\.log\(/);
   }
   for (const path of [
     'web/src/auth/sms',
+    'web/src/auth/phone-binding',
+    'web/src/auth/personal-account',
     'web/src/ops/factors',
     'enterprise-console/src/invitations',
   ]) {

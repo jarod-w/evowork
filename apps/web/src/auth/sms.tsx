@@ -118,6 +118,19 @@ export function SmsAuth({
             短信仅用于{label[purpose]}，验证码 5 分钟内有效。
             {purpose === 'reset' ? '管理员或异常号码请通过已验证邮箱或联系人工核验。' : ''}
           </p>
+          {purpose === 'login' && (
+            <p className="c-muted">
+              已有邮箱账号？请先用邮箱和密码登录
+              <a
+                href={import.meta.env.BASE_URL + 'account'}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                我的账号
+              </a>
+              绑定手机号，再返回此页登录。
+            </p>
+          )}
           {loginMissingClient && (
             <div role="status" className="c-banner c-banner-warning">
               请从 EvoWork 客户端或企业管理控制台发起短信登录。

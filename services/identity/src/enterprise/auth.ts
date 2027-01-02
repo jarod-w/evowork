@@ -1,3 +1,4 @@
+import { bindPhone } from './phone-binding.js';
 import { balance } from './credits.js';
 import { month } from './db.js';
 import { opsFactor } from './ops-factor.js';
@@ -384,7 +385,7 @@ async function exchange(db: Db, ctx: Context, body: unknown) {
 export async function auth(db: Db, ctx: Context, path: string, body: unknown) {
   switch (path) {
     case '/auth/v1/account':
-      return account(db, body);
+      return account(db, ctx, body);
     case '/ops/v1/login/sms':
     case '/ops/v1/login/bind':
     case '/ops/v1/login/bind/verify':
@@ -444,11 +445,18 @@ async function invalidate(db: Db, u: string) {
   await db.query('delete from devices where user_id=$1', [u]);
   await db.query('delete from account_sessions where user_id=$1', [u]);
 }
-async function account(db: Db, body: unknown) {
+async function account(db: Db, ctx: Context, body: unknown) {
   const p = z
     .discriminatedUnion('action', [
       z.object({ action: z.enum(['read', 'logout', 'revoke_all']) }),
       z.object({ action: z.literal('revoke'), tenant: z.uuid(), device }),
+      z.object({ action: z.literal('bind_send'), phone: phoneNumber, password }),
+      z.object({
+        action: z.literal('bind_verify'),
+        phone: phoneNumber,
+        challengeId: z.uuid(),
+        code: z.string().regex(/^\d{6}$/),
+      }),
       z.object({ action: z.literal('alerts'), enabled: z.boolean() }),
       z.object({ action: z.literal('password'), password, next: password }),
       z.object({ action: z.literal('close'), email, password }),
@@ -457,12 +465,25 @@ async function account(db: Db, body: unknown) {
   const key = digest(z.object({ session: z.string().length(43) }).parse(body).session);
   const user = (
     await db.query(
-      `select u.*,t.id personal from account_sessions s join users u on s.user_id=u.id join tenants t on t.owner_user_id=u.id and t.kind='personal' and t.status='active' where s.digest=$1 and s.expires_at>now() for update of u,s`,
+      `select u.*,t.id personal from account_sessions s join users u on s.user_id=u.id join tenants t on t.owner_user_id=u.id and t.kind='personal' and t.status='active' where s.digest=$1 and s.expires_at>clock_timestamp() for update of u,s`,
       [key],
     )
   ).rows[0];
   check(user, 401, '登录已过期，请重新登录');
   const u = user.id;
+  if (p.action === 'bind_send' || p.action === 'bind_verify') {
+    check(ctx.sms, 503, '短信服务尚未启用');
+    check(
+      user.email &&
+        user.password_hash &&
+        !user.phone_lookup &&
+        !user.phone_verified_at &&
+        !user.phone_risk,
+      409,
+      '该账号暂不能绑定手机号',
+    );
+    return bindPhone(db, ctx, key, user, p);
+  }
   if (p.action === 'logout') {
     await db.query('delete from account_sessions where digest=$1', [key]);
     return { ok: true };
@@ -534,6 +555,14 @@ async function account(db: Db, body: unknown) {
     ).rows[0]?.credits_used ?? '0';
   return {
     email: user.email,
+    canBindPhone: !!(
+      ctx.sms &&
+      user.email &&
+      !user.phone_lookup &&
+      !user.phone_verified_at &&
+      !user.phone_risk
+    ),
+    phoneMask: user.phone_verified_at ? user.phone_mask : null,
     alerts: !user.warn_opt_out,
     devices,
     used,

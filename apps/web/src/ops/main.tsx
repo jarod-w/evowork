@@ -95,7 +95,8 @@ const invitationLabels: Record<string, string> = {
   expired: '已过期',
 };
 function Ops() {
-  const [channel, pick] = useState('sms'),
+  const [smsInvites, setSmsInvites] = useState(false);
+  const [channel, pick] = useState('email'),
     [key, newKey] = useState(() => crypto.randomUUID());
   const [invitation, updateInvite] = useState<{
     id: string;
@@ -173,7 +174,9 @@ function Ops() {
 
   async function load(path: string, auth = jwt) {
     if (path === '/companies/new') {
-      pick('sms');
+      const enabled = (await call('/companies', 'GET', undefined, auth)).smsInvites === true;
+      setSmsInvites(enabled);
+      pick(enabled ? 'sms' : 'email');
       newKey(crypto.randomUUID());
     }
     if (path !== '/companies/new') {
@@ -182,6 +185,7 @@ function Ops() {
       if (data.channels) manage(data);
       if (data.companies) setCompanies(data.companies);
       if (data.company) {
+        setSmsInvites(data.smsInvites === true);
         updateInvite(data.invitation);
         setHasActivatedAdmin(Boolean(data.hasActivatedAdmin));
         setDetail(data.company);
@@ -676,7 +680,7 @@ function Ops() {
                           disabled={busy}
                           onClick={() => {
                             setError('');
-                            setReissueChannel('sms');
+                            setReissueChannel(smsInvites ? 'sms' : 'email');
                             setReissueKey(crypto.randomUUID());
                             setReissueDrawerOpen(true);
                           }}
@@ -699,7 +703,7 @@ function Ops() {
                     </span>
                     {invitation?.state === 'pending' &&
                       [
-                        'resend',
+                        ...(invitation.channel === 'sms' && !smsInvites ? [] : ['resend']),
                         'revoke',
                         ...(invitation.channel === 'sms' && invitation.delivery === 'accepted'
                           ? ['query']
@@ -788,7 +792,7 @@ function Ops() {
                           value={channel}
                           onChange={(e) => pick(e.target.value)}
                         >
-                          <option value="sms">手机短信</option>
+                          {smsInvites && <option value="sms">手机短信</option>}
                           <option value="email">邮箱</option>
                         </select>
                       </div>
@@ -1220,7 +1224,7 @@ function Ops() {
                 setReissueKey(crypto.randomUUID());
               }}
             >
-              <option value="sms">手机短信</option>
+              {smsInvites && <option value="sms">手机短信</option>}
               <option value="email">邮箱</option>
             </select>
           </div>

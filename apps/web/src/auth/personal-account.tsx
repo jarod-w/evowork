@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { BrandMark, ConfirmDialog, StatusBadge } from '@evowork/industrial-ui';
 
+import { PhoneBinding } from './phone-binding.js';
 type Info = {
+  canBindPhone: boolean;
+  phoneMask: string | null;
   email: string;
   alerts: boolean;
   used: string;
@@ -175,6 +178,21 @@ export function PersonalAccount({
                   </StatusBadge>
                 ))}
               </div>
+              {profile.phoneMask ? (
+                <p className="c-muted">企业登录手机号 · {profile.phoneMask}</p>
+              ) : (
+                profile.canBindPhone && (
+                  <PhoneBinding
+                    session={session}
+                    exit={exit}
+                    onBound={(phoneMask) => {
+                      set({ ...profile, phoneMask, canBindPhone: false });
+                      setMsgError(false);
+                      notice('手机号绑定成功，可从客户端发起短信登录。');
+                    }}
+                  />
+                )
+              )}
             </section>
 
             <section className="ew-card">

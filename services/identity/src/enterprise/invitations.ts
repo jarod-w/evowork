@@ -31,7 +31,10 @@ export async function once<T extends Address>(
 ) {
   const channel = p.channel ?? (p.phone ? 'sms' : 'email');
   check(channel === 'sms' ? p.phone : p.email, 400, '请选择有效的邀请渠道');
-  if (channel === 'sms') check(p.requestKey, 400, '缺少邀请请求号');
+  if (channel === 'sms') {
+    check(ctx.sms?.invites, 409, '短信邀请未开启，请选择邮箱');
+    check(p.requestKey, 400, '缺少邀请请求号');
+  }
   if (!p.requestKey) return create();
   const hash = keyed(ctx, scope, JSON.stringify(p));
   await db.query('select pg_advisory_xact_lock(hashtextextended($1, 12))', [scope + p.requestKey]);
@@ -195,6 +198,7 @@ export async function manageInvitation(
     await db.query("update invitations set state='revoked' where id=$1", [inv]);
     await releaseSeat(db, t, row.user_id);
   } else {
+    if (row.channel === 'sms') check(ctx.sms?.invites, 409, '短信邀请未开启，暂不能重发');
     check(row.member_status === 'active' && row.seat_assigned, 409, '请先为该成员分配有效席位');
     check(
       !row.created_sent ||

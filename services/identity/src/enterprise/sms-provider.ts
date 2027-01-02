@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 export type DeliveryState = 'accepted' | 'delivered' | 'failed' | 'unknown';
 export interface SmsProvider {
+  readonly invites: boolean;
   template: (kind: 'invite' | 'code') => string;
   send: (
     phone: string,
@@ -15,7 +16,11 @@ export function aliyunSms(
   env: NodeJS.ProcessEnv,
   transport: typeof fetch = fetch,
 ): SmsProvider | undefined {
-  if (env.EVOWORK_SMS_ENABLED !== '1') return;
+  const invites = env.EVOWORK_SMS_INVITE_ENABLED === '1';
+  if (env.EVOWORK_SMS_ENABLED !== '1') {
+    if (invites) throw new Error('开启短信邀请前必须启用短信验证码');
+    return;
+  }
   if ((env.CI || env.NODE_ENV === 'test') && transport === fetch)
     throw new Error('测试环境禁止真实短信');
   function setting(name: string) {
@@ -26,12 +31,15 @@ export function aliyunSms(
   const access = setting('ACCESS_KEY_ID'),
     secret = setting('ACCESS_KEY_SECRET'),
     sign = setting('SIGN_NAME');
-  const templates = { invite: setting('INVITE_TEMPLATE'), code: setting('CODE_TEMPLATE') };
+  const templates = {
+    invite: invites ? setting('INVITE_TEMPLATE') : '',
+    code: setting('CODE_TEMPLATE'),
+  };
   if (
-    templates.invite === templates.code ||
-    Object.values(templates).some((v) => !/^SMS_\d+$/.test(v))
+    !/^SMS_\d+$/.test(templates.code) ||
+    (invites && (templates.invite === templates.code || !/^SMS_\d+$/.test(templates.invite)))
   )
-    throw new Error('需要两个独立审核的短信模板');
+    throw new Error('请配置有效的验证码模板，启用短信邀请时须使用不同的通知模板');
   async function rpc(action: string, params: Record<string, string>) {
     const body = new URLSearchParams(params).toString();
     const host = 'dysmsapi.aliyuncs.com';
@@ -75,8 +83,10 @@ export function aliyunSms(
     };
   }
   return {
+    invites,
     template: (kind) => templates[kind],
     async send(phone, request, code) {
+      if (code === undefined ? !invites : !/^\d{6}$/.test(code)) return { state: 'failed' };
       try {
         const res = await rpc('SendSms', {
           PhoneNumbers: phone.slice(3),

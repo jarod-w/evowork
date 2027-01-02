@@ -3,6 +3,7 @@ import { aliyunSms } from '../src/enterprise/sms-provider.js';
 
 const test = {
   EVOWORK_SMS_ENABLED: '1',
+  EVOWORK_SMS_INVITE_ENABLED: '1',
   EVOWORK_SMS_ACCESS_KEY_ID: 'qa',
   EVOWORK_SMS_ACCESS_KEY_SECRET: 'isolated',
   EVOWORK_SMS_INVITE_TEMPLATE: 'SMS_11',
@@ -57,4 +58,35 @@ describe('阿里云短信服务边界', () => {
     expect(await sender.query(phone, 'biz', d, 'b')).toBe('unknown');
     expect(await sender.query(phone, 'biz', d, 'a')).toBe(state);
   });
+});
+
+it('仅验证码模式不需要通知模板，遗留模板也不会开启通知', async () => {
+  const transport = vi.fn<typeof fetch>(async () => Response.json({ Code: 'OK', BizId: 'qa' }));
+  const env: NodeJS.ProcessEnv = { ...test };
+  delete env.EVOWORK_SMS_INVITE_ENABLED;
+  for (const params of [
+    env,
+    { ...env, EVOWORK_SMS_INVITE_ENABLED: '0', EVOWORK_SMS_INVITE_TEMPLATE: '' },
+  ]) {
+    const provider = aliyunSms(params, transport)!;
+    expect(provider.invites).toBe(false);
+    expect(await provider.send(phone, 'invite')).toEqual({ state: 'failed' });
+    expect(await provider.send(phone, 'bad', '')).toEqual({ state: 'failed' });
+    expect((await provider.send(phone, 'code', '000001')).state).toBe('accepted');
+  }
+  expect(transport).toHaveBeenCalledTimes(2);
+  for (const [, init] of transport.mock.calls) {
+    const form = new URLSearchParams(String(init?.body));
+    expect(form.get('TemplateCode')).toBe(test.EVOWORK_SMS_CODE_TEMPLATE);
+    expect(form.get('TemplateParam')).toBe('{"code":"000001"}');
+  }
+});
+it('通知缺少验证码能力、独立模板或合法代码时拒绝启动', () => {
+  for (const invalid of [
+    { EVOWORK_SMS_ENABLED: '0' },
+    { EVOWORK_SMS_INVITE_TEMPLATE: '' },
+    { EVOWORK_SMS_INVITE_TEMPLATE: 'bad' },
+    { EVOWORK_SMS_CODE_TEMPLATE: '' },
+  ])
+    expect(() => aliyunSms({ ...test, ...invalid }, vi.fn())).toThrow();
 });

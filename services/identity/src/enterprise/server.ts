@@ -52,6 +52,8 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
     (body as { purpose?: unknown } | null)?.purpose === 'sensitive'
   )
     path = path.replace('/auth/', '/tenant/');
+  if (method === 'GET' && path === '/auth/v1/sms/status')
+    return { codes: !!ctx.sms, invites: !!ctx.sms?.invites };
   if (method === 'GET' && path === '/v1/jwks') return toJwks(ctx.keys, ctx.pqcKeys);
   if (
     method === 'POST' &&
@@ -282,7 +284,9 @@ export async function enterpriseServer(config: Config) {
       if (
         !session &&
         req.method === 'POST' &&
-        /^(?:\/auth\/v1\/sms|\/ops\/v1\/login|\/tenant\/v1\/(?:sms|members|invitations))/.test(path)
+        /^(?:\/auth\/v1\/(?:sms|account)|\/ops\/v1\/login|\/tenant\/v1\/(?:sms|members|invitations))/.test(
+          path,
+        )
       ) {
         res.setHeader(
           'Set-Cookie',

@@ -97,6 +97,7 @@ export async function queue(
   check(provider, 503, '短信服务暂不可用，请使用密码或原验证方式');
   const key = id(),
     invite = 'invitation' in request;
+  if (invite) check(provider.invites, 409, '短信邀请未开启，请选择邮箱');
   await db.query(
     'insert into sms_deliveries(id,invitation_id,generation,challenge_id,template) values($1,$2,$3,$4,$5)',
     [
@@ -145,7 +146,13 @@ export async function challenge(
     challengeId = id();
   const code = randomInt(1000000).toString().padStart(6, '0');
   await limit(db, ctx, phone, tenant, false, realm, !!subject);
-  if (subject)
+  // 首次绑定按账号废弃旧码，避免不同用户对同一号码的挑战相互影响。
+  if (purpose === 'bind' && subject)
+    await db.query(
+      "update sms_challenges set verifier=null,proof_hash=null,consumed_at=now() where subject=$1 and purpose='bind' and consumed_at is null",
+      [subject],
+    );
+  else if (subject)
     await db.query(
       `update sms_challenges set verifier=null,proof_hash=null,consumed_at=now() where phone_lookup=$1 and (purpose=$2 or ($2='invite' and purpose='activate')) and consumed_at is null`,
       [lookup, purpose],

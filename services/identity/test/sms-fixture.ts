@@ -22,6 +22,7 @@ export async function fixture(
   connectionString: string,
   consoleOrigin = 'https://console.example.com',
   port = 0,
+  invites = true,
 ) {
   const schema = 'smsqa_' + randomBytes(8).toString('hex');
   const admin = new Pool({ connectionString });
@@ -36,9 +37,10 @@ export async function fixture(
   const sms = aliyunSms(
     {
       EVOWORK_SMS_ENABLED: '1',
+      EVOWORK_SMS_INVITE_ENABLED: invites ? '1' : '0',
       EVOWORK_SMS_ACCESS_KEY_ID: 'test',
       EVOWORK_SMS_ACCESS_KEY_SECRET: 'test',
-      EVOWORK_SMS_INVITE_TEMPLATE: 'SMS_100',
+      ...(invites ? { EVOWORK_SMS_INVITE_TEMPLATE: 'SMS_100' } : {}),
       EVOWORK_SMS_CODE_TEMPLATE: 'SMS_101',
       EVOWORK_SMS_SIGN_NAME: '隔离',
     },
@@ -221,8 +223,8 @@ const member = {
   channel: 'sms',
   phone: employee,
 };
-type Env = Awaited<ReturnType<typeof fixture>>;
-async function root(f: Env) {
+export type Env = Awaited<ReturnType<typeof fixture>>;
+export async function root(f: Env) {
   return (
     await f.call(ops, { email: f.operator.email, password: f.password, otp: f.otp.generate() })
   ).accessToken;
@@ -521,10 +523,10 @@ export async function a3(f: Env) {
   );
   assert.equal((await pool.query('select * from users where email is not null')).rowCount, 0);
 }
-export async function runScenario(test: (f: Env) => Promise<void>) {
+export async function runScenario(test: (f: Env) => Promise<void>, invites = true) {
   const url = process.env.EVOWORK_TEST_PG;
   assert(url);
-  const f = await fixture(url);
+  const f = await fixture(url, undefined, 0, invites);
   try {
     await test(f);
   } finally {

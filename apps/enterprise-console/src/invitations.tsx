@@ -23,15 +23,17 @@ const delivery: Record<string, string> = {
 };
 export function Invitation({
   item,
+  smsInvites,
   busy = false,
   act,
 }: {
   item: Invite;
+  smsInvites: boolean;
   busy?: boolean;
   act: (path: string, action: 'resend' | 'revoke' | 'query') => void;
 }) {
   const actions: ('resend' | 'revoke' | 'query')[] = [
-    'resend',
+    ...(item.channel === 'sms' && !smsInvites ? [] : (['resend'] as const)),
     'revoke',
     ...(item.channel === 'sms' && item.delivery === 'accepted' ? (['query'] as const) : []),
   ];
@@ -85,6 +87,7 @@ export function InvitationFields({
   batch,
   change,
   results,
+  smsInvites,
   busy = false,
 }: {
   available: number;
@@ -93,6 +96,7 @@ export function InvitationFields({
   batch: string;
   change: (s: string) => void;
   results: string[];
+  smsInvites: boolean;
   busy?: boolean;
 }) {
   const rows = previewRows(batch);
@@ -107,8 +111,12 @@ export function InvitationFields({
           disabled={busy}
           onChange={(e) => pick(e.target.value)}
         >
-          <option value="sms">手机短信</option>
-          <option value="batch">批量导入手机号</option>
+          {smsInvites && (
+            <>
+              <option value="sms">手机短信</option>
+              <option value="batch">批量导入手机号</option>
+            </>
+          )}
           <option value="email">邮箱</option>
         </select>
       </div>

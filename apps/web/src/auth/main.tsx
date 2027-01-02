@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TOKENS_CSS } from '@evowork/tokens';
 import { BrandMark, StatusBadge } from '@evowork/industrial-ui';
@@ -37,11 +37,23 @@ function Auth() {
     [isError, setIsError] = useState(false),
     [pending, setPending] = useState(false),
     [spaces, setSpaces] = useState<Space[]>();
-  const [sms, choose] = useState<'invite' | 'login' | 'reset' | undefined>(
-    action === '/invite' && !activate ? 'invite' : undefined,
-  );
+  const [sms, choose] = useState<'invite' | 'login' | 'reset' | undefined>(undefined);
   const enterprise = mode !== 'personal' && !signup && !activate;
   const [session, authorize] = useState('');
+  const [status, setStatus] = useState({ codes: false, invites: false });
+  useEffect(() => {
+    if (!enterprise) return;
+    void fetch('/auth/v1/sms/status')
+      .then(async (response) => {
+        if (!response.ok) return;
+        const flags = await response.json();
+        if (flags.codes === true && action === '/invite') choose('invite');
+        setStatus({ codes: flags.codes === true, invites: flags.invites === true });
+      })
+      .catch(() => {
+        /* 能力查询失败时保留密码与邮件入口 */
+      });
+  }, [enterprise]);
 
   if (session && spaces && !uri)
     return (
@@ -153,7 +165,7 @@ function Auth() {
           >
             <BrandMark label="EvoWork" />
             <h1 style={{ margin: 0 }}>{title}</h1>
-            {enterprise && !spaces && (
+            {enterprise && status.codes && !spaces && (reset || uri || status.invites) && (
               <div className="ew-auth-links">
                 {reset ? (
                   <button
@@ -174,22 +186,26 @@ function Auth() {
                     >
                       密码登录
                     </button>
-                    <button
-                      type="button"
-                      className="ew-btn"
-                      data-variant="ghost"
-                      onClick={() => choose('login')}
-                    >
-                      验证码登录
-                    </button>
-                    <button
-                      type="button"
-                      className="ew-btn"
-                      data-variant="ghost"
-                      onClick={() => choose('invite')}
-                    >
-                      接受邀请
-                    </button>
+                    {uri && (
+                      <button
+                        type="button"
+                        className="ew-btn"
+                        data-variant="ghost"
+                        onClick={() => choose('login')}
+                      >
+                        验证码登录
+                      </button>
+                    )}
+                    {status.invites && (
+                      <button
+                        type="button"
+                        className="ew-btn"
+                        data-variant="ghost"
+                        onClick={() => choose('invite')}
+                      >
+                        接受邀请
+                      </button>
+                    )}
                   </>
                 )}
               </div>

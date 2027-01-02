@@ -254,6 +254,7 @@ async function summary(db: Db, ctx: Context, t: string, u: string) {
     company,
     userId: u,
     canSmsRecheck,
+    smsInvites: !!ctx.sms?.invites,
     departments,
     models: models.map(({ endpoint, ...r }) => ({ ...r, recipient: new URL(endpoint).hostname })),
     accessRequests,
