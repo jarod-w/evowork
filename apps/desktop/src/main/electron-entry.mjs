@@ -31,6 +31,7 @@ import { join } from 'node:path';
  * 报错是 `ERR_MODULE_NOT_FOUND: .../src/fields.js`，跟真正的原因看不出关系
  * （build-and-deploy §3.1 记过一次）。
  */
+import { createLibraryReader } from './library-sandbox.mjs';
 import { bootstrap } from './bootstrap.bundle.js';
 import { applicationMenuTemplate, bindEditContextMenu, menuBarName } from './edit-menu.js';
 /*
@@ -227,6 +228,10 @@ if (isPrimaryInstance) {
         return window;
       },
       session: session,
+      restrictedReader:
+        process.platform === 'win32'
+          ? createLibraryReader({ app, session, BrowserWindow })
+          : undefined,
       ipcMain: { handle: (channel, handler) => ipcMain.handle(channel, handler) },
       // 首运行第②步 / Composer「添加本地文件」。挂到当前窗口上，否则 macOS
       // 上无主对话框会落到应用后面，表现同样是「点了没反应」。

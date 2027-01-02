@@ -1087,6 +1087,7 @@ export function readBaseInstructions(configDir: string | undefined): string | un
 }
 
 export interface ServiceHostOptions {
+  readonly restrictedReader?: import('@evowork/ingest').RestrictedReader | undefined;
   readonly enterpriseLogin?: Login;
   readonly personalProfile?: boolean;
   readonly resolveBrowserProxy?: ((url: string) => Promise<string>) | undefined;
@@ -3046,6 +3047,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   let libraryReady: Promise<LibraryHost> | undefined;
   const getLibraryHost = (): Promise<LibraryHost> => {
     libraryReady ??= createLibraryHost({
+      restrictedReader: options.restrictedReader,
       home: options.paths.home,
       interpreter: officeInterpreter,
       ready: services.officeRuntime.initialize,

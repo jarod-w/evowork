@@ -521,15 +521,15 @@ try {
     .waitFor();
   await shot('home');
   await page.getByText('库存管理 〉').click();
-  const file = (rows, ext = 'xlsx') =>
-    page.locator('.psi-upload input').setInputFiles({
+  const file = (view, rows, ext = 'xlsx') =>
+    page.locator(`[data-view="psi-${view}-view"] .psi-upload input`).setInputFiles({
       name: 'test.' + ext,
       mimeType: 'application/octet-stream',
       buffer: Buffer.from(
         ext === 'xlsx' ? workbook(rows) : rows.map((r) => r.join(',')).join('\n'),
       ),
     });
-  await file([
+  await file('inventory', [
     ['编码', '名称', '类型', '单位', '标准成本', '期初数量', '大类', '品牌', '条码', '规格'],
     ['A01', '收纳盒', '商品', '件', '10', '40', '收纳', '青山', '000134', '中号'],
   ]);
@@ -546,6 +546,7 @@ try {
   await shot('trade-stock-2');
   await btn('AI 报价');
   await file(
+    'sales-quote',
     [
       ['客户', '型号', '数量', '目标单价', '税率'],
       ['青山商行', 'A01', '12', '22.6', '13'],
@@ -616,6 +617,7 @@ try {
   await call('receive', { ...ref(confirmed), qty: '2' });
   await btn('采购比价');
   await file(
+    'purchase',
     [
       ['供应商', '物料编码', '数量', '含税单价', '税率'],
       ['安宁', 'A01', '3', '13', '0'],
@@ -878,6 +880,7 @@ try {
   await page.getByText('库存管理 〉').first().click();
   await btn('AI 报价');
   await file(
+    'sales-quote',
     [
       ['客户', '型号', '数量', '目标单价', '税率'],
       ['星屿光学', 'A01', '100', '20', '0'],

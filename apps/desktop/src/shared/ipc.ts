@@ -793,6 +793,7 @@ export interface LibraryActions {
   }): Promise<LibraryDataView>;
 }
 export interface LibraryDataView {
+  readonly importErrors?: readonly string[];
   readonly projects?: readonly { readonly id: string; readonly name: string }[] | undefined;
   readonly bodySearchEnabled?: boolean | undefined;
   readonly revision?: number | undefined;

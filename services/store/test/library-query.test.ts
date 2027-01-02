@@ -1,7 +1,8 @@
+import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   createLibraryQueryRunner,
   libraryTerms,
@@ -9,6 +10,11 @@ import {
 } from '../src/library-query.js';
 import { openStore, type Store } from '../src/store.js';
 import { createLibraryProjection } from '../src/library-projection.js';
+vi.mock('node:child_process', async (importOriginal) => {
+  const child = await importOriginal<typeof import('node:child_process')>();
+  return { ...child, spawn: vi.fn(child.spawn) };
+});
+
 let directory: string;
 let store: Store;
 beforeEach(() => {
@@ -184,4 +190,79 @@ it('a SQLite recursive scan running in native code cannot block the host beyond 
   expect(performance.now() - started).toBeLessThan(3000);
   // The killed reader held no writer state; the host can still use its authority tables.
   expect(store.db.prepare('SELECT count(*) AS count FROM meta').get()).toBeTruthy();
+});
+
+it('returns the last matching location of a large document with Unicode highlights under the query deadline', async () => {
+  const documentIds = Array.from({ length: 2 }, (_, i) => 'large' + i);
+  for (const id of documentIds)
+    createLibraryProjection(store.db).publish({
+      id,
+      title: '账单',
+      hash: 'fixture',
+      state: 'searchable',
+      blocks: [
+        { text: '采购合同审批记录。'.repeat(220000), location: '前文', source: 'text' },
+        { text: '😀 ＥＮＤＭＡＲＫ 结款', location: '末页', source: 'text' },
+      ],
+    });
+  const hits = await reader().search({ query: 'endmark 结款', documentIds, details: true });
+  expect(hits).toHaveLength(documentIds.length);
+  expect(hits[0]?.snippets).toMatchObject([
+    {
+      location: '末页',
+      highlights: [
+        { start: 2, end: 9 },
+        { start: 10, end: 12 },
+      ],
+    },
+  ]);
+}, 15000);
+
+it('desktop searches skip unpublished imports without reverting to unscoped legacy FTS rows', async () => {
+  const query = createLibraryQueryRunner({
+    databasePath: join(directory, 'library.db'),
+    projectedOnly: true,
+  });
+  insert('stopped', 'needlealpha 合同');
+  createLibraryProjection(store.db).publish({
+    id: 'current',
+    title: 'report',
+    hash: 'current',
+    state: 'searchable',
+    blocks: [{ text: 'needlealpha 合同', location: '第 1 页', source: 'text' }],
+  });
+  for (const term of ['needlealpha', '合同', 'needlealpha 合同', '']) {
+    const hits = await query.search({ query: term, documentIds: ['stopped', 'current'] });
+    expect(hits.map((row) => row.documentId)).toEqual(['current']);
+  }
+});
+
+it('a prepared reader receives no scope before use, handles one query and expires or closes on disposal', async () => {
+  const query = reader();
+  const calls = vi.mocked(spawn);
+  calls.mockClear();
+  try {
+    query.prepare();
+    query.prepare();
+    expect(calls).toHaveBeenCalledTimes(1);
+    const child = calls.mock.results[0]!.value;
+    expect(child.stdin.bytesWritten).toBe(0);
+    insert('visible', '合同');
+    expect(await query.search({ query: '合同', documentIds: ['visible'] })).toHaveLength(1);
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(child.exitCode).toBe(0);
+    query.prepare();
+    expect(calls).toHaveBeenCalledTimes(2);
+    const spare = calls.mock.results[1]!.value;
+    query.dispose();
+    expect(spare.killed).toBe(true);
+    vi.useFakeTimers();
+    query.prepare();
+    const expired = calls.mock.results[2]!.value;
+    vi.advanceTimersByTime(15000);
+    expect(expired.killed).toBe(true);
+  } finally {
+    vi.useRealTimers();
+    query.dispose();
+  }
 });

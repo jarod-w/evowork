@@ -123,13 +123,9 @@ export async function openLibraryRegistry(root: string) {
       const info = await lstat(path),
         ext = extname(path).toLowerCase();
       const limit = ['.png', '.jpg', '.jpeg', '.webp'].includes(ext) ? 20 : 200;
-      if (
-        !info.isFile() ||
-        info.isSymbolicLink() ||
-        !LIBRARY_EXTENSIONS.has(ext) ||
-        info.size > limit * 1024 * 1024
-      )
-        throw new Error('LIBRARY_IMPORT_REFUSED');
+      if (!info.isFile() || info.isSymbolicLink()) throw new Error('LIBRARY_IMPORT_REFUSED');
+      if (!LIBRARY_EXTENSIONS.has(ext)) throw new Error('LIBRARY_UNSUPPORTED');
+      if (info.size > limit * 1024 * 1024) throw new Error('LIBRARY_FILE_LIMIT');
       const id = randomUUID(),
         directory = join(root, id),
         destination = join(directory, `original${ext}`);

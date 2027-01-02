@@ -11,3 +11,7 @@ onlyBuiltDependencies:
   # electron 的 postinstall 下载对应平台的运行时二进制（~100MB）。不批准它的话
   # `require('electron')` 会抛 "failed to install correctly" —— 而那是在**运行时**才发现的。
   - electron
+
+# PDF.js 仅在浏览器沙箱内读取文本，无需平台相关的 Node Canvas。
+overrides:
+  'pdfjs-dist>@napi-rs/canvas': '-'

@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  pdfjs-dist>@napi-rs/canvas: '-'
+
 importers:
 
   .:
@@ -122,6 +125,9 @@ importers:
       '@evowork/video-generation':
         specifier: workspace:*
         version: link:../../services/video-generation
+      '@zip.js/zip.js':
+        specifier: 2.33.0
+        version: 2.33.0
       dompurify:
         specifier: ^3.4.14
         version: 3.4.14
@@ -131,6 +137,9 @@ importers:
       mermaid:
         specifier: ^11.17.2
         version: 11.17.2
+      pdfjs-dist:
+        specifier: 6.5.438
+        version: 6.5.438
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
@@ -140,6 +149,9 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.2.8(react@19.2.8)
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       smol-toml:
         specifier: 1.9.0
         version: 1.9.0
@@ -2485,6 +2497,10 @@ packages:
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
     engines: {node: '>=10.0.0'}
 
+  '@zip.js/zip.js@2.33.0':
+    resolution: {integrity: sha512-FIOvXEu6xna6/phtyGSRNZTxrQDyoMhQ0PMZLMkzTzJwDnoFa1I2l8RkjHTlR3OMZ7NIT5SyCLQSzrCViMjQUg==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
+
   abbrev@4.0.0:
     resolution: {integrity: sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -4635,6 +4651,10 @@ packages:
   pathval@2.0.1:
     resolution: {integrity: sha512-//nshmD55c46FuFw26xV/xFAaB5HF9Xdap7HJBBnrKdAd6/GxDBaNA1870O79+9ueg61cZLSVc+OaFlfmObYVQ==}
     engines: {node: '>= 14.16'}
+
+  pdfjs-dist@6.5.438:
+    resolution: {integrity: sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==}
+    engines: {node: '>=22.13.0 || >=24'}
 
   pe-library@0.4.1:
     resolution: {integrity: sha512-eRWB5LBz7PpDu4PUlwT0PhnQfTQJlDDdPa35urV4Osrm0t0AqQFGn+UIkU3klZvwJ8KPO3VbBFsXquA6p6kqZw==}
@@ -7835,6 +7855,8 @@ snapshots:
 
   '@xmldom/xmldom@0.8.15': {}
 
+  '@zip.js/zip.js@2.33.0': {}
+
   abbrev@4.0.0: {}
 
   abort-controller@3.0.0:
@@ -10329,6 +10351,8 @@ snapshots:
   pathe@2.0.3: {}
 
   pathval@2.0.1: {}
+
+  pdfjs-dist@6.5.438: {}
 
   pe-library@0.4.1: {}
 

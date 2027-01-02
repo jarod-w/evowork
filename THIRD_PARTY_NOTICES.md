@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 695 个包。
+共 699 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -261,6 +261,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `@urql/core` | 5.2.0 | MIT |
 | `@urql/exchange-retry` | 1.3.2 | MIT |
 | `@xmldom/xmldom` | 0.8.15 | MIT |
+| `@zip.js/zip.js` | 2.33.0 | BSD-3-Clause |
 | `abort-controller` | 3.0.0 | MIT |
 | `accepts` | 1.3.9 | MIT |
 | `acorn` | 8.18.0 | MIT |
@@ -592,6 +593,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `path-key` | 3.1.1 | MIT |
 | `path-parse` | 1.0.7 | MIT |
 | `path-scurry` | 2.0.2 | BlueOak-1.0.0 |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 |
 | `pg` | 8.16.3 | MIT |
 | `pg-cloudflare` | 1.4.1 | MIT |
 | `pg-connection-string` | 2.14.1 | MIT |
@@ -655,6 +657,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `safe-regex-test` | 1.1.0 | MIT |
 | `safer-buffer` | 2.1.2 | MIT |
 | `sax` | 1.6.1 | BlueOak-1.0.0 |
+| `saxes` | 6.0.0 | ISC |
 | `scheduler` | 0.26.0, 0.27.0 | MIT |
 | `semver` | 6.3.1, 7.8.5 | ISC |
 | `send` | 0.19.2 | MIT |
@@ -737,6 +740,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `xcode` | 4.0.0 | Apache-2.0 |
 | `xml2js` | 0.6.0 | MIT |
 | `xmlbuilder` | 11.0.1, 15.1.1 | MIT |
+| `xmlchars` | 2.2.0 | MIT |
 | `xtend` | 4.0.2 | MIT |
 | `y18n` | 5.0.8 | ISC |
 | `yallist` | 3.1.1 | ISC |

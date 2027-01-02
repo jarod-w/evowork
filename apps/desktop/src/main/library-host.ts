@@ -10,6 +10,7 @@ import {
   sourceDigest,
   verifyOcrRuntime,
   type LibraryExtraction,
+  type RestrictedReader,
 } from '@evowork/ingest';
 import {
   createLibraryProjection,
@@ -45,6 +46,7 @@ export async function createLibraryHost(options: {
   readonly openPath: (path: string) => Promise<void>;
   readonly runtimeRoot?: string | undefined;
   readonly extract?: typeof extractLibraryBody;
+  readonly restrictedReader?: RestrictedReader | undefined;
   readonly interpreter?: () => string | undefined;
   readonly ready?: () => Promise<void>;
   readonly quotaBytes?: number | undefined;
@@ -52,7 +54,10 @@ export async function createLibraryHost(options: {
   const home = await realpath(options.home);
   const registry = await openLibraryRegistry(join(home, 'library'));
   const projection = createLibraryProjection(options.db);
-  const reader = createLibraryQueryRunner({ databasePath: options.databasePath });
+  const reader = createLibraryQueryRunner({
+    databasePath: options.databasePath,
+    projectedOnly: true,
+  });
   const cache = join(home, 'cache', 'library');
   await mkdir(cache, { recursive: true });
   const runtimeRoot = options.runtimeRoot ?? join(home, 'runtime', 'ocr');
@@ -138,7 +143,7 @@ export async function createLibraryHost(options: {
             hash = await sourceDigest(path, abort.signal);
           if (abort.signal.aborted) continue;
           // Hash-keyed cache never grants scope; it is read only after registration/path checks.
-          const contentFile = join(cache, `${hash}-body-v1.json`);
+          const contentFile = join(cache, `${hash}-body-v2${extname(path).toLowerCase()}.json`);
           let result: LibraryExtraction | undefined;
           if (!record.ocrAllowed) {
             try {
@@ -183,8 +188,13 @@ export async function createLibraryHost(options: {
               note: '图片仅按文件名可搜；选择“识别文字”才会读取图片内容。',
             });
           } else {
-            if (/\.(pdf|docx|xlsx|pptx)$/i.test(path)) await options.ready?.();
-            const interpreter = options.interpreter?.();
+            if (
+              (!options.restrictedReader || record.ocrAllowed) &&
+              /\.(pdf|docx|xlsx|pptx)$/i.test(path)
+            )
+              await options.ready?.();
+            const interpreter =
+              options.restrictedReader && !record.ocrAllowed ? undefined : options.interpreter?.();
             if (record.ocrAllowed && (image || extname(path) === '.pdf')) {
               try {
                 verifyOcrRuntime(runtimeRoot);
@@ -237,6 +247,7 @@ export async function createLibraryHost(options: {
             } else if (!result) {
               state(id, { state: 'extracting' });
               result = await (options.extract ?? extractLibraryBody)({
+                ...(options.restrictedReader ? { restrictedReader: options.restrictedReader } : {}),
                 ...(interpreter ? { interpreter } : {}),
                 path,
                 signal: abort.signal,
@@ -256,6 +267,8 @@ export async function createLibraryHost(options: {
               await rename(temp, contentFile);
             }
             if (disposed || (epochs.get(id) ?? 0) !== epoch || get(id)?.path !== path) continue;
+            // Overlap the first search process startup with the final hash and index write.
+            if (!pending.size) reader.prepare();
             if ((await sourceDigest(path)) !== hash) throw new Error('LIBRARY_SOURCE_CHANGED');
             if (!result) throw new Error('LIBRARY_NO_RESULT');
             const fresh = get(id);
@@ -310,7 +323,8 @@ export async function createLibraryHost(options: {
                         ? 'stale'
                         : 'failed',
                 note:
-                  code === 'CANCELLED'
+                  failureHint(code) ??
+                  (code === 'CANCELLED'
                     ? '已为当前任务暂停后台识别，可以继续。'
                     : code.includes('OCR_RUNTIME')
                       ? '本地 OCR 组件尚未安装。'
@@ -318,7 +332,7 @@ export async function createLibraryHost(options: {
                         ? '需要安装本地办公扩展，安装后继续。'
                         : code === 'SANDBOX_UNAVAILABLE'
                           ? '当前平台尚未提供受限正文解析，保留文件名检索。'
-                          : '解析未完成，请检查原文件后继续。',
+                          : '解析未完成，请检查原文件后继续。'),
               });
             }
           }
@@ -455,11 +469,28 @@ export async function createLibraryHost(options: {
     async importFiles(): Promise<LibraryDataView> {
       const paths = await options.pickFiles();
       if (paths.length > 20) throw new Error('一次最多添加 20 个文件。');
+      const importErrors: string[] = [];
       for (const path of paths) {
-        const record = await registry.importFile(path);
-        enqueue(record.id);
+        try {
+          const record = await registry.importFile(path);
+          enqueue(record.id);
+        } catch (error) {
+          const code = error instanceof Error ? error.message : '';
+          const message =
+            code === 'LIBRARY_UNSUPPORTED'
+              ? '格式不支持，请另存为新版 Office、PDF 或纯文本。'
+              : code === 'LIBRARY_FILE_LIMIT'
+                ? '超出大小限制，请先拆分文件（图片 20 MiB，其他 200 MiB）。'
+                : code === 'LIBRARY_IMPORT_REFUSED'
+                  ? '请选择普通文件，不能使用链接。'
+                  : code === 'LIBRARY_IMPORT_CHANGED'
+                    ? '复制时原文件已变化，请关闭文件后重试。'
+                    : '复制失败，请检查读取权限和磁盘空间后重试。';
+          importErrors.push(basename(path) + ' · ' + message);
+        }
       }
-      return this.list();
+      const view = await this.list();
+      return importErrors.length ? { ...view, importErrors } : view;
     },
     async updateImport(documentId: string): Promise<LibraryDataView> {
       const record = get(documentId);
@@ -496,6 +527,7 @@ export async function createLibraryHost(options: {
           signal: abort.signal,
           details: true,
         });
+        if (!disposed && !abort.signal.aborted) reader.prepare();
         // A query snapshot cannot authorize opening a changed source or expose its stale snippets.
         for (const hit of hits) {
           const record = get(hit.documentId);
@@ -631,6 +663,7 @@ export async function createLibraryHost(options: {
     },
     dispose(): void {
       disposed = true;
+      reader.dispose();
       querying?.abort();
       for (const abort of running.values()) abort.abort();
       pending.clear();
@@ -681,4 +714,27 @@ function mergeLibraryChunks<T extends { text: string; location: string; offset?:
     } else blocks.push({ ...chunk });
   }
   return blocks;
+}
+
+function failureHint(code: string): string | undefined {
+  switch (code) {
+    case 'DAMAGED_OFFICE':
+      return 'Office 文件损坏或格式不符，请重新另存为新版 Office 文件后更新副本。';
+    case 'DAMAGED_PDF':
+      return 'PDF 损坏或格式不符，请重新导出 PDF 后更新副本。';
+    case 'OLE_CONTAINER':
+      return '文件可能已加密或使用旧版 Office 格式，请解密或另存为新版文件后更新副本。';
+    case 'ENCRYPTED':
+      return '文件已加密，请在本机解密后更新副本。';
+    case 'TIMEOUT':
+      return '解析超过 30 秒，请拆分文件后重试。';
+    case 'ARCHIVE_LIMIT':
+    case 'LIBRARY_OUTPUT_LIMIT':
+    case 'OUTPUT_LIMIT':
+    case 'MEMORY_LIMIT':
+      return '文件展开后超过处理上限，请拆分或精简后重试。';
+    case 'LIBRARY_PARSER_MISSING':
+    case 'PARSER_DEPENDENCY':
+      return '本地解析组件缺失，请修复办公扩展后继续。';
+  }
 }

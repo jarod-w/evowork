@@ -444,7 +444,7 @@ export async function installOfficeRuntime(options: InstallOptions = {}): Promis
       message: `安装没能完成：${err instanceof Error ? err.message : String(err)}`,
     };
   } finally {
-    await rm(staging, { recursive: true, force: true });
+    await rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 
   function fail(failure: InstallFailure, message: string): InstallResult {
@@ -476,7 +476,7 @@ async function claimStaging(staging: string): Promise<boolean> {
     try {
       const info = await stat(staging);
       if (Date.now() - info.mtimeMs < 60 * 60 * 1000) return false;
-      await rm(staging, { recursive: true, force: true });
+      await rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       await mkdir(staging, { recursive: false });
       return true;
     } catch {
@@ -536,7 +536,7 @@ async function verify(
   cacheDirectory?: string,
 ): Promise<{ ok: true } | { ok: false; reason: string; message: string }> {
   const script = [
-    'import json, sys, platform, os',
+    'import json, sys, platform, os, sysconfig',
     ...(cacheDirectory
       ? [
           `os.makedirs(${JSON.stringify(cacheDirectory)}, mode=0o700, exist_ok=True)`,
@@ -545,7 +545,15 @@ async function verify(
       : []),
     `assert sys.platform == ${JSON.stringify(platformKey.split('-')[1])}`,
     'from importlib.metadata import version',
-    `assert platform.machine().lower() in ${JSON.stringify(platformKey.startsWith('arm64-') ? ['arm64', 'aarch64'] : ['x86_64', 'amd64'])}`,
+    // Windows on ARM 的 platform.machine() 可能是宿主架构。校验解释器
+    // 自身的轮子平台标识，仍然拒绝把 arm64 或 win32 二进制当成 x64。
+    ...(platformKey.endsWith('-win32')
+      ? [
+          `assert sysconfig.get_platform() == ${JSON.stringify(platformKey.startsWith('arm64-') ? 'win-arm64' : 'win-amd64')}`,
+        ]
+      : [
+          `assert platform.machine().lower() in ${JSON.stringify(platformKey.startsWith('arm64-') ? ['arm64', 'aarch64'] : ['x86_64', 'amd64'])}`,
+        ]),
     `assert sys.version.split()[0] == ${JSON.stringify(PYTHON_VERSION)}`,
     `requirements = ${JSON.stringify(REQUIREMENTS)}`,
     'assert all(version(r.split("==")[0]) == r.split("==")[1] for r in requirements)',

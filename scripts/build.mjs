@@ -32,6 +32,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { buildSync } from 'esbuild';
 import { HOOK_VENDOR } from './package-plan.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,6 +53,27 @@ console.log('\n② 复制 Electron 入口');
  * 写成 .ts 会让 typecheck 因为找不到模块而红），所以 tsc 不会把它带进 dist。
  * 漏了这一步的表现是打包出来的应用**没有入口** —— 而 electron-builder 不会告诉你为什么。
  */
+// 将工作表流式 XML 解析器打进同一浏览器模块，受限窗口无需 Node 或新协议权限。
+buildSync({
+  absWorkingDir: ROOT,
+  entryPoints: ['apps/desktop/src/main/library-reader.mjs'],
+  outfile: 'apps/desktop/dist/main/library-reader.mjs',
+  bundle: true,
+  platform: 'browser',
+  format: 'esm',
+  external: ['./pdf.min.mjs', './zip-native.min.js'],
+});
+// Windows 资料库受限进程只加载这些本地资源，不能走 CDN。
+for (const [source, name] of [
+  ['src/main/library-sandbox.mjs', 'library-sandbox.mjs'],
+  ['node_modules/@zip.js/zip.js/dist/zip-native.min.js', 'zip-native.min.js'],
+  ['src/main/xlsx-xml-LICENSE.txt', 'xlsx-xml-LICENSE.txt'],
+  ['node_modules/@zip.js/zip.js/LICENSE', 'zip-LICENSE.txt'],
+  ['node_modules/pdfjs-dist/build/pdf.min.mjs', 'pdf.min.mjs'],
+  ['node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'pdf.worker.min.mjs'],
+  ['node_modules/pdfjs-dist/LICENSE', 'pdf-LICENSE.txt'],
+])
+  copyFileSync(join(ROOT, 'apps/desktop', source), join(ROOT, 'apps/desktop/dist/main', name));
 const ENTRY = 'apps/desktop/src/main/electron-entry.mjs';
 copyFileSync(join(ROOT, ENTRY), join(ROOT, 'apps/desktop/dist/main/electron-entry.mjs'));
 console.log(`   ${ENTRY} → dist/main/`);

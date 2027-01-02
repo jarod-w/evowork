@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { verifyResourceToken, type PublicJwk } from '@evowork/account';
 import type { ProfileView } from '../shared/ipc.js';
@@ -70,7 +70,20 @@ export function writeProfileState(root: string, state: SavedProfileState): void 
   }
 }
 export function profileRoot(root: string, profile: ProfileView) {
-  if (profile.kind === 'personal') return join(root, 'profiles', 'personal');
+  if (profile.kind === 'personal') {
+    const personal = join(root, 'profiles', 'personal');
+    // 旧版资料清单使用绝对路径。升级时原地沿用旧个人库，避免搬动密钥、
+    // 工作区和 SQLite 日志。已存在独立个人目录时绝不覆盖或混合两份数据。
+    const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+    if (
+      !entry(personal) &&
+      entry(join(root, 'evowork.db'))?.isFile() &&
+      entry(join(root, 'app.toml'))?.isFile()
+    ) {
+      return root;
+    }
+    return personal;
+  }
   for (const v of [profile.tenantId, profile.userId])
     if (!/^[a-zA-Z0-9_-]{1,128}$/.test(v)) throw new Error('无效空间');
   return join(root, 'profiles', 'enterprise', profile.tenantId, profile.userId);

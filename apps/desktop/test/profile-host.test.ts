@@ -108,3 +108,39 @@ it('企业间直切重新验签，取消后原企业保持可用', async () => {
   expect(profileRoot('/tmp/ew', host.profile)).not.toBe(a);
   expect(events).toEqual(['stop', 'tenant', 'stop', 'second']);
 });
+
+it('keeps the original personal database and absolute library paths on upgrade without moving secrets', async () => {
+  const { mkdtemp, mkdir, rm, writeFile, readFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const root = await mkdtemp(join(tmpdir(), 'evowork-legacy-'));
+  const personal = { kind: 'personal' } as const;
+  const modern = join(root, 'profiles', 'personal');
+  try {
+    expect(profileRoot(root, personal)).toBe(modern);
+    await writeFile(join(root, 'evowork.db'), 'legacy-db');
+    await writeFile(join(root, 'app.toml'), '');
+    await writeFile(join(root, 'secrets.bin'), 'encrypted-placeholder');
+    await mkdir(profileRoot(root, login.profile), { recursive: true });
+    expect(profileRoot(root, personal)).toBe(root);
+    await mkdir(modern);
+    await writeFile(join(modern, 'evowork.db'), 'new-db');
+    expect(profileRoot(root, personal)).toBe(modern);
+    expect(await readFile(join(root, 'secrets.bin'), 'utf8')).toBe('encrypted-placeholder');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+it('prevents a legacy personal workspace and an enterprise profile from accessing each other', () => {
+  for (const [scope, target] of [
+    ['/tmp/ew', '/tmp/ew/profiles/enterprise/t/u/documents/a'],
+    ['/tmp/ew/profiles/enterprise/t/u', '/tmp/ew/library/a'],
+    ['/tmp/ew/profiles/enterprise/t/u', '/tmp/ew/secrets.bin'],
+    ['D:/App', 'D:/app/PROFILES/enterprise/t/u/docs/a'],
+  ] as const)
+    for (const access of ['read', 'write'] as const) {
+      expect(
+        classifyPath(target, { home: '/tmp', workspaceRoot: scope, evoworkDataDir: scope }, access)
+          .verdict,
+      ).toBe('hard-block');
+    }
+});

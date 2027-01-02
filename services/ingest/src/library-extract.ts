@@ -1,6 +1,6 @@
 import { TextDecoder } from 'node:util';
 import { createReadStream, existsSync } from 'node:fs';
-import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,57 @@ export interface LibraryExtraction {
   readonly ocrCandidates: number;
   readonly characters?: number;
 }
+export type RestrictedReader = (path: string, signal?: AbortSignal) => Promise<unknown>;
+function validateExtraction(value: unknown): LibraryExtraction {
+  if (!value || typeof value !== 'object') throw new Error('LIBRARY_RESULT_INVALID');
+  const result = value as LibraryExtraction & { error?: string };
+  if (
+    result.error &&
+    [
+      'ENCRYPTED',
+      'DAMAGED_OFFICE',
+      'DAMAGED_PDF',
+      'ARCHIVE_LIMIT',
+      'PARSER_DEPENDENCY',
+      'LIBRARY_OUTPUT_LIMIT',
+      'LIBRARY_RESULT_INVALID',
+    ].includes(result.error)
+  )
+    throw new Error(result.error);
+  if (
+    typeof result.partial !== 'boolean' ||
+    !Number.isSafeInteger(result.ocrCandidates) ||
+    result.ocrCandidates < 0 ||
+    result.ocrCandidates > 100 ||
+    !Array.isArray(result.blocks) ||
+    result.blocks.length > 100000
+  )
+    throw new Error('LIBRARY_RESULT_INVALID');
+  let used = 0;
+  const blocks = result.blocks.map((b: ExtractedBlock) => {
+    if (
+      !b ||
+      typeof b.text !== 'string' ||
+      typeof b.location !== 'string' ||
+      b.location.length > 1024 ||
+      !['text', 'textLayer'].includes(b.source) ||
+      (b.page !== undefined && (!Number.isSafeInteger(b.page) || b.page < 1))
+    )
+      throw new Error('LIBRARY_RESULT_INVALID');
+    if (b.text.length > 2 * (2_000_000 - used)) throw new Error('LIBRARY_OUTPUT_LIMIT');
+    used += Array.from(b.text).length;
+    if (used > 2_000_000) throw new Error('LIBRARY_OUTPUT_LIMIT');
+    return {
+      text: b.text,
+      location: b.location,
+      source: b.source,
+      ...(b.page !== undefined ? { page: b.page } : {}),
+    };
+  });
+  return { blocks, partial: result.partial, ocrCandidates: result.ocrCandidates };
+}
 export async function extractLibraryBody(input: {
+  readonly restrictedReader?: RestrictedReader;
   readonly path: string;
   readonly signal?: AbortSignal;
   readonly interpreter?: string;
@@ -76,6 +126,23 @@ export async function extractLibraryBody(input: {
     return { blocks, partial, ocrCandidates: 0, characters: Array.from(text).length };
   }
   if (!['.pdf', '.docx', '.xlsx', '.pptx'].includes(ext)) throw new Error('LIBRARY_UNSUPPORTED');
+  const file = await open(input.path, 'r');
+  try {
+    const header = Buffer.alloc(1024);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    if (ext === '.pdf') {
+      if (!/%PDF-\d\.\d/u.test(header.toString('latin1', 0, bytesRead)))
+        throw new Error('DAMAGED_PDF');
+    } else {
+      if (header.readUInt32BE(0) === 0xd0cf11e0) throw new Error('OLE_CONTAINER');
+      if (header.readUInt32LE(0) !== 0x04034b50) throw new Error('DAMAGED_OFFICE');
+    }
+  } finally {
+    await file.close();
+  }
+  if (input.signal?.aborted) throw new Error('CANCELLED');
+  if (input.restrictedReader)
+    return validateExtraction(await input.restrictedReader(input.path, input.signal));
   const interpreter = input.interpreter ?? resolveOfficeInterpreter();
   if (!interpreter) throw new Error('LIBRARY_RUNTIME_MISSING');
   const base = dirname(fileURLToPath(import.meta.url));
@@ -95,15 +162,7 @@ export async function extractLibraryBody(input: {
       ...(input.signal ? { signal: input.signal } : {}),
     });
     if ((await lstat(result)).size > 32 * 1024 * 1024) throw new Error('LIBRARY_OUTPUT_LIMIT');
-    const value = JSON.parse(await readFile(result, 'utf8')) as LibraryExtraction;
-    if (
-      !Array.isArray(value.blocks) ||
-      value.blocks.some((b) => typeof b.text !== 'string' || typeof b.location !== 'string')
-    )
-      throw new Error('LIBRARY_RESULT_INVALID');
-    if (value.blocks.reduce((sum, b) => sum + Array.from(b.text).length, 0) > 2_000_000)
-      throw new Error('LIBRARY_OUTPUT_LIMIT');
-    return value;
+    return validateExtraction(JSON.parse(await readFile(result, 'utf8')));
   } finally {
     await rm(work, { recursive: true, force: true });
   }

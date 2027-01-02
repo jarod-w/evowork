@@ -1,0 +1,87 @@
+name: Windows installed app
+
+on:
+  push:
+    branches: ['ci/windows-library-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          architecture: x64
+          cache: pnpm
+
+      - name: Verify OS and x64 toolchain
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "$($os.Caption) build $($os.BuildNumber), runner $env:RUNNER_ARCH"
+          if ('${{ matrix.os }}' -eq 'windows-11-arm' -and ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000)) { throw 'Expected Windows 11 client' }
+          node -e "if (process.arch !== 'x64') throw Error(process.arch)"
+
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: pnpm run build
+
+      # Only reuse the pinned native runtime files. The desktop app and its gateway
+      # are built above from the tested commit. package.mjs checks kernel provenance,
+      # the runtime manifest, and the executable FFmpeg before building NSIS.
+      - uses: actions/cache@v5
+        id: native
+        with:
+          path: |
+            build/kernel/win-x64
+            build/office/win-x64
+            build/ffmpeg/win-x64
+          key: installed-runtime-v1-e67719716e486f29-${{ hashFiles('patches/evowork/*.patch', 'services/runtime-installer/src/manifest.ts') }}
+      - name: Fetch verified native components from the repository's Windows build
+        if: steps.native.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          seed=$(mktemp -d)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18225071610/zip" --allow-escape-sequences > "$seed/base.exe"
+          echo "e67719716e486f297727019699fb014c8d5d36f17ecce5359aa8127cc110dfdc  $seed/base.exe" | sha256sum -c -
+          7z e "$seed/base.exe" -o"$seed" -r 'app-64.7z' -y
+          7z x "$seed/app-64.7z" -o"$seed" 'resources/kernel/*' 'resources/office/*' 'resources/ffmpeg/*' -y
+          for component in kernel office ffmpeg; do
+            mkdir -p "build/$component"
+            mv "$seed/resources/$component" "build/$component/win-x64"
+          done
+
+      - name: Check the actual Python ABI and reject mismatched architectures
+        shell: pwsh
+        run: |
+          $python = 'build/office/win-x64/runtime/python.exe'
+          & $python -I -B -c "import sysconfig, platform, sys; print(platform.machine(), sysconfig.get_platform(), sys.version); assert sysconfig.get_platform() == 'win-amd64'; import docx, openpyxl, pptx, pdfplumber, matplotlib, jsonschema, olefile, xlrd"
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled Python probe failed' }
+          node --input-type=module -e "import {withRuntimeInstaller} from './scripts/build-office-runtime.mjs'; import assert from 'node:assert/strict'; import {resolve} from 'node:path'; await withRuntimeInstaller(async api=>{ const dir=resolve('build/office/win-x64/runtime'); assert.equal((await api.verifyOfficeRuntime(dir,'x64-win32')).ok,true); assert.equal((await api.verifyOfficeRuntime(dir,'arm64-win32')).ok,false) })"
+
+      - name: Build current Windows NSIS installer without publishing
+        run: node scripts/package.mjs --arch x64
+      - name: Exercise installation, large files, DPAPI and uninstallation
+        timeout-minutes: 18
+        shell: pwsh
+        run: |
+          $exe = @(Get-ChildItem dist/release/*win-x64*.exe)
+          if ($exe.Count -ne 1) { throw 'Expected exactly one x64 installer' }
+          ./scripts/test-windows-installed.ps1 -Installer $exe[0].FullName
