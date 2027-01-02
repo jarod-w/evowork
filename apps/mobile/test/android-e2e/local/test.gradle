@@ -1,0 +1,8 @@
+gradle.beforeProject { p ->
+ if (p.path == ':app') {
+  p.pluginManager.withPlugin('com.android.application') {
+   p.android.sourceSets.release.manifest.srcFile System.getenv('EW_E2E_LOCAL') + '/AndroidManifest.xml'
+   p.android.sourceSets.release.res.srcDir System.getenv('EW_E2E_LOCAL') + '/res'
+  }
+ }
+}

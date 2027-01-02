@@ -34,7 +34,7 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 ## 2. 运行时依赖（npm，生产依赖）
 
-共 694 个包。
+共 695 个包。
 
 ### ⚠️ 需要法务单独看的许可证
 
@@ -193,8 +193,9 @@ Copyright (c) 2023-2025 The Ratatui Developers
 | `@jridgewell/trace-mapping` | 0.3.31 | MIT |
 | `@mermaid-js/parser` | 1.2.1 | MIT |
 | `@noble/ciphers` | 1.3.0 | MIT |
-| `@noble/curves` | 1.9.8 | MIT |
-| `@noble/hashes` | 1.8.0, 1.8.2, 2.4.0 | MIT |
+| `@noble/curves` | 1.9.8, 2.5.2 | MIT |
+| `@noble/hashes` | 1.8.0, 1.8.2, 2.4.0, 2.5.1 | MIT |
+| `@noble/post-quantum` | 0.8.2 | MIT |
 | `@react-native/assets-registry` | 0.81.5 | MIT |
 | `@react-native/babel-plugin-codegen` | 0.81.5 | MIT |
 | `@react-native/babel-preset` | 0.81.5 | MIT |
