@@ -17,5 +17,8 @@
   },
   "devDependencies": {
     "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.2"
   }
 }

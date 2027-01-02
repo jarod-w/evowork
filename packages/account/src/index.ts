@@ -63,7 +63,20 @@ export {
   verifyEnvelopeSignature,
   type EnvelopeFailure,
   type SignedEnvelope,
+  type VerifyEnvelopeOptions,
 } from './envelope.js';
+export {
+  DEFAULT_PQC_KID,
+  generateMlDsa65KeyPair,
+  isPqcPublicJwk,
+  PQC_KTY,
+  PQC_SIG_ALG,
+  signMlDsa65,
+  verifyMlDsa65,
+  type MlDsa65KeyPair,
+  type PqcPublicJwk,
+  type PqcSignInput,
+} from './pqc.js';
 export {
   encodePolicyPackPayload,
   evaluatePolicyPack,

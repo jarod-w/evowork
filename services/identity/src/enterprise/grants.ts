@@ -179,6 +179,7 @@ export async function policy(db: Db, ctx: Context, t: string, u: string) {
       },
     },
     ctx.keys.kid,
+    { secretKeyB64: ctx.pqcKeys.secretKeyB64, kid: ctx.pqcKeys.kid },
   );
 }
 const grant = z.object({

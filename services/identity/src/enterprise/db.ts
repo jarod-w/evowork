@@ -1,7 +1,13 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import { generateEs256KeyPair, type Es256KeyPair } from '@evowork/account';
+import {
+  generateEs256KeyPair,
+  generateMlDsa65KeyPair,
+  PQC_SIG_ALG,
+  type Es256KeyPair,
+  type MlDsa65KeyPair,
+} from '@evowork/account';
 import { encryptSecret, decryptSecret } from '../secret-box.js';
 import type { Mailer } from '../mailer.js';
 import { ACCOUNT_DDL, ENTERPRISE_DDL, GOVERNANCE_DDL } from './schema.js';
@@ -26,6 +32,7 @@ export interface Config {
 }
 export interface Context extends Config {
   keys: Es256KeyPair;
+  pqcKeys: MlDsa65KeyPair;
 }
 export const id = randomUUID;
 export const token = () => randomBytes(32).toString('base64url');
@@ -104,10 +111,26 @@ export async function migrate(config: Config): Promise<Context> {
       UPDATE credit_task_totals t SET business_history_key='' WHERE EXISTS (
         SELECT 1 FROM credit_charge_records r WHERE r.tenant_id=t.tenant_id AND r.budget_ref=t.budget_ref AND r.app_id LIKE 'psi.%'
       )`);
-    const result = await db.query('SELECT key_enc FROM signing_keys');
-    return JSON.parse(decryptSecret(config.master, result.rows[0].key_enc)) as Es256KeyPair;
+    const readKeys = async () => {
+      const result = await db.query<{ key_enc: string }>('SELECT key_enc FROM signing_keys');
+      const decoded = result.rows.map((r) => JSON.parse(decryptSecret(config.master, r.key_enc)));
+      const es256 = decoded.find((k) => typeof k?.privatePem === 'string') as
+        Es256KeyPair | undefined;
+      const pqc = decoded.find((k) => k?.alg === PQC_SIG_ALG) as MlDsa65KeyPair | undefined;
+      return { es256, pqc };
+    };
+    let loaded = await readKeys();
+    if (!loaded.pqc) {
+      const pqcKey = generateMlDsa65KeyPair();
+      await db.query('INSERT INTO signing_keys VALUES ($1,$2) ON CONFLICT DO NOTHING', [
+        pqcKey.kid,
+        encryptSecret(config.master, JSON.stringify(pqcKey)),
+      ]);
+      loaded = await readKeys();
+    }
+    return { keys: loaded.es256!, pqcKeys: loaded.pqc! };
   });
-  return { ...config, keys };
+  return { ...config, ...keys };
 }
 export async function lockCompany(db: Db, t: string) {
   const row = (

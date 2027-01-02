@@ -13,8 +13,10 @@ import {
   signEnvelope,
   verifyEnvelopeSignature,
   type SignedEnvelope,
+  type VerifyEnvelopeOptions,
 } from './envelope.js';
-import { JWT_ALG, type PublicJwk } from './jwt.js';
+import { JWT_ALG } from './jwt.js';
+import type { PqcSignInput } from './pqc.js';
 
 import { parseIndustrialPolicy, type PolicyPackIndustrialExt } from './industrial.js';
 
@@ -176,13 +178,14 @@ export function signPolicyPack(
   privatePem: string,
   payload: PolicyPackPayload,
   kid: string,
+  pqc?: PqcSignInput,
 ): PolicyPackEnvelope {
-  return signEnvelope(privatePem, encodePolicyPackPayload(payload), kid);
+  return signEnvelope(privatePem, encodePolicyPackPayload(payload), kid, pqc);
 }
 
 export function verifyPolicyPack(
   envelope: PolicyPackEnvelope,
-  options: { readonly publicPem?: string | undefined; readonly jwk?: PublicJwk | undefined },
+  options: VerifyEnvelopeOptions,
 ): VerifyPackResult {
   const sig = verifyEnvelopeSignature(envelope, options);
   if (!sig.ok) return { ok: false, reason: sig.reason };

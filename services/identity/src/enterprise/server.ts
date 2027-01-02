@@ -42,7 +42,7 @@ async function read(req: IncomingMessage, limit = 1024 * 1024) {
 }
 async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string, body: unknown) {
   const method = req.method ?? '';
-  if (method === 'GET' && path === '/v1/jwks') return toJwks(ctx.keys);
+  if (method === 'GET' && path === '/v1/jwks') return toJwks(ctx.keys, ctx.pqcKeys);
   if (
     method === 'POST' &&
     (path.startsWith('/auth/v1/') || path === '/v1/oauth/token' || path === '/ops/v1/login')

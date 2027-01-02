@@ -22,6 +22,8 @@ import {
   type AccessClaims,
 } from './claims.js';
 
+import type { MlDsa65KeyPair } from './pqc.js';
+
 export const JWT_ALG = 'ES256';
 export const JWT_TYP = 'JWT';
 export const DEFAULT_KID = 'evowork-1';
@@ -32,6 +34,8 @@ export interface PublicJwk {
   readonly crv?: string;
   readonly x?: string;
   readonly y?: string;
+  /** 后量子 AKP（Algorithm Key Pair）公钥，base64url 编码。 */
+  readonly pub?: string;
   readonly kid?: string;
   readonly alg?: string;
   readonly use?: string;
@@ -264,6 +268,6 @@ export interface Jwks {
   readonly keys: readonly PublicJwk[];
 }
 
-export function toJwks(pair: Es256KeyPair): Jwks {
-  return { keys: [pair.jwk] };
+export function toJwks(pair: Es256KeyPair, pqc?: MlDsa65KeyPair): Jwks {
+  return { keys: pqc ? [pair.jwk, pqc.jwk] : [pair.jwk] };
 }

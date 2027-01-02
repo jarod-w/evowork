@@ -115,7 +115,7 @@ export async function syncEnterprisePolicy(deps: SyncPolicyDeps): Promise<Policy
     deps.logger?.warn('desktop.policy_pack.no_jwks', { reason: 'NO_JWKS' });
     return EMPTY_POLICY_VIEW;
   }
-  const verified = verifyPolicyPack(envelope, { jwk });
+  const verified = verifyPolicyPack(envelope, { jwk, jwks });
   if (!verified.ok) {
     deps.logger?.warn('desktop.policy_pack.bad_sig', { reason: verified.reason });
     return EMPTY_POLICY_VIEW;
