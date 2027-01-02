@@ -29,6 +29,16 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
       return Response.json({ requirements, model: { status: 'calculated', requirements } });
     }
     if (payload.op === 'draft_expense') return Response.json({ recordId: 'expense-1' });
+    if (payload.op === 'query_documents') {
+      expect(payload.input).toEqual({
+        app: 'psi.sales-quote',
+        scope: 'member',
+        memberName: '李明',
+      });
+      return Response.json({
+        model: { code: 'SCOPE_DENIED', message: '当前无权查询其他业务员的数据。' },
+      });
+    }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer enterprise-test');
     return Response.json({
       model: { needsApproval: true },
@@ -68,6 +78,17 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
         method: 'tools/call',
         params: { name: 'explode_bom', arguments: { itemId: 'A', qty: '8' } },
       },
+      {
+        method: 'tools/call',
+        params: { name: 'query_partner', arguments: { app: 'psi.sales-quote' } },
+      },
+      {
+        method: 'tools/call',
+        params: {
+          name: 'query_documents',
+          arguments: { app: 'psi.sales-quote', scope: 'member', memberName: '李明' },
+        },
+      },
     ];
     child.stdin.end(
       requests.map((r, id) => JSON.stringify({ jsonrpc: '2.0', id, ...r })).join('\n') + '\n',
@@ -84,7 +105,14 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ calculation: expect.objectContaining({ minimum: '19.52' }) }),
     );
-    expect(backend).toHaveBeenCalledTimes(3);
+    // 缺少归属范围时，不允许连接器发起默认的可见列表查询。
+    expect(messages[5].result.isError).toBe(true);
+    expect(messages[5].result.content[0].text).toContain('scope');
+    expect(JSON.parse(messages[6].result.content[0].text)).toEqual({
+      code: 'SCOPE_DENIED',
+      message: '当前无权查询其他业务员的数据。',
+    });
+    expect(backend).toHaveBeenCalledTimes(4);
     expect(JSON.parse(messages[4].result.content[0].text)).toEqual({
       status: 'calculated',
       requirements: [{ itemId: 'B', gap: '0', buyQty: '0' }],
@@ -100,7 +128,7 @@ it('真实 MCP 子进程只能查询、试算与建草稿，受控卡不进入�
     await expect(host.call({ op: 'link_budget', input: { id: 'expense-1' } })).rejects.toThrow();
     await host.attachTask(messages[3].result, 'local-budget');
     await host.attachTask(messages[3].result, 'duplicate');
-    expect(backend).toHaveBeenCalledTimes(4);
+    expect(backend).toHaveBeenCalledTimes(5);
   } finally {
     host.close();
     vi.unstubAllGlobals();

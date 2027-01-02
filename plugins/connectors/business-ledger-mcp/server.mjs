@@ -3,6 +3,17 @@ import { randomUUID } from 'node:crypto';
 
 const str = { type: 'string' };
 const app = { type: 'string', enum: ['psi.sales-quote', 'psi.inventory', 'psi.purchase'] };
+const ownership = {
+  scope: {
+    type: 'string',
+    enum: ['self', 'member', 'others', 'department', 'company', 'visible'],
+    description:
+      '按用户原意填写。本人用 self，点名其他业务员用 member 并填写 memberName，其他人用 others，本部门用 department，全公司用 company，未指定归属才用 visible。',
+  },
+  memberName: { type: 'string', description: '指定业务员的完整姓名，仅 member 时填写。' },
+};
+const scopeRule =
+  '点名查同事必须传 scope=member 和 memberName。无权或无法确定归属时只回复提示，禁止改查本人或可见列表、引用历史数据代答。';
 const lineBase = {
   itemId: str,
   qty: str,
@@ -40,9 +51,17 @@ const tools = [
     [],
   ),
   tool('query_inventory', '查询现存、已占、可用与安全库存', { itemId: str }, []),
-  tool('query_partner', '按应用查有权查看的往来单位', { app }),
+  tool('query_partner', '按应用和负责人查往来单位。' + scopeRule, { app, ...ownership }, [
+    'app',
+    'scope',
+  ]),
   tool('query_price_history', '查已成交采购涨幅与红线', { itemId: str }),
-  tool('query_documents', '查询可见的单据、缺料与履行进度', { app, itemId: str }, ['app']),
+  tool(
+    'query_documents',
+    '按负责人查单据、缺料与履行进度。' + scopeRule,
+    { app, itemId: str, ...ownership },
+    ['app', 'scope'],
+  ),
   tool(
     'calc_quote',
     '内部核价。数量、含税单价和百分数传十进制字符串，税率须确认。精确结果显示在本机工作台。',
@@ -88,6 +107,14 @@ const tools = [
 ];
 async function call({ name, arguments: input }) {
   if (!tools.some((t) => t.name === name)) throw new Error();
+  if (
+    (name === 'query_partner' || name === 'query_documents') &&
+    !ownership.scope.enum.includes(input?.scope)
+  )
+    return {
+      isError: true,
+      content: [{ type: 'text', text: '请按用户指定的查询对象填写 scope。' + scopeRule }],
+    };
   const endpoint = new URL(process.env.EVOWORK_LEDGER_ENDPOINT);
   if (endpoint.hostname !== '127.0.0.1' || endpoint.protocol !== 'http:') throw new Error();
   const response = await fetch(endpoint, {

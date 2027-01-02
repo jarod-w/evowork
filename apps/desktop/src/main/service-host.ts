@@ -1,5 +1,6 @@
 import { createBrowserRouteHost } from './browser-route.js';
 import { createDesktopMobileArtifactService } from './mobile-artifacts.js';
+import { createBusinessHistory } from './business-history.js';
 import {
   classifyAutomationNoticeEvent,
   createDesktopNotificationStore,
@@ -1865,6 +1866,15 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   gatewayRuntimeEnv = composeGatewayEnv();
 
   const translate = createEventTranslator(store, () => Date.now());
+  const businessHistory = login
+    ? createBusinessHistory(
+        store,
+        login.profile.businessHistoryKey,
+        async () =>
+          (await profileInfo(account.origins.identityOrigin, account.accessToken()))
+            .businessHistoryKey,
+      )
+    : undefined;
 
   mkdirSync(join(options.paths.kernelHome, 'startup'), { recursive: true });
   const environments = createTaskEnvironments({
@@ -2109,7 +2119,8 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
                 error: { message: '最终答复未获企业审计确认。' },
               }
             : event;
-        for (const mapped of translate(visible)) options.emitToRenderer(IPC.uiEvent, mapped);
+        for (const mapped of translate(visible))
+          options.emitToRenderer(IPC.uiEvent, businessHistory?.translate(mapped) ?? mapped);
       };
       if (conversationAudit && 'threadId' in event) {
         const thread = event.threadId;
@@ -3517,6 +3528,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
   }
 
   const actions = createRendererActions({
+    businessHistory,
     mobileCompanion: {
       relayConfigured: Boolean(relayUrl),
       getStatus: () => mobileStatusView(),
@@ -4014,6 +4026,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
             },
             profile: async () => {
               const data = await profileInfo(account.origins.identityOrigin, account.accessToken());
+              businessHistory?.update(data.businessHistoryKey);
               const next = grantedIndustrySkills(data);
               if (next.join() !== industrialSkills.join()) {
                 const roots = [...skillDirs(next), ...(options.additionalSkillRoots ?? [])];
@@ -4106,6 +4119,7 @@ export function createServiceHost(options: ServiceHostOptions): ServiceHost {
       await account.restore();
       if (login) {
         const profile = await profileInfo(account.origins.identityOrigin, account.accessToken());
+        businessHistory?.update(profile.businessHistoryKey);
         if (profile.tenantId !== login.profile.tenantId || profile.userId !== login.profile.userId)
           throw new Error('企业空间不匹配');
         const catalog = parseTenantModels(account.gatewayInject()[TENANT_MODELS_ENV]);

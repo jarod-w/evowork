@@ -97,6 +97,13 @@ export async function migrate(config: Config): Promise<Context> {
     ALTER TABLE credit_pauses ALTER COLUMN paused_at SET DEFAULT now();
     DROP INDEX pending_budget;
     CREATE UNIQUE INDEX pending_budget ON budget_topup_requests(tenant_id,requested_by,budget_ref,period_month) WHERE status='pending';`);
+    if (
+      (await db.query('INSERT INTO identity_migrations VALUES(6) ON CONFLICT DO NOTHING')).rowCount
+    )
+      await db.query(`ALTER TABLE credit_task_totals ADD COLUMN business_history_key text;
+      UPDATE credit_task_totals t SET business_history_key='' WHERE EXISTS (
+        SELECT 1 FROM credit_charge_records r WHERE r.tenant_id=t.tenant_id AND r.budget_ref=t.budget_ref AND r.app_id LIKE 'psi.%'
+      )`);
     const result = await db.query('SELECT key_enc FROM signing_keys');
     return JSON.parse(decryptSecret(config.master, result.rows[0].key_enc)) as Es256KeyPair;
   });

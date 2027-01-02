@@ -182,6 +182,66 @@ describe.skipIf(!uri)('A7 A8 业财与第二行业', () => {
     expect(await query(purchase, { ...owner, dataScope: 'self' })).toEqual([]);
     expect(await query(inventory)).toEqual([]);
   });
+  it('智能客户与单据查询按负责人收窄，无权点名时不以本人数据代答', async () => {
+    const { call, owner } = company('agent-owner');
+    await call('master', {
+      items: [{ ...item, opening: '50', cost: '2' }],
+      balances: [{ kind: 'ar', partner: '期初客户', fen: '700' }],
+    });
+    const a = {
+      ...owner,
+      roleCode: 'member',
+      userId: 'a',
+      dataScope: 'self',
+      departmentId: 'dept',
+      memberNames: { a: '员工甲' },
+    };
+    const b = { ...a, userId: 'b', memberNames: { b: '员工乙' } };
+    for (const [actor, partner] of [
+      [a, '客户甲'],
+      [b, '客户乙'],
+    ] as const) {
+      const draft = { kind: 'quote', itemId: 'A', partner, qty: '2', price: '25', taxPct: '0' };
+      const saved = await call('draft', { draft }, actor);
+      await call('convert', ref(await call('submit', ref(saved), actor)), actor);
+    }
+    const team = {
+      ...a,
+      dataScope: 'org',
+      departmentIds: ['dept'],
+      memberNames: { a: '员工甲', b: '员工乙' },
+    };
+    for (const op of ['query_partner', 'query_documents']) {
+      const query = async (actor: Auth, scope: string, memberName?: string) =>
+        (await call(op, { app: sales, scope, memberName }, actor, randomUUID(), 'agent')).model;
+      const expected = (partner: string) =>
+        op === 'query_partner'
+          ? [partner]
+          : expect.arrayContaining([
+              expect.objectContaining({ kind: 'quote', partner }),
+              expect.objectContaining({ kind: 'sale', partner }),
+            ]);
+      for (const scope of ['member', 'others', 'department', 'company']) {
+        expect(await query(a, scope, scope === 'member' ? '员工乙' : undefined)).toEqual({
+          code: 'SCOPE_DENIED',
+          message: expect.stringMatching(/本人.*无权/),
+        });
+      }
+      expect(await query(team, 'self')).toEqual(expected('客户甲'));
+      for (const result of [await query(team, 'member', '员工乙'), await query(team, 'others')]) {
+        expect(result).toEqual(expected('客户乙'));
+        expect(JSON.stringify(result)).not.toContain('客户甲');
+      }
+      expect(await query(team, 'member', '未知')).toMatchObject({ code: 'SCOPE_DENIED' });
+      expect(
+        await query({ ...team, memberNames: { a: '同名', b: '同名' } }, 'member', '同名'),
+      ).toMatchObject({ code: 'AMBIGUOUS_MEMBER' });
+      expect(await query(team, 'department')).toHaveLength(op === 'query_partner' ? 2 : 4);
+      expect(await query({ ...team, dataScope: 'all' }, 'member', '员工乙')).toEqual(
+        expected('客户乙'),
+      );
+    }
+  });
   it('零分委外批次保留加工商，允许追加费用', async () => {
     const { call, order, read } = company('zero-fee', boss.industryCode);
     const data = kit();

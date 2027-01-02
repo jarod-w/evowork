@@ -2100,6 +2100,15 @@ export function createAdapter(options: AdapterOptions) {
 
     setTaskName,
 
+    /** 搜索摘要没有回合标识。只读核验原任务，不能为了搜索而恢复任务。 */
+    async readTaskItems(threadId: string): Promise<readonly ThreadItem[]> {
+      const { thread } = await session.peer.request<ThreadReadResponse>(METHOD.threadRead, {
+        threadId,
+        includeTurns: true,
+      });
+      return itemsFromTurns(thread.turns);
+    },
+
     async searchTasks(searchTerm: string): Promise<readonly TaskSearchResult[]> {
       const term = searchTerm.trim();
       if (!term) return [];

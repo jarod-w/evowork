@@ -104,6 +104,7 @@ export async function profileInfo(
     userId: string;
     industryCode?: string;
     companyName: string;
+    businessHistoryKey?: string;
     memberName?: string;
     departmentName?: string;
     positionCode?: string;
@@ -119,6 +120,7 @@ export async function profileInfo(
     tenantId: data.tenantId,
     userId: data.userId,
     company: data.companyName,
+    ...(data.businessHistoryKey ? { businessHistoryKey: data.businessHistoryKey } : {}),
     roleCode: data.roleCode,
     ...(data.memberName ? { memberName: data.memberName } : {}),
     ...(data.departmentName ? { departmentName: data.departmentName } : {}),

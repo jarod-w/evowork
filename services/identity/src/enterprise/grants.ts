@@ -86,7 +86,30 @@ export async function authorization(db: Db, t: string, u: string) {
   const grantedApps = active
     ? members[0]!.apps.flatMap(({ appId, level }) => (level === 'none' ? [] : [{ appId, level }]))
     : [];
+  const departmentIds = active ? depts.filter((d) => d.within_scope).map((d) => d.id) : [];
+  const leadDepartmentIds = active
+    ? depts.filter((d) => d.lead_user_id === u).map((d) => d.id)
+    : [];
+  // 只绑定实际可见范围，避免预算审批等无关的租户版本变更使对话失效。
+  const businessHistoryKey = digest(
+    JSON.stringify([
+      t,
+      u,
+      active,
+      row.role,
+      row.position_code,
+      row.data_scope,
+      row.department_id,
+      [...departmentIds].sort(),
+      [...leadDepartmentIds].sort(),
+      grantedApps.map(({ appId, level }) => [appId, level]).sort(),
+      row.can_view_cost,
+      row.allow_cost_to_model,
+      row.matrix_version,
+    ]),
+  );
   return {
+    businessHistoryKey,
     tenantId: t,
     userId: u,
     companyName: row.name,
@@ -109,8 +132,8 @@ export async function authorization(db: Db, t: string, u: string) {
     exportCost: !row.settings || !!row.settings.switches.export,
     allow_cost_to_model:
       active && row.allow_cost_to_model && (!row.settings || restriction(row.settings, 3, 0) === 0),
-    departmentIds: active ? depts.filter((d) => d.within_scope).map((d) => d.id) : [],
-    leadDepartmentIds: active ? depts.filter((d) => d.lead_user_id === u).map((d) => d.id) : [],
+    departmentIds,
+    leadDepartmentIds,
     authz_version: row.authz_version,
     taskCreditLimit:
       row.single_task_credit_cap === null

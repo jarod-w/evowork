@@ -2459,6 +2459,7 @@ export type ProfileView =
       tenantId: string;
       userId: string;
       company: string;
+      businessHistoryKey?: string;
       memberName?: string;
       departmentName?: string;
       positionCode?: string;

@@ -325,6 +325,11 @@ it.skipIf(!process.env.EVOWORK_TEST_PG)(
       const me = await call('/tenant/v1/me', sales);
       const authz = '/internal/v1/authz/' + t + '/' + me.userId;
       await call(authz, sales, undefined, 403);
+      await call(authz + '?directory=1', sales, undefined, 403);
+      expect((await call(authz + '?directory=1', internalToken)).memberNames).toEqual({
+        [me.userId]: 'sales',
+      });
+      expect(await call(authz, internalToken)).not.toHaveProperty('memberNames');
       expect((await call(authz, internalToken)).grantedApps).toEqual([
         { appId: 'psi.sales-quote', level: 'operate' },
         { appId: 'psi.inventory', level: 'view' },

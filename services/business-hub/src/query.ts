@@ -55,7 +55,11 @@ export async function queue(c: Context) {
   }
   return { queue: [...result, ...(await reminders(c))] };
 }
-export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
+export async function snapshot(
+  c: Context,
+  input: unknown,
+  matches?: (d: Document) => boolean,
+): Promise<Snapshot> {
   const { app, beforeMovement } = z
     .strictObject({
       app: z.enum([sales, inventory, purchase]),
@@ -89,6 +93,7 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     if (!relevant && !picking) continue;
     // 仓库执行队列不带客户、采购价、销售价或报价快照。
     if (picking ? !inScope(c, d) : !visible(c, d)) continue;
+    if (matches && !matches(d)) continue;
     const shortages = holds
       .filter((h) => h.order_id === d.id)
       .map((h) => {
@@ -259,14 +264,62 @@ export async function snapshot(c: Context, input: unknown): Promise<Snapshot> {
     ...(movements.length > 200 ? { movementCursor: movements[199].cursor } : {}),
   };
 }
+const agentQuery = z.strictObject({
+  app: z.enum([sales, inventory, purchase]).optional(),
+  itemId: text.optional(),
+});
+const documentQuery = agentQuery.extend({
+  scope: z
+    .enum(['self', 'member', 'others', 'department', 'company', 'visible'])
+    .default('visible'),
+  memberName: text.optional(),
+});
+
+// 先确定查询对象。拒绝时仅给模型提示，不能用本人可见列表代替目标成员。
+function selectOwner(
+  { a }: Context,
+  { scope, memberName }: z.infer<typeof documentQuery>,
+): { matches?: (d: Document) => boolean } | { code: string; message: string } {
+  const owner = (d: Document) => d.owner_user_id ?? d.origin_user_id;
+  if (!memberName && scope === 'self') return { matches: (d) => owner(d) === a.userId };
+  if (!memberName && scope === 'visible') return {};
+  if (a.dataScope === 'self')
+    return {
+      code: 'SCOPE_DENIED',
+      message: '当前仅可查看本人负责的数据，无权查询其他业务员的数据。',
+    };
+  const denied = {
+    code: 'SCOPE_DENIED',
+    message: '无权查询该范围的数据或未找到指定成员，请核对姓名和数据权限。',
+  };
+  if (memberName || scope === 'member') {
+    if (!memberName) return { code: 'MEMBER_REQUIRED', message: '请提供要查询的业务员姓名。' };
+    const ids = Object.entries(a.memberNames ?? {}).filter(([, name]) => name === memberName);
+    if (ids.length > 1)
+      return {
+        code: 'AMBIGUOUS_MEMBER',
+        message: '有多位同名成员，无法确定单据归属，请联系管理员核对。',
+      };
+    const id = ids[0]?.[0];
+    if (!id || id === a.userId) return denied;
+    return { matches: (d) => owner(d) === id };
+  }
+  if (scope === 'others') return { matches: (d) => owner(d) !== a.userId };
+  if (scope === 'department' && a.departmentId && a.departmentIds.includes(a.departmentId))
+    return { matches: (d) => d.department_id === a.departmentId };
+  if (scope === 'company' && a.dataScope === 'all') return {};
+  return denied;
+}
 export async function queryAgent(c: Context, op: string, input: unknown) {
-  const q = z
-    .strictObject({ app: z.enum([sales, inventory, purchase]).optional(), itemId: text.optional() })
-    .parse(input);
+  const target =
+    op === 'query_partner' || op === 'query_documents' ? documentQuery.parse(input) : undefined;
+  const q = target ?? agentQuery.parse(input);
   const app =
     op === 'query_inventory' ? inventory : op === 'query_price_history' ? purchase : q.app;
   check(app && has(c, app));
-  const data = await snapshot(c, { app });
+  const selection = target ? selectOwner(c, target) : {};
+  if ('code' in selection) return selection;
+  const data = await snapshot(c, { app }, selection.matches);
   const sendCost = c.cost && c.a.allow_cost_to_model;
   if (op === 'query_inventory')
     return data.items
@@ -286,7 +339,12 @@ export async function queryAgent(c: Context, op: string, input: unknown) {
   if (op === 'query_partner') {
     const names = new Set(docs.map((d) => d.partner).filter(Boolean));
     // 期初无部门、经办人及商品归属。仅全公司数据范围可补充对应方向的名称。
-    if (!q.itemId && c.a.dataScope === 'all' && (app === sales || app === purchase)) {
+    if (
+      !selection.matches &&
+      !q.itemId &&
+      c.a.dataScope === 'all' &&
+      (app === sales || app === purchase)
+    ) {
       const table = app === sales ? 'biz_ar' : 'biz_ap';
       const opening = await c.db.query<{ partner: string }>(
         `select distinct partner from ${table} where tenant_id=$1 and kind in ('opening','opening_subcontract') order by partner`,

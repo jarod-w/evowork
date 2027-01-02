@@ -37,7 +37,15 @@ export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
       if (current === generation.current)
         setProfile((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     } catch {
-      if (current === generation.current) setMessage('暂时无法读取工作空间，请重试。');
+      if (current === generation.current) {
+        setProfile((prev) => {
+          if (prev?.kind !== 'enterprise') return prev;
+          const next = { ...prev };
+          delete next.businessHistoryKey;
+          return next;
+        });
+        setMessage('暂时无法读取工作空间，请重试。');
+      }
     }
   }
   useEffect(() => {
@@ -45,13 +53,21 @@ export function ShellRouter({ bridge }: { bridge: EvoworkBridge }) {
   }, []);
   useEffect(() => {
     if (profile?.kind !== 'enterprise' || pending) return;
+    let polling = false;
     const update = () => {
-      if (!document.hidden) void refresh();
+      if (!document.hidden && !polling) {
+        polling = true;
+        void refresh().finally(() => {
+          polling = false;
+        });
+      }
     };
     window.addEventListener('focus', update);
-    const timer = window.setInterval(update, 30000);
+    document.addEventListener('visibilitychange', update);
+    const timer = window.setInterval(update, 5000);
     return () => {
       window.removeEventListener('focus', update);
+      document.removeEventListener('visibilitychange', update);
       window.clearInterval(timer);
     };
   }, [profile?.kind, pending]);

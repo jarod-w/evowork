@@ -34,7 +34,11 @@ export function businessLedgerHost(
       headers: { authorization: 'Bearer ' + jwt, 'content-type': 'application/json' },
       body: JSON.stringify({ op, input, budgetRef, key: key ?? randomUUID(), source }),
     });
-    const data = (await response.json()) as Reply & { model?: unknown; error?: string };
+    const data = (await response.json()) as Reply & {
+      model?: unknown;
+      error?: string;
+      businessHistoryKey?: string;
+    };
     if (!response.ok) throw new Error(data.error ?? '请检查当前授权和业务服务');
     return data;
   }
@@ -59,7 +63,10 @@ export function businessLedgerHost(
       }
       const { op, input, key } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Command;
       if (!tools.some((t) => t === op)) throw new Error();
-      const { model, ...local } = await request({ op, input, ...(key ? { key } : {}) }, 'agent');
+      const { model, businessHistoryKey, ...local } = await request(
+        { op, input, ...(key ? { key } : {}) },
+        'agent',
+      );
       const createdIds = local.records?.length
         ? local.records.map((r) => r.id)
         : local.recordId
@@ -84,12 +91,14 @@ export function businessLedgerHost(
       // 受控试算只发给工作台。绝不将整个业务响应透传到工具。
       res.end(
         JSON.stringify(
-          model ?? {
-            recordId: local.recordId,
-            rowVersion: local.rowVersion,
-            ...(local.records ? { records: local.records } : {}),
-            status: 'draft',
-          },
+          businessHistoryKey
+            ? { businessHistoryKey, data: model }
+            : (model ?? {
+                recordId: local.recordId,
+                rowVersion: local.rowVersion,
+                ...(local.records ? { records: local.records } : {}),
+                status: 'draft',
+              }),
         ),
       );
     } catch {

@@ -99,12 +99,14 @@ export type Auth = {
     risk?: number;
   };
   authz_version?: number;
+  businessHistoryKey?: string;
   companyStatus: string;
   licenseExpiresAt: string | null;
   memberStatus: string;
   roleCode: string;
   departmentId: string | null;
   departmentIds: string[];
+  memberNames?: Record<string, string>;
   leadDepartmentIds?: string[];
   dataScope: string;
   grantedApps: { appId: string; level: string }[];

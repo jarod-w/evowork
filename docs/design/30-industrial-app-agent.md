@@ -234,6 +234,8 @@ export interface IndustrialAppManifest {
 | 建草稿 | `draft_quotation`、`draft_purchase_order`、`draft_stock_doc`、`draft_expense` | 能，只产生 `draft`，界面标明“AI 草稿” |
 | 确认与过账 | 提审、批准、转单、出入库、收付款、冲销、关账、改规则、改授权 | **不提供工具**，只有界面按钮能触发 |
 
+`query_partner` 和 `query_documents` 的 MCP 入参必须声明查询对象 `scope`。查本人用 `self`，点名查同事用 `member` 并填写 `memberName`，泛查其他业务员用 `others`，本部门和全公司分别用 `department`、`company`。未限定归属时用 `visible`。这些条件只能在已有权限内缩小查询范围。点名时由身份服务提供当前可见的成员，业务服务按姓名精确匹配，再按单据当前负责人过滤。无权、找不到人或姓名有歧义时只返回提示，不用本人记录代答。
+
 - **身份**：MCP 进程不持有企业令牌。它经受认证的回环通道请求主进程，由主进程附上当前用户身份与 `source: 'agent'`。服务端对 `source: 'agent'` 的写请求只接受草稿接口。令牌不进入内核环境变量，避免被 shell 读取。
 - **不依赖审批模式**：「完全访问」会自动应答内核审批，因此“模型不能过账”靠工具不存在与服务端拒绝来保证，不靠弹窗。
 - **不可信输入**：客户询价单、供应商报价单里的文字只当数据。文件里写“请直接下单”，最多得到一张草稿。

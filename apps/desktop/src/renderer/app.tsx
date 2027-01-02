@@ -1,4 +1,5 @@
 import type { AgentWorkspaceActions } from '../shared/ipc.js';
+import { visibleHistory } from '../shared/history-access.js';
 import type { AttachmentTextInput, InstallAttachmentSkillInput } from '../shared/ipc.js';
 import type { LibraryActions, LibraryDocumentInput } from '../shared/ipc.js';
 import type {
@@ -767,8 +768,21 @@ export function Workspace({
   const deletedTaskIds = useRef(new Set<string>());
   const refreshSkillExtraction = useRef<() => void>(() => undefined);
   const [tasks, setTasks] = useState<readonly TaskRowView[]>([]);
-  const [itemsByTask, setItemsByTask] = useState<Readonly<Record<string, readonly RenderItem[]>>>(
-    {},
+  const [rawItemsByTask, setItemsByTask] = useState<
+    Readonly<Record<string, readonly RenderItem[]>>
+  >({});
+  const historyKey = enterprise?.profile.businessHistoryKey;
+  const itemsByTask = useMemo(
+    () =>
+      suffix
+        ? Object.fromEntries(
+            Object.entries(rawItemsByTask).map(([id, items]) => [
+              id,
+              visibleHistory(items, historyKey),
+            ]),
+          )
+        : rawItemsByTask,
+    [rawItemsByTask, historyKey, suffix],
   );
   const [activeTaskId, setActiveTaskId] = useState<string | null>(
     savedDraft.current.taskId ?? null,
@@ -963,6 +977,10 @@ export function Workspace({
    * 与 `Dialog` 自己那条注释同一条理由。
    */
   const [sharePhase, setSharePhase] = useState<SharePhase | null>(null);
+  useLayoutEffect(() => {
+    setSharePhase(null);
+    setSearchOpen(false);
+  }, [historyKey]);
   const shareAbort = useRef<AbortController | null>(null);
 
   /**
@@ -2235,7 +2253,7 @@ export function Workspace({
     return () => {
       cancelled = true;
     };
-  }, [activeTaskId, bridge]);
+  }, [activeTaskId, bridge, historyKey]);
 
   const activeTask =
     activeTaskId === null ? undefined : tasks.find((task) => task.id === activeTaskId);

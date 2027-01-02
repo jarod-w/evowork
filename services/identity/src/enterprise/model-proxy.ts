@@ -27,6 +27,8 @@ import {
 } from '../chat-adapter.js';
 import { relayUpstream } from '../http.js';
 import { currentMember } from './auth.js';
+import { authorization } from './grants.js';
+import { restrictHistory } from './history-access.js';
 import { check, digest, id, transaction, type Context } from './db.js';
 import { videoEstimate } from './list-prices.js';
 import { finish, reserve } from './credits.js';
@@ -109,8 +111,8 @@ export async function modelProxy(
     403,
     '企业资料策略不允许本次模型请求',
   );
-  const configs = await transaction(ctx.pool, async (db) => {
-    await currentMember(db, t, u, req.method !== 'GET');
+  const { configs, history } = await transaction(ctx.pool, async (db) => {
+    const member = await currentMember(db, t, u, req.method !== 'GET');
     check(
       (
         await db.query(
@@ -127,29 +129,60 @@ export async function modelProxy(
         [kind, task ? taskDigest(task) : null, t],
       )
     ).rows;
-    return rows.map((r) => ({
-      byTokens: r.by_tokens,
-      modelId: r.id,
-      displayName: r.display_name,
-      baseUrl: r.base_url,
-      apiKey: decryptSecret(ctx.master, r.api_key_enc),
-      provider: r.provider,
-      upstreamModel: r.upstream_model,
-      adapter: r.provider,
-      kind: r.kind,
-    }));
+    const history =
+      member.kind === 'company' && !skill && kind === 'text' && budgetRef
+        ? {
+            key: (await authorization(db, t, u)).businessHistoryKey,
+            previous: (
+              await db.query(
+                'SELECT business_history_key FROM credit_task_totals WHERE tenant_id=$1 AND budget_ref=$2',
+                [t, budgetRef],
+              )
+            ).rows[0]?.business_history_key as string | null | undefined,
+          }
+        : undefined;
+    return {
+      history,
+      configs: rows.map((r) => ({
+        byTokens: r.by_tokens,
+        modelId: r.id,
+        displayName: r.display_name,
+        baseUrl: r.base_url,
+        apiKey: decryptSecret(ctx.master, r.api_key_enc),
+        provider: r.provider,
+        upstreamModel: r.upstream_model,
+        adapter: r.provider,
+        kind: r.kind,
+      })),
+    };
   });
+  let bindHistory: string | undefined;
   let held = false;
   const hold = async (modelId: string, usage: Record<string, number>) => {
-    const result = await transaction(ctx.pool, (db) =>
-      reserve(db, {
+    const result = await transaction(ctx.pool, async (db) => {
+      const reservation = await reserve(db, {
         ...key,
         budgetRef,
         modelId,
         usage,
         appId: skill ? undefined : req.headers['x-evowork-app-id'],
-      }),
-    );
+      });
+      if (bindHistory !== undefined && !reservation.code && !reservation.replayed) {
+        // 沿用根任务计费标识，压缩掉原始工具输出后仍能识别旧上下文。
+        check(
+          (await authorization(db, t, u)).businessHistoryKey === history?.key,
+          403,
+          '数据权限已变化，请重试',
+        );
+        await db.query(
+          `UPDATE credit_task_totals SET business_history_key=CASE
+          WHEN business_history_key IS NULL OR business_history_key=$3 THEN $3 ELSE '' END
+          WHERE tenant_id=$1 AND budget_ref=$2`,
+          [t, budgetRef, bindHistory],
+        );
+      }
+      return reservation;
+    });
     // 原流已交付或仍在执行时不能再次请求上游，且不能释放原调用的预占。
     check(!result.replayed, 409, '本次调用已受理，请查看原任务结果，勿重复提交');
     if (result.code) {
@@ -234,6 +267,12 @@ export async function modelProxy(
     delete raw.thread_id;
     delete raw.threadId;
     raw.prompt_cache_key = digest(budgetRef!);
+    if (history) {
+      const expired = history.previous != null && history.previous !== history.key;
+      const { protectedData, restricted } = restrictHistory(raw, history.key, expired);
+      if (protectedData || history.previous != null) bindHistory = restricted ? '' : history.key;
+      if (restricted) raw.prompt_cache_key = digest([budgetRef, history.key, requestId].join(':'));
+    }
     const stage = createSensitiveStage({
       policyProvider: {
         getPolicy: async () => {

@@ -212,6 +212,14 @@ async function summary(db: Db, t: string, u: string) {
     ...(await effective(db, t)),
   };
 }
+export async function memberDirectory(db: Db, auth: Awaited<ReturnType<typeof authorization>>) {
+  return (
+    await db.query<{ user_id: string; label: string; department: string | null }>(
+      "select m.user_id,coalesce(m.member_name,split_part(u.email,'@',1)) label,d.name department from memberships m join users u on u.id=m.user_id left join departments d on d.id=m.department_id and d.tenant_id=m.tenant_id where m.tenant_id=$1 and (m.user_id=$2 or $3 or m.department_id=any($4))",
+      [auth.tenantId, auth.userId, auth.dataScope === 'all', auth.departmentIds],
+    )
+  ).rows;
+}
 export async function tenant(
   db: Db,
   ctx: Context,
@@ -228,12 +236,7 @@ export async function tenant(
   check(m.kind === 'company');
   if (!write && path === 'me') {
     const auth = await authorization(db, t, u);
-    const directory = (
-      await db.query(
-        "select m.user_id,coalesce(m.member_name,split_part(u.email,'@',1)) label,d.name department from memberships m join users u on u.id=m.user_id left join departments d on d.id=m.department_id and d.tenant_id=m.tenant_id where m.tenant_id=$1 and (m.user_id=$2 or $3 or m.department_id=any($4))",
-        [t, u, auth.dataScope === 'all', auth.departmentIds],
-      )
-    ).rows;
+    const directory = await memberDirectory(db, auth);
     const self = directory.find((r) => r.user_id === u);
     return {
       ...auth,

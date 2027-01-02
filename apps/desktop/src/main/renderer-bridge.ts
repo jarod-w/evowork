@@ -547,6 +547,8 @@ export interface ProjectPorts {
 }
 
 export interface RendererBridgeOptions {
+  readonly businessHistory?:
+    ReturnType<typeof import('./business-history.js').createBusinessHistory> | undefined;
   readonly managedConversationAudit?: boolean;
   readonly bindBillingApp?: (thread: string, app: SendInput['industrialApp']) => void;
   readonly agentWorkspaceRunner?: AgentWorkspaceRunner | undefined;
@@ -1177,6 +1179,21 @@ export function createEventTranslator(store: Store, now: () => number) {
  */
 export function createRendererActions(options: RendererBridgeOptions) {
   const { adapter, store } = options;
+  // 搜索片段、分支和分享都可能带出原始历史。不能核实来源时不交付。
+  async function canReadWholeTask(threadId: string) {
+    if (!options.businessHistory) return true;
+    try {
+      const items = await adapter.readTaskItems(threadId);
+      return (
+        items.length > 0 &&
+        !options.businessHistory
+          .filter(threadId, items.map(toHistoryItem))
+          .some((item) => item.id === 'business-history-hidden')
+      );
+    } catch {
+      return false;
+    }
+  }
   const agentWorkspace = new AgentWorkspaceStore(store);
   const followUp = new FollowUpStore(store, false);
   const now = options.now ?? (() => Date.now());
@@ -2108,6 +2125,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
       await options.communication.check(input.threadId, input.requestId);
     },
     async send(input: SendInput): Promise<SendResult> {
+      if (input.threadId) await options.businessHistory?.refresh();
       if (isImportCommand(input.text))
         throw new Error('请通过 /import 打开本地记忆导入，不要发送给模型。');
       if (isMemoriesCommand(input.text))
@@ -2838,6 +2856,10 @@ export function createRendererActions(options: RendererBridgeOptions) {
     async openTask(input: OpenTaskInput): Promise<OpenTaskResult> {
       const threadId = input.threadId?.trim();
       if (!threadId) throw new Error('没有任务 id');
+      const access = options.businessHistory;
+      await access?.refresh();
+      const filter = (items: readonly RenderItemView[]) =>
+        access ? access.filter(threadId, items) : items;
       const { cached, items, latestTurn, turns } = await adapter.openTask(threadId);
       const turn = await latestTurn;
       const historyTurns = await (turns ?? Promise.resolve(turn ? [turn] : []));
@@ -2869,10 +2891,12 @@ export function createRendererActions(options: RendererBridgeOptions) {
       try {
         const listed = await items;
         return {
-          items: listed.map((item) => {
-            const owner = historyTurns.find((candidate) => candidate.id === item._turnId);
-            return toTaskHistoryItem(item, (owner ?? turn)?.status !== 'inProgress');
-          }),
+          items: filter(
+            listed.map((item) => {
+              const owner = historyTurns.find((candidate) => candidate.id === item._turnId);
+              return toTaskHistoryItem(item, (owner ?? turn)?.status !== 'inProgress');
+            }),
+          ),
           turns: historyTurns.map(toTurnView),
           ...(tokenUsage ? { tokenUsage } : {}),
           ...turnFields,
@@ -2880,7 +2904,7 @@ export function createRendererActions(options: RendererBridgeOptions) {
       } catch (err: unknown) {
         const reason = err instanceof Error ? err.message : String(err);
         return {
-          items: cached.map(digestToRenderItem),
+          items: access ? [] : cached.map(digestToRenderItem),
           turns: historyTurns.map(toTurnView),
           ...(tokenUsage ? { tokenUsage } : {}),
           incomplete: `读不到这个任务的完整历史：${reason}`,
@@ -2925,7 +2949,13 @@ export function createRendererActions(options: RendererBridgeOptions) {
 
     async searchTasks(input: { readonly query: string }): Promise<readonly TaskSearchHitView[]> {
       const hits = await adapter.searchTasks(input.query);
+      await options.businessHistory?.refresh();
+      const allowed = new Set<string>();
+      if (options.businessHistory) {
+        for (const hit of hits) if (await canReadWholeTask(hit.threadId)) allowed.add(hit.threadId);
+      }
       return hits.flatMap((hit) => {
+        if (options.businessHistory && !allowed.has(hit.threadId)) return [];
         const row = store.threads.get(hit.threadId);
         return row ? [{ task: taskRow(row, now()), snippet: hit.snippet }] : [];
       });
@@ -2935,6 +2965,8 @@ export function createRendererActions(options: RendererBridgeOptions) {
       readonly threadId: string;
       readonly query: string;
     }): Promise<readonly TaskSearchOccurrenceView[]> {
+      await options.businessHistory?.refresh();
+      if (!(await canReadWholeTask(input.threadId))) return [];
       const occurrences = await adapter.searchTaskOccurrences(input.threadId, input.query);
       return occurrences.map((entry) => ({
         turnId: entry.turnId,
@@ -2963,6 +2995,9 @@ export function createRendererActions(options: RendererBridgeOptions) {
       readonly lastTurnId?: string | undefined;
       readonly ephemeral?: boolean | undefined;
     }): Promise<{ readonly threadId: string; readonly task?: TaskRowView }> {
+      await options.businessHistory?.refresh();
+      if (!(await canReadWholeTask(input.threadId)))
+        throw new Error('当前无权复制此任务的历史消息。');
       const source = store.threads.get(input.threadId);
       const ephemeral = input.ephemeral === true;
       const threadId = await adapter.forkTask(input.threadId, input.lastTurnId, ephemeral);
@@ -3614,6 +3649,9 @@ export function createRendererActions(options: RendererBridgeOptions) {
       if (!options.sharePorts) {
         return { ok: false, refused: '这个构建没有接分享服务。' };
       }
+      await options.businessHistory?.refresh();
+      if (!(await canReadWholeTask(input.threadId)))
+        return { ok: false, refused: '当前无权分享此任务的历史消息。' };
       return options.sharePorts.createThread(input);
     },
 

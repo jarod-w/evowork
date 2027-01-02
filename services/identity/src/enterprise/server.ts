@@ -20,7 +20,7 @@ import {
   type Db,
 } from './db.js';
 import { operations } from './ops.js';
-import { tenant } from './tenant.js';
+import { memberDirectory, tenant } from './tenant.js';
 import { authorization, policy } from './grants.js';
 import { balance, finish, reserve } from './credits.js';
 
@@ -80,6 +80,13 @@ async function dispatch(db: Db, ctx: Context, req: IncomingMessage, path: string
           };
       }
       const rights = await authorization(db, target[1]!, target[2]!);
+      if (params.get('directory') === '1') {
+        const directory = await memberDirectory(db, rights);
+        return {
+          ...rights,
+          memberNames: Object.fromEntries(directory.map((r) => [r.user_id, r.label])),
+        };
+      }
       if (!['boss', 'admin'].includes(rights.roleCode)) return rights;
       const transfers = (
         await db.query(

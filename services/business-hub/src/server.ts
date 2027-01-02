@@ -7,6 +7,7 @@ import { isReadOp, transact } from './index.js';
 
 const JWKS_CACHE_TTL_MS = 300_000;
 const AUTHZ_READ_CACHE_TTL_MS = 30_000;
+type AuthOptions = { readonly read?: boolean; readonly directory?: boolean };
 
 export function identityReader(
   origin: string,
@@ -42,7 +43,7 @@ export function identityReader(
     jwksCache = { keys, expiresAt: now + JWKS_CACHE_TTL_MS };
     return keys;
   }
-  return async (jwt: string, opts?: { readonly read?: boolean }) => {
+  return async (jwt: string, opts?: AuthOptions) => {
     let keys = await loadJwks(false);
     const verifyWith = (list: PublicJwk[]) => {
       for (const jwk of list) {
@@ -61,9 +62,11 @@ export function identityReader(
     check(c.aud === 'evowork-enterprise' && /^[\w-]+$/.test(c.tenant) && /^[\w-]+$/.test(c.sub));
     const cacheKey = `${c.tenant}:${c.sub}:${c.deviceId}`;
     // identity 与业务库分开部署。即使未收到变更通知，也必须先确认授权仍有效。
-    const hit = opts?.read ? authzCache.get(cacheKey) : undefined;
+    // 点名查询单独取得当前可见成员，不复用或缓存姓名。
+    const hit = opts?.read && !opts.directory ? authzCache.get(cacheKey) : undefined;
     const cached = hit && hit.expiresAt > Date.now() ? hit.auth : undefined;
     const params = new URLSearchParams({ device: c.deviceId });
+    if (opts?.directory) params.set('directory', '1');
     if (cached?.authz_version !== undefined)
       params.set('cachedVersion', String(cached.authz_version));
     const a = (await read(
@@ -75,7 +78,7 @@ export function identityReader(
       check(a.unchanged === true && cached && cached.authz_version === a.authz_version);
       return cached;
     }
-    if (cacheTtlMs > 0 && Number.isInteger(a.authz_version)) {
+    if (!opts?.directory && cacheTtlMs > 0 && Number.isInteger(a.authz_version)) {
       if (authzCache.size >= 1000) authzCache.delete(authzCache.keys().next().value!);
       authzCache.set(cacheKey, {
         auth: a,
@@ -87,7 +90,7 @@ export function identityReader(
 }
 export function hubServer(
   pool: Pool,
-  identity: (jwt: string, opts?: { readonly read?: boolean }) => Promise<Auth>,
+  identity: (jwt: string, opts?: AuthOptions) => Promise<Auth>,
   consoleOrigin?: string,
 ) {
   return createServer(async (req, res) => {
@@ -140,8 +143,23 @@ export function hubServer(
         );
       const op =
         raw && typeof raw === 'object' && 'op' in raw && typeof raw.op === 'string' ? raw.op : '';
-      const result = await transact(pool, await identity(token, { read: isReadOp(op) }), raw);
-      res.end(JSON.stringify(result));
+      const directory =
+        (op === 'query_documents' || op === 'query_partner') &&
+        !!raw &&
+        typeof raw === 'object' &&
+        'input' in raw &&
+        !!raw.input &&
+        typeof raw.input === 'object' &&
+        'memberName' in raw.input;
+      const auth = await identity(token, { read: isReadOp(op), directory });
+      const result = await transact(pool, auth, raw);
+      res.end(
+        JSON.stringify(
+          op.startsWith('query_') && auth.businessHistoryKey
+            ? { ...result, businessHistoryKey: auth.businessHistoryKey }
+            : result,
+        ),
+      );
     } catch (e) {
       const fault =
         e instanceof Fault
